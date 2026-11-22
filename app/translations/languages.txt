@@ -18,3 +18,4 @@ pt_BR 0
 es 0
 de 0
 fr 0
+pl 2896

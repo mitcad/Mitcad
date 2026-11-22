@@ -5,7 +5,7 @@ text. It can also show Finnish, Brazilian Portuguese (`pt_BR`,
 mitcad#2652), Spanish (`es`, mitcad#2654), Italian
 (`it`, mitcad#2656), Japanese (`ja`, mitcad#2655), Simplified Chinese
 (`zh_CN`, mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`,
-mitcad#2653) and French (`fr`, mitcad#2651). Users choose the language in Preferences › General ›
+mitcad#2653), French (`fr`, mitcad#2651) and Polish (`pl`, mitcad#583). Users choose the language in Preferences › General ›
 Language ([user guide](user-guide.md#language)).
 
 ## How it works
@@ -2528,3 +2528,233 @@ git merge is an *intégration*.
 | Break, Split at Point, Blend Curve (sketch) | Couper, Scinder au point, Courbe de raccordement; Trim: Ajuster; break (the drawing view's): interruption |
 | Extend to Meet (sketch) | Prolonger jusqu'à; Extend: Prolonger; not Joindre, which is the body Join |
 | Sheet Parts (the tab) | Pièces en feuille; sheet metal itself: tôlerie; Convert to Sheet Metal: Convertir en tôlerie |
+
+### Polish (pl)
+
+Polish (mitcad#583) follows the terms of the CAD and CAM programs people
+use in Polish (SolidWorks, Inventor, Fusion) and of Polish technical
+drawing (PN-EN ISO), not word-for-word translations. Its column is a table
+of its own, by the same English terms as above. Style:
+
+- Commands, buttons and menu items are imperatives in the singular
+  ("Utwórz szkic", "Zapisz", "Odsuń ścianę"); a "Click … to …" text is
+  "Kliknij …, aby …" ("Kliknij pierwszy punkt, aby zamknąć").
+- Sentence case, no English title case ("Create New Sketch" is "Utwórz
+  nowy szkic"). Quotation marks are „…”.
+- A model message that starts lowercase stays lowercase.
+- Plurals: three forms, as Qt's rule for `pl` has them: one for 1, one for
+  2–4 (22–24, 32–34, …), one for 0, 5–21 and the rest ("%n ściana",
+  "%n ściany", "%n ścian"). A count put in with `%1` rather than `%n`
+  stands after a colon or in brackets ("krawędzie: %1"), so that the noun
+  never needs a case for the number.
+
+| English | Polish (pl) | Note |
+|---|---|---|
+| design | model | |
+| project | projekt | |
+| Cloud project, Local project | projekt w chmurze, projekt lokalny | |
+| version | wersja | |
+| repository | repozytorium | |
+| sync | synchronizować | |
+| edit lock | blokada edycji | |
+| live updates | aktualizacje na żywo | |
+| component | komponent | |
+| occurrence | wystąpienie | |
+| body | bryła | |
+| mesh | siatka | |
+| feature | operacja | |
+| sketch | szkic | |
+| through the bodies (drawn) | przez bryły | |
+| 3D sketch | szkic 3D | |
+| text (sketch) | tekst | |
+| Flex (the tool and what it lays) | Flex | |
+| relation (3D sketch) | relacja | |
+| On Sketch Plane | Na płaszczyźnie szkicu | |
+| attach, detach (3D sketch) | dołączyć, odłączyć | |
+| handle (3D sketch) | uchwyt | |
+| wall (grown from sketch curves) | ścianka (budynku: ściana) | |
+| profile | profil | |
+| curve | krzywa | |
+| line | linia | |
+| arc | łuk | |
+| circle | okrąg | |
+| rectangle | prostokąt | |
+| slot | rowek | |
+| spline | splajn | |
+| point | punkt | |
+| vertex | wierzchołek | |
+| edge | krawędź | |
+| face | ściana | |
+| surface | powierzchnia | |
+| plane | płaszczyzna | |
+| axis | oś | |
+| construction geometry | geometria konstrukcyjna | |
+| constraint | wiązanie | |
+| dimension | wymiar | |
+| parameter | parametr | |
+| configuration | konfiguracja | |
+| table | tabela | |
+| extrude | wyciągnięcie | |
+| revolve | obrót | |
+| sweep | przeciągnięcie | |
+| loft | wyciągnięcie złożone | |
+| fillet | zaokrąglenie | |
+| chamfer | faza, fazowanie | |
+| shell | skorupa | |
+| draft | pochylenie | |
+| hole | otwór | |
+| thread | gwint | |
+| pattern | szyk | |
+| mirror | lustro | |
+| offset | odsunięcie | |
+| split | podział | |
+| combine | połącz | |
+| assembly | złożenie | |
+| joint | połączenie | |
+| ground, unground (an occurrence) | unieruchomić, zwolnić | |
+| flexible (an occurrence, a subassembly) | elastyczny | |
+| sheet metal | blacha | |
+| drawing | rysunek | |
+| view (a drawing's) | widok | |
+| orientation cube | kostka orientacji | |
+| standard view | Widok z przodu, z tyłu, z lewej, z prawej, z góry, z dołu | |
+| sheet (a drawing's) | arkusz | |
+| drawing symbols | symbole | |
+| drawing dimensions | wymiarowanie | |
+| annotation | adnotacja | |
+| note | notatka | |
+| geometric tolerance | tolerancja geometryczna | |
+| comment | komentarz | |
+| bill of materials | zestawienie materiałów | |
+| cut list | lista cięć | |
+| stock (cut list) | półfabrykat | |
+| opening (Build) | otwór | |
+| material | materiał | |
+| material properties | właściwości materiału | |
+| built-in materials (their names) | wbudowane materiały | |
+| appearance | wygląd | |
+| texture | tekstura | |
+| property set | zestaw właściwości | |
+| design policy | zasady modelu | |
+| timeline | oś czasu | |
+| Browser | Przeglądarka | |
+| Preferences | Preferencje | |
+| command | polecenie | |
+| command panel | panel polecenia | |
+| AI assistant | asystent AI | |
+| agent | agent | |
+| chat, conversation | rozmowa | |
+| model (an AI's) | model językowy | |
+| sign in | zalogować się | |
+| API key | klucz API | |
+| configuration (an assistant's) | ustawienia | |
+| extension (an assistant's) | rozszerzenie | |
+| listener | usługa nasłuchująca | |
+| cache | pamięć podręczna | |
+| formula | formuła | |
+| expression | wyrażenie | |
+| parent (component) | komponent nadrzędny | |
+| body transfer | przeniesienie brył | |
+| hybrid assembly | złożenie hybrydowe | |
+| snap | przyciągać | |
+| preview | podgląd | |
+| pick | wskazać | |
+| select | zaznaczyć | |
+| navigation | nawigacja | |
+| input bindings | przypisania klawiszy | |
+| typed (a value) | wpisany | |
+| exit code, exit status | kod wyjścia | |
+| web viewer (a project's) | podgląd WWW | |
+| layer (DXF, DWG, 3D print) | warstwa | |
+| view cube, orientation cube | kostka orientacji | |
+| root component | komponent główny | |
+| render environment | środowisko renderowania | |
+| motion study | badanie ruchu | |
+| update | aktualizacja | |
+| report (to the developers) | raport | |
+| render | renderować | |
+| print (3D) | druk 3D | |
+| printer, process (3D print) | drukarka, proces | |
+| preset (a slicer's) | ustawienie wstępne | |
+| print (paper) | drukować | |
+| tolerance | tolerancja | |
+| export | eksportować | |
+| stored bodies | zapisane bryły | |
+| recover | odzyskać | |
+| library | biblioteka | |
+| Start, Solid, Build, Make | Start, Bryła, Budowa, Wytwarzanie | |
+| 3D Print, Laser, CNC | Druk 3D, Laser, CNC | |
+| Create, Modify, Inspect, Insert, Select | Utwórz, Modyfikuj, Sprawdź, Wstaw, Zaznacz | |
+| Auto | Auto | |
+| Cancel | Anuluj | |
+| member (Build) | element konstrukcyjny | |
+| connector | łącznik | |
+| fastener | łącznik | |
+| miter | ucios | |
+| frame (coordinates) | układ | |
+| joint motion | obrót, przesuw | |
+| driver, follower | napędzające, napędzane | |
+| Machine Elements | Elementy maszyn | |
+| gear | koło zębate | |
+| pulley | koło pasowe | |
+| bearing | łożysko | |
+| bore, hub, keyway | otwór, piasta, rowek wpustowy | |
+| mortise and tenon | czop i gniazdo | |
+| equal spacing | równy odstęp | |
+| rail | prowadnica | |
+| section (loft) | przekrój | |
+| relief (sheet metal) | podcięcie | |
+| hem | zawinięcie | |
+| K-factor | współczynnik K | |
+| stitch, unstitch | zszyj, rozszyj | |
+| patch | łata | |
+| thicken | pogrubienie | |
+| boss, rib (plastic) | występ, żebro | |
+| Anaglyph 3D | anaglif 3D | |
+| suppressed (a feature) | wygaszony | |
+| pattern instance | kopia | |
+| helix, coil | helisa, zwój | |
+| replay (an import's history) | odtworzenie | |
+| counterbore, countersink, counterdrill | pogłębienie walcowe, pogłębienie stożkowe, wiercenie stopniowe | |
+| heat-set insert | wkładka wtapiana | |
+| nut pocket | gniazdo na nakrętkę | |
+| print bridging (of a hole) | mostkowanie | |
+| stair run, riser, tread | bieg, podstopnica, stopnica | |
+| prime tower (3D print) | wieża czyszcząca | |
+| key names | Shift, Ctrl, Alt, Enter | |
+| navigation bar, toolbar | pasek nawigacji, pasek narzędzi | |
+| node, twist (a flexible item laid through the model) | węzeł, skręcenie | |
+| gravity, let hang, keep shape (a hanging cable) | grawitacja, swobodny zwis, zachowaj kształt | |
+| setup (CAM) | zamocowanie | |
+| operation (CAM) | zabieg | |
+| toolpath | ścieżka narzędzia | |
+| stock (CAM) | półfabrykat | |
+| work zero, work offset | punkt zerowy przedmiotu, układ przedmiotu | |
+| machine (CNC) | maszyna | |
+| tool (CAM) | narzędzie | |
+| flute length | długość ostrzy | |
+| spindle | wrzeciono | |
+| feed | posuw | |
+| heights, depths (CAM) | wysokości, głębokości | |
+| entry (CAM) | wejście | |
+| holding tab | mostek mocujący | |
+| acknowledge (a warning) | potwierdzić | |
+| toolbar labels | etykiety paska narzędzi | |
+| Fill Hole, Bridge (Form) | Wypełnij otwór, Mostek | |
+| shared miter | wspólny ucios | |
+| rip (sheet metal) | rozcięcie | |
+| layout (toolbars and menus) | układ | |
+| along sketch lines (Build) | wzdłuż linii szkicu | |
+| second direction (sketch pattern) | drugi kierunek | |
+| Manage (the tab), other new tabs and groups | Zarządzaj | |
+| sheet process | proces arkuszowy | |
+| bend allowance, bend deduction | naddatek na gięcie, odliczenie na gięcie | |
+| crease (board) | big (bigowanie) | |
+| kerf (laser) | rzaz | |
+| finger joint | połączenie wczepowe | |
+| glue flap | zakładka do klejenia | |
+| die line | linia wykrojnika | |
+| block (sketch) | blok | |
+| Break, Split at Point, Blend Curve (sketch) | Przerwij, Podziel w punkcie, Krzywa przejściowa | |
+| Extend to Meet (sketch) | Wydłuż do przecięcia | |
+| Sheet Parts (the tab) | Części arkuszowe | |

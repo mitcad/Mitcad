@@ -20616,7 +20616,7 @@ or a language MitCad has, listed by its own name. **Deutsch** is German,
 **Français** is French, **Italiano** is Italian,
 **Suomi** is Finnish, **Español** is Spanish,
 **Português (Brasil)** is Brazilian Portuguese, **日本語** is Japanese,
-**Українська** is Ukrainian and
+**Українська** is Ukrainian, **Polski** is Polish and
 **简体中文** is Simplified Chinese. Automatic uses the system's first language if MitCad has it and
 otherwise uses English (a system in Portuguese of another region gets
 English).
@@ -20633,8 +20633,8 @@ of the model, for example the errors of a feature, show in the language
 too; the command line and the assistants read them in English.
 
 Use `--language en`, `--language de`, `--language es`, `--language fi`,
-`--language fr`, `--language it`, `--language ja`, `--language pt_BR`, `--language uk` or
-`--language zh_CN` to select a language for one run.
+`--language fr`, `--language it`, `--language ja`, `--language pl`, `--language pt_BR`,
+`--language uk` or `--language zh_CN` to select a language for one run.
 
 ### Cache of computed results
 
