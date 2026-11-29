@@ -11,8 +11,9 @@ environment before each build.
   Linux, a **Hyper-V VM** over SSH for Windows.
 - Linux host: any Ubuntu 24.04 container or VM; `install-packages.sh` and
   `setup-user.sh` work there. `install-packages.sh` also installs the
-  equivalent system packages on Arch Linux and its derivatives, but the
-  build environments below stay Ubuntu 24.04. A host with a newer system
+  equivalent system packages on Arch Linux and its derivatives, upgrading
+  the whole system (`pacman -Syu`) on the way, but the build environments
+  below stay Ubuntu 24.04. A host with a newer system
   builds releases in an Ubuntu 24.04 build root
   ([Linux on a newer host](#linux-on-a-newer-host)).
 - Mac host (Apple Silicon): a **macOS guest VM** over SSH for macOS
@@ -40,7 +41,7 @@ wsl -d mitcad-dev --cd "~/src/mitcad" -- bash -lc "cmake --preset dev && cmake -
 | Script (`tools/dev-env`) | Use |
 |---|---|
 | `sync-to-wsl.sh [distro] [dir]` | Mirrors tracked and non-ignored untracked files into the distro (default `mitcad-dev`, `~/src/mitcad`). Only files whose content differs are replaced and get the sync time, so switching branches rebuilds exactly what changed. Deletes removed files; keeps `build/` and `CMakeUserPresets.json`. |
-| `install-packages.sh` | System packages (compilers, CMake, Ninja, ccache, rsync, X11/OpenGL headers, gdb, Xvfb, xdotool, rsvg-convert, ImageMagick; mosquitto for the live updates' tests, its service disabled; libsecret's headers for QtKeychain and GNOME's keyring for the keychain's test; the system libraries CEF's runtime loads, for the web browser component). Run as root. Detects Ubuntu/Debian (`apt`) or Arch/Manjaro/Artix (`pacman`) from `/etc/os-release`. |
+| `install-packages.sh` | System packages (compilers, CMake, Ninja, ccache, rsync, X11/OpenGL headers, gdb, Xvfb, xdotool, rsvg-convert, ImageMagick; mosquitto for the live updates' tests, its service disabled; libsecret's headers for QtKeychain and GNOME's keyring for the keychain's test; the system libraries CEF's runtime loads, for the web browser component). Run as root. Detects Ubuntu/Debian (`apt`) or Arch/Manjaro/Artix (`pacman`) from `/etc/os-release`; the Arch path is a full system upgrade (`pacman -Syu`) as well. |
 | `setup-user.sh` | Pinned per-user toolchain: Rust from `rust-toolchain.toml`, cargo-deny, vcpkg at `vcpkg.json`'s `builtin-baseline`, Qt via aqtinstall, the pinned CEF distribution (`fetch-cef.sh`, `MITCAD_CEF_ROOT` in `~/.profile`; [the web browser component](#the-web-browser-component)), the render worker's Cycles with its CUDA device and Open Image Denoise (`build-cycles.sh --cuda`, once; `MITCAD_RENDER_CUDA=0` without CUDA); sets ccache's size limit to 20G where the user set none ([the compiler cache of the vcpkg ports](#the-compiler-cache-of-the-vcpkg-ports)); writes `CMakeUserPresets.json` (`dev` = Linux debug). Under WSLg sets `GALLIUM_DRIVER=d3d12`; `MITCAD_GPU_ADAPTER=NVIDIA` picks a GPU. |
 | `install-appimage-tools.sh` | AppImage tools into `~/appimage-tools` (`MITCAD_APPIMAGE_TOOLS`), see [below](#tools-downloaded-from-releases). |
 | `build-root.sh` | An Ubuntu 24.04 build root on a newer Linux host, entered with bubblewrap, see [below](#linux-on-a-newer-host). |

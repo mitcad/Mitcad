@@ -72,8 +72,10 @@ add_packages \
   libxkbcommon libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-image \
   xcb-util-keysyms xcb-util-renderutil libxcb fontconfig freetype2 dbus
 
+# The hidden-display UI tests take their screenshots with xwd (apt's
+# x11-apps, Arch's xorg-xwd).
 add_packages mesa-utils gdb xdotool xvfb x11-apps librsvg2-bin imagemagick \
-  -- mesa-utils gdb xdotool xorg-server-xvfb xorg-apps librsvg imagemagick
+  -- mesa-utils gdb xdotool xorg-server-xvfb xorg-xwd librsvg imagemagick
 
 # The MQTT broker of the live updates' tests (mitcad#89), a test tool: each
 # test starts its own on free ports, so the system service is not needed.
@@ -108,6 +110,17 @@ add_packages --no-recommends \
   nss nspr at-spi2-core libcups libxcomposite libxdamage libxfixes libxrandr libxtst \
   libxshmfence mesa libdrm pango cairo alsa-lib
 
+# The broker's system service must not stay enabled or running: the tests
+# start their own brokers. A failing install below would skip that under
+# set -e, so an EXIT trap disables it and exits with the status the failure
+# had, not the cleanup's.
+disable_mosquitto() {
+  local status=$?
+  systemctl disable --now mosquitto 2>/dev/null || true
+  exit "$status"
+}
+trap disable_mosquitto EXIT
+
 case "$PACKAGE_MANAGER" in
 apt)
   apt-get update -qq
@@ -117,12 +130,12 @@ apt)
   fi
   ;;
 pacman)
-  # --needed skips what is installed; --noconfirm selects every member of
-  # the base-devel and xorg-apps groups without prompting.
+  # -Syu is also a full system upgrade: it syncs and upgrades every installed
+  # package, which the apt path never does. --needed skips what is installed;
+  # --noconfirm selects every member of the base-devel group without
+  # prompting.
   pacman -Syu --noconfirm --needed "${PACMAN_PACKAGES[@]}"
   ;;
 esac
-
-systemctl disable --now mosquitto 2>/dev/null || true
 
 echo "System packages installed."

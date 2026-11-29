@@ -100,8 +100,9 @@ third-party code): [docs/development.md](docs/development.md).
 Requirements: GCC 13+ or Clang, CMake 3.25+, Ninja, Rust, vcpkg and Qt
 6.8+. On Ubuntu 24.04 the scripts install everything with pinned
 versions. `install-packages.sh` also installs the equivalent system
-packages on Arch Linux and its derivatives (CachyOS, Manjaro, Artix...); the rest of
-the setup follows the Ubuntu 24.04 path below:
+packages on Arch Linux and its derivatives (CachyOS, Manjaro, Artix...),
+upgrading the whole system (`pacman -Syu`) on the way; the rest of the
+setup follows the Ubuntu 24.04 path below:
 
 ```bash
 sudo tools/dev-env/install-packages.sh
