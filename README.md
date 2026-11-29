@@ -99,7 +99,9 @@ third-party code): [docs/development.md](docs/development.md).
 
 Requirements: GCC 13+ or Clang, CMake 3.25+, Ninja, Rust, vcpkg and Qt
 6.8+. On Ubuntu 24.04 the scripts install everything with pinned
-versions:
+versions. `install-packages.sh` also installs the equivalent system
+packages on Arch Linux and its derivatives (CachyOS, Manjaro, Artix...); the rest of
+the setup follows the Ubuntu 24.04 path below:
 
 ```bash
 sudo tools/dev-env/install-packages.sh
@@ -188,7 +190,7 @@ corpus setup: [docs/development.md](docs/development.md#the-check-script).
 ## Repository layout
 
 | Directory | Contents |
-|---|---|
+| --- | --- |
 | `core/model` | Rust model: document, timeline, features, sketches, naming, recompute, design file, JSON API ([commands.md](core/model-api/src/commands.md)) |
 | `core/solver` | 2D sketch constraint solver |
 | `core/vec3` | The `[f64; 3]` helpers shared by the model, the solver and the readers |
