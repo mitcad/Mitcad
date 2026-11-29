@@ -41,3 +41,5 @@ mod drawing_book_tests;
 // Parameters in a drawing's texts and title block, `{param:Name}`
 // (mitcad#2483).
 mod parameter_reference_tests;
+// A shaded view's faces in their bodies' colours (mitcad#2660).
+mod shaded_color_tests;

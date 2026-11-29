@@ -122,6 +122,10 @@ struct NativeMacTreeItem {
   bool checked = false;
   QString kind; // body, component, occurrence, feature, folder, ...
   bool editable = false;
+  // The name Rename (F2, the menus) starts with when it is not `title`
+  // (mitcad#2692): an occurrence row's component name as stored, `Bracket`
+  // on `Bracket:2`; empty: the title.
+  QString editTitle;
   bool canToggleVisibility = false;
   bool visible = true;
   bool hasVisibility = false;

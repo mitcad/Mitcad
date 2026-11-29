@@ -3,15 +3,15 @@
 # started with --language xx: every text marked ([…]), a third longer and
 # accented. The tabs show it, no group caption is cut (expect-ribbon-labels
 # checks each caption's width), and the command search finds a command by
-# its English name.
-# Run by tools/ui-language-test.sh.
+# its English name. The longer text also fits a panel and dialog, and the
+# preferences show the full language choice and its wrapped note.
 expect-ever '^Language: xx [(]--language[)]$' 30
 wait-idle
 expect-ribbon-labels '[Štárt ··]' '[Šólíd ··]' '[Šúrfáçé ··]' '[Šhéét Pártš ···]' '[Búíld ··]' '[3D Príñt ··]' '[Lášér ··]' '[ÇÑÇ ··]' '[Máñágé ··]'
 command tools.search
 focus-widget commandSearchInput
-type preferences
-expect-command-search preferences tools.preferences
+type fit
+expect-command-search fit view.fit
 key Escape
 focus-main
 
@@ -21,3 +21,23 @@ focus-main
 wait-idle
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error \[[^]F]+\]$' 10
+
+command solid.box
+wait-idle
+expect-interface-size any
+key Escape
+focus-main
+wait-idle
+
+command solid.appearances
+focus-dialog '^\[Åppéáráñçéš ···\]$'
+expect-dialog-fits
+button '^(Close|\[Çlóšé ··\])$'
+focus-main
+
+command tools.preferences
+focus-dialog '^\[(Préféréñçéš ···|Šéttíñgš ··)\]$'
+qt-choice preferencesLanguage '[Åútómátíç ···]'
+expect-widget-property preferencesLanguage currentText '[Åútómátíç ···]'
+expect-widget-whole preferencesLanguage
+expect-widget-whole preferencesLanguageNote

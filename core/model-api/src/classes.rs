@@ -618,6 +618,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // part that replaces; another component of the design reads nothing
     // (`command_class_with`).
     ("replace_component", FileIo),
+    // A fit point spline's tangent handle (mitcad#2627).
+    ("sketch.set_spline_tangent", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -958,6 +960,14 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // Gear Drive's values and the drive a component is (mitcad#2608).
     ("gear_drive_values", Model),
     ("gear_drive", Model),
+    // Accessibility Analysis (mitcad#2638).
+    ("accessibility_analysis", Model),
+    // Thickness Analysis (mitcad#2639).
+    ("thickness_analysis", Model),
+    // A Midsurface's patches with their walls' thicknesses (mitcad#2643).
+    ("midsurface_patches", Model),
+    // The design's welds (mitcad#2644).
+    ("welds", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

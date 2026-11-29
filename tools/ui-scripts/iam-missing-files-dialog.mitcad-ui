@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# The Missing Files dialog (mitcad#2658), run 2 of the missing files test:
+# File > Import of the test project's top.iam into the empty design
+# (test_exchange --write-iam): Import Assembly as asked, then the Missing
+# Files dialog lists missing.ipt with the occurrence that uses it. Skip
+# marks it skipped; Browse... chooses the part renamed out of the project
+# (moved/renamed/bracket.ipt); Skip again drops that choice; Search
+# Folder... of moved/ finds moved/library/missing.ipt by name; Import
+# imports with it, the part found in the searched folder, which is
+# remembered.
+# Run by tools/ui-iam-missing-files-test.sh (Linux),
+# tools/ui-windows-iam-missing-files-test.ps1 (Windows) and
+# tools/ui-macos-iam-missing-files-test.sh (macOS), with MITCAD_TEST_WORK
+# the folder of iam/ and moved/ (forward slashes). ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/iam/top.iam"
+sleep 300
+key Return
+wait-log '^Import Assembly dialog opened: top\.iam, ' 60
+focus-dialog '^Import Assembly$' 20
+key Return
+wait-log '^Missing Files dialog opened: top\.iam, 1 missing: missing\.ipt$' 120
+focus-dialog '^Missing Files$' 20
+
+# Skip, then Browse... chooses a file of another name.
+mark
+button '^Skip$' missingFileSkip0
+wait-log '^Missing Files: skipped missing\.ipt$' 10
+button '^Browse' missingFileBrowse0
+focus-dialog '^Find missing\.ipt$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved/renamed/bracket.ipt"
+sleep 300
+key Return
+wait-log '^Missing Files: chose bracket\.ipt for missing\.ipt$' 20
+
+# Skip again, then Search Folder... finds it by its name.
+focus-dialog '^Missing Files$' 20
+mark
+button '^Skip$' missingFileSkip0
+wait-log '^Missing Files: skipped missing\.ipt$' 10
+button '^Search Folder' missingFilesSearch
+focus-dialog '^Search Folder$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved"
+sleep 300
+key Return
+wait-log '^Missing Files: searched .*/moved: 1 found \(missing\.ipt\)$' 30
+
+# Import: the part found in the searched folder comes in.
+focus-dialog '^Missing Files$' 20
+mark
+button '^Import$'
+wait-log '^Missing Files: import of top\.iam: 0 chosen, 1 found by search, 0 skipped, 0 missing \(missing\.ipt found missing\.ipt\)$' 20
+wait-log '^Import report verdict: top\.iam: ' 300
+expect-log '^Import report part: missing\.ipt: '
+expect-no-log '^Import report verdict: top\.iam: error: '
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

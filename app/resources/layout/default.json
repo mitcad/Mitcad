@@ -38,6 +38,7 @@
             },
             "solid.mirror",
             {"command": "surface.thicken", "repeat": true},
+            {"command": "surface.midsurface", "repeat": true},
             "solid.boundary_fill",
             "-",
             {
@@ -52,7 +53,7 @@
             "-",
             {
               "submenu": "Machine Elements",
-              "entries": ["solid.gear", "solid.gear_pair", "solid.pulley", "solid.belt_drive", "solid.bearing"]
+              "entries": ["solid.gear", "solid.gear_pair", "solid.pulley", "solid.belt_drive", "solid.bearing", "solid.shaft_spline"]
             }
           ]
         },
@@ -163,6 +164,8 @@
             "inspect.min_radius",
             "inspect.continuity_analysis",
             "inspect.minimum_distance",
+            "inspect.accessibility_analysis",
+            "inspect.thickness_analysis",
             "inspect.zebra",
             "inspect.curvature_map",
             "inspect.isocurve_analysis",
@@ -218,7 +221,8 @@
             "surface.boundary",
             "surface.blend",
             "-",
-            "surface.offset"
+            "surface.offset",
+            "surface.midsurface"
           ]
         },
         {
@@ -408,6 +412,7 @@
             {"command": "build.connector", "button": true},
             {"command": "build.fasteners", "button": true},
             {"command": "build.joint", "button": true},
+            {"command": "build.weld", "button": true},
             "build.swap_fastener"
           ]
         },
@@ -428,7 +433,8 @@
           "group": "OUTPUT",
           "entries": [
             {"command": "build.cut_list", "button": true},
-            {"command": "build.parts_list", "button": true}
+            {"command": "build.parts_list", "button": true},
+            {"command": "build.welds", "button": true}
           ]
         }
       ]

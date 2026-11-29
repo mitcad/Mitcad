@@ -46,6 +46,31 @@ Four faults:
   case only they are the start elements. Only fillets and chamfers put
   surfaces into the data structure.
 
+mitcad#2666, the same family: a boss of radius 5 under a spherical cap of
+radius 10 through its rim (the sphere's centre on the boss's axis), the
+rim rounded with 5. The ball's centre is on the axis and it touches the cap
+only at the cap's point on the axis. OCCT failed it; MitCad built it 0.1 %
+smaller with a disc of the cap left at that point.
+
+- ChFi3d_KParticular sent the cylinder/sphere pair to the walk, which
+  failed in ChFi3d_Builder::StartSol: at every one of its eleven tries the
+  first section's contact on the cap is the cap's pole, a point on the
+  face's degenerate edge (classified ON) where the parameters' derivative
+  along u vanishes and the blend's system is singular ("StartSol echec").
+  A whole rim (ChFi3d_SpineWholeCircle) between a cylinder of the ball's
+  radius and a sphere whose centre is on the cylinder's axis, the ball on
+  the axis's side of the cylinder (a convex rim with the material inside
+  it, or a concave one of a bore), is now an analytic blend.
+- ChFiKPart_IsCoaxialSpherePair and ChFiKPart_MakeFilletCoaxialPole (in
+  ChFiKPart_ComputeData_FilCoaxial): the ball's centre on the axis at the
+  radius from the cylinder's profile and at the sphere's radius plus or
+  minus the ball's from the sphere's centre (the nearer of the two points
+  to the centre the profiles' tangents give); the blend is the ball's
+  sphere, its contact on the cylinder the circle at its centre's height,
+  its contact on the sphere the sphere's point on the axis (no curve, its
+  2d point on the face), as the plane/cylinder sphere has it on a plane.
+  The sphere's face closes to that point and is taken away.
+
 Upstream: new.
 
 The patch's test and its before/after proof:
@@ -83,7 +108,7 @@ index a8c5c95b..145051b2 100644
      }
    }
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
-index a1003dc7..eadcf52b 100644
+index a1003dc7..9ff2e074 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
 @@ -716,6 +716,32 @@ GeomAbs_Shape ChFi3d_evalconti(const TopoDS_Edge& /*E*/,
@@ -119,7 +144,44 @@ index a1003dc7..eadcf52b 100644
  // modified by NIZNHY-PKV Wed Dec 15 11:22:35 2010f
  //=================================================================================================
  
-@@ -811,7 +837,7 @@ bool ChFi3d_KParticular(const occ::handle<ChFiDS_Spine>& Spine,
+@@ -754,6 +780,36 @@ bool ChFi3d_KParticular(const occ::handle<ChFiDS_Spine>& Spine,
+       {
+         return bRet;
+       }
++      // A whole rim between a cylinder of the ball's radius and a sphere
++      // about its axis, the ball on the axis's side of the cylinder (a
++      // boss's convex rim, a bore's concave one): the ball's centre on the
++      // axis, its contact on the sphere the sphere's point on the axis, the
++      // sphere's face closed to it (mitcad#2666). The walk cannot start
++      // there: that point is a pole of the face, on its degenerate edge,
++      // where the blend's equations are singular.
++      if (aC.GetType() == GeomAbs_Circle && ChFiKPart_IsCoaxialSpherePair(S1, S2, aC.Circle()))
++      {
++        const BRepAdaptor_Surface& aCylS = S1.GetType() == GeomAbs_Cylinder ? S1 : S2;
++        if (aCylS.GetType() == GeomAbs_Cylinder)
++        {
++          const gp_Cylinder aCyl     = aCylS.Cylinder();
++          bool              aOutward = aCyl.Position().Direct();
++          if (aCylS.Face().Orientation() == TopAbs_REVERSED)
++          {
++            aOutward = !aOutward;
++          }
++          if (std::abs(aCyl.Radius() - fs->Radius(IE)) <= 1.e-6
++              && ChFi3d_SpineWholeCircle(Spine, aCyl.Axis(), aCyl.Radius()))
++          {
++            const ChFiDS_TypeOfConcavity aType =
++              ChFi3d::DefineConnectType(Spine->Edges(IE), S1.Face(), S2.Face(), 1.e-5, false);
++            if ((aOutward && aType == ChFiDS_Convex) || (!aOutward && aType == ChFiDS_Concave))
++            {
++              return bRet;
++            }
++          }
++        }
++      }
+     }
+     return !bRet;
+   }
+@@ -811,7 +867,7 @@ bool ChFi3d_KParticular(const occ::handle<ChFiDS_Spine>& Spine,
            && ChFi3d::DefineConnectType(Spine->Edges(IE), aS1.Face(), aS2.Face(), 1.e-5, false)
                 == ChFiDS_Convex)
        {
@@ -128,7 +190,7 @@ index a1003dc7..eadcf52b 100644
        }
        return bRet;
      }
-@@ -3982,16 +4008,25 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+@@ -3982,16 +4038,25 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
        gp_Vec       aT;
        C->D1(aTm, aPm, aT);
        const ChFiDS_FaceInterference& FIo = Fd->Interference(3 - ons);
@@ -157,7 +219,7 @@ index a1003dc7..eadcf52b 100644
        {
          const double                fo = std::min(FIo.FirstParameter(), FIo.LastParameter());
          const double                lo = std::max(FIo.FirstParameter(), FIo.LastParameter());
-@@ -4447,6 +4482,58 @@ static bool PartSection(const TopOpeBRepDS_DataStructure&
+@@ -4447,6 +4512,58 @@ static bool PartSection(const TopOpeBRepDS_DataStructure&
    return true;
  }
  
@@ -216,7 +278,7 @@ index a1003dc7..eadcf52b 100644
  // The parameters on surface S of point P, in the periods nearest to Near.
  static gp_Pnt2d ParametersNear(const occ::handle<Geom_Surface>& S, const gp_Pnt& P, const gp_Pnt2d& Near)
  {
-@@ -4825,7 +4912,33 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+@@ -4825,7 +4942,33 @@ void ChFi3d_FilDS(const int                         SolidIndex,
      const bool aPointOn1 = Ishape2 != 0 && Fd->IsOnCurve1() && !Fd->IsOnCurve2()
                             && V1.Point().Distance(V3.Point()) <= Precision::Confusion()
                             && V2.Point().Distance(V4.Point()) > 10. * Precision::Confusion();
@@ -251,3 +313,357 @@ index a1003dc7..eadcf52b 100644
      {
        if (Ishape1 > 0)
        {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx
+index 48c3e0db..cd91e6ff 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx
+@@ -220,6 +220,21 @@ bool ChFiKPart_ComputeData::Compute(TopOpeBRepDS_DataStructure&           DStr,
+                                            Wref,
+                                            OrFace1);
+     }
++    else if (ctyp == GeomAbs_Circle && ChFiKPart_IsCoaxialSpherePair(*S1, *S2, Spine->Circle()))
++    {
++      // (A whole rim between a cylinder and a sphere about its axis, the
++      // ball's centre on the axis: ChFi3d_KParticular.)
++      surfok = ChFiKPart_MakeFilletCoaxialPole(DStr,
++                                               Data,
++                                               *S1,
++                                               *S2,
++                                               Or1,
++                                               Or2,
++                                               Radius,
++                                               Spine->Circle(),
++                                               Wref,
++                                               OrFace1);
++    }
+     else
+     {
+       throw Standard_NotImplemented("particular case not written");
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.cxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.cxx
+index 6324b73e..af2bd2c9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.cxx
+@@ -14,6 +14,7 @@
+ #include <ElSLib.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom_Circle.hxx>
++#include <Geom_SphericalSurface.hxx>
+ #include <Geom_ToroidalSurface.hxx>
+ #include <gp.hxx>
+ #include <gp_Ax2.hxx>
+@@ -24,6 +25,7 @@
+ #include <gp_Lin.hxx>
+ #include <gp_Lin2d.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Sphere.hxx>
+ #include <gp_Vec.hxx>
+ #include <Precision.hxx>
+ #include <TopOpeBRepDS_DataStructure.hxx>
+@@ -314,3 +316,274 @@ bool ChFiKPart_MakeFilletCoaxial(TopOpeBRepDS_DataStructure&         DStr,
+   }
+   return true;
+ }
++
++//=================================================================================================
++
++bool ChFiKPart_IsCoaxialSpherePair(const Adaptor3d_Surface& S1,
++                                   const Adaptor3d_Surface& S2,
++                                   const gp_Circ&           Spine)
++{
++  const bool aSph1 = S1.GetType() == GeomAbs_Sphere;
++  const bool aSph2 = S2.GetType() == GeomAbs_Sphere;
++  if (aSph1 == aSph2)
++  {
++    return false;
++  }
++  gp_Ax1 anAxis;
++  if (!revolutionAxis(aSph1 ? S2 : S1, anAxis))
++  {
++    return false;
++  }
++  const double aTolA = Precision::Angular();
++  const double aTol  = Precision::Confusion();
++  const gp_Lin aLin(anAxis);
++  return aLin.Distance((aSph1 ? S1 : S2).Sphere().Location()) <= aTol && anAxis.IsParallel(Spine.Axis(), aTolA)
++         && aLin.Distance(Spine.Location()) <= aTol;
++}
++
++namespace
++{
++// The unit normal of a sphere, a cylinder or a cone at its point P, the
++// way its parameters give it (dP/du ^ dP/dv); false where it has none.
++bool naturalNormal(const Adaptor3d_Surface& S, const gp_Pnt& P, gp_Vec& N)
++{
++  if (S.GetType() == GeomAbs_Sphere)
++  {
++    const gp_Sphere aSph = S.Sphere();
++    N                    = gp_Vec(aSph.Location(), P);
++    if (N.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    N.Normalize();
++    if (!aSph.Position().Direct())
++    {
++      N.Reverse();
++    }
++    return true;
++  }
++  double u = 0., v = 0.;
++  gp_Vec du, dv;
++  revolutionD1(S, P, u, v, du, dv);
++  N = du.Crossed(dv);
++  if (N.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  N.Normalize();
++  return true;
++}
++} // namespace
++
++//=======================================================================
++// function : ChFiKPart_MakeFilletCoaxialPole
++// purpose  : The ball's centre C on the common axis, at the radius from the
++//            straight profile of the cylinder or the cone (along its normal
++//            towards the ball) and at the sphere's radius plus or minus the
++//            ball's from the sphere's centre (plus where the ball is outside
++//            the sphere): of the two such points on the axis the one nearest
++//            the centre that the profiles' tangents at the spine's point
++//            give. The fillet is the ball's sphere; its contact on the
++//            sphere the point of the sphere on the axis, where the sphere's
++//            face closes. Its parameters as the plane/cylinder sphere's
++//            (ChFiKPart_ComputeData_FilPlnCyl): u along the spine, the
++//            section from the contact on S1 to the one on S2 with v rising,
++//            the point contact at a pole of the ball's sphere.
++//=======================================================================
++
++bool ChFiKPart_MakeFilletCoaxialPole(TopOpeBRepDS_DataStructure&         DStr,
++                                     const occ::handle<ChFiDS_SurfData>& Data,
++                                     const Adaptor3d_Surface&            S1,
++                                     const Adaptor3d_Surface&            S2,
++                                     const TopAbs_Orientation            Or1,
++                                     const TopAbs_Orientation            Or2,
++                                     const double                        Radius,
++                                     const gp_Circ&                      Spine,
++                                     const double                        First,
++                                     const TopAbs_Orientation            OrFace1)
++{
++  if (!ChFiKPart_IsCoaxialSpherePair(S1, S2, Spine))
++  {
++    return false;
++  }
++  // (The ball's centre on the axis within the tolerance ChFi3d_KParticular
++  // takes the radius with.)
++  const double             aTol = 1.e-6;
++  const int                iSph = S1.GetType() == GeomAbs_Sphere ? 0 : 1;
++  const int                iRev = 1 - iSph;
++  const Adaptor3d_Surface* S[2]  = {&S1, &S2};
++  const TopAbs_Orientation Or[2] = {Or1, Or2};
++  gp_Ax1                   anAxis;
++  if (!revolutionAxis(*S[iRev], anAxis))
++  {
++    return false;
++  }
++  const gp_Sphere aSph = S[iSph]->Sphere();
++  const gp_Pnt    O    = anAxis.Location();
++  const gp_Dir    D    = anAxis.Direction();
++
++  gp_Pnt PtSp;
++  gp_Vec DSp;
++  ElCLib::D1(First, Spine, PtSp, DSp);
++  const gp_Dir Dy(DSp);
++  const gp_Vec OE(O, PtSp);
++  const double zE   = OE.Dot(gp_Vec(D));
++  const gp_Vec aRad = OE - gp_Vec(D) * zE;
++  const double rhoE = aRad.Magnitude();
++  if (rhoE <= Precision::Confusion())
++  {
++    return false;
++  }
++  const gp_Dir Dx(aRad);
++
++  // The normals towards the ball at the spine's point.
++  gp_Vec N[2];
++  for (int i = 0; i < 2; i++)
++  {
++    if (!naturalNormal(*S[i], PtSp, N[i]))
++    {
++      return false;
++    }
++    if (Or[i] == TopAbs_REVERSED)
++    {
++      N[i].Reverse();
++    }
++  }
++  // The centre that the profiles' tangent lines give.
++  const double ax0 = N[0].Dot(gp_Vec(Dx)), ay0 = N[0].Dot(gp_Vec(D));
++  const double ax1 = N[1].Dot(gp_Vec(Dx)), ay1 = N[1].Dot(gp_Vec(D));
++  const double det = ax0 * ay1 - ay0 * ax1;
++  if (std::abs(det) <= 1.e-9)
++  {
++    return false;
++  }
++  const double zLin = zE + Radius * (ax0 - ax1) / det;
++
++  // The points of the axis at the sphere's radius plus or minus the ball's
++  // from its centre.
++  const double aOut = N[iSph].Dot(gp_Vec(aSph.Location(), PtSp)) > 0. ? 1. : -1.;
++  const double aDist = aSph.Radius() + aOut * Radius;
++  if (aDist <= Precision::Confusion())
++  {
++    return false;
++  }
++  const double zS = gp_Vec(O, aSph.Location()).Dot(gp_Vec(D));
++  const double zC = std::abs(zS + aDist - zLin) <= std::abs(zS - aDist - zLin) ? zS + aDist : zS - aDist;
++  const gp_Pnt C  = O.Translated(gp_Vec(D) * zC);
++  // At the radius from the cylinder's or the cone's profile, on the side of
++  // its axis.
++  if (N[iRev].Dot(gp_Vec(Dx)) >= 0. || std::abs(N[iRev].Dot(gp_Vec(PtSp, C)) - Radius) > aTol)
++  {
++    return false;
++  }
++
++  gp_Pnt P[2];
++  P[iRev] = C.Translated(-N[iRev] * Radius);
++  P[iSph] = aSph.Location().Translated(gp_Vec(aSph.Location(), C).Normalized() * aSph.Radius());
++
++  // The ball's sphere, its pole at the point contact on S2 (v = pi/2) or on
++  // S1 (v = -pi/2); its Y along the spine.
++  gp_Dir Dz(gp_Vec(C, P[iSph]));
++  if (iSph == 0)
++  {
++    Dz.Reverse();
++  }
++  if (Dz.IsParallel(Dx, Precision::Angular()))
++  {
++    return false;
++  }
++  gp_Ax3 FilAx3(C, Dz, Dx);
++  if (FilAx3.YDirection().Dot(Dy) <= 0.)
++  {
++    FilAx3.YReverse();
++  }
++  occ::handle<Geom_SphericalSurface> gsph = new Geom_SphericalSurface(FilAx3, Radius);
++  Data->ChangeSurf(ChFiKPart_IndexSurfaceInDS(gsph, DStr));
++  const double aFilSense = FilAx3.Direct() ? 1. : -1.;
++
++  double v[2];
++  {
++    double u = 0.;
++    ElSLib::SphereParameters(FilAx3, Radius, P[iRev], u, v[iRev]);
++    v[iSph] = iSph == 1 ? M_PI / 2 : -M_PI / 2;
++  }
++  if (v[0] >= v[1])
++  {
++    return false;
++  }
++
++  gp_Ax2 circAx2 = FilAx3.Ax2();
++  for (int i = 0; i < 2; i++)
++  {
++    const gp_Vec norFil = gp_Vec(C, P[i]).Normalized() * aFilSense;
++    gp_Vec       norS;
++    if (!naturalNormal(*S[i], P[i], norS))
++    {
++      return false;
++    }
++    occ::handle<Geom2d_Line> GLin2dFil = new Geom2d_Line(gp_Lin2d(gp_Pnt2d(0., v[i]), gp::DX2d()));
++    occ::handle<Geom2d_Line> GLin2dS;
++    occ::handle<Geom_Circle> GCirc;
++    if (i == iRev)
++    {
++      double us = 0., vs = 0.;
++      gp_Vec dus, dvs;
++      revolutionD1(*S[i], P[i], us, vs, dus, dvs);
++      const bool reversed = dus.Dot(gp_Vec(Dy)) < 0.;
++      us = uInRange(us, S[i]->FirstUParameter(), S[i]->LastUParameter(), reversed);
++      gp_Dir2d d2dS = gp::DX2d();
++      if (reversed)
++      {
++        d2dS.Reverse();
++      }
++      GLin2dS = new Geom2d_Line(gp_Lin2d(gp_Pnt2d(us, vs), d2dS));
++
++      const gp_Vec OP(O, P[i]);
++      const double zP = OP.Dot(gp_Vec(D));
++      circAx2.SetLocation(O.Translated(gp_Vec(D) * zP));
++      GCirc = new Geom_Circle(gp_Circ(circAx2, (OP - gp_Vec(D) * zP).Magnitude()));
++    }
++    else
++    {
++      // (The point contact: no curve, its point on the face.)
++      double us = 0., vs = 0.;
++      ElSLib::Parameters(aSph, P[i], us, vs);
++      us = uInRange(us, S[i]->FirstUParameter(), S[i]->LastUParameter(), false);
++      const gp_Pnt2d p2d(us, vs), pbid;
++      if (i == 0)
++      {
++        Data->Set2dPoints(p2d, p2d, pbid, pbid);
++      }
++      else
++      {
++        Data->Set2dPoints(pbid, pbid, p2d, p2d);
++      }
++    }
++
++    if (i == 0)
++    {
++      // The fillet's orientation: its normal along the face's outward
++      // normal at the contact.
++      gp_Vec Df = norS;
++      if (OrFace1 == TopAbs_REVERSED)
++      {
++        Df.Reverse();
++      }
++      Data->ChangeOrientation() = norFil.Dot(Df) <= 0. ? TopAbs_REVERSED : TopAbs_FORWARD;
++      const TopAbs_Orientation trans = norFil.Dot(norS) <= 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++      Data->ChangeInterferenceOnS1().SetInterference(ChFiKPart_IndexCurveInDS(GCirc, DStr),
++                                                     trans,
++                                                     GLin2dS,
++                                                     GLin2dFil);
++    }
++    else
++    {
++      const TopAbs_Orientation trans = norFil.Dot(norS) <= 0. ? TopAbs_REVERSED : TopAbs_FORWARD;
++      Data->ChangeInterferenceOnS2().SetInterference(ChFiKPart_IndexCurveInDS(GCirc, DStr),
++                                                     trans,
++                                                     GLin2dS,
++                                                     GLin2dFil);
++    }
++  }
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.hxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.hxx
+index b34d6ff6..1f68b687 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_FilCoaxial.hxx
+@@ -37,4 +37,28 @@ bool ChFiKPart_MakeFilletCoaxial(TopOpeBRepDS_DataStructure&         DStr,
+                                  const double                        First,
+                                  const TopAbs_Orientation            OrFace1);
+ 
++//! Whether one surface is a sphere and the other a cylinder or a cone
++//! whose axis passes through the sphere's centre, and the circle lies
++//! about that axis.
++bool ChFiKPart_IsCoaxialSpherePair(const Adaptor3d_Surface& S1,
++                                   const Adaptor3d_Surface& S2,
++                                   const gp_Circ&           Spine);
++
++//! The fillet of a whole circle between a sphere and a cylinder or a cone
++//! about one axis (ChFiKPart_IsCoaxialSpherePair) where the ball's centre
++//! lies on the axis: the ball's sphere, its contact on the cylinder or the
++//! cone the circle at its centre's height, its contact on the sphere the
++//! point on the axis (the sphere's face closed to that point). False where
++//! the ball's centre is off the axis.
++bool ChFiKPart_MakeFilletCoaxialPole(TopOpeBRepDS_DataStructure&         DStr,
++                                     const occ::handle<ChFiDS_SurfData>& Data,
++                                     const Adaptor3d_Surface&            S1,
++                                     const Adaptor3d_Surface&            S2,
++                                     const TopAbs_Orientation            Or1,
++                                     const TopAbs_Orientation            Or2,
++                                     const double                        Radius,
++                                     const gp_Circ&                      Spine,
++                                     const double                        First,
++                                     const TopAbs_Orientation            OrFace1);
++
+ #endif

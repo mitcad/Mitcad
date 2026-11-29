@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Weld (mitcad#2644; app/COMMANDS.md "Weld" and "Welds"), the shared input
+# script of tools/ui-weld-test.sh (Linux), tools/ui-windows-weld-test.ps1
+# (Windows) and tools/ui-macos-weld-test.sh (macOS), on weld.json saved as
+# weld.mitcad in the work folder: a tee, the wall Body1 (F1.b0) and the
+# stem Body2 (F2.b0) standing on it. ASCII only: the Windows runner copies
+# it as ASCII.
+#   1. Build > Weld, Type Fillet as it comes: the stem picked as the Part,
+#      the wall as the Other Part, no joint edges (the joint's own), Leg
+#      5 mm, Process 135. OK: Weld1 (F3); its bead, a body of its own
+#      (F3.b0), along both of the stem's upright edges on the wall: two
+#      triangles of half 5 squared, 100 long, 2500 mm3. The parts stay as
+#      they were.
+#   2. Build > Welds: the Welds tab lists Weld1, a fillet, 2 welds, 200 mm
+#      long, 2500 mm3 of steel filler (0.020 kg), and the total. Closed.
+#   3. Weld1 edited to Intermittent (Weld Length 50, Pitch 100 as they
+#      come): one weld 50 long in the middle of each edge, 1250 mm3.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. A fillet weld between the tee's plates.
+mark
+command build.weld
+wait-log '^Command Weld started' 30
+wait-idle 30
+# The panel's pick places: the body's centre seen from the view lies
+# behind the wall.
+click-pick 'body F2[.]b0/ at '
+wait-log '^Weld Part: 1 body [[]body F2[.]b0[]]' 20
+wait-idle 30
+# The Leg as it comes (5 mm): the preview comes with the second pick.
+mark
+click-pick 'body F1[.]b0/ at '
+wait-log '^Weld Other Part: 1 body [[]body F1[.]b0[]]' 20
+wait-log '^Preview Weld: ok' 60
+wait-idle 30
+type-in '^Panel Weld input process at ' '135'
+wait-idle 30
+screenshot-view '${MITCAD_TEST_WORK}/weld-fillet.png'
+mark
+button '^OK$'
+wait-log '^Added weld [(]Fillet[)]' 60
+wait-idle 60
+capture bead 'New body \S+ [(]F3[.]b0[)]: volume ([0-9.]+) mm3' 30
+expect-near ${bead} 2500 1e-6 0.01
+wait-log '^Timeline Weld1 at ' 30
+
+# --- 2. The Welds list.
+mark
+command build.welds
+focus-dialog '^Welds$'
+wait-log '^Welds row: Weld1: Fillet, Solid, 5[.]0 mm, 2 weld[(]s[)], 200[.]0 mm, 0[.]020 kg$' 30
+expect-log '^Welds row: Total: '
+expect-log '^Welds list: 1 weld[(]s[)]$'
+key Escape
+expect-dialog-gone '^Welds$'
+focus-main
+wait-idle 30
+
+# --- 3. Edited to intermittent welds.
+mark
+dblclick-logged '^Timeline Weld1 at '
+wait-log '^Editing F3 with Weld' 30
+wait-idle 30
+mark
+click-logged '^Panel Weld input intermittent at '
+wait-log '^Preview Weld: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 60
+capture shorter 'Body \S+ [(]F3[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${shorter} 1250 1e-6 0.01
+expect-never 'Recompute failed|TestDriver: FAIL'

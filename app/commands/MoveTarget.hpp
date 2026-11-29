@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The component a Move/Copy of components works in (mitcad#2302): a
-// component picked by its browser row deeper than the move's component
-// (the active one) moves in its own parent component, where the model
-// lets a `move_occurrence` move it; and the occurrence of that component
-// whose placement is the move's frame. Plain Qt Core on the `components`
-// query's occurrence tree (`occurrences`: nodes with `uid`, `component`,
-// `world` and `children`), so that it is tested without a model.
+// A component move belongs to the picked occurrence's parent when the
+// parent is the active component, below it, or above it (mitcad#2302,
+// mitcad#2724). The parent's occurrence on the picked path is its frame.
+// Plain Qt Core on the `components` query's occurrence tree (`occurrences`:
+// nodes with `uid`, `component`, `world` and `children`).
 
 #include <optional>
 
@@ -36,13 +34,9 @@ int occurrenceCountOf(const QJsonArray& tree, const QString& component);
 
 // Where a Move/Copy of the occurrences at `paths` works, `home` being the
 // component it starts in (the active one):
-// - an occurrence placed directly in `home` moves there;
-// - one whose path passes through `home` deeper (a component picked by its
-//   browser row inside a sub-assembly) moves in the component it is
-//   placed in, its parent: `component` is that parent, `parentPath` the
-//   occurrence of the parent on the picked path;
-// - one whose path does not pass through `home` stays with `home` (the
-//   model then says why it cannot move it).
+// `component` is the parent and `parentPath` is its occurrence on the picked
+// path when that path passes through `home` or the parent contains `home`.
+// Invalid paths and other branches stay with `home` for the model to reject.
 // `mixed`: the occurrences need different components, which one feature
 // cannot move.
 struct MoveTarget {

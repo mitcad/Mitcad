@@ -213,6 +213,14 @@ enum class ColorRole {
   // The uncut stock's outline (mitcad#2569): readable on light and dark
   // view backgrounds, in the stock's own grey.
   CamStockEdge,
+  // Thickness Analysis (mitcad#2639): the colour scale from the thinnest
+  // wall to the thickest (light teal, blue, indigo) and the walls over the
+  // maximum (orange; those under the minimum are PrintThin's). With the
+  // legend; the same on either background (baked into what is drawn).
+  ThicknessLow,
+  ThicknessMiddle,
+  ThicknessHigh,
+  ThicknessOver,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.

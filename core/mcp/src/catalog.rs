@@ -204,7 +204,10 @@ const EXPORT_3MF: &str = "3MF for a slicer: plates writes the design's print pla
 const EXPORT_RESULT: &str = "Result: the export command's (plates with each plate's path, origin, bed and warnings, and files).";
 
 /// model_render's overlay in its description (mitcad#1488).
-const RENDER_OVERLAY: &str = "overlay draws what Print Analysis' functions find over the bodies, with a summary per body in the result's overlay: overhang (angle, up), thickness (walls under minimum), draft (angle, pull) or failed (the bodies failed features read); a name or {type, ...}; fast quality only.";
+/// Each type's settings are in the overlay field's schema, a thickness
+/// analysis' in commands.md "Thickness analysis" (mitcad#2639): the
+/// description stays within `DESCRIPTION_CHARS`.
+const RENDER_OVERLAY: &str = "overlay draws what Print Analysis' functions find over the bodies, summarized per body in the result's overlay: overhang, thickness (thin walls), draft, failed (what failed features read) or thickness_analysis (walls on a color scale); a name or {type, ...}; fast quality only.";
 
 /// model_render's overlay (mitcad#1488): what Print Analysis' functions
 /// find, drawn over the bodies, with its summary in the result.
@@ -220,13 +223,14 @@ fn with_overlay(mut tool: Value) -> Value {
             json!({
                 "type": ["string", "object"],
                 "minLength": 1,
-                "maxLength": 16,
-                "description": "overhang, thickness, draft or failed, or {\"type\": one of them, with its settings and color \"#rrggbb\"}",
+                "maxLength": 18,
+                "description": "overhang, thickness, draft, failed or thickness_analysis, or {\"type\": one of them, with its settings and color \"#rrggbb\"}",
                 "properties": {
-                    "type": {"type": "string", "enum": ["overhang", "thickness", "draft", "failed"]},
+                    "type": {"type": "string", "enum": ["overhang", "thickness", "draft", "failed", "thickness_analysis"]},
                     "angle": {"type": "number", "minimum": 0, "maximum": 90, "description": "overhang: degrees from the vertical (default 45); draft: the least draft in degrees (default 1)"},
                     "up": direction("overhang: printed with this direction up (default: the body's print bed face, else +Z)"),
-                    "minimum": {"type": "number", "minimum": 0, "description": "thickness: the thinnest wall in mm (default 0.8)"},
+                    "minimum": {"type": "number", "minimum": 0, "description": "thickness, thickness_analysis: the thinnest wall in mm (default 0.8; thickness_analysis: the Plastic Rules' min_thickness first)"},
+                    "maximum": {"type": "number", "minimum": 0, "description": "thickness_analysis: the thickest wall in mm (default: the Plastic Rules' max_thickness, else none)"},
                     "pull": direction("draft: the mold's pull direction (default +Z)"),
                     "color": {"type": "string", "minLength": 7, "maxLength": 7, "description": "#rrggbb"}
                 },

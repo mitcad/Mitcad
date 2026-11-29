@@ -134,6 +134,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A 3D mouse's axes and buttons (mitcad#951).
     {"space-mouse", 6, 7, TestDriver::kInputOfMain},
     {"space-mouse-button", 1, 1, TestDriver::kInputOfMain},
+    // A 3D mouse button's press and release whatever window is active,
+    // Preferences open too, as a device's (mitcad#2678).
+    {"space-mouse-press", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -371,6 +374,20 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
     auto* window = qobject_cast<MainWindow*>(m_main.data());
     if (!ok || number < 1 || number > 32 || window == nullptr || window->spaceMouse() == nullptr) {
       fail(line, QStringLiteral("space-mouse-button <1..32> requires the main window"));
+      return;
+    }
+    window->spaceMouse()->connection().button(number - 1, true);
+    window->spaceMouse()->connection().button(number - 1, false);
+  } else if (name == QLatin1String("space-mouse-press")) {
+    // As space-mouse-button, without waiting for the main window to be
+    // free of dialogs: a device's press reaches MitCad while any of its
+    // windows is active, so that Preferences' 3D Mouse tab takes it
+    // (mitcad#2678).
+    bool ok = false;
+    const int number = a.at(0).toInt(&ok);
+    auto* window = qobject_cast<MainWindow*>(m_main.data());
+    if (!ok || number < 1 || number > 32 || window == nullptr || window->spaceMouse() == nullptr) {
+      fail(line, QStringLiteral("space-mouse-press <1..32> requires the main window"));
       return;
     }
     window->spaceMouse()->connection().button(number - 1, true);

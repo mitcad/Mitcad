@@ -247,11 +247,9 @@ void initMoveComponent(CommandState& state, const CommandContext& context) {
   state.setText(kMoveComponent, activeComponent(context));
 }
 
-// The component a new Move/Copy starts in, the active one (mitcad#2302),
-// kept in its hidden input "home_component": a component picked by its
-// browser row deeper than this one moves in its own parent component
-// (retargetMove), and a body still moves the occurrence placed in this one
-// (mitcad#1891). Empty in an edit, which stays in its feature's component.
+// The active component when a new Move/Copy starts, kept in its hidden
+// input "home_component". The picked occurrence may move in its own parent
+// (retargetMove). Empty in an edit, which stays in its feature's component.
 const QString kMoveHome = QStringLiteral("home_component");
 
 // The component picks are resolved against: the one the move started in,
@@ -286,13 +284,9 @@ bool movesComponents(const CommandState& state) {
   return state.choice(QStringLiteral("move_type")) == QStringLiteral("components");
 }
 
-// The component a new Move/Copy works in, after its Objects or Move Object
-// changed (mitcad#2302): a component picked by its browser row whose path
-// passes through the active component but which is placed deeper moves
-// in the component it is placed in, its parent, where the model lets a
-// move_occurrence move it (add_feature's `component`, moveAddOptions), not
-// in the active one. Every other pick, and Bodies, work in the active
-// component. An edit (no "home_component") stays in its feature's.
+// Resolve the parent of the picked occurrences after Objects or Move Object
+// changes (mitcad#2302, mitcad#2724). Bodies work in the active component.
+// An edit (no "home_component") stays in its feature's component.
 void retargetMove(CommandState& state, const CommandContext& context) {
   const QString home = state.text(kMoveHome);
   if (home.isEmpty()) {
@@ -312,14 +306,13 @@ void retargetMove(CommandState& state, const CommandContext& context) {
     qInfo().noquote() << QStringLiteral("Move/Copy: moving in %1, the active component").arg(home);
     return;
   }
-  qInfo().noquote() << QStringLiteral("Move/Copy: moving in %1 (at %2), the parent of %3, which the active component "
-                                      "%4 holds deeper")
-                           .arg(target.component, target.parentPath, paths.first(), home);
+  const QString frame = target.parentPath.isEmpty() ? QString() : QStringLiteral(" (at %1)").arg(target.parentPath);
+  qInfo().noquote() << QStringLiteral("Move/Copy: moving in %1%2, the parent of %3 (active component %4)")
+                           .arg(target.component, frame, paths.first(), home);
 }
 
-// add_feature's `component` of a Move/Copy that moves components placed
-// deeper than the active one (mitcad#2302): the component they are
-// placed in, the active one staying active.
+// add_feature's `component` when a Move/Copy moves occurrences in another
+// component, with the current component staying active.
 void moveAddOptions(QJsonObject& command, const CommandState& state) {
   const QString home = state.text(kMoveHome);
   const QString component = state.text(kMoveComponent);
@@ -408,12 +401,9 @@ SelectionItem pickedOccurrenceOf(const SelectionItem& item) {
 // occurrence placed in the move's component on the body's path
 // (movedOccurrence, as Bodies mode and a selection made before take it),
 // so that a body of an imported assembly's part moves the import's
-// occurrence, not the part's own nested one, which the model refuses as
-// placed in another component. Its own occurrence when none on the path is
-// placed there (the model then says why); a component row as it is (one
-// placed deeper moves in its own parent, mitcad#2302: retargetMove). The
-// move's component is the one it started in, also after a component row
-// placed deeper took the move into that row's parent.
+// occurrence. Use the body's own occurrence when none on the path is
+// placed there, and a component row as it is picked. retargetMove decides
+// the feature's component using the active component from command start.
 SelectionItem movedOccurrenceOf(const SelectionItem& item, const CommandState& state, const CommandContext& context) {
   SelectionItem occurrence = pickedOccurrenceOf(item);
   if (item.kind == SelectKind::Component) {
@@ -1146,8 +1136,7 @@ CommandDef moveCommand(const CommandContext& context) {
           // A body clicked moves the occurrence placed in the move's
           // component (mitcad#1891).
           .withConvertNow(movedOccurrenceOf)
-          // A component row placed deeper than the active component moves
-          // in its own parent (mitcad#2302); also a script's items.
+          // Resolve the occurrence's parent, including a script's picks.
           .withOnChange(retargetMove)
           .withVisible(choiceIs(QStringLiteral("move_type"), QStringLiteral("components")));
   def.inputs = {
@@ -1178,9 +1167,7 @@ CommandDef moveCommand(const CommandContext& context) {
   def.preselected = [](const Selection& selection, CommandState& state, const CommandContext& context) {
     takeComponentsOf(selection, state, context);
   };
-  // Components selected before (a pasted copy, P9) move as components; one
-  // placed deeper than the active component moves in its parent
-  // (mitcad#2302).
+  // Components selected before (a pasted copy, P9) move as components.
   def.init = [](CommandState& state, const CommandContext& context) {
     if (!state.items(QStringLiteral("components")).isEmpty() && state.items(QStringLiteral("bodies")).isEmpty()) {
       state.setChoice(QStringLiteral("move_type"), QStringLiteral("components"));
@@ -1189,8 +1176,7 @@ CommandDef moveCommand(const CommandContext& context) {
     state.setText(kMoveHome, state.text(kMoveComponent));
     retargetMove(state, context);
   };
-  // A move in the parent of components placed deeper than the active one
-  // goes into that component (mitcad#2302), in its preview and on OK.
+  // The preview and OK use the same component for the move.
   def.addOptions = moveAddOptions;
 
   def.build = [](const CommandState& state, const CommandContext& context) {

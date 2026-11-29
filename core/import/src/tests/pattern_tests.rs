@@ -35,6 +35,7 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         mesh_bodies: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
         started: std::time::Instant::now(),
@@ -1350,6 +1351,7 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         mesh_bodies: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
         started: std::time::Instant::now(),
@@ -1522,6 +1524,7 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         mesh_bodies: Vec::new(),
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
+        unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
         started: std::time::Instant::now(),
@@ -1590,4 +1593,233 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
             );
         }
     }
+}
+
+#[test]
+fn a_path_pattern_of_a_pattern_copies_the_element_the_file_copies() {
+    // mitcad#2710: a design of an older build patterns an earlier pattern
+    // along a path and copies only the features of the inner pattern's
+    // element at the path's start (here its second, 30 mm along x), which
+    // need not be the inner pattern's originals. The objects' centre the
+    // file keeps lies there; the history holds that one copy.
+    let line = json!([{"_type": "PathEntity", "entity": {"kind": "sketch_entity",
+        "objectType": "SketchLine", "sketch_timeline_index": 0, "id": "c0"}}]);
+    let mut path = path_pattern_item(line, false);
+    path["index"] = json!(3);
+    let detail = &mut path["detail"];
+    detail["inputEntities"] = json!([{"kind": "feature", "objectType": "RectangularPatternFeature",
+                                      "name": "R-Pattern1", "timeline_index": 2}]);
+    detail["patternEntityType"] = json!("FeaturesPatternType");
+    detail["isFlipDirection"] = json!(false);
+    detail["isOrientationAlongPath"] = json!(false);
+    detail["isSymmetric"] = json!(false);
+    detail["_f3d_objects_center"] = json!([2.5, 0.0, 0.0]);
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        json!({"index": 2, "name": "R-Pattern1", "objectType": "RectangularPatternFeature",
+        "detail": {
+            "inputEntities": [{"kind": "feature", "objectType": "ExtrudeFeature",
+                               "name": "Extrude1", "timeline_index": 1}],
+            "patternEntityType": "FeaturesPatternType",
+            "directionOne": [1.0, 0.0, 0.0],
+            "quantityOne": {"kind": "parameter", "value": 2.0, "unit": ""},
+            "distanceOne": {"kind": "parameter", "value": 3.0, "unit": "cm"}
+        }}),
+        path,
+    ];
+    let built = |n: usize| {
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items[..n].to_vec()),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    // Without the history: the pattern of the whole inner pattern, as
+    // read.
+    let (mut reference, report) = built(4);
+    assert_eq!(
+        report.items[3].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let uid: mitcad_model::FeatureUid = report.items[3].features[0].parse().unwrap();
+    let def = |doc: &Document<TestKernel>, uid: &str| -> Value {
+        serde_json::from_str::<Value>(
+            &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                .unwrap(),
+        )
+        .unwrap()["def"]
+            .clone()
+    };
+    let read = def(&reference, &uid.to_string());
+    assert!(read.get("inner_elements").is_none(), "{read}");
+    let all = shapes(&reference);
+    // The file's state: the copies of the inner pattern's element 1 only.
+    let mut file = read.clone();
+    file["inner_elements"] = json!([1]);
+    reference
+        .edit_feature(uid, &serde_json::from_value(file).unwrap())
+        .unwrap();
+    assert_ne!(all, shapes(&reference));
+    let mut geometry = TestGeometry {
+        states: vec![
+            Vec::new(),
+            shapes(&built(2).0),
+            shapes(&built(3).0),
+            shapes(&reference),
+        ],
+        items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items.clone()),
+        &mut geometry,
+        &Options::default(),
+    );
+    let item = &report.items[3];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.verified, Some(true), "{}", report.text());
+    let found = def(&doc, &item.features[0]);
+    assert_eq!(found["inner_elements"], json!([1]), "{found}");
+    assert_eq!(found["objects"], read["objects"], "{found}");
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Inferred),
+        "{}",
+        report.text()
+    );
+}
+
+#[test]
+fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it() {
+    // mitcad#2711: a cut of one of an earlier cut's regions, up to the same
+    // face, changed nothing in the file (its tool lies in what the earlier
+    // cut removed): it is skipped as failed in the file. A mirror of it
+    // mirrors its tool as the file built it, which the earlier cut's tool
+    // holds: the earlier cut, its tool mirrored as it is (Identical) first,
+    // then with the compute option read, inferred guesses the history
+    // checks. Rebuilt at the mirrored place up to the same face, the image
+    // ran through the body between them.
+    let cut = |regions: &[&str]| {
+        let profiles: Vec<Value> = regions
+            .iter()
+            .map(|r| json!({"sketch": "F2", "region": r}))
+            .collect();
+        json!({"type": "extrude", "operation": "cut", "flip": false, "profiles": profiles,
+               "extent": {"type": "to_object",
+                          "object": {"type": "face", "body": "F1.b0", "face": "F1:end(r1)"}}})
+    };
+    let holder: FeatureUid = "F3".parse().unwrap();
+    let mut unchanged = unchanged::Unchanged::default();
+    unchanged.keep_tool(holder, 2, &cut(&["r{c1}", "r{c2}"]));
+    unchanged.keep_tried(3, [cut(&["r{c2}"])].iter());
+    assert_eq!(unchanged.failed(3), Some(holder));
+
+    let mut doc = Document::new(MockKernel::default());
+    let empty = timeline_dump(Vec::new());
+    let options = Options::default();
+    let mut geometry = NoGeometry;
+    let mut oracle = Oracle::new(&mut geometry);
+    oracle.enabled = false;
+    let mut importer = Importer {
+        body_scope: body_scope::Scope::capture(&doc).enter(&doc),
+        families: &crate::ReplayFamilies,
+        oracle,
+        doc: &mut doc,
+        dump: &empty,
+        options: &options,
+        params: ParamMap::default(),
+        sketches: HashMap::new(),
+        features: HashMap::from([(2, holder)]),
+        report: DesignReport::default(),
+        pending: Vec::new(),
+        mesh_bodies: Vec::new(),
+        translating: None,
+        cut_sources: std::cell::OnceCell::new(),
+        unchanged,
+        defined: Default::default(),
+        at_final: false,
+        started: std::time::Instant::now(),
+        components: components::Components::default(),
+        component: ComponentUid::ROOT,
+        sketch_copies: HashMap::new(),
+        part_sketches: HashMap::new(),
+        stopped_at: Cell::new(None),
+        trying: false,
+        alternatives: HashMap::new(),
+        guesses: None,
+        defer_guesses: false,
+        own_state: None,
+        untranslated: None,
+        kernel_failed: false,
+        start_bases: HashMap::new(),
+        deadline: None,
+        captures: captures::Captures::default(),
+        memory_released: 0,
+        frame_entities: Default::default(),
+        workers: Default::default(),
+        learn: None,
+        dressups: HashMap::new(),
+        notes: Default::default(),
+        suppressed: Default::default(),
+        made_ahead: HashMap::new(),
+        exact_pairs: None,
+        waited: Default::default(),
+        deviations: Default::default(),
+        deviated: Default::default(),
+        deviated_log: Default::default(),
+        deviation_points: Default::default(),
+        sources: None,
+        linker: None,
+        focus_paths: HashMap::new(),
+        link_paths: Default::default(),
+    };
+    let mirror = |index: i64| -> TimelineItem {
+        serde_json::from_value(json!({"index": 4, "objectType": "MirrorFeature",
+        "detail": {
+            "inputEntities": [{"kind": "feature", "objectType": "ExtrudeFeature",
+                               "timeline_index": index}],
+            "mirrorPlane": {"kind": "construction_plane", "origin": "XY"},
+            "isCombine": false
+        }}))
+        .unwrap()
+    };
+    let candidates = importer
+        .translate_op("MirrorFeature", &mirror(3))
+        .expect("the mirror of the cut that holds its object");
+    let computes: Vec<&Value> = candidates.iter().map(|c| &c.defs[0]["compute"]).collect();
+    assert_eq!(computes, [&json!("identical"), &json!("adjust")]);
+    for c in &candidates {
+        assert_eq!(c.defs[0]["type"], "mirror");
+        assert_eq!(
+            c.defs[0]["objects"],
+            json!({"type": "features", "features": [holder.to_string()]})
+        );
+        assert!(c.guess);
+        assert_eq!(c.input_provenance, InputProvenance::Inferred);
+        assert_eq!(c.note.as_deref(), Some(ops::HELD_OBJECT));
+    }
+    // An object that did not come in and that no earlier tool holds: as
+    // before, the mirror says so.
+    assert_eq!(
+        importer
+            .translate_op("MirrorFeature", &mirror(5))
+            .err()
+            .as_deref(),
+        Some(ops::PATTERNED_NOT_IMPORTED)
+    );
+    // An object that came in is mirrored as read, not through the holder.
+    let read = importer.translate_op("MirrorFeature", &mirror(2)).unwrap();
+    assert!(
+        read.iter()
+            .all(|c| c.note.as_deref() != Some(ops::HELD_OBJECT))
+    );
+    assert_eq!(read[0].defs[0]["compute"], "adjust");
 }

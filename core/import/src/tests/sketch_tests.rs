@@ -295,6 +295,7 @@ fn light_bulbs_are_kept_where_they_differ_from_the_default() {
             bulbs_set: 3,
             copied: 0,
             copies_differ: 0,
+            carrier_planes: 0,
         }
     );
     assert!(
@@ -314,6 +315,48 @@ fn light_bulbs_are_kept_where_they_differ_from_the_default() {
     let extrude4 = uid("Extrude4");
     doc.delete_feature(extrude4, false).unwrap();
     assert_eq!(shown(&doc, "Sketch4"), Some(true));
+}
+
+/// mitcad#2704: the fixed plane the import makes to carry a sketch whose
+/// face or plane it does not find is hidden, as the file has no such plane
+/// (the copies of a reported package's gear sketches put dozens of them in
+/// the view); the sketch keeps its own light bulb.
+#[test]
+fn a_plane_made_to_carry_a_sketch_is_hidden() {
+    let mut s = rectangle_sketch(0);
+    // No plane the import knows, 5 mm above XY: no face of the mock's
+    // components lies there.
+    s["detail"]
+        .as_object_mut()
+        .unwrap()
+        .remove("referencePlane");
+    s["detail"]["dimensions"] = json!([]);
+    s["detail"]["model_frame"]["sketch_to_model"] = json!([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.5],
+        [0.0, 0.0, 0.0, 1.0]
+    ]);
+    s["props"] = json!({"isLightBulbOn": true});
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &timeline_dump(vec![s]));
+    let shown = |name: &str| {
+        let feature = doc
+            .features()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("{name}: {}", report.text()));
+        doc.feature_shown(feature.uid)
+    };
+    assert_eq!(shown("Sketch1 plane"), Some(false), "{}", report.text());
+    assert_eq!(shown("Sketch1"), Some(true));
+    assert_eq!(report.light_bulbs.carrier_planes, 1);
+    assert!(
+        report
+            .text()
+            .contains("planes made to carry sketches: 1, hidden"),
+        "{}",
+        report.text()
+    );
 }
 
 /// The circle whose centre is the point at `center` and whose radius is

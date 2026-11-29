@@ -2314,6 +2314,8 @@ void registerSurfaceCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(stitchCommand(context));
   registry.add(unstitchCommand(context));
   registry.add(thickenCommand(context));
+  // The mid-surface of a thin-walled solid (mitcad#2643).
+  registry.add(midsurfaceCommand(context));
 }
 
 } // namespace mitcad

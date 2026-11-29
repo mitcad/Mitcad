@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -57,7 +58,9 @@ LanguageChoice chooseLanguage(const QString& option, const QString& environment,
 // At start, after the QApplication exists and before any window: the
 // catalogues of the chosen language installed (English only its plural
 // forms, which every language has below its own) and
-// "Language: <code> (<reason>)" logged. `option` is --language's value.
+// "Language: <code> (<reason>)" logged, after "Language: Qt's catalogue
+// qtbase_<code>.qm loaded" (or "not loaded" and why) for a language other
+// than English. `option` is --language's value.
 // Returns the code in use.
 QString startInterfaceLanguage(const QString& option);
 
@@ -74,10 +77,33 @@ bool logUntranslatedTexts();
 // names); the text itself when it was not translated.
 QString englishText(const QString& shown);
 
+// Whether the installed catalogue translated `shown`, also as the very
+// text of its English source (French "Horizontal", mitcad#2651), which
+// englishText cannot tell from a text left English.
+bool translatedText(const QString& shown);
+
 // Loads a catalogue as startInterfaceLanguage does and gives its
 // translation of the message `source` of `context` (empty when it has none),
 // for tests; also through its context-free part, as the application looks
 // a text up.
 QString catalogueText(const QString& file, const char* context, const char* source);
+
+// Whether `text` is already in the interface language, made of texts the
+// installed catalogues gave (mitcad#2753): a status line composed by the
+// application ("Let Hang: select item." as "<command>: <prompt>", a
+// translation with its %1 filled in), which is no model message left
+// English. Known only while untranslated texts are logged
+// (logUntranslatedTexts): the catalogues note their translations with
+// placeholders then.
+bool interfaceComposed(const QString& text);
+
+// The rule of interfaceComposed with what the catalogues gave as arguments,
+// for tests: `texts` are translations as they are shown, `patterns`
+// translations with placeholders (%1 to %99, %n) whose values may be any
+// text. A text is composed when it is one of them (also with its first
+// letter in capitals: a prompt after "<command>: " starts in small
+// letters), or its parts are: the parts before and after its first ": ",
+// its lines, or its sentences (". " ends one).
+bool composedOfTexts(const QString& text, const QSet<QString>& texts, const QStringList& patterns);
 
 } // namespace mitcad

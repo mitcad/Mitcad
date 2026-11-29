@@ -97,7 +97,7 @@ if (-not (Test-Path $qtDir)) {
 # The interface languages (mitcad#1460) need Qt's Linguist tools (lrelease,
 # lupdate) and Qt's translations (qtbase_<code>.qm), which aqt's base
 # install has (qttools, qttranslations).
-foreach ($file in 'bin\lrelease.exe', 'bin\lupdate.exe', 'translations\qtbase_fi.qm') {
+foreach ($file in 'bin\lrelease.exe', 'bin\lupdate.exe', 'translations\qtbase_fi.qm', 'translations\qtbase_it.qm', 'translations\qtbase_ja.qm', 'translations\qtbase_zh_CN.qm', 'translations\qtbase_uk.qm', 'translations\qtbase_pt_BR.qm', 'translations\qtbase_es.qm', 'translations\qtbase_de.qm', 'translations\qtbase_fr.qm') {
   if (-not (Test-Path (Join-Path $qtDir $file))) { throw "Qt $QtVersion has no $file" }
 }
 # The Chromium Embedded Framework of the web browser component (Insert >

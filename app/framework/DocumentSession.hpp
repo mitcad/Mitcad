@@ -91,6 +91,10 @@ public:
     QPointer<CommandSession> activeCommand;
     bool commandInSketch = false;
     QString lastCommand;
+    // The sketch command started last (mitcad#2659): a sketch tool or a
+    // sketch panel of the SKETCH tab, which the sketch's context menu
+    // offers as Repeat; kept apart from lastCommand, the model's.
+    QString lastSketchCommand;
     // By command id: the panel's settings of its last new feature's OK,
     // which Repeat starts from (mitcad#1686).
     QHash<QString, PanelSettings> repeatSettings;

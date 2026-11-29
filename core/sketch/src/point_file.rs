@@ -639,6 +639,7 @@ pub fn insert(edit: &mut SketchEdit<'_>, plan: &PointPlan) -> Result<PointInsert
             made.spline = Some(edit.add_curve(EntityKind::FittedSpline {
                 points: ids,
                 closed: plan.closed,
+                tangents: Vec::new(),
             }));
             Some(ends)
         }

@@ -10,6 +10,7 @@
 #include <QString>
 
 #include "ComponentBrowserHost.hpp"
+#include "TutorialPageRules.hpp"
 
 class QLibrary;
 
@@ -28,5 +29,9 @@ QString browserProfileFolder();
 // came from; null with the reason in `error`.
 CreateTutorialPageFunction loadTutorialPageModule(const BrowserComponentInfo& component, QString* folder,
                                                   QString* error);
+// How the loaded module's browser keeps a page from the computer
+// (mitcad#2679, TutorialPageRules.hpp), asked after loadTutorialPageModule;
+// Unknown for a module without the entry point.
+tutorialrules::BrowserIsolation loadedTutorialIsolation();
 
 } // namespace mitcad

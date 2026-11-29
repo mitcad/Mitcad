@@ -146,6 +146,15 @@ int drawingWeldToolsTests() {
     const QJsonObject asked = command.value(QStringLiteral("weld")).toObject();
     CHECK(asked.value(QStringLiteral("arrow_side")).toObject().value(QStringLiteral("size")).toDouble() == 4.0);
     CHECK(asked.value(QStringLiteral("tail")).toString() == QStringLiteral("135"));
+    // From the Model (mitcad#2644): the model's welds of the parts clicked,
+    // their own symbols, no weld of the panel's.
+    const QJsonObject model = propose->command(QStringLiteral("D1"), 0, pickedOn(2, {QPointF(9, 9)}, 1),
+                                               {{QStringLiteral("size"), QStringLiteral("4")},
+                                                {QStringLiteral("from_model"), QStringLiteral("true")}});
+    CHECK(model.value(QStringLiteral("cmd")).toString() == QStringLiteral("propose_drawing_welds"));
+    CHECK(model.value(QStringLiteral("from_model")).toBool());
+    CHECK(model.value(QStringLiteral("picks")).toArray().size() == 1);
+    CHECK(!model.contains(QStringLiteral("weld")));
   }
   CHECK(annotationName(QStringLiteral("weld")) == QStringLiteral("Weld Symbol"));
   CHECK(toolKeywords(QStringLiteral("drawing.weld")).contains(QStringLiteral("welding")));

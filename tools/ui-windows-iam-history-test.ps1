@@ -76,6 +76,14 @@ function Import-Assembly([string]$Path, [string]$Want, [string]$Run) {
   Ui-Step 'import (Enter)' { Ui-Key 'Return' }
   Ui-ExpectNew "Import Assembly: $name, parts with their design history $Want" "imported with the history $Want"
   Ui-ExpectNew "Import of ${name}: parts with their design history $Want" 'the import runs with that choice'
+  # Its files listed (mitcad#2658): missing ones are asked for in the
+  # Missing Files dialog, which imports without them.
+  Ui-ExpectNew 'Missing Files' 'its files listed' 300
+  if (New-Lines | Where-Object { $_.Contains("Missing Files dialog opened: $name") }) {
+    Ui-FocusDialog '^Missing Files$'
+    Ui-Step 'import without the missing files (Enter)' { Ui-Key 'Return' }
+    Ui-ExpectNew "Missing Files: import of ${name}: 0 chosen" 'imported without the missing files'
+  }
   Ui-ExpectNew "Import report: ${name}: " 'the import finished with a report' $importWait
   Ui-FocusDialog '^Import Report$'
   Ui-Step 'close the report (Enter)' { Ui-Key 'Return' }

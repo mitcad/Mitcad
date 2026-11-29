@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.24)
 # Move Face, Offset Face and Press Pull on the reported designs of GitHub
-# #714, #727 and #731 (mitcad#2568; follow-up of mitcad#2543, mitcad#2547 and
-# mitcad#2548; never committed): their archives in `github-714/`,
-# `github-727/` and `github-731/` under MITCAD_MITCAD_REPORTED (the issues'
-# numbers; also found in `github-586/`, `github-632/` and `github-635/`, the
-# triage cards' numbers), each found by its content id (the first 8 hex digits
+# #714, #727, #731 and #769 (mitcad#2568, mitcad#2667; follow-up of
+# mitcad#2543, mitcad#2547, mitcad#2548 and mitcad#2632; never committed):
+# their archives in `github-714/`, `github-727/`, `github-731/` and
+# `github-769/` under MITCAD_MITCAD_REPORTED (the issues' numbers; also found
+# in `github-586/`, `github-632/` and `github-635/`, the triage cards'
+# numbers), each found by its content id (the first 8 hex digits
 # of its SHA-256), the design in it by its own, unpacked into WORK. Each
 # script of `move_face_reported<issue>_*.json` runs on its design with
 # mitcad-cli run --open: every case previewed and committed, one valid body
@@ -22,6 +23,11 @@ cmake_minimum_required(VERSION 3.24)
 #   it, just past it and clearly past it by Move Face, Offset Face and Press
 #   Pull (Straight, Along the walls); Move Face up to the plate's side and
 #   up to the plate's body.
+# - #769: the arc ending a boss at an angle to its sides moved alone along
+#   x: 5.1 and 15 mm, past the arc's centre's distance behind its ends; 21
+#   and 25 mm, past the edge of the plate's top it stands on, the boss
+#   stretched over the plate's side with a step face under the overhang
+#   (each previewed, committed and recomputed).
 #
 # Every script runs even when one fails, and the failures are listed
 # together at the end. A design whose archive is not there is skipped with a
@@ -86,6 +92,7 @@ reported_design(round "2957ea2a" "32057dd7" github-714 github-586)
 reported_design(arcs "362ab8a8" "e43cd5da" github-714 github-586)
 reported_design(filleted "ba115373" "d9329e38" github-727 github-632)
 reported_design(stepped "a98288ab" "1c9b95b5" github-731 github-635)
+reported_design(arc_end "9fdd9b10" "43eff249" github-769)
 
 # Each script with the design it runs on.
 set(cases
@@ -99,7 +106,9 @@ set(cases
   "move_face_reported731_offset|${stepped}"
   "move_face_reported731_straight|${stepped}"
   "move_face_reported731_along|${stepped}"
-  "move_face_reported731_to_object|${stepped}")
+  "move_face_reported731_to_object|${stepped}"
+  "move_face_reported769_angled|${arc_end}"
+  "move_face_reported769_overhang|${arc_end}")
 
 set(ran 0)
 set(failures "")

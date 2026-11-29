@@ -383,6 +383,17 @@ pub use wood_joint::{WoodJointDef, WoodJointKind};
 // Bead: ribs pressed into a sheet along sketch lines (mitcad#2645).
 pub mod sheet_bead;
 pub use sheet_bead::SheetBeadDef;
+// Shaft Spline: ISO 4156, DIN 5480 and ISO 14 splines on shafts and in
+// bores (mitcad#2646).
+pub mod shaft_spline;
+pub use shaft_spline::{ShaftSplineDef, SplineFit, SplineRoot, SplineStandard};
+// Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+pub mod midsurface;
+pub use midsurface::{FacePair, MidsurfaceDef};
+// Weld: fillet, groove, spot and stake welds between two parts, their
+// beads solid bodies or cosmetic curves (mitcad#2644).
+pub mod weld;
+pub use weld::{WeldBead, WeldDef, WeldPiece, WeldRuns, WeldSides, WeldType};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -597,6 +608,12 @@ feature_types! {
     WoodJoint(WoodJointDef),
     // Bead (mitcad#2645).
     SheetBead(SheetBeadDef),
+    // Shaft Spline (mitcad#2646).
+    ShaftSpline(ShaftSplineDef),
+    // Midsurface (mitcad#2643).
+    Midsurface(MidsurfaceDef),
+    // Weld: welds between parts in the 3D model (mitcad#2644).
+    Weld(WeldDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -695,7 +712,13 @@ impl FeatureDef {
             FeatureDef::IntersectionCurve(_)
                 | FeatureDef::HelixCurve(_)
                 | FeatureDef::IsoparametricCurve(_)
-        )
+        ) || self.cosmetic_weld()
+    }
+
+    /// Whether it is a weld whose bead is cosmetic: its runs drawn as
+    /// curves (mitcad#2644).
+    pub fn cosmetic_weld(&self) -> bool {
+        matches!(self, FeatureDef::Weld(w) if w.bead == WeldBead::Cosmetic)
     }
 }
 
@@ -1179,6 +1202,9 @@ pub struct EvalContext<'a, K: Kernel> {
     /// its panel's dots: kept with its result also when it failed (no
     /// piece left to keep).
     pub(crate) piece_choices: Vec<split_body::PieceChoice>,
+    /// A Midsurface's patches with their walls' thicknesses (mitcad#2643):
+    /// the `midsurface_patches` query.
+    pub(crate) midsurface: Vec<crate::kernel::MidsurfacePatch>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1209,6 +1235,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             next_body: 0,
             unpack_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),
+            midsurface: Vec::new(),
         }
     }
 

@@ -211,4 +211,15 @@ CommandDef meshPlaneCutCommand(const CommandContext& context);
 // group, a woodworking joint between two parts chosen by its Type.
 CommandDef woodJointCommand(const CommandContext& context);
 
+// ShaftSplineCommands.cpp (mitcad#2646): Shaft Spline in Solid › Create ›
+// Machine Elements, a spline cut into a shaft or a bore by its standard,
+// or a bore's spline mating a shaft's.
+CommandDef shaftSplineCommand(const CommandContext& context);
+// MidsurfaceCommands.cpp (mitcad#2643): Midsurface in the Surface tab's
+// Create group, the mid-surface of a thin-walled solid as a surface body.
+CommandDef midsurfaceCommand(const CommandContext& context);
+// WeldCommands.cpp (mitcad#2644): Weld in the Build tab's Connect group, a
+// fillet, groove, spot or stake weld between two parts in the 3D model.
+CommandDef weldCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

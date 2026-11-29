@@ -30,7 +30,13 @@
 //   test_exchange --write-iam <dir>     writes a small project with .iam
 //                                       assemblies and parts into <dir>
 //                                       (CLI tests)
-//   test_exchange --write-rvt <file>    writes the .rvt reader's small test
+//   test_exchange --write-iam-moved <dir>
+//                                       writes that project's missing part,
+//                                       moved (library/missing.ipt) and
+//                                       renamed (renamed/bracket.ipt), into
+//                                       <dir> outside the project
+//                                       (mitcad#2658; CLI and UI tests)
+//   test_exchange --write-rvt <file>   writes the .rvt reader's small test
 //                                       project (--write-rfa: family; CLI
 //                                       and UI tests)
 //   test_exchange --write-rvt-building <dir>
@@ -1354,6 +1360,10 @@ int main(int argc, char** argv) {
     }
     if (args.size() == 2 && args[0] == "--write-iam") {
       mitcad::bridge::ipt_write_test_assembly(args[1]);
+      return 0;
+    }
+    if (args.size() == 2 && args[0] == "--write-iam-moved") {
+      mitcad::bridge::ipt_write_test_moved_parts(args[1]);
       return 0;
     }
     if (args.size() == 2 && (args[0] == "--write-rvt" || args[0] == "--write-rfa")) {

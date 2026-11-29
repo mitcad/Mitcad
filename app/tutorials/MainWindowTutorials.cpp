@@ -231,6 +231,9 @@ void MainWindow::continueTutorial(const QString& folder, const QString& page, co
   // The web browser component first, as for a start over the Start page
   // (mitcad#2311): a declined download leaves the page as it was.
   withTutorialComponent([this, folder, page, title](const BrowserComponentInfo& component) {
+    if (!tutorialMayOpen(component, folder)) {
+      return false;
+    }
     leaveStartPage();
     return showTutorialPane(component, folder, page, title);
   });
@@ -241,8 +244,73 @@ void MainWindow::openTutorialInDesign(const QString& folder, const QString& page
   // failed download leaves the page, the design under it and the windows as
   // they were, with no empty new design left open.
   withTutorialComponent([this, folder, page, title](const BrowserComponentInfo& component) {
+    // Refused before any design is made or the page left (mitcad#2679).
+    if (!tutorialMayOpen(component, folder)) {
+      return false;
+    }
     return showTutorialInDesign(component, folder, page, title);
   });
+}
+
+bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QString& folder) {
+  QString componentFolder;
+  QString error;
+  if (loadTutorialPageModule(component, &componentFolder, &error) == nullptr) {
+    return true; // showTutorialPane says why the browser could not be loaded
+  }
+  const QString id = QFileInfo(folder).fileName();
+  const std::optional<InstalledTutorial> installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
+  const bool fromPublic = installed && tutorialFromPublicSource(installed->url);
+  const tutorialrules::BrowserIsolation isolation = loadedTutorialIsolation();
+  const tutorialrules::TutorialOpening opening =
+      tutorialrules::tutorialOpening(fromPublic, isolation, tutorialrules::unsandboxedTutorialsAllowedForTest());
+  const auto sandboxWords = [](tutorialrules::BrowserSandbox sandbox) {
+    switch (sandbox) {
+    case tutorialrules::BrowserSandbox::On:
+      return QStringLiteral("on");
+    case tutorialrules::BrowserSandbox::Unsupported:
+      return QStringLiteral("not built for this platform");
+    case tutorialrules::BrowserSandbox::Unavailable:
+      return QStringLiteral("not allowed by the system");
+    case tutorialrules::BrowserSandbox::Unknown:
+      break;
+    }
+    return QStringLiteral("unknown");
+  };
+  qInfo().noquote() << QStringLiteral("Tutorial: %1 from %2, browser sandbox %3%4: %5")
+                           .arg(id, fromPublic ? QStringLiteral("MitCad's public repository")
+                                               : QStringLiteral("another source"),
+                                sandboxWords(isolation.sandbox),
+                                isolation.softwareWebgl ? QStringLiteral(", WebGL in software") : QString(),
+                                tutorialrules::tutorialOpeningWords(opening));
+  QString reason;
+  switch (opening) {
+  case tutorialrules::TutorialOpening::Allowed:
+  case tutorialrules::TutorialOpening::AllowedForTest:
+    return true;
+  case tutorialrules::TutorialOpening::RefusedOldModule:
+    reason = tr("This tutorial does not come from MitCad's own tutorials, and this web browser component is too "
+                "old to show such tutorials safely. MitCad updates it by itself when a newer one is available; "
+                "start MitCad again later and open the tutorial then.");
+    break;
+  case tutorialrules::TutorialOpening::RefusedNoSandbox:
+    reason = isolation.sandbox == tutorialrules::BrowserSandbox::Unavailable
+                 ? tr("This tutorial does not come from MitCad's own tutorials. Such tutorials open only where "
+                      "MitCad's web browser keeps their pages in a sandbox, and this computer does not allow that: "
+                      "it lets programs make no user namespaces and has no sandbox helper installed. MitCad's own "
+                      "tutorials open as before.")
+                 : tr("This tutorial does not come from MitCad's own tutorials. Such tutorials open only where "
+                      "MitCad's web browser keeps their pages in a sandbox, which this version of MitCad cannot do "
+                      "on this operating system yet. MitCad's own tutorials open as before.");
+    break;
+  case tutorialrules::TutorialOpening::RefusedSoftwareWebgl:
+    reason = tr("This tutorial does not come from MitCad's own tutorials, and MitCad's web browser already runs "
+                "for Component from Web, drawing 3D previews in software, which such tutorials are not shown "
+                "with. Start MitCad again and open the tutorial before Component from Web.");
+    break;
+  }
+  sheetWarning(this, tr("Tutorials"), reason);
+  return false;
 }
 
 bool MainWindow::showTutorialInDesign(const BrowserComponentInfo& component, const QString& folder,

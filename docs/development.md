@@ -950,7 +950,7 @@ subprocess helper and CEF's runtime.
   setup scripts run them. The build takes `MITCAD_CEF_ROOT` (the
   environment's, else that folder). `libcef_dll_wrapper` is built from the
   distribution's sources with its own CMake files, with the DLL runtime on
-  Windows and without CEF's sandbox.
+  Windows and with `USE_SANDBOX` off (the sandbox: below).
 - **The build** (`app/webbrowser/CMakeLists.txt`, a directory scope of its own: CEF's CMake files change their directory's compiler flags, which reach neither MitCad's other targets nor the module):
   `MITCAD_BROWSER_COMPONENT` `AUTO` (default) builds the component where
   the distribution is, `ON` requires it, `OFF` leaves it out. Built, it is
@@ -1000,6 +1000,52 @@ subprocess helper and CEF's runtime.
   components under their own (FFmpeg's LGPL-2.1 inside libcef, a shared
   library of its own in the package); the package carries its notices and
   CEF's licence. Nothing of CEF is linked into `mitcad`.
+- **The sandbox** (mitcad#2679, `app/webbrowser/BrowserSandbox.hpp`). CEF's
+  helper processes (renderers, GPU, network, utility) run in Chromium's
+  sandbox where the platform and the system give one; the module decides
+  once, before CEF starts, and logs it as CEF starts
+  (`Component browser: sandbox on (user namespaces)`,
+  `… on (the setuid helper <path>)` or `… off (<why>)`). CEF is never
+  asked for a sandbox the system cannot give: Chromium then ends the whole
+  process ("No usable sandbox!").
+  - *Linux:* the sandbox is libcef's own and needs nothing built. User
+    namespaces where the system lets an unprivileged process make them
+    (a child process tries what Chromium's zygote does: a user namespace,
+    its uid and gid maps, new PID and network namespaces); else the setuid
+    helper `chrome-sandbox` where Chromium looks for it: beside MitCad's
+    own executable, or `CHROME_DEVEL_SANDBOX` when MitCad's executable
+    belongs to the user running it (a build), owned by root with mode 4755;
+    else none, and the helpers run without it. Systems that restrict
+    unprivileged user namespaces (Ubuntu 23.10 and later, through
+    AppArmor's `apparmor_restrict_unprivileged_userns`) give the sandbox
+    only to a program an AppArmor profile allows `userns` (as the
+    browsers' packages install), or through the root-owned helper. The
+    AppImage can carry neither: the `chrome-sandbox` in the component's
+    package is not root's and is not where Chromium looks, so on such a
+    system the AppImage's browser runs without the sandbox. A check or test
+    machine of that kind gets the sandbox for a build's MitCad with a
+    root-owned copy of the CEF distribution's `Release/chrome-sandbox`
+    (`install -o root -g root -m 4755`) named by `CHROME_DEVEL_SANDBOX`.
+    The tutorials' UI tests (`tools/ui-tutorials-test.py`) check the log
+    line, and with `MITCAD_TEST_EXPECT_SANDBOX=1` that it is on.
+  - *Windows:* not built yet. CEF's sandbox needs its bootstrap
+    executable (`bootstrap.exe`, CEF's `USE_SANDBOX`) as the browser
+    process, with the client's code in a DLL it loads; MitCad's browser
+    process is `mitcad.exe` itself, which links nothing of CEF, so this
+    means a browser process of its own (the module in a launcher of CEF's
+    bootstrap, drawing into MitCad's window from another process).
+  - *macOS:* not built yet: the helper apps initialise the sandbox
+    (CEF's `CefScopedSandboxContext`, `USE_SANDBOX`) before they load the
+    framework, signed and notarised as before.
+  - Where there is none, tutorials of other sources than MitCad's public
+    repository are refused ([docs/tutorials.md](tutorials.md#what-a-page-cannot-do)).
+    A test run allows them with `MITCAD_TEST_UNSANDBOXED_TUTORIALS=1`
+    (honoured only with `MITCAD_TEST_INPUT`; the tutorials' UI tests set
+    it, and check the refusal in a run without it).
+- **WebGL in software** (`enable-unsafe-swiftshader`, mitcad#2679) only in
+  a CEF started for Component from Web; a CEF started for a tutorial has
+  none for the rest of the run, and a tutorial of another source is not
+  opened in a CEF that has it.
 ## Tests
 
 **Tolerance:** every geometric comparison in a test (lengths, positions,
@@ -1472,7 +1518,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 
 | Variable | Effect |
 |---|---|
-| `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). |
+| `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`; each line written at once, so the app's lines of other threads stay whole, mitcad#2673) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). |
 | `MITCAD_MESH_TRACE=1` | Log the view's display meshings (faces kept, reused, meshed, BRepMesh's phases, the slowest faces, planes the final tier triangulated again after Delabella, mitcad#644) and, on standard error, any meshing a presentation does on the UI thread (mitcad#635; also `test_app_view preview_meshing --bench`). |
 | `MITCAD_SETTINGS_DIR` | Settings as an INI file in this folder. |
 | `MITCAD_AUTOSAVE_DIR`, `MITCAD_TEST_AUTOSAVE_SECONDS` | Recovery folder and autosave interval. |
@@ -2983,7 +3029,7 @@ packages were restored from the binary cache both times, as before.
   `map_params` comes from `map_params!` (`features/mapping.rs`) when every
   value maps under its field's name; the fields are listed in the order
   the values are visited ([Adding to the
-  API](../core/model-api/src/commands.md#adding-to-the-api)). UI
+  API](../core/model-api/src/commands-2.md#adding-to-the-api)). UI
   commands: [app/COMMANDS.md](../app/COMMANDS.md).
 - New command or query: a variant of a `named_enum!` enum
   (`core/model-api/src/dispatch.rs`) with its name on the wire; a family

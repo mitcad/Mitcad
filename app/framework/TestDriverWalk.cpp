@@ -4,7 +4,7 @@
 // (walk-menus), and the context menu of every row of the window's lists and
 // trees opened and closed (walk-context-menus). A run with
 // MITCAD_LOG_UNTRANSLATED=1 in another language logs each text these show
-// that no catalogue translated (tools/ui-language-walk-test.sh); see
+// that no catalogue translated (tools/ui-language-walk-lib.sh); see
 // TestDriver.hpp.
 #include "TestDriver.hpp"
 

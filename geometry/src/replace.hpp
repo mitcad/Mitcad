@@ -96,6 +96,39 @@ public:
 ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, const gp_Trsf& motion,
                             const std::string& feature);
 
+// move_feature_faces in its two steps, for a feature whose faces do not all
+// move rigidly (move_faces.cpp: a single curved face of a boss moved past
+// the edge of the plate it stands on, mitcad#2667, the boss stretched and
+// not slid).
+//
+// The feature the faces bound, split off the body: `base` the body
+// without it (the faces around extended over where the faces were, named
+// as the body's), `added` the region of the body outside those extended
+// faces (a boss; null where there is none) and `removed` the region
+// inside them the body leaves empty (a pocket's hollow; null where there
+// is none). Of these two only the faces' own faces carry names; their
+// faces on the extended faces have none. `none` is the volume below which
+// a region counts as none. Throws NotAFeature as move_feature_faces does.
+struct FeatureRegion {
+  ShapePtr base;
+  ShapePtr added;
+  ShapePtr removed;
+  double none = 0.0;
+};
+FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces);
+
+// The region's base with `added` joined to it and `removed` cut from it
+// (the region's parts as moved; either may be null): the faces around
+// trimmed where they meet them. A face that is no face of the body (the
+// underside of the part of a boss that overhangs) is
+// "<feature>:step(<face>)" after the face `first_face`. Throws a reason in
+// words where the moved parts would no longer meet the rest of the body,
+// one of `faces` would end up inside it, or the result is not one valid
+// solid.
+ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const ShapePtr& added,
+                        const ShapePtr& removed, const std::vector<int>& faces, int first_face,
+                        const std::string& feature);
+
 // The result of `a`, or where `a` fails, of `b`: the faces' own rebuild and
 // move_planar_faces, in the order that suits the motion. Where both fail,
 // the failure of `a` (reported 0) or of `b` (1) is thrown. A cancel request

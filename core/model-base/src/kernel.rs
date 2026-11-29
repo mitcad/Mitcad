@@ -2555,6 +2555,77 @@ pub trait Kernel: Send {
     ) -> Result<Vec<EdgeContinuity>, KernelError> {
         Err(KernelError::Unsupported("continuity analysis"))
     }
+
+    // Vertices by place: Replace Component matches a vertex of the old
+    // component to the replacement's at the same place (mitcad#2677).
+
+    /// Each vertex's name (as [`Kernel::vertex_point`] takes it; None for
+    /// a vertex without one) and point in the shape's coordinates, in one
+    /// pass. The shape is left as it is.
+    fn vertex_positions(
+        &self,
+        _shape: &Self::Shape,
+    ) -> Result<Vec<(Option<String>, Vec3)>, KernelError> {
+        Err(KernelError::Unsupported("vertex positions"))
+    }
+
+    // Midsurface: the mid-surface of a thin-walled solid (mitcad#2643;
+    // `features::midsurface`).
+
+    /// The mid-surface of the solid `shape` as a surface body
+    /// ([`Midsurface`]): without `pairs` its walls are searched for (a face
+    /// and the face a line from it into the material along its normal
+    /// first meets, offsets of each other at a constant distance or planes
+    /// at a small angle, the wall thinner than the region where they face
+    /// each other is wide); with `pairs` (a face and its opposite face)
+    /// only those. Each wall gives the surface halfway between its faces
+    /// over the region where they face each other, extended through the
+    /// material where walls meet and trimmed where it meets the other
+    /// walls' surfaces; the patches share their edges where they meet.
+    /// Faces `<feature>:mid(<a face of the patch's first side>)`. A shape
+    /// without a solid, a pair's name that finds no face and a solid with
+    /// no wall (or no picked pair a wall) are errors. The shape is left as
+    /// it is.
+    fn midsurface(
+        &self,
+        _feature: FeatureUid,
+        _shape: &Self::Shape,
+        _pairs: &[(FaceName, FaceName)],
+    ) -> Result<Midsurface<Self::Shape>, KernelError> {
+        Err(KernelError::Unsupported("midsurface"))
+    }
+}
+
+/// What [`Kernel::midsurface`] made (mitcad#2643): the surface body, its
+/// patches in a geometric order, the faces of the solid left out (faces
+/// the search found no opposite face for, not the narrow faces along a
+/// wall's edges or where walls meet; or the faces of picked pairs that are
+/// no wall) and how many picked pairs are no wall.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Midsurface<S> {
+    pub shape: S,
+    pub patches: Vec<MidsurfacePatch>,
+    pub unmatched: Vec<String>,
+    pub unmatched_pairs: usize,
+}
+
+/// One patch of a mid-surface (mitcad#2643): the surface halfway between a
+/// wall's opposite faces. `face` names its faces (`#k` on each piece where
+/// there are several); `first` are the wall's faces on the side its normal
+/// points to, `second` those on the other. The thickness is measured along
+/// the patch's normal between the two sides where they face each other:
+/// `thickness` its mean, `min_thickness` and `max_thickness` its least and
+/// greatest (different for a tapered wall only); `area` the patch's own
+/// (mm²).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MidsurfacePatch {
+    pub face: String,
+    pub first: Vec<String>,
+    pub second: Vec<String>,
+    pub thickness: f64,
+    pub min_thickness: f64,
+    pub max_thickness: f64,
+    pub area: f64,
 }
 
 /// A face's largest curvature ([`Kernel::face_curvatures`], mitcad#2518).

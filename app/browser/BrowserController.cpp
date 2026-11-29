@@ -3117,6 +3117,18 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
             });
       }
     }
+    // Locate Missing File… (mitcad#2658): the empty component an .iam
+    // import made for a file it did not find, filled from a file chosen now.
+    for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
+      if (!root && c.uid == node.uid && !c.missingFile.isEmpty()) {
+        const QString component = c.uid;
+        menu.add(QStringLiteral("open"), tr("Locate Missing File…"), [this, component] {
+          if (canChange()) {
+            m_host.locateMissingFile(component);
+          }
+        });
+      }
+    }
     // Replace Component (mitcad#2640): this component swapped for another
     // design or component, here or in all its places.
     if (!root) {
@@ -3448,6 +3460,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startCommand(QStringLiteral("inspect.minimum_distance"), {}, nullptr);
       }
     });
+    // mitcad#2638
+    menu.add(QStringLiteral("accessibility-analysis"), tr("New Accessibility Analysis"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("inspect.accessibility_analysis"), {}, nullptr);
+      }
+    });
     // The surface quality analyses (mitcad#2517).
     for (const QString& type : surfaceAnalysisTypes()) {
       const QString text = type == QStringLiteral("zebra")       ? tr("New Zebra")
@@ -3464,6 +3482,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("interference"), tr("New Interference"), [this] {
       if (canChange()) {
         m_host.startCommand(QStringLiteral("inspect.interference"), {}, nullptr);
+      }
+    });
+    // mitcad#2639
+    menu.add(QStringLiteral("thickness-analysis"), tr("New Thickness Analysis"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("inspect.thickness_analysis"), {}, nullptr);
       }
     });
     break;
@@ -3521,8 +3545,10 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              : node.featureType == QStringLiteral("point_cloud_deviation") ? tr("Edit Point Cloud Deviation")
              : node.featureType == QStringLiteral("min_radius")            ? tr("Edit Minimum Radius") // mitcad#2518
              : node.featureType == QStringLiteral("minimum_distance")      ? tr("Edit Minimum Distance") // mitcad#2519
+             : node.featureType == QStringLiteral("accessibility") ? tr("Edit Accessibility Analysis") // mitcad#2638
              // A kept check runs again in its panel (mitcad#2664).
              : node.featureType == QStringLiteral("interference")          ? tr("Run Interference")
+             : node.featureType == QStringLiteral("thickness")             ? tr("Edit Thickness Analysis") // mitcad#2639
                                                                            : tr("Edit Section Analysis"),
              [this, node] { m_host.editAnalysis(node.uid); });
     // A section's other side (mitcad#1975: here, no longer in the
@@ -5673,13 +5699,22 @@ void BrowserController::editOptions(const QString& component, const QString& nam
         }
       },
       component, name, libraryTable, m_window);
+  // A design linked with its components changes its configuration row here
+  // (mitcad#2695); a derived part in its edit panel.
+  if (const DocumentSnapshot::Component* def = m_snapshot.component(component); def != nullptr && def->linkTree) {
+    dialog.offerRows();
+  }
   prepareModal(&dialog);
   qDebug().noquote() << QStringLiteral("Edit Options opened for %1").arg(name);
   if (execDialog(&dialog) != QDialog::Accepted || !dialog.hasOptions() || !canChange()) {
     qDebug() << "Edit Options closed without a change";
     return;
   }
-  if (m_host.runModelCommand(setComponentParametersCommand(component, dialog.parameters()))) {
+  QJsonObject command = setComponentParametersCommand(component, dialog.parameters());
+  if (const QString row = dialog.config(); !row.isEmpty()) {
+    command.insert(QStringLiteral("config"), row);
+  }
+  if (m_host.runModelCommand(command)) {
     qDebug().noquote() << QStringLiteral("Edit Options of %1: %2").arg(name, dialog.summary());
   }
 }
@@ -5926,9 +5961,15 @@ void BrowserController::openReplaceComponent(const QString& path) {
     }
     qDebug().noquote() << QStringLiteral("Replace Component: library part %1/%2 chosen")
                               .arg(choice.library, choice.component);
-    return QJsonObject{{QStringLiteral("library"), library},
+    QJsonObject chosen{{QStringLiteral("library"), library},
                        {QStringLiteral("link"), choice.link},
                        {QStringLiteral("name"), choice.name.isEmpty() ? choice.component : choice.name}};
+    // An open table's options, as Insert from Library passes them
+    // (mitcad#2677).
+    if (!choice.parameters.isEmpty()) {
+      chosen.insert(QStringLiteral("parameters"), choice.parameters);
+    }
+    return chosen;
   };
   const QString before = setup.component;
   ReplaceComponentDialog dialog([this](const QJsonObject& command,

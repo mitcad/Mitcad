@@ -15,8 +15,9 @@
 // (ComponentBrowserHost.hpp stays as it is, so that a component with these
 // rules reaches the MitCads already installed): the module asks the
 // application to open a web link by setting the tutorial page widget's
-// dynamic property kWebLinkProperty, and says which rules it keeps by its
-// entry point kTutorialPageGuardsSymbol.
+// dynamic property kWebLinkProperty, says which rules it keeps by its
+// entry point kTutorialPageGuardsSymbol, and whether its browser runs pages
+// in the sandbox by kTutorialPageIsolationSymbol (mitcad#2679).
 
 #include <cstdint>
 #include <deque>
@@ -91,5 +92,49 @@ bool parseLinkAt(const QString& message, const QString& key, int* x, int* y, QSt
 // An address a tutorial page may send to the system's browser: http or
 // https with a host.
 bool webLinkAddress(const QUrl& url);
+
+// How the module's browser keeps a page from the rest of the computer
+// (mitcad#2679, docs/tutorials.md "What a page cannot do"), asked before a
+// tutorial opens: the module's entry point kTutorialPageIsolationSymbol
+// (C linkage, outside the interface as kTutorialPageGuardsSymbol is)
+// returns the sandbox's state, plus kSoftwareWebglFlag when CEF already
+// runs in this process with WebGL in software allowed (started for
+// Component from Web: `enable-unsafe-swiftshader`, which a CEF started for
+// a tutorial never has).
+inline constexpr char kTutorialPageIsolationSymbol[] = "mitcad_tutorial_page_isolation";
+using TutorialPageIsolationFunction = int (*)();
+enum class BrowserSandbox : int {
+  Unknown = -1,     // a module without the entry point (from before mitcad#2679)
+  Unsupported = 0,  // not built for this platform yet: the helpers run without it
+  On = 1,           // the helpers run sandboxed
+  Unavailable = 2,  // the system allows none of its ways (Linux: no user namespaces, no setuid helper)
+};
+inline constexpr int kSoftwareWebglFlag = 0x100;
+struct BrowserIsolation {
+  BrowserSandbox sandbox = BrowserSandbox::Unknown;
+  bool softwareWebgl = false;
+};
+int isolationToInt(const BrowserIsolation& isolation);
+// The entry point's answer read; anything else than its values is Unknown.
+BrowserIsolation isolationFromInt(int value);
+
+// Whether a tutorial opens (mitcad#2679): one from MitCad's public
+// repository always (its pages are MitCad's own); one from another source
+// only in a browser that runs its pages sandboxed and has no WebGL in
+// software in this run, or, without the sandbox, in a test run that allows
+// it (MITCAD_TEST_UNSANDBOXED_TUTORIALS with MITCAD_TEST_INPUT; logged).
+enum class TutorialOpening {
+  Allowed,
+  AllowedForTest,     // another source without the sandbox, in a test run that allows it
+  RefusedOldModule,   // the module cannot say whether it has the sandbox
+  RefusedNoSandbox,   // the platform or the system gives no sandbox
+  RefusedSoftwareWebgl, // CEF runs with WebGL in software (Component from Web started it)
+};
+TutorialOpening tutorialOpening(bool fromPublicSource, const BrowserIsolation& isolation, bool testAllowsUnsandboxed);
+// Whether this run is a test run that allows tutorials of other sources
+// without the sandbox.
+bool unsandboxedTutorialsAllowedForTest();
+// The log's words of an opening ("allowed", "refused: no sandbox", ...).
+QString tutorialOpeningWords(TutorialOpening opening);
 
 } // namespace mitcad::tutorialrules

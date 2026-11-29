@@ -1699,7 +1699,7 @@ void deviceButtonTests() {
   CHECK(settings.buttons.at(2).isEmpty() && settings.buttons.at(25).isEmpty());
   // Bound already, or set to None by the user: left as it is.
   CHECK(!addSpaceMouseDeviceButtons(settings, QStringLiteral("SpaceMouse Pro (HID 046d:c62b)")));
-  settings.buttons[26] = QString();
+  setSpaceMouseButton(settings, 26, QString()); // None, as Preferences sets it (mitcad#2678)
   CHECK(!addSpaceMouseDeviceButtons(settings, QStringLiteral("SpaceMouse Pro (HID 046d:c62b)")));
   CHECK(settings.buttons.size() == 27 && settings.buttons.at(26).isEmpty());
   // Other devices, and spacenavd, which names none: the buttons as they are.
@@ -1814,7 +1814,8 @@ void quickViewTests() {
     // A user's entries, a command or None, stay; only the keys after the
     // list's end get theirs.
     SpaceMouseSettings own;
-    own.buttons = {QStringLiteral("view.fit"), QStringLiteral("view.home"), QStringLiteral("view.iso"), QString()};
+    own.buttons = {QStringLiteral("view.fit"), QStringLiteral("view.home"), QStringLiteral("view.iso")};
+    setSpaceMouseButton(own, 3, QString()); // None, as Preferences sets it (mitcad#2678)
     added.clear();
     CHECK(addSpaceMouseDeviceButtons(own, enterprise, &added));
     CHECK((added == std::vector<int>{4, 5, 6, 7, 26}));

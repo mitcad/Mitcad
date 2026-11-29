@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the construction batch UI test (mitcad#2670; tools/ui-construct-batch-test.sh): two separate cylinders on XY, F1 of diameter 20 and height 30 about the origin (its body F1.b0, its side F1:side0) and F2 of diameter 10 and height 20 about (40, 0) (F2.b0, F2:side0). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 20,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [40, 0], "diameter": 10,
+    "height": 20, "operation": "new_body"}},
+  {"expect": {"bodies": 2}}
+]

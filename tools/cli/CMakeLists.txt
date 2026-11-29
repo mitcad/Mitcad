@@ -73,6 +73,11 @@ if(BUILD_TESTING)
   # Thin walls along open and closed splines and chains with splines on
   # each side (mitcad#2594).
   add_test(NAME cli.f1_thin_splines COMMAND mitcad-cli run "${scripts}/f1_thin_splines.json")
+  # A thin wall along each kind of sketch curve: line, arc, circle, splines
+  # of both kinds, ellipse and its arc, conic, equation curve, offset curve,
+  # slot and polygon sides, a construction line, a line and spline chain
+  # (mitcad#2594).
+  add_test(NAME cli.f1_thin_curve_types COMMAND mitcad-cli run "${scripts}/f1_thin_curve_types.json")
   # A taper that closes the profile partway names the walls that meet (mitcad#1186).
   add_test(NAME cli.f1_taper_closes COMMAND mitcad-cli run "${scripts}/f1_taper_closes.json")
   # Press-fit holes for printed parts: hex, square and crush ribs (mitcad#1517).
@@ -712,6 +717,38 @@ if(BUILD_TESTING)
   add_test(NAME cli.import_ipt_listed COMMAND mitcad-cli import-ipt "${exchange}/iam/listed.ipt")
   set_tests_properties(cli.import_ipt_listed PROPERTIES FIXTURES_REQUIRED cli_iam PASS_REGULAR_EXPRESSION
     "Imported 0 bodies of listed\\.ipt.*warning: the part lists 1 bodies that neither its B-rep record nor a mesh feature holds: they were not imported")
+  # Missing files found (mitcad#2658): the test project's missing part moved
+  # out of the project (test_exchange --write-iam-moved): listed as missing
+  # with the occurrence that uses it; found by a search folder; found as a
+  # file chosen for it under another name (said in the report), a chosen
+  # file that is not there warned of; and, imported missing, its empty
+  # component filled afterwards by Locate Missing File (--locate), saved
+  # with the part's body.
+  add_test(NAME cli.iam_moved_files COMMAND test_exchange --write-iam-moved "${exchange}/iam-moved")
+  set_tests_properties(cli.iam_moved_files PROPERTIES FIXTURES_SETUP cli_iam_moved)
+  add_test(NAME cli.import_iam_list_files COMMAND mitcad-cli import-iam "${exchange}/iam/top.iam" --list-files)
+  set_tests_properties(cli.import_iam_list_files PROPERTIES FIXTURES_REQUIRED cli_iam PASS_REGULAR_EXPRESSION
+    "Files of assembly top\\.iam: 1 missing\n.*part C:.Elsewhere.Library.missing\\.ipt: missing \\(used by missing:1\\)")
+  add_test(NAME cli.import_iam_search_paths
+    COMMAND mitcad-cli import-iam "${exchange}/iam/top.iam" --search "${exchange}/iam-moved/library")
+  set_tests_properties(cli.import_iam_search_paths PROPERTIES FIXTURES_REQUIRED "cli_iam;cli_iam_moved"
+    PASS_REGULAR_EXPRESSION
+    "7 occurrences placed \\(1 suppressed, 1 hidden, 0 of missing files, 0 not placed\\). 4 part files \\(4 imported, 0 missing, 0 failed. 4 identities confirmed, 0 differ\\).*files found: 1 by name, 1 in a searched folder, 3 relative to the assembly.*check: 7 of 7 placements agree with the displayed ones.*check: 6 of 6 parts. bodies lie within their stored range boxes.*part [^\n]*missing\\.ipt \\(in a searched folder, 1 occurrences, identity confirmed\\): imported: 1 bodies")
+  add_test(NAME cli.import_iam_files
+    COMMAND mitcad-cli import-iam "${exchange}/iam/top.iam" --file "missing.ipt=${exchange}/iam-moved/renamed/bracket.ipt"
+            --file "found.ipt=${exchange}/iam-moved/not-there.ipt")
+  set_tests_properties(cli.import_iam_files PROPERTIES FIXTURES_REQUIRED "cli_iam;cli_iam_moved"
+    PASS_REGULAR_EXPRESSION
+    "4 part files \\(4 imported, 0 missing, 0 failed. 4 identities confirmed, 0 differ\\).*files found: 1 as chosen, 1 by name, 3 relative to the assembly.*part [^\n]*bracket\\.ipt \\(as chosen, 1 occurrences, identity confirmed\\): imported: 1 bodies.*warning: missing\\.ipt: the file chosen for it has another name: bracket\\.ipt.*warning: found\\.ipt: the file chosen for it is not there: [^\n]*not-there\\.ipt")
+  add_test(NAME cli.import_iam_locate
+    COMMAND mitcad-cli import-iam "${exchange}/iam/top.iam" --locate "missing.ipt=${exchange}/iam-moved/renamed/bracket.ipt"
+            --save "${exchange}/iam/located.mitcad")
+  set_tests_properties(cli.import_iam_locate PROPERTIES FIXTURES_REQUIRED "cli_iam;cli_iam_moved"
+    FIXTURES_SETUP cli_iam_located PASS_REGULAR_EXPRESSION
+    "4 part files \\(3 imported, 1 missing, 0 failed.*Located missing file missing\\.ipt: part [^\n]*bracket\\.ipt into missing: 1 bodies, the file has another name")
+  add_test(NAME cli.info_iam_located COMMAND mitcad-cli info "${exchange}/iam/located.mitcad")
+  set_tests_properties(cli.info_iam_located PROPERTIES FIXTURES_REQUIRED cli_iam_located
+    PASS_REGULAR_EXPRESSION "Bodies: 6")
   add_test(NAME iam.corpus
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/iam-corpus" -P "${CMAKE_CURRENT_SOURCE_DIR}/iam-corpus.cmake")
@@ -3512,17 +3549,8 @@ endif()
 # state, no fewer joints of the package as joints; skipped without the
 # files). Imported with four threads (its documents side by side) and again
 # with one: both give the same design.
-if(BUILD_TESTING)
-  find_package(Python3 COMPONENTS Interpreter QUIET)
-  if(Python3_Interpreter_FOUND)
-    add_test(NAME cli.f3d_reported_package
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-package-test.py"
-              --cli "$<TARGET_FILE:mitcad-cli>"
-              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-package" --compare-serial)
-    set_tests_properties(cli.f3d_reported_package PROPERTIES TIMEOUT 7200
-      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" SKIP_REGULAR_EXPRESSION "f3d reported package: skipped")
-  endif()
-endif()
+# The reported Zero package (f3d-reported-package-test.py) is a diagnosis
+# script run by hand, not a ctest: owner 29.11.2026, mitcad#2738.
 
 # GitHub #695's design (mitcad#2477): its drawing's sheet as File > Print
 # prints it draws every hidden edge with the hidden pen (0.18 mm, 3 mm
@@ -3772,10 +3800,11 @@ if(BUILD_TESTING)
 endif()
 
 # Move Face, Offset Face and Press Pull on the reported designs of GitHub
-# mitcad/Mitcad#714, #727 and #731 (mitcad#2568), found by their content ids
-# under MITCAD_MITCAD_REPORTED and opened in copies: the bosses slid and
-# turned on their plates, the raised block's end moved short of, flush with
-# and past the plate's side and up to it; each case previewed and committed
+# mitcad/Mitcad#714, #727, #731 and #769 (mitcad#2568, mitcad#2667), found by
+# their content ids under MITCAD_MITCAD_REPORTED and opened in copies: the
+# bosses slid and turned on their plates, the raised block's end moved short
+# of, flush with and past the plate's side and up to it, a boss's arc end
+# moved alone out and past the plate's side; each case previewed and committed
 # into one valid body of the expected volume with its moved faces in place
 # and named (skipped without the designs).
 if(BUILD_TESTING)
@@ -3822,6 +3851,28 @@ endif()
 # holes the pieces grown by the clearance; refusals in words.
 if(BUILD_TESTING)
   add_test(NAME cli.wood_joint COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/wood_joint.json")
+  # The shaped kinds: through, half-blind and sliding dovetails, a half lap,
+  # a cross lap, a biscuit, a miter spline and key, a pocket hole, a scarf;
+  # refusals.
+  add_test(NAME cli.wood_joint_shapes COMMAND mitcad-cli run
+           "${CMAKE_CURRENT_SOURCE_DIR}/tests/wood_joint_shapes.json")
+endif()
+
+# Midsurface (mitcad#2643): a shelled box, a ribbed plate and an L bracket
+# give their walls' mid-surfaces (areas and boxes within 1e-6) and
+# thicknesses; the shell thickened by a parameter; picked pairs; a block
+# with no thin wall refused.
+if(BUILD_TESTING)
+  add_test(NAME cli.midsurface COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/midsurface.json")
+endif()
+
+# Weld (mitcad#2644): a fillet found on a tee's joint and edited to
+# intermittent welds on both sides, a stake weld, a cosmetic fillet, a groove
+# cutting its preparation from a butt joint's plates, spots on a lap joint
+# and a square tube's ends welded all round to two posts, with analytic
+# volumes and the welds query; a refusal in words.
+if(BUILD_TESTING)
+  add_test(NAME cli.weld COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/weld.json")
 endif()
 
 # Offset Face on the outer wall of a hollow loft from a slot to a circle
@@ -3899,7 +3950,14 @@ endif()
 # set and with hidden edges, written with the drawing's stroke trace; the
 # shafts' outline lines left of the left upright are drawn seen without a
 # gap (they lost one or both at 1:2 and 1:5), hidden and tangent edges as the
-# view sets them (skipped without the design).
+# view sets them. Then the drawing made as the reporter made it from the
+# Browser (mitcad#2676, GitHub #729): the design a component of a new one,
+# isolated, Create Drawing of it on ISO A3, a front Base View and its
+# Projected Views to the right and below, placed at the four scales (hidden
+# and tangent edges on too) and placed at 1:1 then rescaled to 1:2 and 1:5:
+# the component's bodies kept, the lines drawn seen at 1:1 drawn at every
+# scale without a gap, a rescaled view the same as one placed at its scale
+# (skipped without the design).
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
@@ -3907,7 +3965,7 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-shaft-outlines-reported-test.py"
               --cli "$<TARGET_FILE:mitcad-cli>"
               --work "${CMAKE_CURRENT_BINARY_DIR}/drawing-shaft-outlines-reported")
-    set_tests_properties(cli.drawing_shaft_outlines_reported PROPERTIES TIMEOUT 900
+    set_tests_properties(cli.drawing_shaft_outlines_reported PROPERTIES TIMEOUT 1800
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
       SKIP_REGULAR_EXPRESSION "drawing shaft outlines reported: skipped")
   endif()
@@ -3919,6 +3977,88 @@ endif()
 # Pattern's beads, a flange that rebuilds the sheet and a cut refused.
 if(BUILD_TESTING)
   add_test(NAME cli.sheet_bead COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_bead.json")
+endif()
+
+# Shaft Spline (mitcad#2646): ISO 4156, DIN 5480 and ISO 14 splines on shafts
+# and their mates in bores, which do not clash; a run-out; a shaft too thin
+# for its spline refused in words.
+if(BUILD_TESTING)
+  add_test(NAME cli.shaft_splines COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/shaft_splines.json")
+endif()
+
+# Offset Face on a drafted ribbed boss on the reported design (mitcad#2631,
+# GitHub mitcad/Mitcad#767): the boss's wall 0.6 mm out, which the
+# report's application refused (OCCT port patch 2631), and 0.6 mm in, each
+# against the design with the boss as wide as the moved wall; skipped
+# without the design.
+if(BUILD_TESTING)
+  add_test(NAME cli.offset_face_boss_ribs_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/offset-face-boss-ribs-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/offset-face-boss-ribs-reported-test.cmake")
+  set_tests_properties(cli.offset_face_boss_ribs_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "offset face boss ribs reported: skipped" TIMEOUT 900)
+endif()
+
+# Offset Face on the reported design of GitHub mitcad/Mitcad#723
+# (mitcad#2637, after mitcad#2546), found by its content id under
+# MITCAD_MITCAD_REPORTED and opened in a copy: Body1's broad outer wall
+# +2 mm with Tangent Chain, previewed and committed into one valid body,
+# open at both ends, the inner wall where it was (skipped without the
+# design).
+if(BUILD_TESTING)
+  add_test(NAME cli.offset_face_loft_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/offset-face-loft-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/offset-face-loft-reported-test.cmake")
+  set_tests_properties(cli.offset_face_loft_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "offset face loft reported: skipped" TIMEOUT 600)
+endif()
+
+# Sheet Cut to a plane (mitcad#2675, GitHub mitcad/Mitcad#771): four
+# flanges at 70 degrees trimmed to z = 30 by one cut, each cut face at
+# right angles to its wall with its inner edge on the plane and its outer
+# edge cos 70 lower, the Flat Pattern with the cuts, the plane moved, a
+# 90-degree flange, and the refusals of a plane that takes the bends or a
+# whole face.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_cut_plane COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_cut_plane.json")
+endif()
+
+# GitHub #799's design (mitcad#2697), found by its content id under
+# MITCAD_MITCAD_REPORTED and opened in a copy: the slot floor's inside
+# roundings past the height of the walls where the slot meets a lower
+# pocket (5, 6 and 7 on the right edge, 7 on either side alone, 7 on both as
+# two features and as one): one solid each time, checked by sections across
+# the slot and through the low walls (a 7 quarter-round on each side with 1
+# straight between, no lip above the pocket's floor), and a rounding wider
+# than the slot refused (skipped without the design).
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_slot_notch_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/fillet-slot-notch-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fillet-slot-notch-reported-test.cmake")
+  set_tests_properties(cli.fillet_slot_notch_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "fillet slot notch reported: skipped" TIMEOUT 1800)
+endif()
+
+# A three-lobed body (GitHub #803, mitcad#2699): a valley rounded up to where
+# it runs into the third dome, and the flat end shelled 2 mm inside, refused
+# in words with Sharp where the domes meet, built with Rounded and, after the
+# valleys are rounded, both ways (skipped without `github-803/` under
+# MITCAD_MITCAD_REPORTED; the synthetic cases are
+# geometry.fillet_valley_into_dome and geometry.shell_three_lobes).
+if(BUILD_TESTING)
+  add_test(NAME cli.three_lobes_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/three-lobes-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/three-lobes-reported-test.cmake")
+  set_tests_properties(cli.three_lobes_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "three lobes reported: skipped" TIMEOUT 600)
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

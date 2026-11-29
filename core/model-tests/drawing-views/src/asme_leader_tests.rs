@@ -5,7 +5,8 @@
 //! side a drag takes it to; a short vertical dimension's value goes
 //! outside on an elbow, to either side; the `drawing` query and the PDF
 //! export write the same texts at the same places, and the annotations keep
-//! their picks.
+//! their picks. A value drawn past its line's end is dragged from where it
+//! is (mitcad#2669).
 
 use serde_json::{Value, json};
 
@@ -105,8 +106,9 @@ fn shoulder(items: &[Value]) -> ([f64; 2], [f64; 2]) {
     one
 }
 
-/// A 40 x 30 x 20 block whose kernel lists a circle of radius 5 on its top
-/// and its front's right side as a line only 4 mm high; an ASME drawing
+/// A 40 x 30 x 20 block whose kernel lists a circle of radius 5 on its top,
+/// its front's right side as a line only 4 mm high and a line 2 mm long
+/// across its front; an ASME drawing
 /// with a front view at 1:1 (the block's front 65..105 x 110..130 on the
 /// sheet) and the top view above it. Returns the edges' names.
 fn asme_drawing() -> (Document<MockKernel>, Vec<String>) {
@@ -129,9 +131,18 @@ fn asme_drawing() -> (Document<MockKernel>, Vec<String>) {
         .into_iter()
         .filter_map(|e| e.name)
         .collect();
-    assert!(names.len() >= 3, "{names:?}");
+    assert!(names.len() >= 4, "{names:?}");
     {
         let mut curves = doc.kernel().edge_curves.borrow_mut();
+        // A line 2 mm long across the front (mitcad#2669): sheet x 80..82
+        // at y 120.
+        curves.insert(
+            names[3].clone(),
+            CurveGeometry::Line {
+                start: [0.0, 0.0, 10.0],
+                end: [2.0, 0.0, 10.0],
+            },
+        );
         curves.insert(
             names[1].clone(),
             CurveGeometry::Line {
@@ -351,4 +362,59 @@ fn a_short_asme_vertical_dimension_takes_its_value_outside_on_an_elbow() {
     };
     assert!(near(at[0] + text_width("4", *h), left[0] - GAP), "{at:?}");
     assert!(pdf_writes(&pdf(&mut doc), "4", *at));
+}
+
+/// The one text of a group: its words and baseline's start.
+fn one_text(items: &[Value]) -> (String, [f64; 2]) {
+    let [(words, at, _)] = &texts(items)[..] else {
+        panic!("{items:?}")
+    };
+    (words.clone(), *at)
+}
+
+#[test]
+fn an_asme_value_past_its_line_s_end_is_dragged_from_where_it_is() {
+    // mitcad#2669: a horizontal dimension of a 2 mm line, its value past
+    // the line's right end; a drag of nothing leaves it there, a drag of
+    // 5 mm moves it 5 mm, and the PDF writes it where the sheet draws it.
+    let (mut doc, names) = asme_drawing();
+    let short = &names[3];
+    let id = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
+               "along": "horizontal",
+               "picks": [{"body": "F2.b0", "edge": short, "point": "start"},
+                         {"body": "F2.b0", "edge": short, "point": "end"}]}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
+    let (words, at) = one_text(&items(&doc, id));
+    assert!(at[0] > 82.0, "{at:?}");
+    assert!(pdf_writes(&pdf(&mut doc), &words, at));
+    let drag = |doc: &mut Document<MockKernel>, by: [f64; 2]| {
+        command(
+            doc,
+            json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+                   "move": by}),
+        );
+        one_text(&items(doc, id))
+    };
+    let (_, still) = drag(&mut doc, [0.0, 0.0]);
+    assert!(
+        near(still[0], at[0]) && near(still[1], at[1]),
+        "{at:?} {still:?}"
+    );
+    assert!(pdf_writes(&pdf(&mut doc), &words, still));
+    let (_, right) = drag(&mut doc, [5.0, 0.0]);
+    assert!(
+        near(right[0], at[0] + 5.0) && near(right[1], at[1]),
+        "{at:?} {right:?}"
+    );
+    assert!(pdf_writes(&pdf(&mut doc), &words, right));
+    // Back by as much: where it started.
+    let (_, back) = drag(&mut doc, [-5.0, 0.0]);
+    assert!(
+        near(back[0], at[0]) && near(back[1], at[1]),
+        "{at:?} {back:?}"
+    );
 }

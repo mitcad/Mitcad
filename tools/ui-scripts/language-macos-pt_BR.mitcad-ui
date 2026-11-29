@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# The Brazilian Portuguese interface (mitcad#2652), MitCad started with
+# --language pt_BR:
+#   1. the tabs in Brazilian Portuguese, and no group caption cut;
+#   2. the command search finds a command by its English name
+#      (Fit; Settings then opens as Configurações);
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in Brazilian Portuguese (model_pt_BR.ts) in
+#      plain words.
+# Run by tools/ui-macos-language-test.sh with the shared Qt Settings window.
+expect-ever '^Language: pt_BR [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels Início Sólido Superfície 'Peças de chapa' Construção 'Impressão 3D' Laser CNC Gerenciar
+
+# 2. The English name in the command search; Settings opens in
+#    Brazilian Portuguese.
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+key Escape
+focus-main
+command tools.preferences.general
+focus-dialog '^Configurações$'
+key ctrl+w
+expect-dialog-gone '^Configurações$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in Brazilian
+#    Portuguese, its plain words without the feature's id (mitcad#1612):
+#    "a feature does not exist" (its letter a-tilde matched by ".").
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error um recurso n.o existe$' 10

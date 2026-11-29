@@ -118,6 +118,14 @@ std::vector<V2> fitSplinePreview(const std::vector<V2>& points, int samplesPerSp
 // The closed curve through the points as the model makes it (mitcad#783):
 // periodic, C2 through the first point, chord-length parameters.
 std::vector<V2> closedFitSplinePreview(const std::vector<V2>& points, int samplesPerSpan = 16);
+// The curve through the points as the model makes it with fit points of
+// their own tangent (mitcad#2627): `tangents[i]` is point i's tangent dC/ds
+// in the chord length s, none for an automatic one (C2 there; a natural
+// end at an open end). An inner point with a tangent is C1. Open or
+// closed (then periodic through the first point).
+std::vector<V2> tangentFitSplinePreview(const std::vector<V2>& points,
+                                        const std::vector<std::optional<V2>>& tangents, bool closed,
+                                        int samplesPerSpan = 16);
 // A clamped uniform B-spline of control points, sampled.
 std::vector<V2> controlSplinePreview(const std::vector<V2>& control, int degree,
                                      int samples = 96);

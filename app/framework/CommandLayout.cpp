@@ -644,6 +644,11 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
       }
     }
   }
+  layer.hiddenGroups = stringList(json.value(QStringLiteral("hiddenGroups")));
+  for (QString& place : layer.hiddenGroups) {
+    place = renamedTabPlace(place);
+  }
+  layer.hiddenGroups.removeDuplicates();
   const QJsonValue pins = json.value(QStringLiteral("pins"));
   if (!pins.isUndefined() && !pins.isObject()) {
     return fail(QStringLiteral("the pins are no object"));
@@ -712,6 +717,9 @@ QJsonObject LayoutUserLayer::toJson() const {
   }
   if (!hiddenTabs.isEmpty()) {
     json.insert(QStringLiteral("hiddenTabs"), QJsonArray::fromStringList(hiddenTabs));
+  }
+  if (!hiddenGroups.isEmpty()) {
+    json.insert(QStringLiteral("hiddenGroups"), QJsonArray::fromStringList(hiddenGroups));
   }
   return json;
 }
@@ -798,6 +806,13 @@ void LayoutUserLayer::setTabHidden(const QString& tab, bool hidden) {
   }
 }
 
+void LayoutUserLayer::setGroupHidden(const QString& place, bool hidden) {
+  hiddenGroups.removeAll(place);
+  if (hidden) {
+    hiddenGroups.append(place);
+  }
+}
+
 void LayoutUserLayer::resetTab(const QString& tab) {
   const QString prefix = tab + QLatin1Char('/');
   changes.erase(std::remove_if(changes.begin(), changes.end(),
@@ -807,6 +822,7 @@ void LayoutUserLayer::resetTab(const QString& tab) {
                                }),
                 changes.end());
   pins.remove(tab);
+  hiddenGroups.removeIf([&prefix](const QString& place) { return place.startsWith(prefix); });
 }
 
 void LayoutUserLayer::setButtonShown(const CommandLayout& defaults, const QString& place, const QString& id,

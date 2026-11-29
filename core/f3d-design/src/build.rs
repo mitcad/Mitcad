@@ -882,19 +882,32 @@ fn chamfer_set_flipped(seg: &Segment, id: u64) -> Option<bool> {
 /// u8 1 | str16 name (empty when not renamed) | u32 0 | u8 light bulb` (1
 /// on, 0 off). It equals the reference dumps' `isLightBulbOn` for every
 /// construction plane of the reference models; the corpus' planes have the
-/// same layout. None when it is not found exactly once.
+/// same layout. A plane object of class version 0 (older files, mitcad#2704)
+/// has no `u8 1` before the name: `u8 0 | str16 name | u32 0 | u8 light
+/// bulb`; before it was read, every such plane was shown. None when it is
+/// not found exactly once.
 fn plane_light_bulb(seg: &Segment, feature: u64) -> Option<LightBulb> {
     let mut found = None;
     for plane in inputs_of(seg, feature, ORIGIN_PLANE) {
-        let d = seg.data_of(plane);
+        let Some(object) = seg.object(plane) else {
+            continue;
+        };
+        // The bytes between the reference and the name.
+        let before_name: &[u8] = if seg.version(object) == Some(0) {
+            &[0]
+        } else {
+            &[0, 1]
+        };
+        let d = seg.data(object);
         let Some(start) = header_end(d) else {
             continue;
         };
         for (_, r) in seg.refs_in(d, start, d.len()) {
-            if r.id != feature || d.get(r.end..r.end + 2) != Some(&[0, 1][..]) {
+            let name_at = r.end + before_name.len();
+            if r.id != feature || d.get(r.end..name_at) != Some(before_name) {
                 continue;
             }
-            let Some((_, e)) = str16_at(d, r.end + 2) else {
+            let Some((_, e)) = str16_at(d, name_at) else {
                 continue;
             };
             if u32_at(d, e) != Some(0) {
@@ -4552,5 +4565,54 @@ mod frame_tests {
         let mut bad = vec![0u8; 3];
         bad.extend(doubles(&[0.0, 0.25, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, -1.0]));
         assert!(plane_of_frame(&object(&bad)).is_none());
+    }
+
+    /// A construction plane (id 10) and its plane object (id 11) of class
+    /// `version`: after the plane's reference back to the feature, `flags`,
+    /// the empty name, `u32 0` and the light bulb `bulb`.
+    fn plane_segment(version: u32, flags: &[u8], bulb: u8) -> Segment {
+        const ROOT: &str = "98542EB9-A4F2-4137-A808-DBB5B3CD6159";
+        let reference = |id: u64| {
+            let mut v = vec![1];
+            v.extend(id.to_le_bytes());
+            v.extend([0, 0]);
+            v
+        };
+        let mut doc = crate::tests::Doc::default();
+        doc.class(ROOT, "", 0);
+        doc.class(CONSTRUCTION_PLANE, ROOT, 2);
+        doc.class(ORIGIN_PLANE, ROOT, version);
+        let mut feature = vec![0u8, 0];
+        feature.extend(reference(11));
+        doc.obj(10, CONSTRUCTION_PLANE, feature);
+        let mut plane = vec![0u8, 0, 0];
+        plane.extend(reference(10));
+        plane.extend(flags);
+        plane.extend(0u32.to_le_bytes()); // the name: empty
+        plane.extend(0u32.to_le_bytes());
+        plane.push(bulb);
+        plane.extend([0u8; 8]);
+        doc.obj(11, ORIGIN_PLANE, plane);
+        doc.segment()
+    }
+
+    /// The light bulb of a construction plane (mitcad#6), and of a plane
+    /// object of class version 0, which has no `u8 1` before the name
+    /// (mitcad#2704: the older planes of a reported package were all shown,
+    /// where the file hides six of eleven).
+    #[test]
+    fn a_planes_light_bulb_is_read_in_both_layouts() {
+        for (version, flags) in [(1, &[0u8, 1][..]), (0, &[0u8][..])] {
+            for bulb in [0u8, 1] {
+                let read = plane_light_bulb(&plane_segment(version, flags, bulb), 10)
+                    .unwrap_or_else(|| panic!("class {version}, light bulb {bulb}"));
+                assert_eq!(read.on, bulb == 1, "class {version}");
+                assert_eq!(read.raw, [0, 0, 0, 0, bulb]);
+            }
+        }
+        // Each layout only where its class has it, and only 0 or 1.
+        assert_eq!(plane_light_bulb(&plane_segment(1, &[0], 1), 10), None);
+        assert_eq!(plane_light_bulb(&plane_segment(0, &[0, 1], 1), 10), None);
+        assert_eq!(plane_light_bulb(&plane_segment(0, &[0], 2), 10), None);
     }
 }

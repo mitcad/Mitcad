@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #799's design (mitcad#2697; the design and the sections: fillet_slot_notch_reported_r5.json). Fillet2 (F18, the right edge) set to 7 in its panel (the preview, then OK), Fillet1 at 5, the reported case: one closed solid, the rounding a quarter-round of 7 along the slot (the section at y 19), present from the slot's end at y 5 below z 20 (z 17), and cut by the band pocket's floor where the wall is only 5 high: nothing of it above z 20 before the 176.1 circle (z 20.5 and 21; a lip standing there adds 0.056 and 0.025). Before, a step stood out of the right wall there."},
+  {"preview": {"cmd": "edit_feature", "uid": "F18", "def": {"type": "fillet", "body": "F2.b0", "radius": 7,
+    "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}}},
+  {"cmd": "edit_feature", "uid": "F18", "def": {"type": "fillet", "body": "F2.b0", "radius": 7,
+    "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 19, 0], "normal": [0, 1, 0]}, "bodies": ["F2.b0"]},
+              "result": {"area": 703.365960596, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 17], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1728.422310045}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 20.5], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1128.125105333}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 21], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1126.441575979}, "tolerance": 2e-6}}
+]

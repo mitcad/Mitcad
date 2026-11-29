@@ -272,6 +272,10 @@ pub mod ffi {
         /// tests (`mitcad_ipt::testassembly::write_test_project`): a top
         /// assembly as saved elsewhere, a sub-assembly and parts.
         fn ipt_write_test_assembly(dir: &str) -> Result<()>;
+        /// Writes the test project's missing part, moved and renamed, into
+        /// a folder outside the project for tests (mitcad#2658,
+        /// `mitcad_ipt::testassembly::write_moved_parts`).
+        fn ipt_write_test_moved_parts(dir: &str) -> Result<()>;
 
         // .f3d import (mitcad#82).
         /// `f3d_build_body` advanced (its healing, face by face): progress
@@ -459,5 +463,11 @@ fn ipt_write_test_appearance_file(path: &str) -> Result<(), String> {
 /// The project of [`ffi::ipt_write_test_assembly`].
 fn ipt_write_test_assembly(dir: &str) -> Result<(), String> {
     mitcad_ipt::testassembly::write_test_project(std::path::Path::new(dir))
+        .map_err(|e| format!("{dir}: {e}"))
+}
+
+/// The files of [`ffi::ipt_write_test_moved_parts`].
+fn ipt_write_test_moved_parts(dir: &str) -> Result<(), String> {
+    mitcad_ipt::testassembly::write_moved_parts(std::path::Path::new(dir))
         .map_err(|e| format!("{dir}: {e}"))
 }

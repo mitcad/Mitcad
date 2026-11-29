@@ -6,6 +6,7 @@
 #include "render/RenderCamera.hpp"
 #include "render/RenderDevices.hpp"
 #include "render/Renderer.hpp"
+#include "render/RenderThreadGuard.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -19,6 +20,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -2332,6 +2335,19 @@ private:
   // Cycles' progress changed (its render thread): passes a frame on
   // (interactive), or reports the end of a view's samples once.
   void progressed() {
+    // Cycles calls this on its session thread too, before it allocates the
+    // device's working memory: an exception that escapes that thread ends
+    // the worker with words, not abort() (mitcad#2686). The thread that
+    // made the renderer keeps its own handler (the crash report).
+    if (std::this_thread::get_id() != m_owner) {
+      guardThread();
+      if (!m_options.testThreadException.empty() && !m_threadExceptionThrown.exchange(true)) {
+        if (m_options.testThreadException == "bad_alloc") {
+          throw std::bad_alloc();
+        }
+        throw std::runtime_error(m_options.testThreadException);
+      }
+    }
     if (!deviceError().empty()) {
       return;
     }
@@ -2364,6 +2380,8 @@ private:
   // Open Image Denoise's own answer once its device failed (deviceError).
   mutable std::once_flag m_oidnProbed;
   mutable std::string m_oidnProbe;
+  const std::thread::id m_owner = std::this_thread::get_id(); // the thread that made the renderer
+  std::atomic<bool> m_threadExceptionThrown{false}; // RendererOptions::testThreadException
   ccl::SessionParams m_params;
   std::unique_ptr<ccl::Session> m_session;
   // The scene: meshes by key, Cycles meshes by mesh and material, shaders

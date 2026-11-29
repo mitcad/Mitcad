@@ -452,6 +452,9 @@
 //   capture-model-number <var> <query JSON> <dot.path> read a numeric result
 //                           (a number in the path indexes an array)
 //   capture-model-text <var> <query JSON> <dot.path> the same for a text
+//   expect-model-text <query JSON> <dot.path> <regex> the answer's value as
+//                           text (null: "null") matches; a path part key=value
+//                           takes an array's object whose key is that text
 //   expect-feature-shown <feature name> yes|no the light bulb of a sketch or
 //                           construction feature as the timeline query gives it
 //   expect-document-cache-sharing <total bytes> actual per-document budgets
@@ -509,7 +512,7 @@
 //                           dock is there; logs "TestDriver: dock <dock>
 //                           at <area>"
 // The interface walked (mitcad#1473, TestDriverWalk.cpp; with
-// MITCAD_LOG_UNTRANSLATED=1 in another language, tools/ui-language-walk-test.sh):
+// MITCAD_LOG_UNTRANSLATED=1 in another language, tools/ui-language-walk-lib.sh):
 //   walk-commands <regex> [exclude]  each command whose id matches the
 //                           regex and not the exclusion, in the order of
 //                           their ids: started as its button would ("Walk:

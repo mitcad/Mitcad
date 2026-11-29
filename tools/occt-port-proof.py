@@ -1800,6 +1800,13 @@ def chain_verdict(rec: dict) -> tuple[str, dict]:
             if all(o["status"] == "passed" for o in alone.values()):
                 ws = "passed"
                 wtxt = "passed alone (" + ", ".join(sorted(alone)) + ")"
+            elif ws == "stub called" and all(o["status"] != "stub called" for o in alone.values()):
+                # Another test of the ctest called a stub; the named ones,
+                # run alone, call none and do not all pass with the patch:
+                # the test does not pass at its place (mitcad#2696).
+                failing = sorted(fn for fn, o in alone.items() if o["status"] != "passed")
+                ws = "failed"
+                wtxt = "failed alone (" + ", ".join(failing) + ")"
         alone_wo = {fn: o for fn, o in wo.get("only", {}).items() if fn in named}
         if wos == "stub called" and named and named <= set(alone_wo):
             # Another test of the ctest called a stub: the named ones alone decide.
@@ -1813,7 +1820,9 @@ def chain_verdict(rec: dict) -> tuple[str, dict]:
             # function the patch adds (mitcad#2310).
             own_api += 1
             wotxt += " (a function the patch adds)"
-        elif "stub called" in (ws, wos):
+        elif ws == "stub called" or (ws == "passed" and wos == "stub called"):
+            # (A test that fails with the patch does not pass at its place,
+            # whatever the state before it called.)
             stub += 1
         elif ws == "not built":
             no_build += 1

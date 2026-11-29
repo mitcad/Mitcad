@@ -119,6 +119,11 @@ struct PrintOverlay {
   // drawn as the overhangs are, in their colours.
   std::array<std::vector<float>, 3> draft;
   std::array<QColor, 3> draftColors;
+  // Accessibility Analysis (mitcad#2638, AccessibilityAnalysis.hpp): its
+  // faces in `draft` as the draft classes are, by their class: accessible
+  // (draft[0], in draftColors[0]), not accessible (draft[1]) and partly
+  // accessible (draft[2]); logged by these words.
+  bool accessibility = false;
   // Point Cloud Deviation (mitcad#2240, PointCloudDeviation.hpp): the
   // measured points (3 numbers each, design coordinates, mm), drawn as
   // points depth-tested with the bodies, each in its colour on the
@@ -157,10 +162,19 @@ struct PrintOverlay {
   std::vector<float> mirror;
   std::vector<float> mirrorNormals;
   QImage environment;
+  // Thickness Analysis (mitcad#2639, ThicknessAnalysis.hpp,
+  // addThicknessOverlay): its pieces are `shaded` in their colors on the
+  // scale, with each piece's wall (mm) in `thicknessValues` for the hover;
+  // its walls under the minimum are `thin`, its thinnest wall the marker
+  // `thinnest`, and its thickest a second marker in `thickColor`.
+  std::vector<float> thicknessValues;
+  std::optional<std::array<double, 3>> thickest;
+  QString thickestLabel; // "Thickest 40.00 mm"
+  QColor thickColor;
   bool isEmpty() const {
     return overhangs.empty() && thin.empty() && gaps.empty() && !thinnest && !narrowest && legend.empty() &&
            draft[0].empty() && draft[1].empty() && draft[2].empty() && cloudPoints.empty() && zebra[0].empty() &&
-           zebra[1].empty() && shaded.empty() && isoLines.empty() && mirror.empty();
+           zebra[1].empty() && shaded.empty() && isoLines.empty() && mirror.empty() && !thickest;
   }
 };
 // A deviation's colour (mitcad#2240): within `tolerance` of the faces the
@@ -180,7 +194,8 @@ QJsonObject printOverlayJson(const QJsonObject& def, const PrintAnswers& answers
 // faces under its limit the thin triangles, in `thinColor`; a Minimum
 // Distance's (`minimum_distance`, minimumDistanceOverlayJson, mitcad#2519)
 // line in `distanceColors` (the distance's, the clearance's when closer
-// than it).
+// than it); an Accessibility Analysis' (`accessibility`,
+// accessibilityOverlayJson, mitcad#2638) faces in `draftColors`.
 PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor, const QColor& thinColor,
                             const QColor& gapColor = QColor(), const std::array<QColor, 3>& draftColors = {},
                             const std::array<QColor, 3>& deviationColors = {},
@@ -194,10 +209,15 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
 // none". A Draft Analysis' adds ", draft 2 along #rrggbb, 8 under #rrggbb, 2
 // against #rrggbb" (triangles) after the markers. A Minimum Distance's line
 // (mitcad#2519) is ", minimum distance #rrggbb[ closer than the clearance],
-// marker 5.00 mm at (x, y, z)" in place of the narrow gaps. A surface quality
+// marker 5.00 mm at (x, y, z)" in place of the narrow gaps. An
+// Accessibility Analysis' faces (mitcad#2638) are ", accessibility 10
+// accessible #rrggbb, 4 partly #rrggbb, 6 not #rrggbb" (triangles) in place
+// of the draft classes. A surface quality
 // analysis' (mitcad#2517) adds ", zebra 4 dark #rrggbb, 8 light #rrggbb",
 // ", curvature 12 triangle(s)", ", isocurves 36 curve(s) 72 point(s)" or
-// ", environment 12 triangle(s) 256x256 picture".
+// ", environment 12 triangle(s) 256x256 picture". A Thickness Analysis'
+// (mitcad#2639) adds ", marker Thickest 40.00 mm at (x, y, z)" and
+// ", thickness 12 piece(s)".
 QString printOverlayLog(const PrintOverlay& overlay);
 
 // The point of a result link ("point:x,y,z"), if it is one.

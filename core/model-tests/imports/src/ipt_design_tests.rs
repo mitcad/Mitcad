@@ -386,3 +386,101 @@ fn pattern_directions_without_a_direction_record_are_read() {
     let (d, _) = pattern(16, PatternDirections::Path(true), false);
     assert!(close(&d["directionOne"], [1.0, 0.0, 0.0]), "{d}");
 }
+
+/// The browser's light bulbs (mitcad#2649): a sketch no feature uses comes
+/// in shown or hidden as the file keeps it, so does a work plane, and the
+/// used sketch is hidden (as Mitcad's default hides it) or shown as the
+/// file says; the report counts them as the `.f3d` import's does. The part
+/// copied into a component of an assembly, as the `.iam` import copies each
+/// part it replays, keeps them.
+#[test]
+fn sketches_and_work_planes_come_in_with_the_files_light_bulbs() {
+    use mitcad_import::LightBulbReport;
+    use mitcad_model::ids::ComponentUid;
+    use mitcad_model::transform::Transform;
+    const NAMES: [&str; 5] = [
+        "Sketch1",
+        "Sketch2",
+        "Sketch3",
+        "Work Plane1",
+        "Work Plane2",
+    ];
+    let shown = |doc: &Document<MockKernel>, component: ComponentUid| -> Vec<(String, bool)> {
+        doc.features()
+            .filter(|f| f.component == component && NAMES.contains(&f.name.as_str()))
+            .filter_map(|f| Some((f.name.clone(), doc.feature_shown(f.uid)?)))
+            .collect()
+    };
+    // Every feature with a light bulb, by kind in timeline order: a copy
+    // names its features anew (`Plane1` for `Work Plane1`).
+    let bulbs = |doc: &Document<MockKernel>, component: ComponentUid| -> Vec<(&str, bool)> {
+        doc.features()
+            .filter(|f| f.component == component)
+            .filter_map(|f| Some((f.def.type_name(), doc.feature_shown(f.uid)?)))
+            .collect()
+    };
+    for major in [24, 28] {
+        for used_shown in [false, true] {
+            let records = mitcad_ipt::testdesign::light_bulbs_design(major, used_shown);
+            let dc = Definitions::from_records(major, &records);
+            let design = mitcad_ipt::design::design(&dc, DisplayUnit::Mm, "bulbs.ipt", None);
+            let mut part = Document::new(MockKernel::default());
+            let report = import_design(&mut part, &design.dump, &mut NoGeometry, &options());
+            let outcomes: Vec<Outcome> = report.items.iter().map(|i| i.outcome).collect();
+            assert_eq!(outcomes, [Outcome::Parametric; 6], "{}", report.text());
+            let expected: Vec<(String, bool)> = [
+                ("Sketch1", used_shown),
+                ("Sketch2", true),
+                ("Sketch3", false),
+                ("Work Plane1", false),
+                ("Work Plane2", true),
+            ]
+            .iter()
+            .map(|(n, on)| ((*n).to_owned(), *on))
+            .collect();
+            assert_eq!(
+                shown(&part, ComponentUid::ROOT),
+                expected,
+                "{}",
+                report.text()
+            );
+            // Set where they differ from the default: the hidden sketch
+            // and work plane, and the used sketch where it is shown.
+            assert_eq!(
+                report.light_bulbs,
+                LightBulbReport {
+                    sketch_bulbs: 3,
+                    sketch_bulbs_unknown: 0,
+                    construction_bulbs: 2,
+                    construction_bulbs_unknown: 0,
+                    bulbs_set: 2 + usize::from(used_shown),
+                    copied: 0,
+                    copies_differ: 0,
+                    carrier_planes: 0,
+                }
+            );
+            assert!(
+                report
+                    .text()
+                    .contains("light bulbs: 3 sketches (0 unknown)")
+            );
+
+            let mut assembly = Document::new(MockKernel::default());
+            let (component, _) = assembly
+                .add_component_copy(
+                    &part,
+                    Some("bulbs"),
+                    ComponentUid::ROOT,
+                    Transform::IDENTITY,
+                )
+                .unwrap();
+            let in_part = bulbs(&part, ComponentUid::ROOT);
+            assert_eq!(
+                in_part.iter().map(|(_, on)| *on).collect::<Vec<_>>(),
+                expected.iter().map(|(_, on)| *on).collect::<Vec<_>>(),
+                "{in_part:?}"
+            );
+            assert_eq!(bulbs(&assembly, component), in_part);
+        }
+    }
+}

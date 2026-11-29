@@ -154,6 +154,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-feature-shown", 2, 2, TestDriver::kIdle},
     // A job of the test's own that holds the model (true|false, mitcad#2500).
     {"hold-model-job", 1, 1, TestDriver::kPlain},
+    // A value of a model query's answer as text matches a regular
+    // expression (mitcad#2695: a linked component's `link_options`).
+    {"expect-model-text", 3, 3, TestDriver::kIdle},
 };
 
 } // namespace
@@ -604,6 +607,54 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
       gate->store(false);
       fail(line, QStringLiteral("hold-model-job true: the job did not start")); return;
     }
+  } else if (name == QLatin1String("expect-model-text")) {
+    // As capture-model-text, compared at once (mitcad#2695). A path part
+    // `key=value` takes an array's first object whose `key` is that text
+    // (`components.name=Frame.link_options.config`); null and a missing
+    // value read "null", a number or a boolean its JSON text.
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    const QJsonDocument query = QJsonDocument::fromJson(a.at(0).toUtf8());
+    const QRegularExpression re(a.at(2));
+    if (!window || !query.isObject() || !re.isValid()) {
+      fail(line, QStringLiteral("expect-model-text requires a document, a JSON query and a valid expression")); return;
+    }
+    QJsonValue value = window->query(query.object());
+    for (const QString& part : a.at(1).split(QLatin1Char('.'))) {
+      const qsizetype equals = part.indexOf(QLatin1Char('='));
+      bool isPathIndex = false;
+      const int pathIndex = part.toInt(&isPathIndex);
+      if (equals > 0 && value.isArray()) {
+        const QString key = part.left(equals);
+        const QString wanted = part.mid(equals + 1);
+        QJsonValue found;
+        for (const QJsonValue& entry : value.toArray()) {
+          if (entry.toObject().value(key).toString() == wanted) {
+            found = entry;
+            break;
+          }
+        }
+        value = found;
+      } else {
+        value = isPathIndex && value.isArray() ? value.toArray().at(pathIndex) : value.toObject().value(part);
+      }
+    }
+    QString text;
+    if (value.isString()) {
+      text = value.toString();
+    } else if (value.isDouble()) {
+      text = QString::number(value.toDouble(), 'g', 17);
+    } else if (value.isBool()) {
+      text = value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    } else if (value.isObject() || value.isArray()) {
+      const QJsonDocument document = value.isObject() ? QJsonDocument(value.toObject()) : QJsonDocument(value.toArray());
+      text = QString::fromUtf8(document.toJson(QJsonDocument::Compact));
+    } else {
+      text = QStringLiteral("null");
+    }
+    if (!re.match(text).hasMatch()) {
+      fail(line, QStringLiteral("model query path '%1' is '%2', not '%3'").arg(a.at(1), text, a.at(2))); return;
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: model text %1 = %2").arg(a.at(1), text);
   }
 }
 

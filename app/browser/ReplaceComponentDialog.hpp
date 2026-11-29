@@ -33,8 +33,10 @@ struct ReplaceComponentSetup {
   QString base;
   // Asks for a design file; empty when none was chosen.
   std::function<QString()> chooseFile;
-  // Asks for a library part: {"library": insert_component's library,
-  // "link": bool, "name": the part's name}; empty when none was chosen.
+  // Asks for a library part: {"library": insert_component's library (with
+  // its row's `config`), "link": bool, "name": the part's name and, for an
+  // open table, "parameters": its options as insert_component takes them
+  // (mitcad#2677)}; empty when none was chosen.
   std::function<QJsonObject()> chooseLibrary;
 };
 

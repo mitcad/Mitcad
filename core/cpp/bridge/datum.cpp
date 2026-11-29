@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include <BRep_Tool.hxx>
 #include <gp.hxx>
 #include <gp_Vec.hxx>
 
@@ -179,6 +180,19 @@ rust::Vec<DatumCurve> datum_recognised_edge_geometries(const geometry::Shape& sh
   rust::Vec<DatumCurve> result;
   for (const geometry::CurveDescription& found : geometry::recognised_edge_geometries(shape, item_indices(edges))) {
     result.push_back(curve(found));
+  }
+  return result;
+}
+
+rust::Vec<DatumVertexEntry> datum_vertex_points(const geometry::Shape& shape) {
+  rust::Vec<DatumVertexEntry> result;
+  const int count = shape.vertex_count();
+  result.reserve(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    DatumVertexEntry entry;
+    entry.name = rust::String(shape.vertex_name(i));
+    entry.point = xyz(BRep_Tool::Pnt(shape.vertex(i)));
+    result.push_back(std::move(entry));
   }
   return result;
 }

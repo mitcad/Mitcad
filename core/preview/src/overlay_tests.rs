@@ -226,3 +226,43 @@ fn an_overlay_is_drawn_flat_over_its_faces_only() {
     };
     assert_eq!(drawn(vec![back], &points, false), plain);
 }
+
+#[test]
+fn a_thickness_analysis_overlay_is_read_with_its_limits() {
+    // mitcad#2639: by name, its limits left to the model; with both limits;
+    // a field of another type refused.
+    let args = RenderArgs::from_json(&json!({"overlay": "thickness_analysis"})).unwrap();
+    let overlay = args.overlay.unwrap();
+    assert_eq!(
+        overlay.kind,
+        OverlayKind::ThicknessAnalysis {
+            minimum: None,
+            maximum: None
+        }
+    );
+    assert_eq!(overlay.name(), "thickness_analysis");
+    assert_eq!(overlay.color, overlay::THIN_COLOR);
+    let args = RenderArgs::from_json(&json!({"overlay": {"type": "thickness_analysis",
+        "minimum": 1.5, "maximum": 4}}))
+    .unwrap();
+    assert_eq!(
+        args.overlay.unwrap().kind,
+        OverlayKind::ThicknessAnalysis {
+            minimum: Some(1.5),
+            maximum: Some(4.0)
+        }
+    );
+    assert!(
+        RenderArgs::from_json(&json!({"overlay": {"type": "thickness_analysis", "angle": 5}}))
+            .is_err()
+    );
+    // The scale runs from light teal through blue to indigo.
+    assert_eq!(overlay::thickness_color(0.0), overlay::THICKNESS_SCALE[0]);
+    assert_eq!(overlay::thickness_color(0.5), overlay::THICKNESS_SCALE[1]);
+    assert_eq!(overlay::thickness_color(1.0), overlay::THICKNESS_SCALE[2]);
+    assert_eq!(overlay::thickness_color(7.0), overlay::THICKNESS_SCALE[2]);
+    assert_eq!(
+        overlay::thickness_color(f64::NAN),
+        overlay::THICKNESS_SCALE[0]
+    );
+}

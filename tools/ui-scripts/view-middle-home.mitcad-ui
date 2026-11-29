@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# A middle-button double-click shows the home view (mitcad#2663, GitHub
+# mitcad/Mitcad#762) on view-arrow-keys.json, a block. Run by
+# tools/ui-view-middle-home-test.sh.
+#   1. Without a home view of the design's own: after a zoom and a pan
+#      away, the double-click gives the camera Home gives, and a picked
+#      face stays picked.
+#   2. A single middle click leaves the camera; a middle drag pans and a
+#      Shift + middle drag orbits as before; a Shift + middle double-click
+#      is no home view.
+#   3. With Middle orbit navigation: a middle drag orbits, a Ctrl + middle
+#      drag pans, the double-click still gives Home's camera.
+#   4. With a home view saved in the design (Set Current View as Home): the
+#      double-click gives that camera, as Home does.
+wait-idle
+expect-viewport
+view-navigation middle-pan
+
+# 1. Home's camera, and a face picked.
+mark
+command view.home
+wait-log '^View home$'
+capture-view-orientation home_direction
+capture-view-height home_height
+capture-view-target home_target
+click 50 50
+expect-selection 1 0
+# Away: zoomed in and panned.
+wheel 60 55 6
+wait-idle
+drag 50 50 75 70 middle
+expect-view-pan ${home_target} changed
+capture-view-target away_target
+mark
+dblclick 50 50 middle
+wait-log '^View home: middle-button double-click$'
+expect-view-orientation ${home_direction} unchanged
+expect-view-zoom ${home_height} unchanged
+expect-view-pan ${home_target} unchanged
+expect-selection 1 0
+
+# 2. The other middle gestures. Away again.
+drag 50 50 30 40 middle
+expect-view-pan ${home_target} changed
+wait-idle
+capture-view-orientation away_direction
+capture-view-height away_height
+capture-view-target away_target
+# A single click: the camera stays.
+mark
+click 50 50 middle
+wait-idle
+expect-view-orientation ${away_direction} unchanged
+expect-view-zoom ${away_height} unchanged
+expect-view-pan ${away_target} unchanged
+# With Shift the double-click stays the navigation's: no home view.
+dblclick 50 50 middle shift
+wait-idle
+expect-no-log '^View home'
+expect-view-pan ${away_target} unchanged
+# A Shift + middle drag orbits.
+drag 50 50 70 50 middle shift
+expect-view-orientation ${away_direction} changed
+expect-no-log '^View home'
+
+# 3. Middle orbit: a middle drag orbits, Ctrl + middle pans, the
+# double-click gives Home's camera.
+view-navigation middle-orbit
+wait-idle
+capture-view-orientation orbit_from
+drag 50 50 65 45 middle
+expect-view-orientation ${orbit_from} changed
+wait-idle
+capture-view-target pan_from
+drag 50 50 35 60 middle ctrl
+expect-view-pan ${pan_from} changed
+mark
+dblclick 50 50 middle
+wait-log '^View home: middle-button double-click$'
+expect-view-orientation ${home_direction} unchanged
+expect-view-zoom ${home_height} unchanged
+expect-view-pan ${home_target} unchanged
+view-navigation middle-pan
+
+# 4. A home view saved in the design: the front view, zoomed in.
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]' 30
+wheel 55 50 4
+wait-idle
+mark
+command view.set_home
+wait-log '^Saved named view Home$'
+wait-idle
+capture-view-orientation saved_direction
+capture-view-height saved_height
+capture-view-target saved_target
+# Away: the isometric view, panned.
+command view.iso
+wait-idle
+drag 50 50 70 60 middle
+expect-view-orientation ${saved_direction} changed
+mark
+dblclick 50 50 middle
+wait-log '^View home: middle-button double-click$'
+expect-view-orientation ${saved_direction} unchanged
+expect-view-zoom ${saved_height} unchanged
+expect-view-pan ${saved_target} unchanged
+# Home gives the same camera.
+command view.iso
+wait-idle
+mark
+command view.home
+wait-log '^View home$'
+expect-view-orientation ${saved_direction} unchanged
+expect-view-zoom ${saved_height} unchanged
+expect-view-pan ${saved_target} unchanged
+expect-never '^(TestDriver: FAIL|OCCT view event failed|View operation failed)'

@@ -5,13 +5,15 @@
 //! title block's PNG and JPEG images as image objects shared by the pages
 //! (mitcad#1625, [`super::pdf_image`]), an SVG image as vector paths with
 //! its colours and opacities (mitcad#1627, [`super::svg_image`]), an image
-//! that cannot be read as its outline.
+//! that cannot be read as its outline; a shaded view's faces as triangle
+//! mesh shadings in their bodies' colours (mitcad#2660, [`super::shade`]).
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 use std::fmt::Write as _;
 
 use super::P2;
 use super::pdf_image::{self, PdfImage};
+use super::shade::{self, Gradient};
 use super::sheet::{Anchor, Item, Pen, Sheet, font_size, text_width};
 use super::svg_image::{self, Cap, Join, Segment, Shape, Subpath, SvgImage};
 use super::template::ImageKind;
@@ -257,15 +259,92 @@ fn arc_path(content: &mut String, center: P2, radius: f64, start: f64, end: f64)
     }
 }
 
-/// The page's content stream; its images are `/Im<index in images>`.
-fn content(sheet: &Sheet, images: &mut Images) -> Vec<u8> {
+/// A run of a shaded view's faces (mitcad#2660) as one triangle mesh
+/// shading (type 4, PDF 1.3): each polygon (convex) fanned into
+/// triangles, each corner in the colour its gradient gives it there, which
+/// is exact, the gradients being linear; the viewer interpolates the tones
+/// across each triangle and paints the triangles one after another, so
+/// that the faces show neither steps nor seams between them. Its
+/// dictionary's entries and its stream; None for no triangle.
+fn mesh_shading(faces: &[(&[P2], &Gradient)]) -> Option<(String, Vec<u8>)> {
+    let mut corners: Vec<(P2, [u8; 3])> = Vec::new();
+    for (points, paint) in faces {
+        if points.len() < 3 {
+            continue;
+        }
+        for i in 1..points.len() - 1 {
+            for p in [points[0], points[i], points[i + 1]] {
+                corners.push((p, shade::bytes(paint.at(p))));
+            }
+        }
+    }
+    if corners.is_empty() {
+        return None;
+    }
+    // The coordinates' range in whole millimetres, so that the dictionary
+    // writes it exactly as the stream's numbers are scaled by it.
+    let range = |k: usize| {
+        let low = corners.iter().map(|c| c.0[k]).fold(f64::INFINITY, f64::min);
+        let high = corners
+            .iter()
+            .map(|c| c.0[k])
+            .fold(f64::NEG_INFINITY, f64::max);
+        (low.floor() - 1.0, high.ceil() + 1.0)
+    };
+    let (x0, x1) = range(0);
+    let (y0, y1) = range(1);
+    let scaled = |v: f64, low: f64, high: f64| -> u32 {
+        (((v - low) / (high - low)).clamp(0.0, 1.0) * f64::from(u32::MAX)).round() as u32
+    };
+    let mut stream = Vec::with_capacity(corners.len() * 12);
+    for (p, rgb) in &corners {
+        // Flag 0: each triangle on its own.
+        stream.push(0u8);
+        stream.extend_from_slice(&scaled(p[0], x0, x1).to_be_bytes());
+        stream.extend_from_slice(&scaled(p[1], y0, y1).to_be_bytes());
+        stream.extend_from_slice(rgb);
+    }
+    let entries = format!(
+        "/ShadingType 4 /ColorSpace /DeviceRGB /BitsPerCoordinate 32 /BitsPerComponent 8 /BitsPerFlag 8 /Decode [{} {} {} {} 0 1 0 1 0 1]",
+        n(x0),
+        n(x1),
+        n(y0),
+        n(y1)
+    );
+    Some((entries, stream))
+}
+
+/// The shaded faces gathered since the last item of another kind, painted
+/// as one mesh shading `/Sh<index in shadings>` ([`mesh_shading`]).
+fn paint_shades(
+    run: &mut Vec<(&[P2], &Gradient)>,
+    text: &mut String,
+    shadings: &mut Vec<(String, Vec<u8>)>,
+) {
+    if run.is_empty() {
+        return;
+    }
+    if let Some(shading) = mesh_shading(run) {
+        let _ = writeln!(text, "/Sh{} sh", shadings.len());
+        shadings.push(shading);
+    }
+    run.clear();
+}
+
+/// The page's content stream; its images are `/Im<index in images>`, its
+/// shaded faces' meshes `/Sh<index in shadings>`.
+fn content(sheet: &Sheet, images: &mut Images, shadings: &mut Vec<(String, Vec<u8>)>) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
     let mut text = String::new();
     let _ = writeln!(text, "{k} 0 0 {k} 0 0 cm", k = n(PT));
     let _ = writeln!(text, "1 J 1 j 0 G 0 g");
     let mut pen = None;
+    let mut run: Vec<(&[P2], &Gradient)> = Vec::new();
     for group in &sheet.groups {
         for item in &group.items {
+            if !matches!(item, Item::Shade { .. }) {
+                paint_shades(&mut run, &mut text, shadings);
+            }
             match item {
                 Item::Line { pen: p, a, b } => {
                     set_pen(&mut text, *p, &mut pen);
@@ -315,22 +394,9 @@ fn content(sheet: &Sheet, images: &mut Images) -> Vec<u8> {
                     }
                     let _ = writeln!(text, " h f");
                 }
-                Item::Shade { points, grey } => {
-                    if points.len() < 3 {
-                        continue;
-                    }
-                    // In its own grey, then black again for the arrowheads.
-                    let _ = write!(
-                        text,
-                        "{} g {} {} m",
-                        n(grey.clamp(0.0, 1.0)),
-                        n(points[0][0]),
-                        n(points[0][1])
-                    );
-                    for q in &points[1..] {
-                        let _ = write!(text, " {} {} l", n(q[0]), n(q[1]));
-                    }
-                    let _ = writeln!(text, " h f 0 g");
+                Item::Shade { points, paint } => {
+                    // Painted with its neighbours as one mesh (mitcad#2660).
+                    run.push((points.as_slice(), paint));
                 }
                 Item::Image {
                     at,
@@ -399,6 +465,7 @@ fn content(sheet: &Sheet, images: &mut Images) -> Vec<u8> {
                 }
             }
         }
+        paint_shades(&mut run, &mut text, shadings);
     }
     out.extend_from_slice(text.as_bytes());
     out
@@ -429,7 +496,18 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
     objects.push(info);
     // The pages' contents first: they find the images (mitcad#1625).
     let mut images: Images = Vec::new();
-    let contents: Vec<Vec<u8>> = sheets.iter().map(|s| content(s, &mut images)).collect();
+    // The shaded faces' meshes (mitcad#2660), each page's range of them.
+    let mut shadings: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut page_shadings: Vec<std::ops::Range<usize>> = Vec::with_capacity(pages);
+    let contents: Vec<Vec<u8>> = sheets
+        .iter()
+        .map(|s| {
+            let first = shadings.len();
+            let page = content(s, &mut images, &mut shadings);
+            page_shadings.push(first..shadings.len());
+            page
+        })
+        .collect();
     // The images' objects after the pages': each image's number, and its
     // soft mask's right after it.
     let first_image = 5 + 2 * pages;
@@ -444,6 +522,8 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
             Form::Vector(_) | Form::Outline => numbers.push(None),
         }
     }
+    // The shadings' objects after the images'.
+    let first_shading = next;
     for (i, sheet) in sheets.iter().enumerate() {
         // The images this page draws.
         let used: Vec<String> = numbers
@@ -470,9 +550,19 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
         } else {
             format!(" /ExtGState << {} >>", opacities.join(" "))
         };
+        // Its shaded faces' meshes (mitcad#2660).
+        let meshes = if page_shadings[i].is_empty() {
+            String::new()
+        } else {
+            let entries: Vec<String> = page_shadings[i]
+                .clone()
+                .map(|k| format!("/Sh{k} {} 0 R", first_shading + k))
+                .collect();
+            format!(" /Shading << {} >>", entries.join(" "))
+        };
         objects.push(
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >>{x_objects}{states} >> /Contents {} 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Resources << /Font << /F1 3 0 R >>{x_objects}{states}{meshes} >> /Contents {} 0 R >>",
                 n(sheet.width * PT),
                 n(sheet.height * PT),
                 6 + 2 * i
@@ -502,6 +592,13 @@ pub fn write(sheets: &[Sheet], title: &str) -> Vec<u8> {
         if let Some((entries, stream)) = &pdf.mask {
             objects.push(stream_object(entries, stream, None));
         }
+    }
+    debug_assert_eq!(objects.len() + 1, first_shading);
+    for (entries, stream) in &shadings {
+        let mut object = format!("<< {entries} /Length {} >>\nstream\n", stream.len()).into_bytes();
+        object.extend_from_slice(stream);
+        object.extend_from_slice(b"\nendstream");
+        objects.push(object);
     }
     let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
     let mut offsets = Vec::with_capacity(objects.len());
@@ -560,5 +657,84 @@ mod tests {
             opacity_states(content.as_bytes()),
             vec!["/Gf500 << /ca 0.5 >>".to_owned()]
         );
+    }
+
+    #[test]
+    fn shaded_faces_are_one_smooth_mesh_in_their_colours() {
+        use crate::sheet::Group;
+        // A square lit from dark red on its left to light red on its right,
+        // and a blue triangle of one colour, then a line (mitcad#2660).
+        let red = Gradient {
+            from: [10.0, 0.0],
+            to: [20.0, 0.0],
+            colors: [[0.4, 0.0, 0.0], [0.8, 0.0, 0.0]],
+        };
+        let blue = Gradient::solid([0.0, 0.0, 1.0]);
+        let mut group = Group::new("view");
+        group.items = vec![
+            Item::Shade {
+                points: vec![[10.0, 10.0], [20.0, 10.0], [20.0, 20.0], [10.0, 20.0]],
+                paint: red,
+            },
+            Item::Shade {
+                points: vec![[30.0, 10.0], [40.0, 10.0], [35.0, 20.0]],
+                paint: blue,
+            },
+            Item::Line {
+                pen: Pen::Thick,
+                a: [0.0, 0.0],
+                b: [5.0, 0.0],
+            },
+        ];
+        let sheet = Sheet {
+            width: 100.0,
+            height: 50.0,
+            title: "Shaded".to_owned(),
+            groups: vec![group],
+        };
+        let mut images = Images::new();
+        let mut shadings = Vec::new();
+        let page = String::from_utf8(content(&sheet, &mut images, &mut shadings)).unwrap();
+        // One mesh, painted before the line.
+        assert_eq!(shadings.len(), 1);
+        let sh = page.find("/Sh0 sh").unwrap_or_else(|| panic!("{page}"));
+        assert!(sh < page.find(" l S").unwrap(), "{page}");
+        let (entries, stream) = &shadings[0];
+        assert!(
+            entries.starts_with("/ShadingType 4 /ColorSpace /DeviceRGB"),
+            "{entries}"
+        );
+        assert!(
+            entries.contains("/Decode [9 41 9 21 0 1 0 1 0 1]"),
+            "{entries}"
+        );
+        // The square as two triangles and the blue one: nine corners of a
+        // flag, two coordinates and three colour bytes each.
+        assert_eq!(stream.len(), 9 * 12);
+        let corner = |i: usize| {
+            let c = &stream[i * 12..(i + 1) * 12];
+            let x = u32::from_be_bytes([c[1], c[2], c[3], c[4]]);
+            let y = u32::from_be_bytes([c[5], c[6], c[7], c[8]]);
+            let at = |v: u32, low: f64, high: f64| {
+                low + f64::from(v) / f64::from(u32::MAX) * (high - low)
+            };
+            ([at(x, 9.0, 41.0), at(y, 9.0, 21.0)], [c[9], c[10], c[11]])
+        };
+        let (p, rgb) = corner(0);
+        assert!(
+            (p[0] - 10.0).abs() < 1e-6 && (p[1] - 10.0).abs() < 1e-6,
+            "{p:?}"
+        );
+        assert_eq!(rgb, [102, 0, 0]);
+        let (p, rgb) = corner(1);
+        assert!((p[0] - 20.0).abs() < 1e-6, "{p:?}");
+        assert_eq!(rgb, [204, 0, 0]);
+        for i in 6..9 {
+            assert_eq!(corner(i).1, [0, 0, 255]);
+        }
+        // The page names the mesh among its resources, the document holds it.
+        let pdf = String::from_utf8_lossy(&write(&[sheet], "Shaded")).into_owned();
+        assert!(pdf.contains("/Shading << /Sh0 7 0 R >>"), "{pdf}");
+        assert!(pdf.contains("7 0 obj\n<< /ShadingType 4"), "{pdf}");
     }
 }

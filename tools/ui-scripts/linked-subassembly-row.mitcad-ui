@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# A design linked with its components in a configuration row (mitcad#2695),
+# the shared input script of tools/ui-linked-subassembly-row-test.sh
+# (Linux), tools/ui-windows-linked-subassembly-row-test.ps1 (Windows) and
+# tools/ui-macos-linked-subassembly-row-test.sh (macOS), on an empty design
+# (linked-subassembly-row-holder.json) saved beside the design it links
+# (linked-subassembly-row-source.json, saved as frame.mitcad: Rail:1, a
+# rail Length long, with the rows Short, 300 mm and the default, and Long,
+# 450 mm). The runners put the absolute path of that design (forward
+# slashes) in place of @SOURCE@ in a copy of this script. ASCII only: the
+# Windows runner writes the copy as ASCII.
+#   1. Insert Component of the design, Linked > Whole design in the row
+#      Long: the `components` query's link_options.config is Long, the
+#      rail 90000 mm3, and the Browser shows the row.
+#   2. Edit Options... from the linked component's Browser row, Row Short,
+#      OK: one undo step, link_options.config Short, the rail 60000 mm3;
+#      Undo takes it back.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-model-bodies 0 0
+
+# --- 1. Insert Component > Linked > Whole design, in the row Long.
+mark
+command insert.component
+focus-dialog '^Insert Component$' 20
+type @SOURCE@
+key return
+wait-log '^Insert Component asked: frame[.]mitcad$' 30
+wait-log '^Insert Component rows: Short, Long [(]Short first[)]$' 10
+focus-dialog '^Insert Component$' 20
+qt-choice insertLinkRow 'Long'
+wait-log '^Insert Component row chosen: Long$' 10
+button '^OK$'
+wait-log '^Insert Component: linked, whole design$' 20
+wait-log '^Insert Component row: Long$' 20
+wait-log '^Inserted component frame [(]linked[)] from frame[.]mitcad$' 60
+wait-idle
+expect-model-bodies 1 90000
+expect-model-text '{"query":"components"}' 'components.name=frame.link_tree' '^true$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.config' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.row' '^Long$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.error' '^null$'
+wait-log '^Browser linked row Root/frame:1: Long$' 30
+expect-ever '^Browser Root/frame:1 at ' 30
+wait-idle
+
+# --- 2. Edit Options... to the row Short; Undo takes it back.
+capture-undo-depth baseline
+mark
+context-menu-logged '^Browser Root/frame:1 at ' 'Edit Options'
+focus-dialog '^Edit Options - frame$' 20
+wait-log '^Edit Options opened for frame$' 20
+wait-log '^Edit Options rows: Short, Long [(]Long first[)]$' 10
+expect-no-log 'no options'
+qt-choice editOptionsRow 'Short'
+wait-log '^Edit Options row chosen: Short$' 10
+button '^OK$'
+wait-log '^Edit Options accepted: row Short$' 20
+wait-log '^Edit Options of frame: row Short$' 60
+focus-main
+wait-idle
+expect-model-bodies 1 60000
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.config' '^Short$'
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.row' '^Short$'
+wait-log '^Browser linked row Root/frame:1: Short$' 30
+mark
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-model-bodies 1 90000
+expect-undo-depth ${baseline} 0
+expect-model-text '{"query":"components"}' 'components.name=frame.link_options.config' '^Long$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

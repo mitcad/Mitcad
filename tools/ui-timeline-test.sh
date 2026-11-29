@@ -286,14 +286,16 @@ echo "--- A warning (P9)"
 # surface (mitcad#1040). The rib turned by 90 radians (Turned) warns too,
 # so that the Warnings badge has a menu of two. A rib 2 mm wide with a full
 # round on all four top edges builds at its size (the OCCT port's patch
-# 1655): no status. A boss 10 across under a spherical cap of radius 10
-# about its foot's centre (a cylinder 12 high intersected with the ball),
-# its rim at z = sqrt 75 rounded by 5 (Dome): the ball touches the cap at
-# its pole only, which OCCT cannot build (a flat top rounded so is built at
-# its size since port patch 2582, mitcad#2582), so the fillet is built 0.1 %
-# smaller (tools/cli/tests/p9_warnings.json), which leaves a disc 10 um
-# across on the cap that cannot be taken away: a warning that says so
-# (mitcad#1783). A boss 10 across cut in half, its arc edge bevelled by 5
+# 1655): no status. A frustum under a spherical cap of radius 10 about its
+# foot's centre (a cone 12 high, its side falling 1 in 5, through the cap's
+# rim at radius 5 and z = sqrt 75, intersected with the ball), its rim
+# rounded by (15 + sqrt 75) / (sqrt 26 - 1) (Dome): the ball's centre is on
+# the axis and it touches the cap at its pole only, which OCCT cannot build
+# with a cone (a flat top or a cylinder rounded so is built at its size
+# since port patch 2582, mitcad#2582 and mitcad#2666), so the fillet is
+# built 0.1 % smaller (tools/cli/tests/p9_warnings.json, the same frustum
+# raised by 10 - sqrt 75), which leaves a disc on the cap that cannot be
+# taken away: a warning that says so (mitcad#1783). A boss 10 across cut in half, its arc edge bevelled by 5
 # (Cone): built 0.1 % smaller too, its sliver along the flat side taken
 # away, which is information, not a warning (mitcad#1106). 60 planes after
 # them make the timeline longer than the window, for the wheel (mitcad#826).
@@ -314,12 +316,13 @@ echo "--- A warning (P9)"
     "definition": {"type": "angle", "line": "z", "angle": 90, "plane": "xz"}}},
   {"cmd": "add_feature", "name": "Turned", "def": {"type": "move", "bodies": ["F2.b0"],
     "transform": {"type": "rotate", "axis": "z", "angle": 90}}},
-  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
-    "center": [20, 0], "diameter": 10, "height": 12, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cone", "plane": {"type": "origin", "plane": "xy"},
+    "center": [20, 0], "radius": 6.732050807568878, "top_radius": 4.332050807568877, "height": 12,
+    "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "sphere", "plane": {"type": "origin", "plane": "xy"},
     "center": [20, 0], "diameter": 20, "operation": "intersect", "participants": ["F6.b0"]}},
   {"cmd": "add_feature", "name": "Dome", "def": {"type": "fillet", "body": "F6.b0",
-    "edges": ["E{F6:side0|F7:side0}"], "radius": 5}},
+    "edges": ["E{F6:side0|F7:side0}"], "radius": 5.772174042935017}},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_circle", "sketch": "F9", "center": [40, 0], "diameter": 10},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F9", "region": "r{c1}"}],

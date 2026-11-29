@@ -601,7 +601,19 @@ pub(crate) fn evaluate<K: Kernel>(
                 .ok_or_else(|| invalid("the face of a bead is not developed".into()))?,
         );
         let section = bead.section.section().map_err(invalid)?;
-        let outline = bead.outline(&section).map_err(invalid)?;
+        // Drawn on the face's material only: a bead may run off the face's
+        // edge or across a hole (mitcad#2682).
+        let regions = &state
+            .charts
+            .iter()
+            .find(|p| p.domain == domain)
+            .ok_or_else(|| invalid("the face of a bead is not developed".into()))?
+            .regions;
+        let outline =
+            super::folded::bead::on_material(&bead.outline(&section).map_err(invalid)?, regions)
+                .map_err(invalid)?;
+        let centre_lines =
+            super::folded::bead::on_material(&bead.centre_lines(), regions).map_err(invalid)?;
         // The side it stands out of: its face's when it stands out.
         let raised = match bead.section.direction {
             super::bead::BeadDirection::Out => bead.side,
@@ -621,8 +633,7 @@ pub(crate) fn evaluate<K: Kernel>(
                 .iter()
                 .map(|g| super::bead::mapped_geometry(g, map))
                 .collect(),
-            centerlines: bead
-                .centre_lines()
+            centerlines: centre_lines
                 .iter()
                 .map(|g| super::bead::mapped_geometry(g, map))
                 .collect(),

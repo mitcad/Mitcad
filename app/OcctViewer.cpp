@@ -37,6 +37,8 @@
 #include "view/CameraTurn.hpp"
 #include "view/DefaultView.hpp"
 #include "view/FaceProjection.hpp"
+#include "view/AnchoredDashes.hpp"
+#include "view/HiddenEdgeLines.hpp"
 #include "view/PickFacing.hpp"
 #include "view/SectionHatch.hpp"
 #include "view/ViewCube.hpp"
@@ -2081,6 +2083,8 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
     }
   });
   m_navigationClock.start();
+  // A middle double-click's clicks move no farther than a left click.
+  m_middleHome = MiddleHomeClick(kDragPixels);
   m_navigationTimer = new QTimer(this);
   m_navigationTimer->setSingleShot(true);
   connect(m_navigationTimer, &QTimer::timeout, this, &OcctViewer::updateNavigation);
@@ -3024,10 +3028,14 @@ void OcctViewer::showBody(BodyEntry& entry) {
   const TopoDS_Shape edges = entry.edges ? entry.edges->drawn() : edgesOf(shape);
   // The dashed edges behind faces in the hidden-edge styles only; Wireframe
   // with Visible Edges Only has the edges in sight alone (mitcad#2155).
+  // The dashes are pieces of the edges (mitcad#2661), so that a pan or an
+  // orbit carries them with the body; drawn solid.
   if (drawsHiddenEdges(m_visualStyle)) {
-    entry.hiddenEdges = new AIS_Shape(edges);
+    const occ::handle<HiddenEdgeLines> hidden = new HiddenEdgeLines(edges);
+    hidden->setPeriod(hiddenDashPeriodNow());
+    entry.hiddenEdges = hidden;
     drawWithoutMeshing(entry.hiddenEdges);
-    setEdgeStyle(entry.hiddenEdges, kHiddenEdgeColor, 1.0, Aspect_TOL_DASH);
+    setEdgeStyle(entry.hiddenEdges, kHiddenEdgeColor, 1.0);
   }
   entry.visibleEdges = new AIS_Shape(edges);
   drawWithoutMeshing(entry.visibleEdges);
@@ -8877,6 +8885,52 @@ void OcctViewer::updateGrid(bool force) {
   m_view->Invalidate();
 }
 
+double OcctViewer::hiddenDashPeriodNow() {
+  // Model units a device pixel at the camera's target (OCCT's window is
+  // the framebuffer, in device pixels).
+  double perPixel = 0.0;
+  if (!m_view->Window().IsNull()) {
+    int width = 0;
+    int height = 0;
+    m_view->Window()->Size(width, height);
+    const double shown = m_view->Camera()->ViewDimensions().Y();
+    if (height > 0 && shown > 0.0 && std::isfinite(shown)) {
+      perPixel = shown / height;
+    }
+  }
+  const double period = hiddenDashPeriod(perPixel, m_hiddenDashPeriod);
+  if (period != m_hiddenDashPeriod) {
+    m_hiddenDashPeriod = period;
+    qDebug().noquote() << QStringLiteral("View hidden-edge dash period %1 mm").arg(period, 0, 'g', 6);
+  }
+  return m_hiddenDashPeriod;
+}
+
+void OcctViewer::updateHiddenEdgeDashes() {
+  if (!drawsHiddenEdges(m_visualStyle)) {
+    return;
+  }
+  const double period = hiddenDashPeriodNow();
+  std::size_t bodies = 0;
+  std::size_t pieces = 0;
+  for (auto& [key, entry] : m_bodies) {
+    const occ::handle<HiddenEdgeLines> lines = occ::handle<HiddenEdgeLines>::DownCast(entry.hiddenEdges);
+    if (lines.IsNull() || !lines->setPeriod(period)) {
+      continue;
+    }
+    m_context->Redisplay(lines, false);
+    ++bodies;
+    pieces += lines->pieces();
+  }
+  if (bodies > 0) {
+    m_view->Invalidate();
+    // UI tests check that a pan or an orbit lays none again.
+    qDebug().noquote() << QStringLiteral("View hidden-edge dashes laid again: %1 bodies, %2 pieces")
+                              .arg(bodies)
+                              .arg(pieces);
+  }
+}
+
 void OcctViewer::setSectionCaps(const std::vector<SectionCap>& caps, const gp_Ax3& plane) {
   for (const occ::handle<AIS_Shape>& object : m_sectionCaps) {
     m_context->Remove(object, false);
@@ -10526,6 +10580,7 @@ void OcctViewer::cancelPointerInteraction() {
   }
   m_cubePress = false;
   m_f4Press = false;
+  m_middleHome.cancel(); // no home view from a cut-off double-click (mitcad#2663)
   resetOrbitWrap();
   m_panRemainder = {};
   m_cubeClick = false;
@@ -10644,6 +10699,10 @@ bool OcctViewer::event(QEvent* event) {
     if (deviationToolTip(help->pos(), help->globalPos())) {
       return true;
     }
+    // A Thickness Analysis' face: the wall behind it (mitcad#2639).
+    if (thicknessToolTip(help->pos(), help->globalPos())) {
+      return true;
+    }
   }
   const bool handled = QOpenGLWidget::event(event);
   if (event->type() == QEvent::DevicePixelRatioChange) {
@@ -10696,6 +10755,15 @@ void OcctViewer::mousePressEvent(QMouseEvent* event) {
     m_buttonKeys = event->modifiers();
   }
   const Qt::KeyboardModifiers keys = *m_buttonKeys;
+  // A middle-button double-click's second press is held back from the
+  // navigation (mitcad#2663): its release shows the home view; another
+  // button pressed with it gives the view the held press first.
+  const MiddleHomeClick::Step middleHome =
+      m_middleHome.press(event->type() == QEvent::MouseButtonDblClick, event->button(), event->buttons(), keys,
+                         event->position());
+  if (middleHome == MiddleHomeClick::Step::Drag) {
+    passHeldMiddlePress(keys);
+  }
   endScrollDrag();
   // Any button held may orbit, pan or drag: a navigation until it goes up
   // (a click without a move leaves the camera as it was).
@@ -10759,6 +10827,9 @@ void OcctViewer::mousePressEvent(QMouseEvent* event) {
       }
     }
   }
+  if (middleHome == MiddleHomeClick::Step::Hold) {
+    return;
+  }
   const bool wasPending = m_pointerInputPending;
   m_pointerInputPending = true;
   if (UpdateMouseButtons(toDevicePixels(orbitPosition(event)),
@@ -10767,6 +10838,15 @@ void OcctViewer::mousePressEvent(QMouseEvent* event) {
   } else {
     m_pointerInputPending = wasPending; // no new input to flush
   }
+}
+
+// The held second press of a middle double-click (mitcad#2663) turned out
+// to be a drag: the view gets it where it was pressed, as any middle press,
+// before the move or press that ended the hold.
+void OcctViewer::passHeldMiddlePress(Qt::KeyboardModifiers keys) {
+  m_pointerInputPending = true;
+  UpdateMouseButtons(toDevicePixels(m_middleHome.heldAt()), viewButtons(Qt::MiddleButton), viewFlags(keys), false);
+  requestFrame();
 }
 
 std::optional<gp_Pnt> OcctViewer::pickedWorldPoint(const occ::handle<SelectMgr_EntityOwner>& owner) const {
@@ -10869,6 +10949,21 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (event->buttons() == Qt::NoButton && m_navigationState.buttons()) {
     buttonsReleased();
+  }
+  // A middle-button double-click released where it was pressed shows the
+  // home view, as Home does (mitcad#2663); the view never had its second
+  // press, so its navigation and the selection stay as they were.
+  switch (m_middleHome.release(event->button(), event->buttons(), event->position())) {
+  case MiddleHomeClick::Step::Home:
+    qDebug() << "View home: middle-button double-click";
+    runViewOperation(QStringLiteral("home"), [this] { goHome(); });
+    return;
+  case MiddleHomeClick::Step::Drag:
+    passHeldMiddlePress(keys); // moved without a move event: a drag after all
+    break;
+  case MiddleHomeClick::Step::Pass:
+  case MiddleHomeClick::Step::Hold:
+    break;
   }
   const bool rightClick = event->button() == Qt::RightButton &&
                           (PressedMouseButtons() & Aspect_VKeyMouse_RightButton) != 0;
@@ -11045,6 +11140,19 @@ void OcctViewer::mouseMoveEvent(QMouseEvent* event) {
   // other keys for a new gesture of the held button (Option pressed during
   // a select turning it into an orbit, released during an orbit turning it
   // into a window selection) and stop taking the press as a click.
+  // A middle double-click's held press (mitcad#2663): the view gets nothing
+  // while it stays within the drag distance, and the press itself once it
+  // moves farther, so that the drag pans or orbits from where it began.
+  switch (m_middleHome.move(event->position(), event->buttons())) {
+  case MiddleHomeClick::Step::Hold:
+    return;
+  case MiddleHomeClick::Step::Drag:
+    passHeldMiddlePress(pressKeys(event->modifiers()));
+    break;
+  case MiddleHomeClick::Step::Pass:
+  case MiddleHomeClick::Step::Home:
+    break;
+  }
   const QPointF at = orbitPosition(event);
   bool moved = UpdateMousePosition(toDevicePixels(at), viewButtons(event->buttons()),
                                    viewFlags(pressKeys(event->modifiers())), false);
@@ -11529,6 +11637,9 @@ void OcctViewer::handleViewRedraw(const occ::handle<AIS_InteractiveContext>& con
   // The camera has moved for this frame: the grid follows the zoom at once,
   // the cube's own perspective the direction (mitcad#774).
   updateGrid();
+  // A zoom that changed the hidden edges' dashes on the screen enough lays
+  // them again (mitcad#2661).
+  updateHiddenEdgeDashes();
   updateCubeEye();
   // Whether OCCT draws this frame in full, not only its immediate layers
   // over the scene it keeps.

@@ -1822,18 +1822,51 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
       linked = copyIntoProject;
     }
   }
+  // The file's occurrences, bodies and configuration rows (the `link_parts`
+  // query), read once: for the row a design with components is linked in
+  // (mitcad#2695) and for Choose parts….
+  const auto linkParts = [this, &absolute, &base] {
+    QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")}, {QStringLiteral("path"), absolute}};
+    if (!base.isEmpty()) {
+      request.insert(QStringLiteral("base"), base);
+    }
+    return queryObject(request);
+  };
+  QJsonObject tree;
+  // The configuration row it is linked in (`config`); empty: none.
+  QString row;
   if (!linked) {
-    // Not asked yet: a file in the project, or a design not saved.
-    const std::optional<InsertLink> how = askLinked(this, path);
+    // Not asked yet: a file in the project, or a design not saved. A design
+    // with components and rows is linked whole in one of them.
+    QStringList rows;
+    QString defaultRow;
+    try {
+      tree = linkParts();
+      if (!tree.value(QStringLiteral("occurrences")).toArray().isEmpty()) {
+        for (const QJsonValue& value : tree.value(QStringLiteral("rows")).toArray()) {
+          rows << value.toString();
+        }
+        defaultRow = tree.value(QStringLiteral("default_row")).toString();
+      }
+    } catch (const std::exception& e) {
+      // Asked without rows; Choose parts… says why it cannot list the parts.
+      qWarning().noquote() << QStringLiteral("Insert Component: the rows not read: %1").arg(errorText(e));
+    }
+    const std::optional<InsertLinkChoice> how = askLinked(this, path, rows, defaultRow);
     if (!how) {
       return;
     }
-    linked = *how != InsertLink::Copy;
-    chooseParts = *how == InsertLink::ChooseParts;
+    linked = how->how != InsertLink::Copy;
+    chooseParts = how->how == InsertLink::ChooseParts;
+    row = how->row;
   }
   QJsonObject command = cmd("insert_component", {{QStringLiteral("path"), absolute}, {QStringLiteral("link"), *linked}});
   if (!base.isEmpty()) {
     command.insert(QStringLiteral("base"), base);
+  }
+  // A linked subassembly in a row of its own (mitcad#2695).
+  if (!row.isEmpty()) {
+    command.insert(QStringLiteral("config"), row);
   }
   if (copyIntoProject) {
     command.insert(QStringLiteral("copy_into_project"), true);
@@ -1847,17 +1880,14 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     // into the project (made by insert_component) is that file's text, with
     // the same occurrences and body uids, so the parts are recorded against
     // the copy; Cancel here cancels the whole insert and leaves no copy
-    // behind (mitcad#2137).
-    QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")}, {QStringLiteral("path"), absolute}};
-    if (!base.isEmpty()) {
-      request.insert(QStringLiteral("base"), base);
-    }
-    QJsonObject tree;
-    try {
-      tree = queryObject(request);
-    } catch (const std::exception& e) {
-      showError(tr("Could not read %1: %2").arg(QFileInfo(path).fileName(), errorText(e)));
-      return;
+    // behind (mitcad#2137). Read again when it was not read above.
+    if (tree.isEmpty()) {
+      try {
+        tree = linkParts();
+      } catch (const std::exception& e) {
+        showError(tr("Could not read %1: %2").arg(QFileInfo(path).fileName(), errorText(e)));
+        return;
+      }
     }
     const std::optional<LinkPartsChoice> choice = chooseLinkParts(this, tr("Choose Parts"), tree, false);
     if (!choice) {

@@ -28,6 +28,8 @@
 #include "CefView.hpp"
 #include "framework/ShutdownModuleStep.hpp"
 #include "webbrowser/BrowserDiagnostics.hpp"
+#include "webbrowser/BrowserSandbox.hpp"
+#include "webbrowser/TutorialPageRules.hpp"
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
 #include "include/cef_request_context_handler.h"
@@ -106,6 +108,9 @@ Pump* g_pump = nullptr;
 // How WebGL is drawn this run (mitcad#1906): chosen before CEF starts, read
 // as CEF makes its command line.
 browserdiag::GpuChoice g_gpu;
+// Whether WebGL may be drawn in software (SwiftShader) this run: only in a
+// CEF started for Component from Web (mitcad#2679).
+bool g_softwareWebgl = false;
 
 class App : public CefApp, public CefBrowserProcessHandler {
 public:
@@ -131,9 +136,15 @@ public:
     // work at all, the GPU is used wherever it can be, and the pages are
     // the supplier sites the user chose (app/COMMANDS.md, "Component from
     // Web", The browser). Not "disable-gpu" by default, which leaves only
-    // SwiftShader (and without this switch no WebGL at all). A tutorial's
-    // page has no WebGL at all (CefView::createBrowser, mitcad#2615).
-    commandLine->AppendSwitch("enable-unsafe-swiftshader");
+    // SwiftShader (and without this switch no WebGL at all). Only when CEF
+    // is started for Component from Web (mitcad#2679): a CEF started for a
+    // tutorial has no software WebGL for the rest of the run, and a
+    // tutorial of another source than MitCad's own is not opened in a CEF
+    // that has it (TutorialPageRules.hpp). A tutorial's page has no WebGL
+    // at all (CefView::createBrowser, mitcad#2615).
+    if (g_softwareWebgl) {
+      commandLine->AppendSwitch("enable-unsafe-swiftshader");
+    }
     // A WebGL context lost on the GPU (the GPU process ended or reset) does
     // not block WebGL for the page's site for the rest of the run (mitcad#1906,
     // GitHub mitcad/Mitcad#364): Chromium does that by default, and the
@@ -141,7 +152,8 @@ public:
     commandLine->AppendSwitch("disable-domain-blocking-for-3d-apis");
     // The GPU path failed in an earlier session of this CEF (its marker in
     // the profile), or MITCAD_WEB_GPU=software: no GPU, WebGL in software
-    // (SwiftShader, allowed above) as on a machine without a usable GPU.
+    // (SwiftShader, allowed above) as on a machine without a usable GPU; in
+    // a CEF started for a tutorial no WebGL at all.
     if (g_gpu.software) {
       commandLine->AppendSwitch("disable-gpu");
     }
@@ -216,6 +228,7 @@ struct Engine {
   bool seenGpuWebgl = false;
   bool failurePending = false;
   bool markerFailed = false; // the marker could not be written: not tried again
+  bool softwareMissingNoted = false; // WebGL off in a run without software WebGL (mitcad#2679)
   QString failure;
   QString testFailure; // MITCAD_TEST_WEB_GPU_FAILURE
 };
@@ -253,6 +266,13 @@ QString webglText(const QString& webgl, const QString& detail) {
 // there.
 void fallBackIfFailed() {
   Engine& state = engine();
+  if (!g_softwareWebgl) {
+    // Started for a tutorial (mitcad#2679): no software path this run to
+    // fall back to, and nothing learnt of the GPU for the next start; a
+    // page of Component from Web that found WebGL off is told that a
+    // restart brings it (noteScriptMessage).
+    return;
+  }
   if (state.markerFailed || !browserdiag::softwareNextWanted(state.diag, state.seenGpuWebgl, state.failurePending)) {
     return;
   }
@@ -379,13 +399,14 @@ void shutDown() {
 
 } // namespace
 
-bool startEngine(const QString& componentFolder, const QString& profileFolder, QString* error) {
+bool startEngine(const QString& componentFolder, const QString& profileFolder, EngineUse use, QString* error) {
   Engine& state = engine();
   if (state.tried) {
     *error = state.error;
     return state.running;
   }
   state.tried = true;
+  g_softwareWebgl = use == EngineUse::ComponentBrowser;
   const QString folder = QDir::cleanPath(componentFolder);
 #if defined(__APPLE__)
   const QString framework = QDir(folder).filePath(QStringLiteral("Chromium Embedded Framework.framework"));
@@ -404,8 +425,12 @@ bool startEngine(const QString& componentFolder, const QString& profileFolder, Q
   CefMainArgs arguments(1, argv);
 #endif
   QDir().mkpath(profileFolder);
+  // The helpers in Chromium's sandbox where the system gives one
+  // (mitcad#2679, BrowserSandbox.hpp): asked for only then, as Chromium ends
+  // the whole process when it finds none.
+  const browsersandbox::SandboxChoice& sandbox = browsersandbox::sandboxChoice();
   CefSettings settings;
-  settings.no_sandbox = true;
+  settings.no_sandbox = sandbox.state == tutorialrules::BrowserSandbox::On ? 0 : 1;
   settings.multi_threaded_message_loop = false;
   settings.external_message_pump = true;
   settings.windowless_rendering_enabled = true;
@@ -465,11 +490,15 @@ bool startEngine(const QString& componentFolder, const QString& profileFolder, Q
   qInfo().noquote() << QStringLiteral("Component browser: CEF %1 started from %2, profile %3")
                            .arg(QStringLiteral(CEF_VERSION), QDir::toNativeSeparators(folder),
                                 QDir::toNativeSeparators(profileFolder));
+  qInfo().noquote() << QStringLiteral("Component browser: sandbox %1").arg(browsersandbox::sandboxWords(sandbox));
   state.diag.cef = QStringLiteral(CEF_VERSION);
   state.diag.softwareOnly = g_gpu.software;
   state.diag.softwareReason = g_gpu.reason;
   publish();
-  if (g_gpu.software) {
+  if (!g_softwareWebgl) {
+    qInfo().noquote() << QStringLiteral("Component browser: started for a tutorial, no WebGL in software this run%1")
+                             .arg(g_gpu.software ? QStringLiteral(" (and no GPU: %1)").arg(g_gpu.reason) : QString());
+  } else if (g_gpu.software) {
     qInfo().noquote() << QStringLiteral("Component browser: WebGL in software only (%1)").arg(g_gpu.reason);
   } else {
     qInfo().noquote() << QStringLiteral("Component browser: WebGL on the GPU where Chromium accepts it, else in software");
@@ -515,12 +544,33 @@ bool noteScriptMessage(const QString& message) {
   if (webgl == QLatin1String("gpu")) {
     state.seenGpuWebgl = true;
   }
+  if (!g_softwareWebgl && webgl == QLatin1String("off") && !state.softwareMissingNoted) {
+    // CEF was started for a tutorial (mitcad#2679): no software path this
+    // run; Component from Web's windows say that a restart brings it.
+    state.softwareMissingNoted = true;
+    qInfo().noquote() << QStringLiteral("Component browser: WebGL off and no software WebGL in this run "
+                                        "(CEF was started for a tutorial)");
+    for (const QPointer<CefView>& view : std::as_const(state.views)) {
+      if (!view.isNull()) {
+        view->softwareWebglMissingNotice();
+      }
+    }
+  }
   fallBackIfFailed();
   publish();
   return true;
 }
 
 bool gpuFailed() { return engine().diag.softwareNext; }
+
+bool softwareWebglMissing() { return engine().softwareMissingNoted; }
+
+int isolation() {
+  tutorialrules::BrowserIsolation answer;
+  answer.sandbox = browsersandbox::sandboxChoice().state;
+  answer.softwareWebgl = engine().running && g_softwareWebgl;
+  return tutorialrules::isolationToInt(answer);
+}
 
 bool engineRunning() { return engine().running; }
 

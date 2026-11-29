@@ -47,6 +47,11 @@ pub(crate) enum SplineEq {
     /// `[lo, hi]` (`t` unused): a closed spline's periodic end condition
     /// (mitcad#783). Its control points are all of the spline's.
     Periodic { order: usize, axis: usize },
+    /// `C'(t)[axis] - value`: a fit point's own tangent (mitcad#2627).
+    First { axis: usize, value: f64 },
+    /// `|C'(t)| - value`: the length of a fit point's own tangent where a
+    /// tangency takes its direction (mitcad#2627).
+    Speed { value: f64 },
 }
 
 /// Signed curvature of a curve at one of its end points, for the
@@ -662,7 +667,10 @@ impl EqKind {
                     SplineEq::Coord { .. }
                     | SplineEq::OnLine { .. }
                     | SplineEq::OnCircle { .. } => 0,
-                    SplineEq::TanLine { .. } | SplineEq::TanCircle { .. } => 1,
+                    SplineEq::TanLine { .. }
+                    | SplineEq::TanCircle { .. }
+                    | SplineEq::First { .. }
+                    | SplineEq::Speed { .. } => 1,
                     SplineEq::Second { .. } => 2,
                     SplineEq::Periodic { order, .. } => *order,
                 };
@@ -670,6 +678,8 @@ impl EqKind {
                 match what {
                     SplineEq::Coord { p, axis } => pt(x, *p).sub(ev.p).get(*axis),
                     SplineEq::Second { axis } => ev.d2.get(*axis),
+                    SplineEq::First { axis, value } => ev.d1.get(*axis) - T::cst(*value),
+                    SplineEq::Speed { value } => ev.d1.norm() - T::cst(*value),
                     SplineEq::OnLine { a, b } => sdist(ev.p, pt(x, *a), pt(x, *b)),
                     SplineEq::TanLine { a, b } => {
                         let u = pt(x, *b).sub(pt(x, *a)).unit();
@@ -1041,6 +1051,23 @@ mod tests {
                 ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [10, 11]],
                 t: TParam::Const(0.0),
                 what: SplineEq::Periodic { order: 2, axis: 1 },
+            },
+            EqKind::Spline {
+                basis: basis.clone(),
+                first: 0,
+                ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [10, 11]],
+                t: TParam::Const(0.3),
+                what: SplineEq::First {
+                    axis: 1,
+                    value: 2.5,
+                },
+            },
+            EqKind::Spline {
+                basis: basis.clone(),
+                first: 0,
+                ctrl: vec![[0, 1], [2, 3], [4, 5], [6, 7], [10, 11]],
+                t: TParam::Const(1.0),
+                what: SplineEq::Speed { value: 4.0 },
             },
             EqKind::Curvature {
                 a: CurvTerm::Arc {

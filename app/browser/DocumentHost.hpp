@@ -328,6 +328,11 @@ public:
   virtual void editInPlace(const QString& /*component*/) {}
   virtual void finishEditInPlace() {}
   virtual bool editingInPlace() const { return false; }
+  // Locate Missing File… (mitcad#2658) of the empty component (a uid) an
+  // .iam import made for a file it did not find: a file chosen and
+  // imported into it, its occurrences keeping their placements, as one
+  // undo step.
+  virtual void locateMissingFile(const QString& /*component*/) {}
 
   // CAM (mitcad#1013, cam/MainWindowCam.cpp): a setup or an operation (by
   // id) edited in its panel; a setup's toolpaths generated, simulated or

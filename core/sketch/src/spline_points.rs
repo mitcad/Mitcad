@@ -70,7 +70,7 @@ impl SketchEdit<'_> {
         };
         let (t, _) = curve.closest(at);
         match kind {
-            EntityKind::FittedSpline { points, closed } => {
+            EntityKind::FittedSpline { points, closed, .. } => {
                 self.insert_fit_point(id, &solved, spline, &points, closed, t)
             }
             EntityKind::Spline { control, .. } => {
@@ -288,10 +288,13 @@ impl SketchEdit<'_> {
         }
         match kind {
             EntityKind::FittedSpline { .. } => {
-                if let Some(EntityKind::FittedSpline { points, .. }) =
-                    self.def.entity_mut(id).map(|e| &mut e.kind)
+                if let Some(EntityKind::FittedSpline {
+                    points, tangents, ..
+                }) = self.def.entity_mut(id).map(|e| &mut e.kind)
                 {
                     points.retain(|p| *p != point);
+                    // Its own tangent goes with it (mitcad#2627).
+                    tangents.retain(|t| t.point != point);
                 }
             }
             EntityKind::Spline { control, .. } => {

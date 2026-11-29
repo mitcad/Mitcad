@@ -2032,6 +2032,18 @@ pub(super) trait DrawingAnnotationsOps<K: Kernel> {
         annotation: &ViewAnnotation,
     ) -> Option<(annotate::Laid, Option<f64>, String)>;
 
+    /// A dimension's value in words as the sheet writes it (mitcad#2669: a
+    /// drag of an ASME value drawn past its line's end starts where it is
+    /// drawn, `annotate::moved`); None for what measures nothing or is
+    /// broken.
+    fn value_words(
+        &self,
+        drawing: &Drawing,
+        si: usize,
+        view: &ViewAt<'_>,
+        annotation: &ViewAnnotation,
+    ) -> Option<annotate::ValueText>;
+
     /// How its view sees an annotation's picks now; why not, when one is
     /// gone.
     fn annotation_seen(
@@ -2838,7 +2850,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 annotate::placed_at(annotation, &[], &view.frame(), at);
             }
             if let Some(d) = c.shift {
-                annotate::moved(annotation, &[], &view.frame(), d);
+                annotate::moved(annotation, &[], &view.frame(), None, d);
             }
         } else if c.at.is_some() || c.shift.is_some() || c.slide.is_some() || c.picks.is_some() {
             let points = view.true_distance(kind, annotation.along, &annotation.picks);
@@ -2868,7 +2880,19 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 }
             }
             if let Some(d) = c.shift {
-                annotate::moved(annotation, &seen, &frame, d);
+                // A linear dimension's with its value in its own letters,
+                // as the sheet lays it out: an ASME value drawn past its
+                // line's end starts its drag where it is (mitcad#2669).
+                let words = (kind == AnnotationType::Linear)
+                    .then(|| self.value_words(&old, si, &view, annotation))
+                    .flatten();
+                match &words {
+                    Some(words) => {
+                        let lettered = view.frame_with(old.defaults.text(annotation.height));
+                        annotate::moved(annotation, &seen, &lettered, Some(words), d);
+                    }
+                    None => annotate::moved(annotation, &seen, &frame, None, d),
+                }
             }
         }
         annotation.check().map_err(ApiError)?;
@@ -3611,12 +3635,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         view: &ViewAt<'_>,
         annotation: &ViewAnnotation,
     ) -> Option<(annotate::Laid, Option<f64>, String)> {
-        let units = match &drawing.sheets.get(si)?.units {
-            Some(symbol) => Units::by_symbol(symbol)?,
-            None => Units::of(self.parameters().context().default_length_unit),
-        }
-        .under(drawing.defaults.standard);
-        let words_units = WordUnits::of_sheet(units);
+        let words_units = sheet_word_units(self, drawing, si)?;
         let letters = self.all_datum_letters();
         let datums: Vec<&str> = letters.iter().map(String::as_str).collect();
         let (laid, value, text, _) = self
@@ -3630,6 +3649,18 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             )
             .ok()?;
         Some((laid, value, text))
+    }
+
+    fn value_words(
+        &self,
+        drawing: &Drawing,
+        si: usize,
+        view: &ViewAt<'_>,
+        annotation: &ViewAnnotation,
+    ) -> Option<annotate::ValueText> {
+        let units = sheet_word_units(self, drawing, si)?;
+        let (_, value) = measured(self, annotation, view).ok()?;
+        Some(dimension_words(annotation, value?, units, &drawing.defaults).0)
     }
 
     fn annotation_seen(
@@ -5865,19 +5896,7 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         {
             return Err(why);
         }
-        let found: Vec<Found> = annotation
-            .picks
-            .iter()
-            .map(|p| self.resolve_found(view, p))
-            .collect::<Result<_, _>>()?;
-        let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
-        let seen: Vec<Seen> = found.iter().map(|f| shown_seen(points, f)).collect();
-        let mut value = annotate::measure(annotation, &seen)?;
-        // On a pictorial view an aligned dimension's value is the true
-        // distance of its picks; on any view along no axis too.
-        if points && annotation.kind == AnnotationType::Linear && found.len() == 2 {
-            value = Some(mitcad_vec3::distance(found[0].at, found[1].at));
-        }
+        let (seen, value) = measured(self, annotation, view)?;
         // A hole callout's lines from its hole, with its own texts
         // (mitcad#2054), unless the caller has them.
         let own: String;
@@ -6554,6 +6573,67 @@ pub(super) fn bounds_json(b: &Bounds) -> Value {
     }
 }
 
+/// A dimension's value `value` in words, with the drawing's decimals where
+/// it has none of its own (mitcad#729), and why a fit code's deviations are
+/// not shown, if they are not: as the sheet writes it.
+fn dimension_words(
+    annotation: &ViewAnnotation,
+    value: f64,
+    units: WordUnits,
+    defaults: &DrawingDefaults,
+) -> (annotate::ValueText, Option<String>) {
+    let mut format = annotation.format.clone();
+    if format.decimals.is_none() {
+        format.decimals = defaults.decimals;
+    }
+    value_text(
+        annotation.kind.measure_kind(),
+        &format,
+        annotation.tolerance.as_ref(),
+        value,
+        units,
+    )
+}
+
+/// The units a sheet writes its values in: its own, else the document's
+/// default length unit, under the drawing's standard. None for a sheet the
+/// drawing does not have or a unit it does not know.
+fn sheet_word_units<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &Drawing,
+    si: usize,
+) -> Option<WordUnits> {
+    let units = match &drawing.sheets.get(si)?.units {
+        Some(symbol) => Units::by_symbol(symbol)?,
+        None => Units::of(doc.parameters().context().default_length_unit),
+    }
+    .under(drawing.defaults.standard);
+    Some(WordUnits::of_sheet(units))
+}
+
+/// What its view sees of an annotation's picks now and the value it
+/// measures there (none for what measures nothing): on a pictorial view,
+/// or on a view along no axis, an aligned dimension's value is the true
+/// distance of its picks. Why not, when a pick is gone.
+fn measured<K: Kernel>(
+    doc: &Document<K>,
+    annotation: &ViewAnnotation,
+    view: &ViewAt<'_>,
+) -> Result<(Vec<Seen>, Option<f64>), String> {
+    let found: Vec<Found> = annotation
+        .picks
+        .iter()
+        .map(|p| doc.resolve_found(view, p))
+        .collect::<Result<_, _>>()?;
+    let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
+    let seen: Vec<Seen> = found.iter().map(|f| shown_seen(points, f)).collect();
+    let mut value = annotate::measure(annotation, &seen)?;
+    if points && annotation.kind == AnnotationType::Linear && found.len() == 2 {
+        value = Some(mitcad_vec3::distance(found[0].at, found[1].at));
+    }
+    Ok((seen, value))
+}
+
 /// An annotation laid out on its view from what the view sees of its picks
 /// and its value (measured on the view, a model annotation's own,
 /// mitcad#1406, or a balloon's `number`): its words with the drawing's
@@ -6570,19 +6650,9 @@ fn written(
     datums: &[&str],
     defaults: &DrawingDefaults,
 ) -> Result<(annotate::Laid, Option<f64>, String, Option<String>), String> {
-    let mut format = annotation.format.clone();
-    if format.decimals.is_none() {
-        format.decimals = defaults.decimals;
-    }
     let (words, mut warning) = match (value, number) {
         (Some(v), _) => {
-            let (words, warning) = value_text(
-                annotation.kind.measure_kind(),
-                &format,
-                annotation.tolerance.as_ref(),
-                v,
-                units,
-            );
+            let (words, warning) = dimension_words(annotation, v, units, defaults);
             (Some(words), warning)
         }
         (None, Some(n)) => (

@@ -2911,6 +2911,8 @@ void Ribbon::addToolbarEntries(QMenu* menu, const QString& tab) {
   const LayoutUserLayer& layer = CommandLayoutStore::instance().userLayer();
   const QString prefix = tab + QLatin1Char('/');
   const bool changed = layer.pins.contains(tab) ||
+                       std::any_of(layer.hiddenGroups.cbegin(), layer.hiddenGroups.cend(),
+                                   [&prefix](const QString& place) { return place.startsWith(prefix); }) ||
                        std::any_of(layer.changes.begin(), layer.changes.end(), [&prefix, &tab](const LayoutChange& change) {
                          return change.place.startsWith(prefix) ||
                                 (change.op == LayoutChange::Op::Group && change.place == tab);
@@ -2982,7 +2984,14 @@ void Ribbon::customizeToolbar(const QString& tab) {
     bool pinned = false;  // the user's pin in this group
     QCheckBox* box = nullptr;
   };
+  struct GroupRow {
+    QString place;
+    bool shown;
+    QCheckBox* box;
+  };
   auto rows = std::make_shared<std::vector<Row>>();
+  auto groupRows = std::make_shared<std::vector<GroupRow>>();
+  const QStringList hiddenGroups = CommandLayoutStore::instance().userLayer().hiddenGroups;
   QStringList seen;
   auto* dialog = new QDialog(window());
   dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -3022,12 +3031,16 @@ void Ribbon::customizeToolbar(const QString& tab) {
     if (layoutGroup == nullptr || !hasEntries(tab, group)) {
       continue;
     }
-    auto* heading = new QLabel(displayName(group));
+    const QString place = key(tab, group);
+    const bool shown = !hiddenGroups.contains(place);
+    auto* heading = new QCheckBox(tr("Show %1 group").arg(displayName(group)));
+    heading->setObjectName(QStringLiteral("customizeGroup_") + place);
+    heading->setChecked(shown);
     QFont bold = heading->font();
     bold.setBold(true);
     heading->setFont(bold);
     rowsLayout->addWidget(heading);
-    const QString place = key(tab, group);
+    groupRows->push_back({place, shown, heading});
     for (const LayoutEntry& entry : layoutGroup->entries) {
       if (entry.kind == LayoutEntry::Kind::Command) {
         addRow(place, entry.id, QString(), entry.button, {});
@@ -3072,7 +3085,7 @@ void Ribbon::customizeToolbar(const QString& tab) {
     dialog->reject();
     resetToolbar(tab);
   });
-  connect(dialog, &QDialog::accepted, this, [tab, rows] {
+  connect(dialog, &QDialog::accepted, this, [tab, rows, groupRows] {
     const CommandLayout& defaults = CommandLayoutStore::instance().defaults();
     LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
     // A change only where it differs from the default.
@@ -3080,6 +3093,13 @@ void Ribbon::customizeToolbar(const QString& tab) {
       layer.setButtonShown(defaults, place, id, on);
     };
     QStringList changes;
+    for (const GroupRow& group : *groupRows) {
+      const bool shown = group.box->isChecked();
+      if (shown != group.shown) {
+        layer.setGroupHidden(group.place, !shown);
+        changes << QStringLiteral("group %1 %2").arg(group.place, shown ? QStringLiteral("on") : QStringLiteral("off"));
+      }
+    }
     for (const Row& row : *rows) {
       const bool on = row.box->isChecked();
       if (on == (row.own || row.pinned)) {
@@ -3215,16 +3235,15 @@ QWidget* Ribbon::createPage(const QString& tab) {
   // A tab with a row of the window's own (setTabRow, mitcad#2013) has its
   // content alone on its page, not the layout's groups.
   const QStringList groups = m_tabRows.contains(tab) ? QStringList() : groupsOf(tab);
+  const QStringList hiddenGroups = CommandLayoutStore::instance().userLayer().hiddenGroups;
   if (!contents.isEmpty() && contents.constFirst() != nullptr) {
     place(contents.constFirst());
-    if (!mac && !groups.isEmpty()) {
-      row->addWidget(new GroupSeparator);
-    }
+    first = false;
   }
   for (const QString& group : groups) {
     // A group without commands is not shown (mitcad#1049: CNC until CAM;
     // the Solid tab's Render group in a build without the render worker).
-    if (!hasEntries(tab, group)) {
+    if (hiddenGroups.contains(key(tab, group)) || !hasEntries(tab, group)) {
       continue;
     }
     shownGroups << group;
@@ -3787,7 +3806,7 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
   // The group's place among the tab's groups the toolbar shows.
   QStringList shown;
   for (const QString& other : groupsOf(tab)) {
-    if (hasEntries(tab, other)) {
+    if (!store.userLayer().hiddenGroups.contains(key(tab, other)) && hasEntries(tab, other)) {
       shown << other;
     }
   }

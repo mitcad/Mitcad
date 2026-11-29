@@ -202,6 +202,8 @@ void shippedDefaultTests() {
   CHECK(home("inspect.point_cloud_deviation") == QStringLiteral("SOLID/INSPECT"));
   // Minimum Distance after Continuity Analysis (mitcad#2519).
   CHECK(home("inspect.minimum_distance") == QStringLiteral("SOLID/INSPECT"));
+  // Thickness Analysis after Minimum Distance (mitcad#2639).
+  CHECK(home("inspect.thickness_analysis") == QStringLiteral("SOLID/INSPECT"));
   // Continuity Analysis after Minimum Radius (mitcad#2521).
   CHECK(home("inspect.continuity_analysis") == QStringLiteral("SOLID/INSPECT"));
   CHECK(home("insert.point_cloud") == QStringLiteral("SOLID/INSERT"));
@@ -220,6 +222,8 @@ void shippedDefaultTests() {
   }
   // Curvature Comb after Environment Map (mitcad#2520).
   CHECK(home("inspect.curvature_comb") == QStringLiteral("SOLID/INSPECT"));
+  // Accessibility Analysis after Minimum Distance (mitcad#2638).
+  CHECK(home("inspect.accessibility_analysis") == QStringLiteral("SOLID/INSPECT"));
   // The Make workspace's tabs (the owner, 18.11.2026): each method's
   // commands at home on its own tab, every command of 3D Print's own groups
   // and of Laser's Export a button of its own; Materials, Annotate and
@@ -422,6 +426,17 @@ void customizeTests() {
   layer.setTabHidden(QStringLiteral("SURFACE"), false);
   CHECK(layer.isEmpty());
 
+  const QString insert = QStringLiteral("SKETCH/INSERT");
+  const QString create = QStringLiteral("SOLID/CREATE");
+  layer.setGroupHidden(insert, true);
+  layer.setGroupHidden(insert, true);
+  CHECK(!layer.isEmpty());
+  CHECK(layer.hiddenGroups == QStringList{insert});
+  CHECK(LayoutUserLayer::fromJson(layer.toJson(), &error).hiddenGroups == layer.hiddenGroups);
+  CHECK(error.isEmpty());
+  layer.setGroupHidden(insert, false);
+  CHECK(layer.isEmpty());
+
   LayoutUserLayer tabs;
   tabs.setButton(QStringLiteral("SOLID/CREATE"), QStringLiteral("solid.sweep"), true);
   tabs.hide(QStringLiteral("SOLID/CREATE/Pattern"), QStringLiteral("solid.circular_pattern"));
@@ -430,12 +445,15 @@ void customizeTests() {
   tabs.pins.insert(QStringLiteral("SOLID"), {QStringLiteral("solid.loft")});
   tabs.pins.insert(QStringLiteral("MAKE_PRINT"), {QStringLiteral("make.plates")});
   tabs.setTabHidden(QStringLiteral("MANAGE"), true);
+  tabs.setGroupHidden(create, true);
+  tabs.setGroupHidden(insert, true);
   tabs.resetTab(QStringLiteral("SOLID"));
   CHECK(tabs.changes.size() == 2);
   CHECK(tabs.changes.front().place == QStringLiteral("SURFACE/MODIFY"));
   CHECK(tabs.changes.back().place == QStringLiteral("menu/TOOLS"));
   CHECK(!tabs.pins.contains(QStringLiteral("SOLID")) && tabs.pins.contains(QStringLiteral("MAKE_PRINT")));
   CHECK(tabs.hiddenTabs == QStringList{QStringLiteral("MANAGE")});
+  CHECK(tabs.hiddenGroups == QStringList{insert});
   // "SOLID" is no prefix of another tab's places.
   tabs.resetTab(QStringLiteral("SURFACE"));
   CHECK(tabs.changes.size() == 1);
@@ -503,7 +521,9 @@ void storeTests(const QTemporaryDir& directory) {
   int signals_ = 0;
   QObject::connect(&store, &CommandLayoutStore::changed, [&signals_] { ++signals_; });
   LayoutUserLayer layer;
+  const QString modify = QStringLiteral("SOLID/MODIFY");
   layer.move(QStringLiteral("SOLID/CREATE"), QStringLiteral("SOLID/MODIFY"), QStringLiteral("solid.sweep"));
+  layer.setGroupHidden(modify, true);
   store.setUserLayer(layer);
   CHECK(CommandLayoutStore::loadCount() == before + 2);
   CHECK(signals_ == 1);
@@ -517,6 +537,7 @@ void storeTests(const QTemporaryDir& directory) {
   // Kept across sessions.
   CommandLayoutStore again(path);
   CHECK(again.layout().home(QStringLiteral("solid.sweep")).group == QStringLiteral("MODIFY"));
+  CHECK(again.userLayer().hiddenGroups == QStringList{modify});
   CHECK(CommandLayoutStore::loadCount() == before + 3);
 
   // Restored: the default again, the setting gone.

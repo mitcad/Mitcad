@@ -452,6 +452,8 @@ impl<K: Kernel> Document<K> {
             wanted.and_then(|detail| tree.envelopes.iter().position(|e| e.detail == detail));
         let prepared = if show && reuse.is_none() {
             let (_, source) = self.read_link(link, base)?;
+            // In its options when it has them (mitcad#2695).
+            let source = self.tree_design_in_options(&tree, source);
             let (bodies, detail) = self.tree_envelope(
                 &source,
                 &link.path,
@@ -564,6 +566,9 @@ impl<K: Kernel> Document<K> {
         parts: Option<&[LinkPart]>,
         top: Option<&LinkTop>,
     ) -> Result<(Vec<BaseBody>, f64), ModelError> {
+        // At rest, as the tree is read (mitcad#2695).
+        let posed = super::link_tree::at_rest(source);
+        let source = &posed;
         let Some(top) = top.filter(|t| !t.placement.is_identity()) else {
             let (bodies, _, used) = self.design_envelope_chosen(source, path, detail, parts)?;
             return Ok((bodies, used));
@@ -636,7 +641,7 @@ impl<K: Kernel> Document<K> {
 
     /// The linked design's text and state, read again from its path
     /// against `base` (a directory; None: the design file's).
-    fn read_link(
+    pub(super) fn read_link(
         &self,
         link: &ExternalLink,
         base: Option<&Path>,

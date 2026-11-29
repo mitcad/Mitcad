@@ -499,9 +499,15 @@ ShapePtr arc_ended_block(bool tangent) {
 // moved arc's circle crosses that edge's line on the far side ("an edge of
 // a moved face does not reach its vertices"). The tangent half circle's
 // circle touches the line once and moved as far as the plate reaches.
-// Both before the arc's tip would pass the plate's side at x = 60; past it
-// the plate's top would have to lose its boundary there, and an end moved
-// alone is no feature that can move whole: refused with the reason.
+// Both before the arc's tip would pass the plate's side at x = 60. Past it
+// (mitcad#2667, the report's second case), with the tip at 62: the plate's
+// top would have to lose its boundary there, which the faces' rebuild
+// cannot do, and an end moved alone is no feature that can move whole
+// (both refused before). The block is stretched instead: its arc end moved
+// in the block alone, the block joined to the plate again, one valid solid
+// grown by the distance times its section, the arc's tip at 62, and the
+// part of the block's foot past the plate's side the overhang's underside,
+// a step face of its own named after the arc.
 void test_arc_end_moved_out() {
   for (const bool tangent : {false, true}) {
     const ShapePtr body = arc_ended_block(tangent);
@@ -528,8 +534,72 @@ void test_arc_end_moved_out() {
       }
       CHECK_NEAR_TOL(x1, tip + dx, 1e-7);
     }
-    CHECK(throws_with([&] { move_faces_rigidly("F5", *body, {end}, translation(62.0 - tip, 0, 0)); }, ""));
+    const double past = 62.0 - tip;
+    std::printf("move faces: an arc end%s by %g along x, past the plate's side\n", tangent ? ", tangent" : "", past);
+    const ShapePtr moved = move_faces_rigidly("F5", *body, {end}, translation(past, 0, 0));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(faces_named(*moved, end) == 1);
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    CHECK(faces_named_from(*moved, "F5:step(" + end) == 1);
+    CHECK(moved->face_count() == body->face_count() + 1);
+    CHECK_NEAR(volume_of(*moved), volume_of(*body) + past * 10.0 * 10.0);
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->occt()).Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR(x0, 0.0);
+    CHECK_NEAR_TOL(x1, 62.0, 1e-7);
+    CHECK_NEAR(z0, 0.0);
+    CHECK_NEAR(z1, 20.0);
   }
+}
+
+// A round boss of radius 6.1 about (20, 20) on the plate 60 x 40, tapered
+// by -1 degree, its top rim sharp, its wall alone moved along x (mitcad#2667,
+// GitHub mitcad/Mitcad#769: a single curved face moved past the edge of the
+// face it stands on); its top follows it along its plane. 25 keeps the
+// foot on the plate (to 51.1): the faces' rebuild. 35 takes the foot past
+// the plate's side (to 61.1): the plate's top cannot follow and the wall
+// alone bounds no feature that moves whole (refused before); the boss is
+// stretched (here: carried, as its top follows the wall) and overhangs the
+// side, one valid solid of the same volume, the overhang's underside a
+// step face named after the wall. 50 takes the foot off the plate (from
+// 63.9): refused, as nothing would hold the boss.
+void test_single_wall_moved_off_its_plate() {
+  const Region disc = circle(5, 20, 20, 6.1);
+  const ShapePtr body = boss_on_plate(disc, -kPi / 180.0, Rim::Sharp);
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  const std::string wall = face_name("F4", "side", "c5");
+  const std::string top = face_name("F4", "end", disc.name);
+  CHECK(faces_named(*body, wall) == 1);
+  CHECK(faces_named(*body, top) == 1);
+  for (const double dx : {25.0, 35.0}) {
+    std::printf("move faces: a round boss's wall alone by %g along x\n", dx);
+    const ShapePtr moved = move_faces_rigidly("F7", *body, {wall}, translation(dx, 0, 0));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK_NEAR(volume_of(*moved), volume_of(*body));
+    CHECK(faces_named(*moved, wall) == 1);
+    CHECK(faces_named(*moved, top) == 1);
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    const bool overhangs = dx > 30.0;
+    CHECK(faces_named_from(*moved, "F7:step(" + wall) == (overhangs ? 1 : 0));
+    CHECK(moved->face_count() == body->face_count() + (overhangs ? 1 : 0));
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->occt()).Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR(x0, 0.0);
+    CHECK_NEAR_TOL(x1, overhangs ? 20.0 + dx + 6.1 : 60.0, 1e-7);
+    CHECK_NEAR(z1, 30.0);
+    const gp_Pnt was = middle_of(*body, top);
+    const gp_Pnt now = middle_of(*moved, top);
+    CHECK_NEAR(now.X(), was.X() + dx);
+    CHECK_NEAR(now.Y(), was.Y());
+    CHECK_NEAR(now.Z(), was.Z());
+  }
+  CHECK(throws_with([&] { move_faces_rigidly("F7", *body, {wall}, translation(50, 0, 0)); },
+                    "would no longer meet the rest of the body"));
 }
 
 // A motion that would change the body's faces is refused.
@@ -956,6 +1026,7 @@ void move_faces_tests() {
   guarded("test_boss_slid_off_its_plate", test_boss_slid_off_its_plate);
   guarded("test_pocket_moved_over_the_side", test_pocket_moved_over_the_side);
   guarded("test_arc_end_moved_out", test_arc_end_moved_out);
+  guarded("test_single_wall_moved_off_its_plate", test_single_wall_moved_off_its_plate);
 }
 
 } // namespace test

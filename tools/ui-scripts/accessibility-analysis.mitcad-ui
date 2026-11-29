@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: MIT
+# Accessibility Analysis (mitcad#2638), the shared input script of
+# tools/ui-accessibility-analysis-test.sh (Linux),
+# tools/ui-windows-accessibility-analysis-test.ps1 (Windows) and
+# tools/ui-macos-accessibility-analysis-test.sh (macOS), on
+# accessibility-analysis.json saved as pocket-block.mitcad in the work
+# folder: Body1, a 40 x 40 x 20 mm block with a 20 x 20 mm pocket 10 mm deep
+# cut from its bottom (its depth half the parameter pocket). The faces: the
+# top 1600 mm^2, the bottom around the pocket 1200 mm^2, the outer sides
+# 3200 mm^2, the pocket's walls 800 mm^2 and its closed end 400 mm^2, 7200
+# mm^2 in all. ASCII only: the Windows runner copies it as ASCII.
+#   1. Inspect > Accessibility Analysis starts with Body1, reached from +Z by
+#      a ray: only the top is accessible (22.2 %); the pocket is closed
+#      from that side.
+#   2. Flip: from -Z the bottom and the pocket's closed end are accessible
+#      (the pocket is open to that side).
+#   3. Tool Radius 5 mm: the outer sides are reached too (the ball slides
+#      along them), the pocket's closed end and walls only partly (the ball
+#      does not reach into its corners). The rows: the pointer over Not
+#      accessible paints the top face, over Partly accessible the pocket's
+#      five faces; a click on a row shows its faces.
+#   4. Method Plane with the origin's XY plane: the same faces from the
+#      plane, the bottom on it.
+#   5. OK keeps it as Accessibility1, shown, computed again when the model
+#      changes: pocket 40 mm cuts the pocket through.
+#   6. Its light bulb hides and shows it; a double-click edits it with its
+#      settings; saved (the runner checks the file); deleted from its
+#      context menu and undone.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. The panel, from +Z by a ray.
+mark
+command inspect.accessibility_analysis
+wait-log '^Command Accessibility Analysis started' 20
+wait-log '^Inspect Accessibility Analysis: direction [(]0, 0, 1[)], tool radius 0 mm, 0 obstacle[(]s[)]: Body1 accessible 1600[.]0 mm\^2 [(]22[.]2 %[)], partly 0[.]0 mm\^2 [(]0[.]0 %[)], not 5600[.]0 mm\^2 [(]77[.]8 %[)]$' 60
+wait-log '^Print overlay: .*, accessibility [0-9]+ accessible #[0-9a-f]{6}, 0 partly #[0-9a-f]{6}, [0-9]+ not #[0-9a-f]{6}; legend Accessibility Analysis: #[0-9a-f]{6} Accessible [|] #[0-9a-f]{6} Partly accessible [|] #[0-9a-f]{6} Not accessible$' 30
+wait-log '^Panel Accessibility Analysis result values: Accessible = 1600[.]0 mm. [(]22[.]2 %[)], Partly accessible = 0[.]0 mm. [(]0[.]0 %[)], Not accessible = 5600[.]0 mm. [(]77[.]8 %[)]$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/accessibility-up.png'
+
+# --- 2. Flipped: from -Z.
+mark
+click-logged '^Panel Accessibility Analysis input flip at '
+wait-log '^Inspect Accessibility Analysis: direction [(]0, 0, -1[)], tool radius 0 mm, 0 obstacle[(]s[)]: Body1 accessible 1600[.]0 mm\^2 [(]22[.]2 %[)], partly 0[.]0 mm\^2 [(]0[.]0 %[)], not 5600[.]0 mm\^2 [(]77[.]8 %[)]$' 60
+wait-idle 60
+
+# --- 3. A tool of 5 mm: the sides slid along, the pocket partly.
+mark
+type-in '^Panel Accessibility Analysis input tool_radius at ' '5 mm'
+wait-log '^Inspect Accessibility Analysis: direction [(]0, 0, -1[)], tool radius 5 mm, 0 obstacle[(]s[)]: Body1 accessible 4400[.]0 mm\^2 [(]61[.]1 %[)], partly 1200[.]0 mm\^2 [(]16[.]7 %[)], not 1600[.]0 mm\^2 [(]22[.]2 %[)]$' 60
+wait-log '^Panel Accessibility Analysis result Body1: faces not reached: ' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/accessibility-tool.png'
+mark
+hover-logged '^Panel Accessibility Analysis result Not accessible at '
+wait-log '^Panel Accessibility Analysis result Not accessible hovered: 1 places$' 20
+wait-idle
+mark
+hover-logged '^Panel Accessibility Analysis result Partly accessible at '
+wait-log '^Panel Accessibility Analysis result Partly accessible hovered: 5 places$' 20
+wait-idle
+mark
+click-logged '^Panel Accessibility Analysis result Partly accessible at '
+wait-log '^Panel Accessibility Analysis result Partly accessible clicked: box:' 20
+wait-log '^Accessibility Analysis: shows box:' 20
+wait-idle 60
+
+# --- 4. From the XY plane: the browser's Origin folder starts closed, so
+# it is opened first and its rows' places waited for.
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-idle 60
+mark
+qt-choice input_method 'Plane'
+wait-idle 60
+click-logged '^Panel Accessibility Analysis input plane at '
+wait-idle
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Inspect Accessibility Analysis: plane [(]0, 0, 0[)] normal [(]0, 0, 1[)], tool radius 5 mm, 0 obstacle[(]s[)]: Body1 accessible 4400[.]0 mm\^2 [(]61[.]1 %[)], partly 1200[.]0 mm\^2 [(]16[.]7 %[)], not 1600[.]0 mm\^2 [(]22[.]2 %[)]$' 60
+wait-idle 60
+
+# --- 5. Kept as Accessibility1, shown, and computed again when the model
+# changes.
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Accessibility Analysis as Accessibility1' 30
+wait-log '^Browser Root/Analysis/Accessibility1 at ' 30
+wait-log '^Accessibility analysis Accessibility1: plane [(]0, 0, 0[)] normal [(]0, 0, 1[)], tool radius 5 mm, 0 obstacle[(]s[)]: Body1 accessible 4400[.]0 mm\^2 ' 60
+wait-log 'legend Accessibility1: ' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+expect-no-log '^Section analysis at '
+capture-model-number kept '{"query":"accessibility_analysis","bodies":["F1.b0"],"method":"plane","plane":"xy","tool_radius":5,"triangles":false}' accessible_area
+expect-near ${kept} 4400 1e-6 1e-6
+mark
+model-command '{"cmd":"set_parameter","name":"pocket","value":40}'
+wait-log '^Accessibility analysis Accessibility1: plane .* Body1 accessible 4400[.]0 mm\^2 [(]61[.]1 %[)], partly 1600[.]0 mm\^2 [(]22[.]2 %[)], not 1200[.]0 mm\^2 [(]16[.]7 %[)]$' 60
+wait-idle 60
+mark
+model-command '{"cmd":"set_parameter","name":"pocket","value":20}'
+wait-log '^Accessibility analysis Accessibility1: plane .* partly 1200[.]0 mm\^2 [(]16[.]7 %[)], not 1600[.]0 mm\^2 [(]22[.]2 %[)]$' 60
+wait-idle 60
+
+# The light bulb hides and shows it.
+mark
+click-logged '^Browser eye Root/Analysis/Accessibility1 at '
+wait-log '^Visibility Root/Analysis/Accessibility1: hidden' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+click-logged '^Browser eye Root/Analysis/Accessibility1 at '
+wait-log '^Visibility Root/Analysis/Accessibility1: shown' 20
+wait-log 'legend Accessibility1: ' 60
+wait-idle 60
+
+# A double-click edits it with its settings; Esc leaves it as it was.
+mark
+dblclick-logged '^Browser Root/Analysis/Accessibility1 at '
+wait-log '^Editing analysis Accessibility1 with Accessibility Analysis' 20
+wait-log '^Inspect Accessibility Analysis: plane [(]0, 0, 0[)] normal [(]0, 0, 1[)], tool radius 5 mm, ' 60
+wait-idle 60
+key escape
+wait-log '^Command Accessibility Analysis cancelled' 20
+wait-log '^Accessibility analysis Accessibility1: plane ' 60
+wait-idle 60
+
+# Saved: the runner finds the analysis in the file.
+mark
+command file.save
+wait-log 'Saved .*pocket-block[.]mitcad' 30
+wait-idle
+
+# Deleted from its context menu, and undone.
+mark
+context-menu-logged '^Browser Root/Analysis/Accessibility1 at ' 'Delete'
+wait-log '^Context menu: Edit Accessibility Analysis [|] Hide [|] Rename [|] Delete' 20
+wait-log '^Deleted analysis Accessibility1' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+key ctrl+z
+wait-log '^Undo: Delete Accessibility1' 20
+wait-log 'legend Accessibility1: ' 60
+wait-idle 60
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

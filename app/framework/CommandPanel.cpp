@@ -82,6 +82,22 @@
 namespace mitcad {
 namespace {
 
+// The ordinary value a form's value field shows whole at any width the
+// panel can give it (mitcad#2688, GitHub mitcad/Mitcad#784): three digits,
+// two decimals and the unit, as 125.50 mm, 12.50 mm or 7 mm; an inch
+// value such as 12.500 in is no wider.
+QString readableValueText(ValueKind kind) {
+  switch (kind) {
+  case ValueKind::Length:
+    return QStringLiteral("000.00 mm");
+  case ValueKind::Angle:
+    return QStringLiteral("000.00") + QChar(0x00B0);
+  case ValueKind::Unitless:
+    return QStringLiteral("000.00");
+  }
+  return QStringLiteral("000.00 mm");
+}
+
 // A field the user types text in, which a new message does not scroll out
 // of view (revealMessage, mitcad#1884): an editable line, spin box, combo
 // box or text. A choice, a button or a list with the keyboard does not hold
@@ -112,8 +128,9 @@ bool takesTypedText(const QWidget* widget) {
 // translated in another context is found too (framework/Language). The
 // choice's value, never its label, is what is chosen.
 QString choiceLabel(const QString& label) {
-  // A label the definition translated already (its tr()) is shown as it is.
-  if (englishText(label) != label) {
+  // A label the definition translated already (its tr()) is shown as it is,
+  // also one translated as its English word (French "Horizontal").
+  if (translatedText(label)) {
     return label;
   }
   const QByteArray source = label.toUtf8();
@@ -125,6 +142,7 @@ QString choiceLabel(const QString& label) {
 // features, commands/CommandSupport.cpp), for the catalogues: their lists
 // are made before the language is installed.
 [[maybe_unused]] const char* const kChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Nylon"), // the material can have the same spelling in either context
     // Operations and extents.
     QT_TRANSLATE_NOOP("Choice", "New Body"), QT_TRANSLATE_NOOP("Choice", "Join"),
     QT_TRANSLATE_NOOP("Choice", "Cut"), QT_TRANSLATE_NOOP("Choice", "Intersect"),
@@ -482,7 +500,27 @@ QString choiceLabel(const QString& label) {
     QT_TRANSLATE_NOOP("Choice", "Tongue and Groove"), QT_TRANSLATE_NOOP("Choice", "Bridle"),
     QT_TRANSLATE_NOOP("Choice", "Box Joint"), QT_TRANSLATE_NOOP("Choice", "Loose Tenon"),
     QT_TRANSLATE_NOOP("Choice", "Dowel"), QT_TRANSLATE_NOOP("Choice", "Mortise and Tenon"),
-    QT_TRANSLATE_NOOP("Choice", "Dogbone")};
+    QT_TRANSLATE_NOOP("Choice", "Dogbone"),
+    // Its second round of types (mitcad#2604).
+    QT_TRANSLATE_NOOP("Choice", "Through Dovetail"), QT_TRANSLATE_NOOP("Choice", "Half-Blind Dovetail"),
+    QT_TRANSLATE_NOOP("Choice", "Sliding Dovetail"), QT_TRANSLATE_NOOP("Choice", "Half Lap"),
+    QT_TRANSLATE_NOOP("Choice", "Cross Lap"), QT_TRANSLATE_NOOP("Choice", "Biscuit"),
+    QT_TRANSLATE_NOOP("Choice", "Miter Spline"), QT_TRANSLATE_NOOP("Choice", "Miter Key"),
+    QT_TRANSLATE_NOOP("Choice", "Pocket Hole"), QT_TRANSLATE_NOOP("Choice", "Scarf"),
+    // commands/ShaftSplineCommands.cpp: Shaft Spline's Standard, Pressure
+    // Angle, Root and Fit (mitcad#2646).
+    QT_TRANSLATE_NOOP("Choice", "ISO 4156 Involute"), QT_TRANSLATE_NOOP("Choice", "DIN 5480 Involute"),
+    QT_TRANSLATE_NOOP("Choice", "ISO 14 Straight-Sided"), QT_TRANSLATE_NOOP("Choice", "30°"),
+    QT_TRANSLATE_NOOP("Choice", "37.5°"), QT_TRANSLATE_NOOP("Choice", "45°"),
+    QT_TRANSLATE_NOOP("Choice", "Flat Root"), QT_TRANSLATE_NOOP("Choice", "Fillet Root"),
+    QT_TRANSLATE_NOOP("Choice", "h: No Clearance"), QT_TRANSLATE_NOOP("Choice", "f: Close"),
+    QT_TRANSLATE_NOOP("Choice", "e: Easy"), QT_TRANSLATE_NOOP("Choice", "d: Loose"),
+    // commands/WeldCommands.cpp: Weld's types, sides and beads (mitcad#2644).
+    QT_TRANSLATE_NOOP("Choice", "Fillet"), QT_TRANSLATE_NOOP("Choice", "Groove"),
+    QT_TRANSLATE_NOOP("Choice", "Spot"), QT_TRANSLATE_NOOP("Choice", "Stake"),
+    QT_TRANSLATE_NOOP("Choice", "Arrow Side"), QT_TRANSLATE_NOOP("Choice", "Other Side"),
+    QT_TRANSLATE_NOOP("Choice", "Both Sides"), QT_TRANSLATE_NOOP("Choice", "Solid"),
+    QT_TRANSLATE_NOOP("Choice", "Cosmetic")};
 
 // Colours of the selection inputs in order, unless an input sets its own
 // (the role table's, shared with the AppKit panel).
@@ -886,7 +924,7 @@ private:
 
 CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, bool editing,
                            QWidget* parent)
-    : QWidget(parent), m_def(def) {
+    : QWidget(parent), m_def(def), m_editing(editing) {
   setObjectName(QStringLiteral("commandPanel"));
   // The lists of picks opened or closed in this panel or another one
   // (mitcad#2064): every list of this one follows.
@@ -990,6 +1028,12 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
   });
   connect(this, &CommandPanel::applied, this, [this] {
     auto call = CommandPresenter::actions().applied;
+    if (call) {
+      call();
+    }
+  });
+  connect(this, &CommandPanel::acceptedAgain, this, [this] {
+    auto call = CommandPresenter::actions().acceptedAgain;
     if (call) {
       call();
     }
@@ -1125,6 +1169,14 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
       CommandPresenter::actions().resultHovered(key, on);
     }
   });
+  // A click on a row that has a link shows what it points at, as a link
+  // of the result's text does (mitcad#2638: Accessibility Analysis' faces).
+  m_resultRows->setRowClicked([this](const QString& link) {
+    const auto call = CommandPresenter::actions().resultLinkActivated;
+    if (call) {
+      call(link);
+    }
+  });
   layout->addWidget(m_resultRows);
   // A group folded or unfolded moves its rows and what is under them: the
   // places again (mitcad#528).
@@ -1196,12 +1248,31 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     }
     // In a floating card OK is the accent-coloured default button.
     m_ok->setDefault(chromeStyle() == ChromeStyle::Floating);
+    // Shift + click on OK starts the next one (CommandDef::okAgain,
+    // mitcad#2670): a new feature's only.
+    const bool okAgain = def.okAgain && !editing;
     m_ok->setToolTip(def.apply               ? tr("%1 (Enter)").arg(def.okLabel.isEmpty() ? tr("OK") : def.okLabel)
                      : def.inspect           ? tr("Close (Enter)")
+                     // (QObject's: the AppKit form says the same, mitcad#2670.)
+                     : okAgain ? QObject::tr("Create the feature (Enter; Shift-click: create it and start another)")
                      : def.okLabel.isEmpty() ? tr("Create the feature (Enter)")
                                              : tr("%1 (Enter)").arg(def.okLabel));
     cancel->setToolTip(def.repeats ? tr("Close; what was placed stays (Esc)") : tr("Close without changes (Esc)"));
-    connect(m_ok, &QPushButton::clicked, this, &CommandPanel::accepted);
+    if (okAgain) {
+      // The button's click: Shift held with it asks for the next one.
+      // Disabled, it sends no click; its other mouse buttons do nothing.
+      m_ok->installEventFilter(this);
+      connect(m_ok, &QPushButton::clicked, this, [this] {
+        if (std::exchange(m_okShift, false)) {
+          qDebug().noquote() << QStringLiteral("Panel %1 OK Shift-clicked").arg(m_def.name);
+          emit acceptedAgain();
+        } else {
+          emit accepted();
+        }
+      });
+    } else {
+      connect(m_ok, &QPushButton::clicked, this, &CommandPanel::accepted);
+    }
     connect(cancel, &QPushButton::clicked, this, &CommandPanel::rejected);
     buttons->addButton(m_ok, QDialogButtonBox::AcceptRole);
     buttons->addButton(cancel, QDialogButtonBox::RejectRole);
@@ -1329,7 +1400,8 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
   m_byKey.insert(key, owned.get());
   m_rows.push_back(std::move(owned));
 
-  auto* container = new QWidget;
+  // A value field's box keeps the value readable in the form (mitcad#2688).
+  auto* container = new ReadableFieldBox;
   auto* column = new QVBoxLayout(container);
   column->setContentsMargins(0, 0, 0, 0);
   column->setSpacing(1);
@@ -1354,7 +1426,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     box->addWidget(row.select, 1);
     // An input of several picks that is not ordered lists them on demand
     // (mitcad#2064): the button opens or closes the lists of every panel.
-    if (!input.ordered && input.max != 1) {
+    if (!input.ordered && input.maxWhen(m_editing) != 1) {
       row.picksToggle =
           smallButton(inputPicksShown() ? QStringLiteral("▾") : QStringLiteral("▸"), tr("List the picks"));
       row.picksToggle->setObjectName(QStringLiteral("picks_") + key);
@@ -1372,7 +1444,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     // them. Another input of several picks has the list under its line
     // while the lists are open (mitcad#2064) or one of its picks is gone
     // (mitcad#1780), its ✕ removing the pick chosen there.
-    if (input.ordered || input.max != 1) {
+    if (input.ordered || input.maxWhen(m_editing) != 1) {
       auto* ordered = new QWidget;
       row.picks = ordered;
 #ifdef MITCAD_MAC_UI
@@ -1871,6 +1943,16 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
   row.note->hide();
   column->addWidget(row.note);
   row.field = container;
+  if (input.type == InputDef::Type::Value && row.edit != nullptr && row.slider == nullptr && form != nullptr &&
+      form->rowWrapPolicy() == QFormLayout::WrapLongRows) {
+    // An ordinary value with its unit whole beside the field's buttons
+    // (mitcad#2688, GitHub mitcad/Mitcad#784: Hole's Diameter and
+    // Countersink Diameter, beside step buttons, fx and the size's mark,
+    // showed two characters beside the widest label at the default width):
+    // the form puts the field under its label where beside it that would
+    // be cut.
+    container->setReadable(row.edit, readableValueText(input.valueKind), form);
+  }
 
   if (input.type == InputDef::Type::List || input.type == InputDef::Type::CutTargets ||
       (input.type == InputDef::Type::Choice && !input.choiceColumns.isEmpty() && form != nullptr)) {
@@ -2277,6 +2359,11 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
         // preview, until mitcad#1907) used to hide this.
         QResizeEvent relayout(row.edit->size(), row.edit->size());
         QCoreApplication::sendEvent(row.edit, &relayout);
+        // The value's room with the mark or without it: the form puts the
+        // field under its label where beside it the value would be cut
+        // (mitcad#2688, GitHub mitcad/Mitcad#784).
+        row.edit->updateGeometry();
+        row.field->updateGeometry();
         if (!mark.isEmpty()) {
           row.mark->setIcon(themeIcon(mark.icon));
           row.mark->setText(mark.action.isEmpty() ? mark.tooltip : mark.action);
@@ -3308,6 +3395,18 @@ QStringList CommandPanel::layoutLines() const {
         clipped << QStringLiteral("%1 choice (%2 of %3)").arg(row->key).arg(needed).arg(room);
       }
     }
+    // A form's value field narrower than an ordinary value with its unit
+    // needs beside its buttons (mitcad#2688, GitHub mitcad/Mitcad#784). Not
+    // one with a field beside it on its line (InputDef::besidePrevious),
+    // which shares the line.
+    if (const auto* box = dynamic_cast<const ReadableFieldBox*>(row->field);
+        box != nullptr && row->edit != nullptr && box->readableEdit() == row->edit && row->edit->isVisibleTo(this) &&
+        row->field->findChild<QWidget*>(QStringLiteral("besideLine"), Qt::FindDirectChildrenOnly) == nullptr) {
+      const int readable = box->readableWidth();
+      if (row->edit->width() < readable) {
+        clipped << QStringLiteral("%1 field (%2 of %3)").arg(row->key).arg(readable).arg(row->edit->width());
+      }
+    }
     if (!row->list.isEmpty() && row->form == nullptr) {
       // A value in a list's line (mitcad#2421): its field narrower than a
       // short value needs beside its buttons, or its note (an error, a
@@ -3363,6 +3462,15 @@ QStringList CommandPanel::layoutLines() const {
 }
 
 bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
+  // Whether Shift is held with the release that clicks OK (CommandDef::
+  // okAgain, mitcad#2670), from the event itself: posted test input
+  // leaves the application's modifier state as it was.
+  if (watched == m_ok &&
+      (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)) {
+    const auto* mouse = static_cast<const QMouseEvent*>(event);
+    m_okShift = m_ok->isEnabled() && mouse->button() == Qt::LeftButton &&
+                mouse->modifiers().testFlag(Qt::ShiftModifier);
+  }
   switch (event->type()) {
   case QEvent::Move:
   case QEvent::Resize:

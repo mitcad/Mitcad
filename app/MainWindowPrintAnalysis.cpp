@@ -14,7 +14,12 @@
 // with the distance; and the surface quality analyses
 // (mitcad#2517, SurfaceAnalysis.hpp): a Zebra's stripes, a Curvature Map's
 // colors, an Isocurve Analysis' curves and an Environment Map's
-// reflection, computed again when the model changes.
+// reflection, computed again when the model changes; a shown Accessibility
+// Analysis (mitcad#2638): its faces by class, computed again when any
+// body changes (each may be in the tool's way); and a shown Thickness
+// Analysis (mitcad#2639, ThicknessAnalysis.hpp): its faces colored by
+// their walls, its thinnest and thickest wall marked, computed again when
+// the model or the design's Plastic Rules change.
 #include "MainWindow.hpp"
 
 #include <array>
@@ -29,12 +34,14 @@
 #include <QObject>
 #include <QtLogging>
 
+#include "commands/AccessibilityAnalysis.hpp"
 #include "commands/DraftAnalysis.hpp"
 #include "commands/MinRadiusAnalysis.hpp"
 #include "commands/MinimumDistance.hpp"
 #include "commands/PointCloudDeviation.hpp"
 #include "commands/PrintAnalysis.hpp"
 #include "commands/SurfaceAnalysis.hpp"
+#include "commands/ThicknessAnalysis.hpp"
 #include "framework/Json.hpp"
 #include "framework/ModelWorker.hpp"
 #include "framework/TestSync.hpp"
@@ -67,14 +74,25 @@ bool isSurface(const QJsonObject& analysis) {
   return isSurfaceAnalysis(analysis.value(QStringLiteral("type")).toString());
 }
 
+// Accessibility Analysis (mitcad#2638).
+bool isAccessibility(const QJsonObject& analysis) {
+  return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("accessibility");
+}
+
+// Thickness Analysis (mitcad#2639).
+bool isThickness(const QJsonObject& analysis) {
+  return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("thickness");
+}
+
 // The kinds of analysis drawn over the bodies (mitcad#620, mitcad#2166,
-// mitcad#2518), Point Cloud Deviation's points (mitcad#2240), Minimum
-// Distance's line (mitcad#2519) and the surface quality analyses
+// mitcad#2518, mitcad#2639), Point Cloud Deviation's points (mitcad#2240),
+// Minimum Distance's line (mitcad#2519) and the surface quality analyses
 // (mitcad#2517).
 bool drawnOverBodies(const QJsonObject& analysis) {
   const QString type = analysis.value(QStringLiteral("type")).toString();
   return type == QStringLiteral("print") || type == QStringLiteral("draft") || isDeviation(analysis) ||
-         isMinRadius(analysis) || isDistance(analysis) || isSurface(analysis);
+         isMinRadius(analysis) || isDistance(analysis) || isSurface(analysis) || isAccessibility(analysis) ||
+         isThickness(analysis);
 }
 
 // The log's words of the kind: "Print analysis", "Draft analysis",
@@ -88,6 +106,8 @@ QString kindOf(const QJsonObject& analysis) {
          : isDeviation(analysis) ? QStringLiteral("Point cloud deviation")
          : isMinRadius(analysis) ? QStringLiteral("Minimum radius")
          : isDistance(analysis)  ? QStringLiteral("Minimum distance")
+         : isAccessibility(analysis) ? QStringLiteral("Accessibility analysis") // mitcad#2638
+         : isThickness(analysis) ? QStringLiteral("Thickness analysis") // mitcad#2639
                                  : QStringLiteral("Print analysis");
 }
 
@@ -100,6 +120,8 @@ QString titleOf(const QJsonObject& analysis) {
          : isDeviation(analysis) ? QObject::tr("Point Cloud Deviation")
          : isMinRadius(analysis) ? QObject::tr("Minimum Radius")
          : isDistance(analysis)  ? QObject::tr("Minimum Distance")
+         : isAccessibility(analysis) ? QObject::tr("Accessibility Analysis") // mitcad#2638
+         : isThickness(analysis) ? QObject::tr("Thickness Analysis") // mitcad#2639
                                  : QObject::tr("Print Analysis");
 }
 
@@ -108,6 +130,16 @@ QString titleOf(const QJsonObject& analysis) {
 Inspection analyseShown(const QJsonObject& shown, const QString& name, const BodyNames& bodyName,
                         const PrintQuery& query) {
   Inspection result;
+  // Thickness Analysis (mitcad#2639): its colored faces and markers.
+  if (isThickness(shown)) {
+    QJsonObject answer;
+    result.error = runThicknessAnalysis(shown, query, answer);
+    if (result.error.isEmpty()) {
+      result.log = thicknessAnalysisLog(answer, bodyName);
+      result.printOverlay = thicknessOverlayJson(answer, name);
+    }
+    return result;
+  }
   if (isMinRadius(shown)) {
     QJsonObject answer;
     result.error = runMinRadiusAnalysis(shown, query, answer);
@@ -124,6 +156,16 @@ Inspection analyseShown(const QJsonObject& shown, const QString& name, const Bod
     if (result.error.isEmpty()) {
       result.log = minimumDistanceLog(answer);
       result.printOverlay = minimumDistanceOverlayJson(answer, name);
+    }
+    return result;
+  }
+  // Accessibility Analysis (mitcad#2638): its faces by class.
+  if (isAccessibility(shown)) {
+    QJsonObject answer;
+    result.error = runAccessibilityAnalysis(shown, query, answer);
+    if (result.error.isEmpty()) {
+      result.log = accessibilityAnalysisLog(answer, bodyName);
+      result.printOverlay = accessibilityOverlayJson(answer, name);
     }
     return result;
   }
@@ -218,6 +260,9 @@ void MainWindow::showPrintOverlay(const QJsonObject& overlay) {
   // A surface quality analysis' stripes, colors, curves or mirrored faces
   // (mitcad#2517).
   addSurfaceOverlay(overlay, surfaceColors(), drawn);
+  // A Thickness Analysis' colored faces, thin walls and markers
+  // (mitcad#2639).
+  addThicknessOverlay(overlay, thicknessColors(dark), drawn);
   m_viewer->setPrintOverlay(drawn);
   // A point cloud a shown deviation colours: its measured points are the
   // deviation's (mitcad#2240), the others drawn dimmed (mitcad#2265).
@@ -254,6 +299,13 @@ void MainWindow::followPrintAnalysis() {
         if (body.isString()) {
           uids.append(body);
         }
+      }
+    }
+    // Every body for an Accessibility Analysis (mitcad#2638): any of them
+    // may be in the tool's way.
+    if (isAccessibility(shown)) {
+      for (auto body = m_snapshot.bodies.cbegin(); body != m_snapshot.bodies.cend(); ++body) {
+        uids.append(body.key());
       }
     }
     // The bodies of a surface analysis' faces (mitcad#2517).
@@ -320,6 +372,8 @@ void MainWindow::computePrintAnalysis(quint64 generation) {
                         : isDeviation(shown) ? tr("Point cloud deviation %1").arg(name)
                         : isMinRadius(shown) ? tr("Minimum radius %1").arg(name)
                         : isDistance(shown)  ? tr("Minimum distance %1").arg(name)
+                        : isAccessibility(shown) ? tr("Accessibility analysis %1").arg(name) // mitcad#2638
+                        : isThickness(shown) ? tr("Thickness analysis %1").arg(name) // mitcad#2639
                                              : tr("Print analysis of %1").arg(name);
 
   if (asynchronousCommands()) {

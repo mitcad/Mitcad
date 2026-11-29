@@ -38,7 +38,7 @@ fn input(mode: EquationMode, formulas: &[(&str, &str)], start: &str, end: &str) 
 
 fn spline(def: &SketchDef, curve: EntityUid) -> (Vec<EntityUid>, bool) {
     match &def.entity(curve).expect("the curve").kind {
-        EntityKind::FittedSpline { points, closed } => (points.clone(), *closed),
+        EntityKind::FittedSpline { points, closed, .. } => (points.clone(), *closed),
         other => panic!("not a fit point spline: {other:?}"),
     }
 }
@@ -658,4 +658,56 @@ fn a_variable_with_a_unit() {
         },
     );
     assert!(message.contains("not a length"), "{message}");
+}
+
+/// An equation curve has no tangent handles (mitcad#2741): its formulas
+/// shape it, so the sketch query lists none, the application shows none
+/// (their tips a sixth of a stretch from the curve's middle took the
+/// double-click that opens Edit Equation Curve) and an own tangent is
+/// refused in words. A fit point spline drawn beside it keeps its handles.
+#[test]
+fn an_equation_curve_has_no_tangent_handles() {
+    use crate::spline_tangents::{TangentChange, tangent_handles};
+    let mut params = Parameters::default();
+    user(&mut params, "r", "12 mm", Unit::MM);
+    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
+    let made = edit
+        .equation_curve(&input(
+            EquationMode::Parametric,
+            &[("x", "r*(cos(t)+t*sin(t))"), ("y", "r*(sin(t)-t*cos(t))")],
+            "0",
+            "2",
+        ))
+        .unwrap();
+    let fit: Vec<EntityUid> = [[-10.0, 30.0], [0.0, 40.0], [10.0, 30.0]]
+        .iter()
+        .map(|p| edit.add_point(*p))
+        .collect();
+    let drawn = edit.add_curve(EntityKind::FittedSpline {
+        points: fit.clone(),
+        closed: false,
+        tangents: Vec::new(),
+    });
+    let solved = edit.solved().unwrap();
+    assert!(tangent_handles(&edit.def, &solved, made.curve).is_empty());
+    assert_eq!(tangent_handles(&edit.def, &solved, drawn).len(), fit.len());
+    // An own tangent at one of its points, by value, by a handle or for
+    // all of them at once, is refused with the reason in words.
+    let inner = made.points[made.points.len() / 2];
+    let message = edit
+        .set_spline_tangent(made.curve, inner, TangentChange::Set([1.0, 0.0]))
+        .expect_err("refused");
+    assert!(message.contains("follows its formulas"), "{message}");
+    let message = edit
+        .set_spline_tangents(made.curve, &vec![Some([1.0, 0.0]); made.points.len()])
+        .expect_err("refused");
+    assert!(message.contains("follows its formulas"), "{message}");
+    // The drawn spline still takes one.
+    edit.set_spline_tangent(drawn, fit[1], TangentChange::Set([1.0, 0.0]))
+        .unwrap();
+    let (def, _) = edit.finish().unwrap();
+    match &def.entity(made.curve).unwrap().kind {
+        EntityKind::FittedSpline { tangents, .. } => assert!(tangents.is_empty()),
+        other => panic!("not a fit point spline: {other:?}"),
+    }
 }

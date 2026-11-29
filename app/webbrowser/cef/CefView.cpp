@@ -598,6 +598,12 @@ Qt::CursorShape cursorShape(int type) {
 // The invalid range: none given.
 CefRange noRange() { return CefRange(UINT32_MAX, UINT32_MAX); }
 
+// The line MitCad's script logs on a tutorial page's console after a call
+// of its bridge, with the call's number (CefView::queueBridgeCall).
+constexpr char kBridgeCallMarker[] = "mitcad:bridge-call:";
+// How long a call waits for it at most, in milliseconds.
+constexpr int kBridgeCallWaitMs = 1000;
+
 } // namespace
 
 CefView::CefView(QWidget* parent) : CefView(parent, QString()) {}
@@ -606,18 +612,10 @@ CefView::CefView(QWidget* parent, const QString& bridgeFolder)
     : QWidget(parent), m_bridgeFolder(bridgeFolder), m_scale(devicePixelRatioF()) {
   if (!m_bridgeFolder.isEmpty()) {
     // The bridge's calls answered from the event loop, while this view
-    // lives (mitcad#2012).
+    // lives (mitcad#2012), after what the page logged before them.
     m_bridge = std::make_unique<cef::BridgeHandler>(
         m_bridgeFolder, [this](const QString& request, cef::BridgeHandler::Reply reply) {
-          QTimer::singleShot(0, this, [this, request, reply] {
-            QString answer;
-            QString error;
-            if (bridgeCall && bridgeCall(request, &answer, &error)) {
-              reply(true, answer);
-            } else {
-              reply(false, error.isEmpty() ? QStringLiteral("The tutorial's call was not answered") : error);
-            }
-          });
+          QTimer::singleShot(0, this, [this, request, reply] { queueBridgeCall(request, reply); });
         });
     m_router = CefMessageRouterBrowserSide::Create(cef::bridgeRouterConfig());
     m_router->AddHandler(m_bridge.get(), false);
@@ -635,6 +633,35 @@ CefView::~CefView() {
   // runs, else already at CEF's shutdown (mitcad#2394).
   closeBrowser();
   cef::removeView(this);
+}
+
+void CefView::queueBridgeCall(const QString& request,
+                              const std::function<void(bool ok, const QString& text)>& reply) {
+  const std::uint64_t id = ++m_lastCallId;
+  m_pendingCalls.push_back({id, request, reply});
+  // Console lines of one frame arrive in their order: the marker comes back
+  // after every line the page logged before its call.
+  runJavaScript(QStringLiteral("console.log('%1%2');").arg(QLatin1String(kBridgeCallMarker)).arg(id));
+  QTimer::singleShot(kBridgeCallWaitMs, this, [this, id] { answerBridgeCalls(id); });
+}
+
+void CefView::answerBridgeCalls(std::uint64_t id) {
+  const QPointer<CefView> alive(this);
+  while (!m_pendingCalls.empty() && m_pendingCalls.front().id <= id) {
+    const PendingBridgeCall call = m_pendingCalls.front();
+    m_pendingCalls.pop_front();
+    QString answer;
+    QString error;
+    const bool ok = bridgeCall && bridgeCall(call.request, &answer, &error);
+    if (alive.isNull()) {
+      return;
+    }
+    if (ok) {
+      call.reply(true, answer);
+    } else {
+      call.reply(false, error.isEmpty() ? QStringLiteral("The tutorial's call was not answered") : error);
+    }
+  }
 }
 
 void CefView::sendBridgeEvent(const QString& json) {
@@ -791,6 +818,8 @@ QRect CefView::fromCef(const QRect& rect) const {
 }
 
 void CefView::releaseBridge() {
+  // The waiting calls go unanswered: their page goes.
+  m_pendingCalls.clear();
   if (!m_router) {
     return;
   }
@@ -1010,6 +1039,15 @@ void CefView::logged(bool error, const QString& message, const QString& source, 
     // page's own "mitcad:webgl off" writes no marker; a tutorial's page has
     // no probe.
     const bool ours = source == QLatin1String(browserdiag::kScriptSource);
+    if (ours && !m_bridgeFolder.isEmpty() && message.startsWith(QLatin1String(kBridgeCallMarker))) {
+      bool number = false;
+      const std::uint64_t id = message.mid(static_cast<int>(sizeof(kBridgeCallMarker)) - 1).toULongLong(&number);
+      if (number) {
+        // From the event loop, never from within CEF (TutorialPageHost).
+        QTimer::singleShot(0, this, [this, id] { answerBridgeCalls(id); });
+      }
+      return;
+    }
     if (ours && m_bridgeFolder.isEmpty() && cef::noteScriptMessage(message)) {
       return;
     }

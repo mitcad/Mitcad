@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# The Spanish interface (mitcad#2654), MitCad started with --language es:
+#   1. the tabs in Spanish, and no group caption cut;
+#   2. the command search finds a command by its English name
+#      (Preferences, Preferencias in Spanish);
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in Spanish (model_es.ts) in plain words.
+#   4. layout checks for the Preferences language choice and note, the Box
+#      panel, an Extrude choice, and the Appearances dialog (mitcad#2747).
+# Run by tools/ui-language-test.sh (Linux) and
+# tools/ui-windows-language-test.ps1 (Windows).
+expect-ever '^Language: es [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels Inicio Sólido Superficie Láminas Construir 'Impresión 3D' Láser CNC Gestionar
+
+# 2. The English name in the command search; Preferences opens in Spanish.
+command tools.search
+focus-widget commandSearchInput
+type preferences
+expect-command-search preferences tools.preferences
+mark
+key Return
+expect-log '^Command search chose tools.preferences$'
+focus-dialog '^Preferencias$'
+qt-choice preferencesLanguage 'Español'
+expect-widget-property preferencesLanguage currentText 'Español'
+expect-widget-whole preferencesLanguage
+expect-widget-whole preferencesLanguageNote
+key Escape
+expect-dialog-gone '^Preferencias$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in Spanish, its plain
+#    words without the feature's id (mitcad#1612): "a feature does not exist".
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error no existe una operación$' 10
+
+# 4. The translated captions and controls fit their layouts.
+command solid.box
+wait-idle
+expect-interface-size any
+key Escape
+focus-main
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+command solid.extrude
+expect-widget-property input_start currentText 'Plano del perfil'
+qt-choice input_start 'Desfase'
+expect-widget-property input_start currentText 'Desfase'
+expect-widget-whole input_start
+key Escape
+focus-main
+
+command solid.appearances
+focus-dialog '^Apariencias$'
+expect-dialog-fits
+dialog-resize 700 420
+expect-dialog-fits 700 420
+expect-widget-whole appearanceClose
+button '^Cerrar$'
+expect-dialog-gone '^Apariencias$'

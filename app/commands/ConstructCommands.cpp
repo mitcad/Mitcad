@@ -378,10 +378,16 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
   case Field::Point:
     return selectionInput(key, name, kPointKinds, 1, 1)
         .withTooltip(QObject::tr("A vertex, a sketch point or a construction point"));
-  case Field::Round:
-    return face([](const QString& g) {
+  case Field::Round: {
+    // Several faces for new axes, an axis through each (mitcad#2670, GitHub
+    // mitcad/Mitcad#726); an axis's edit keeps its one face.
+    InputDef input = face([](const QString& g) {
       return g == QStringLiteral("cylinder") || g == QStringLiteral("cone") || g == QStringLiteral("torus");
     });
+    input.max = 0;
+    input.editMax = 1;
+    return input.withTooltip(QObject::tr("A cylinder, cone or torus face; several make an axis each"));
+  }
   case Field::Tangent:
     return face([](const QString& g) { return g == QStringLiteral("cylinder") || g == QStringLiteral("cone"); });
   case Field::Face:
@@ -894,6 +900,54 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
     }
     return result;
   };
+
+  // Axis Through Cylinder/Cone/Torus on several faces (mitcad#2670, GitHub
+  // mitcad/Mitcad#726): an axis through each, made as one face makes it
+  // (its own face and link, the panel's Flip), all of them added by one OK
+  // as one undo step (Built::more). The preview shows the first face's.
+  QString batch;
+  for (const FieldSpec& field : fields) {
+    if (field.kind == Field::Round) {
+      batch = QString::fromLatin1(field.key);
+    }
+  }
+  if (!batch.isEmpty()) {
+    def.build = [single = def.build, batch](const CommandState& state, const CommandContext& context) {
+      const Selection faces = state.items(batch);
+      if (faces.size() <= 1) {
+        return single(state, context);
+      }
+      Built result;
+      for (const SelectionItem& face : faces) {
+        CommandState one = state;
+        one.setItems(batch, {face});
+        Built built = single(one, context);
+        if (!built.error.isEmpty()) {
+          return built;
+        }
+        if (result.def.isEmpty()) {
+          result.def = built.def;
+        } else {
+          result.more.append(built.def);
+        }
+      }
+      return result;
+    };
+    def.note = [batch](const CommandState& state, const CommandContext&) {
+      const int faces = static_cast<int>(state.items(batch).size());
+      return faces > 1 ? QObject::tr("OK adds %n axis(es), one through each face.", nullptr, faces) : QString();
+    };
+  }
+  // A construction feature of several picks (Axis Through Two Planes and
+  // the rest, mitcad#2670): Shift + click on OK adds it and opens the
+  // command again for the next one, its values kept, its picks empty.
+  int picks = 0;
+  for (const FieldSpec& field : fields) {
+    if (isSelection(field.kind) && field.kind != Field::Direction) {
+      ++picks;
+    }
+  }
+  def.okAgain = picks >= 2;
 
   def.load = [fields](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     const QJsonObject definition = feature.value(QStringLiteral("definition")).toObject();

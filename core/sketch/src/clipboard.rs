@@ -530,10 +530,20 @@ pub(crate) fn mapped(kind: &EntityKind, map: &BTreeMap<EntityUid, EntityUid>) ->
         }
         EntityKind::Spline {
             control: points, ..
-        }
-        | EntityKind::FittedSpline { points, .. } => {
+        } => {
             for p in points.iter_mut() {
                 *p = m(p);
+            }
+        }
+        // A fit point's own tangent goes with it (mitcad#2627).
+        EntityKind::FittedSpline {
+            points, tangents, ..
+        } => {
+            for p in points.iter_mut() {
+                *p = m(p);
+            }
+            for t in tangents.iter_mut() {
+                t.point = m(&t.point);
             }
         }
         EntityKind::Conic {

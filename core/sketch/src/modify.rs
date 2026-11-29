@@ -997,6 +997,18 @@ impl SketchEdit<'_> {
         for &p in &points {
             places.push((p, map.apply(self.at(p)?)));
         }
+        // The own tangents of fit point splines that move whole turn with
+        // them (mitcad#2627).
+        for e in &mut self.def.entities {
+            let whole = matches!(
+                &e.kind,
+                EntityKind::FittedSpline { points: fit, tangents, .. }
+                    if !tangents.is_empty() && fit.iter().all(|p| points.contains(p))
+            );
+            if whole {
+                crate::spline_tangents::map_tangents(&mut e.kind, map.m);
+            }
+        }
         if turned {
             // When the turn turned what holds the geometry to the axes, the
             // solve starts where the turn puts the points: from where they
@@ -1312,6 +1324,8 @@ impl SketchEdit<'_> {
             for p in e.kind.points() {
                 kind.replace_point(p, copies[&p]);
             }
+            // A fit point spline's own tangents turn with it (mitcad#2627).
+            crate::spline_tangents::map_tangents(&mut kind, map.m);
             // A mirror turns counter-clockwise arcs around.
             if map.reverses() {
                 match &mut kind {

@@ -50,6 +50,7 @@
 #include "render/RenderProtocol.hpp"
 #include "render/RenderScene.hpp"
 #include "render/Renderer.hpp"
+#include "render/RenderThreadGuard.hpp"
 #ifdef MITCAD_RENDER_XPC_ENTRY
 #include "render/RenderSession.hpp"
 #endif
@@ -73,6 +74,26 @@ void emitEvent(const QJsonObject& event) {
 
 void emitError(const QString& message) {
   emitEvent({{QStringLiteral("event"), QStringLiteral("error")}, {QStringLiteral("message"), message}});
+}
+
+// An exception escaped one of the renderer's threads (mitcad#2686,
+// RenderThreadGuard.hpp; Cycles' std::bad_alloc when a device's working
+// memory could not be allocated): the application hears why in words (an
+// "error" event), the log the exception's own text, and the worker ends
+// with kThreadFailureExit instead of abort(). Nothing here allocates
+// (memory may be what ran out), and the output lock is taken only if it
+// comes free soon: the failed thread may hold it.
+[[noreturn]] void renderThreadFailed(const char* words, const char* detail) {
+  std::fprintf(stderr, "render-thread-failed %s (%s)\n", words, detail);
+  std::fflush(stderr);
+  std::unique_lock<std::mutex> lock(g_output, std::defer_lock);
+  for (int attempt = 0; attempt < 100 && !lock.try_lock(); ++attempt) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  // The words are the guard's own (plain text, nothing to escape in JSON).
+  std::fprintf(stdout, "{\"event\":\"error\",\"message\":\"%s\"}\n", words);
+  std::fflush(stdout);
+  std::_Exit(render::kThreadFailureExit);
 }
 
 // ---------------------------------------------------------------------------
@@ -141,9 +162,18 @@ std::unique_ptr<render::Renderer> makeRenderer(render::FrameSink& sink, bool int
   const std::string denoisingFailure = (configuration ? configuration->value(QStringLiteral("denoiser_failure")).toString() :
       qEnvironmentVariable("MITCAD_RENDER_TEST_DENOISER_FAILURE")).toStdString();
   const bool nativePassComparison = configuration && configuration->value(QStringLiteral("native_pass_compare")).toBool();
-  const auto factory = [interactive, folder, denoising, denoisingFailure, nativePassComparison](render::FrameSink& target,
-                                             const render::DeviceInfo& on, bool cpuDenoising,
-                                             std::string& why) {
+  // MITCAD_RENDER_TEST_THREAD_EXCEPTION (mitcad#2686): stands for a GPU
+  // that the automatic choice picked failing inside Cycles' session thread,
+  // so only the automatic choice gets it; the application's restart on the
+  // CPU ("cpu") then renders.
+  const QString wanted = choice.trimmed().toLower();
+  const std::string threadException =
+      !configuration && (wanted.isEmpty() || wanted == QLatin1String(render::kDeviceAutomatic))
+          ? qEnvironmentVariable("MITCAD_RENDER_TEST_THREAD_EXCEPTION").toStdString()
+          : std::string();
+  const auto factory = [interactive, folder, denoising, denoisingFailure, nativePassComparison,
+                        threadException](render::FrameSink& target, const render::DeviceInfo& on, bool cpuDenoising,
+                                         std::string& why) {
     render::RendererOptions options;
     options.interactive = interactive;
     options.device = on;
@@ -152,6 +182,7 @@ std::unique_ptr<render::Renderer> makeRenderer(render::FrameSink& sink, bool int
     options.testDenoisingFailure = denoisingFailure;
     options.testNativePassComparison = nativePassComparison;
     options.cpuDenoisingFallback = cpuDenoising;
+    options.testThreadException = threadException;
     return render::makeCyclesRenderer(target, options, why);
   };
   return render::makeDeviceRenderer(sink, device, factory, fellBack,
@@ -2206,6 +2237,9 @@ int main(int argc, char* argv[]) {
   if (crash::testCrashRequested("render-worker")) {
     crash::crashNow();
   }
+  // An exception that escapes the renderer's threads ends the worker with
+  // words, not abort() (mitcad#2686).
+  render::setThreadFailureHandler(&renderThreadFailed);
   QCoreApplication app(argc, argv);
   QCoreApplication::setApplicationName(QStringLiteral("mitcad-render"));
   QCoreApplication::setApplicationVersion(QStringLiteral(MITCAD_VERSION));

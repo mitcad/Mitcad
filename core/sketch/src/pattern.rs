@@ -1099,6 +1099,15 @@ impl SketchEdit<'_> {
                 Placement::Move(by) => add(p, by),
             })
         };
+        // The turn of the copy, for the own tangents of fit point splines
+        // (mitcad#2627).
+        let turn = match pattern.placement(copy.index, values) {
+            Placement::Turn { angle, .. } => {
+                let (s, k) = angle.sin_cos();
+                [[k, -s], [s, k]]
+            }
+            Placement::Move(_) => [[1.0, 0.0], [0.0, 1.0]],
+        };
         // Curves whose copy no longer matches: made again.
         for o in originals.iter().filter(|r| !r.is_point()) {
             let Some(made) = copy.entities.get(o).copied() else {
@@ -1112,6 +1121,7 @@ impl SketchEdit<'_> {
                     expected.replace_point(p, *c);
                 }
             }
+            crate::spline_tangents::map_tangents(&mut expected, turn);
             let same = current.as_ref().is_some_and(|k| {
                 std::mem::discriminant(k) == std::mem::discriminant(&expected)
                     && k.points() == expected.points()
@@ -1119,6 +1129,12 @@ impl SketchEdit<'_> {
             if !same {
                 copy.entities.remove(o);
                 doomed.insert(made.uid());
+            } else if let EntityKind::FittedSpline { tangents: want, .. } = &expected
+                && let Some(EntityKind::FittedSpline { tangents, .. }) =
+                    self.def.entity_mut(made.uid()).map(|e| &mut e.kind)
+            {
+                // A kept copy takes its original's own tangents, turned.
+                tangents.clone_from(want);
             }
         }
         // Curves take their ids first, as the drawing tools number them.
@@ -1152,6 +1168,7 @@ impl SketchEdit<'_> {
                     kind.replace_point(p, *c);
                 }
             }
+            crate::spline_tangents::map_tangents(&mut kind, turn);
             let id = curve_ids.next().expect("one id per missing curve");
             let mut made = Entity::new(id, kind);
             made.construction = original.construction;

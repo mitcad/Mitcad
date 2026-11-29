@@ -7858,6 +7858,118 @@ impl Kernel for MockKernel {
         }
         Ok(curves)
     }
+
+    // Vertices by place for Replace Component (mitcad#2677).
+
+    /// The vertices set in `vertex_points` whose faces the shape all has,
+    /// in the order of their names.
+    fn vertex_positions(
+        &self,
+        shape: &MockShape,
+    ) -> Result<Vec<(Option<String>, mitcad_model_base::datum::Vec3)>, KernelError> {
+        let faces: BTreeSet<String> = shape.faces.iter().map(ToString::to_string).collect();
+        Ok(self
+            .vertex_points
+            .borrow()
+            .iter()
+            .filter(|(name, _)| {
+                name.parse::<mitcad_model_base::topo::VertexName>()
+                    .is_ok_and(|v| v.faces().iter().all(|f| faces.contains(&f.to_string())))
+            })
+            .map(|(name, point)| (Some(name.clone()), *point))
+            .collect())
+    }
+
+    // Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+
+    /// Records `midsurface(<feature>: <n> walls)` in `specs`. The walls
+    /// are the picked pairs (each face must be the body's), else the
+    /// body's faces two at a time in their order (an odd last face left
+    /// out, unmatched). Each wall is a patch `<feature>:mid(<its first
+    /// face>)` as thick as the body's box is in its least direction (1
+    /// without a box), so that it follows the body's size.
+    fn midsurface(
+        &self,
+        feature: FeatureUid,
+        shape: &MockShape,
+        pairs: &[(FaceName, FaceName)],
+    ) -> Result<mitcad_model_base::kernel::Midsurface<MockShape>, KernelError> {
+        self.call("midsurface")?;
+        for face in pairs.iter().flat_map(|(a, b)| [a, b]) {
+            if !shape.has_face(face) {
+                return Err(KernelError::failed(format!("the body has no face {face}")));
+            }
+        }
+        let walls: Vec<(FaceName, FaceName)> = if pairs.is_empty() {
+            shape
+                .faces
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[first, second]| (first.clone(), second.clone()))
+                .collect()
+        } else {
+            pairs.to_vec()
+        };
+        if walls.is_empty() {
+            return Err(KernelError::failed("no thin wall was found in the body"));
+        }
+        let unmatched = if pairs.is_empty() && shape.faces.len() % 2 == 1 {
+            shape
+                .faces
+                .last()
+                .map(ToString::to_string)
+                .into_iter()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let thickness = shape
+            .bounds
+            .map(|b| {
+                (0..3)
+                    .map(|i| b.max[i] - b.min[i])
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .filter(|t| t.is_finite() && *t > 0.0)
+            .unwrap_or(1.0);
+        self.specs
+            .borrow_mut()
+            .push(format!("midsurface({feature}: {} walls)", walls.len()));
+        let faces: Vec<FaceName> = walls
+            .iter()
+            .map(|(first, _)| {
+                FaceName::new(feature, "mid", Some(RoleKey::Face(Box::new(first.clone()))))
+            })
+            .collect();
+        let patches = walls
+            .iter()
+            .zip(&faces)
+            .map(
+                |((first, second), face)| mitcad_model_base::kernel::MidsurfacePatch {
+                    face: face.to_string(),
+                    first: vec![first.to_string()],
+                    second: vec![second.to_string()],
+                    thickness,
+                    min_thickness: thickness,
+                    max_thickness: thickness,
+                    area: 0.0,
+                },
+            )
+            .collect();
+        Ok(mitcad_model_base::kernel::Midsurface {
+            shape: MockShape {
+                history: format!("midsurface({feature},sheet)"),
+                faces,
+                edges: Vec::new(),
+                bounds: shape.bounds,
+                parts: Vec::new(),
+            },
+            patches,
+            unmatched,
+            unmatched_pairs: 0,
+        })
+    }
 }
 
 /// A side of a mock shape's box: its four corners and its outward normal.

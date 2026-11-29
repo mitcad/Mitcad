@@ -139,6 +139,8 @@ signals:
   void accepted();
   // Apply (CommandDef::applyNext, mitcad#2293).
   void applied();
+  // Shift + click on OK (CommandDef::okAgain, mitcad#2670).
+  void acceptedAgain();
   void rejected();
 
 protected:
@@ -251,6 +253,9 @@ private:
   bool stepFocus(QWidget* from, bool back);
 
   const CommandDef& m_def;
+  // It edits a feature: an input that takes several items for a new one
+  // may take one (InputDef::editMax, mitcad#2670).
+  bool m_editing = false;
   QFormLayout* m_form = nullptr;
   CommandMessage* m_message = nullptr;
   // The message as given and its level (mitcad#1040): the box shows it
@@ -276,6 +281,8 @@ private:
   // label above keeps its text, hidden then.
   ResultRows* m_resultRows = nullptr;
   QPushButton* m_ok = nullptr;
+  // Shift was held with the left button's release on OK (mitcad#2670).
+  bool m_okShift = false;
   // Apply beside OK (CommandDef::applyNext, mitcad#2293); null without it.
   QPushButton* m_apply = nullptr;
   QWidget* m_buttonBox = nullptr; // OK and Cancel (and the busy mark) until takeButtons

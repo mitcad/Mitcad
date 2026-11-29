@@ -701,6 +701,9 @@ pub fn slot_limits(feature_type: &str, slot: &str) -> Option<Bounds> {
         // A triangulated sheet development's triangles (`sheet_convert.rs`,
         // mitcad#2442).
         ("sheet_convert", "triangles") if slot == "triangles" => whole(2.0, Some(4000.0)),
+        // A shaft spline's teeth (`shaft_spline/profile.rs`, 6 to 100,
+        // mitcad#2646).
+        ("shaft_spline", "teeth") if slot == "teeth" => whole(6.0, Some(100.0)),
         _ => None,
     }
 }

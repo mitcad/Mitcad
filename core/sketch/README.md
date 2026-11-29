@@ -24,6 +24,7 @@ commands make (`SketchEdit`). It sits below the model's core, on
 | `point_file`, `point_fit`, `bspline` | Insert Points (mitcad#2232): x y coordinates of a point file and airfoils (Selig, Lednicer) into the sketch, the least-squares cubic spline fit, the cubic B-spline basis it shares with the mesh tools' surface fit |
 | `legacy` | The shapes of early version 2 files |
 | `offset_hold` | Points held on derived offsets (mitcad#2278): a `coincident` with what a derived offset computes, solved as the exact offset of its source curve (`PointOnOffset`, `PointOnOffsetCorner` of the solver) |
+| `spline_tangents` | Tangent handles of fit point splines (mitcad#2627): a fit point's own tangent (`FitTangent`, `dC/ds` in the chord length), solved through `System::add_fitted_spline_with_tangents`; the handles the sketch query lists (`tangent_handles`) and their drags (`SketchEdit::set_spline_tangent`) |
 
 The model re-exports the crate as `mitcad_model::sketch` and the
 definition as `mitcad_model::features::sketch`, so code above the model

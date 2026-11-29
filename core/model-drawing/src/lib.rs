@@ -46,6 +46,8 @@ pub mod tables;
 pub mod template;
 // Weld symbols by ISO 2553 and AWS A2.4 (mitcad#2350).
 pub mod weld;
+// Shaded views' faces lit in their bodies' colours (mitcad#2660).
+pub mod shade;
 
 use std::sync::Arc;
 
@@ -131,10 +133,10 @@ pub struct BodyInView {
     pub cuts: Vec<CutFace>,
 }
 
-/// A shaded view's faces: polygons in view coordinates with their greys,
-/// the farthest first.
+/// A shaded view's faces: polygons in view coordinates, each with its
+/// gradient in its body's colour (mitcad#2660), the farthest first.
 #[doc(hidden)]
-pub type Shading = Vec<(Vec<P2>, f64)>;
+pub type Shading = Vec<(Vec<P2>, shade::Gradient)>;
 
 /// A body's curved faces with their silhouettes seen along one direction
 /// (mitcad#1909), in the body's coordinates.

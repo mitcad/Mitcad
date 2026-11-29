@@ -3199,6 +3199,11 @@ impl<K: Kernel> Document<K> {
             }
         }
         recompute |= next.settle_bindings();
+        // Designs linked with their components and options follow the
+        // parameters their values use, in this undo step (mitcad#2695).
+        if next.parameters != self.state.parameters {
+            recompute |= self.follow_tree_options(&mut next)?;
+        }
         // Timeline groups stay runs whatever the edit did (P9).
         next.normalize_groups();
         // A deleted parameter, or one a feature adopted, leaves its
@@ -6043,6 +6048,12 @@ pub use surface_analyses::{
     EnvironmentAnalysis, IsocurveAnalysis, MAX_ISOCURVES, MAX_ZEBRA_STRIPES, SurfaceTarget,
     ZebraAnalysis, check_isocurve_count, check_limit, check_zebra_settings,
 };
+// Accessibility Analysis kept in the document (mitcad#2638).
+mod accessibility_analyses;
+pub use accessibility_analyses::{
+    AccessMethod, AccessibilityAnalysis, check_obstacle_pick, check_tool_radius,
+};
+pub use analyses::approach_json;
 // Replace Component: a component swapped for another design, library part
 // or component, its joints re-pointed (mitcad#2640).
 mod replace_component;
@@ -6050,7 +6061,15 @@ pub use replace_component::{
     ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
 };
 // Interference checks kept in the document (mitcad#2664).
-pub use analyses::InterferenceAnalysis;
+pub use analyses::{InterferenceAnalysis, InterferenceBody};
+// A design linked with its components and options: a row and values of
+// its own, followed in place (mitcad#2695).
+mod link_tree_options;
+// Thickness Analysis kept in the document (mitcad#2639).
+mod thickness_analysis;
+pub use thickness_analysis::{
+    LimitSource, ThicknessAnalysis, ThicknessLimits, ThicknessScale, check_thickness_limits,
+};
 
 /// Results taken from a document for its result store
 /// ([`Document::take_results_to_write`], mitcad#1796), written by
@@ -6100,3 +6119,5 @@ impl ResultWrites {
         report
     }
 }
+// A Midsurface's patches with their walls' thicknesses (mitcad#2643).
+mod midsurface;

@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #803's design (mitcad#2699; opened with --open, never committed; tools/cli/three-lobes-reported-test.cmake; see three_lobes_reported_fillet.json). With the marker after the saved Fillet2 (F5, every valley rounded with 5, the three valleys' roundings meeting in a corner patch where the domes meet), Shell1 removes the flat end, 2 mm inside, Sharp, Tangent Chain on, then Rounded: both build the same wall. Before, the geometry kernel's wall had two vertices 0.14 micrometres apart at the corner patch's offset, two faces' wires not closed, and the shell failed (geometry.shell_three_lobes)."},
+  {"cmd": "set_marker", "position": 5},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 31788.492713, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F2:end(r{c1})", "F4:inst1(F2:end(r{c1}))", "F4:inst2(F2:end(r{c1}))"],
+    "inside": 2, "outside": 0, "tangent_chain": true, "rounded": false}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F2.b0", "volume": 8519.514349, "tolerance": 1e-6}},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F2:end(r{c1})", "F4:inst1(F2:end(r{c1}))", "F4:inst2(F2:end(r{c1}))"],
+    "inside": 2, "outside": 0, "tangent_chain": true, "rounded": true}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "volume": 8519.514349, "tolerance": 1e-6}}
+]

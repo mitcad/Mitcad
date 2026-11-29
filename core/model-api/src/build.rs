@@ -164,6 +164,10 @@ fn yes() -> bool {
 pub(crate) struct CutListQuery {
     #[serde(default)]
     kerf: Option<f64>,
+    /// The design's welds as `welds`, as the `welds` query lists them
+    /// (mitcad#2644).
+    #[serde(default)]
+    welds: bool,
 }
 
 /// A frame as answers give it.
@@ -1297,7 +1301,8 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 answer["totals"]["area"] = json!(area);
             }
         }
-        Ok(answer)
+        // The welds (mitcad#2644).
+        Ok(super::welds::with_welds(self, query.welds, answer))
     }
 }
 

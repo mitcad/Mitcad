@@ -21,6 +21,7 @@
 #include <QPointingDevice>
 #include <QPushButton>
 #include <QSlider>
+#include <QTabWidget>
 #include <QWheelEvent>
 
 namespace mitcad {
@@ -1077,6 +1078,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-device-scroll", 0, 0, TestDriver::kIdle},
     {"view-navigation", 1, 1, TestDriver::kIdle},
     {"expect-navigation-controls", 1, 1, TestDriver::kIdle},
+    // The visible Navigation page's tab by its title (mitcad#2678).
+    {"navigation-tab", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -1099,6 +1102,30 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
     setViewNavigation(a.at(0));
   } else if (name == QLatin1String("expect-navigation-controls")) {
     testNavigationControls(a.at(0));
+  } else if (name == QLatin1String("navigation-tab")) {
+    // navigation-tab '3D Mouse': the visible Navigation page shows that
+    // tab, as a click on it does (mitcad#2678); logs "Navigation tab
+    // shown: 3D Mouse" (not a "TestDriver: " line, which the driver keeps
+    // out of what wait-log reads).
+    const QString title = a.at(0);
+    whenReady(
+        [title] {
+          for (QWidget* top : QApplication::topLevelWidgets()) {
+            if (!top->isVisible()) continue;
+            for (auto* tabs : top->findChildren<QTabWidget*>(QStringLiteral("navigationTabs"))) {
+              if (!tabs->isVisible()) continue;
+              for (int index = 0; index < tabs->count(); ++index) {
+                if (tabs->tabText(index) == title) {
+                  tabs->setCurrentIndex(index);
+                  qInfo().noquote() << QStringLiteral("Navigation tab shown: %1").arg(title);
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        },
+        6, QStringLiteral("no visible Navigation page with the tab '%1'").arg(title));
   }
 }
 

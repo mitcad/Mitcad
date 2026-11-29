@@ -1158,7 +1158,12 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
   };
   actions.accepted = [this] {
     m_continueAfterCommit = false; // OK closes, also after an Apply that waited
+    m_okAgain = false;             // and after a Shift + click that waited (mitcad#2670)
     commit();
+  };
+  actions.acceptedAgain = [this] {
+    m_continueAfterCommit = false;
+    commitAgain();
   };
   actions.applied = [this] { applyAndContinue(); };
   actions.rejected = [this] { cancel(); };
@@ -1333,15 +1338,18 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
   };
   // A link of an inspection's result ("point:x,y,z", Print Analysis'
   // thinnest wall, mitcad#620): the view shows that point of the design,
-  // 20 mm across.
+  // 20 mm across; "box:x0,y0,z0,x1,y1,z1" (a result row's faces,
+  // Accessibility Analysis, mitcad#2638) shows that box.
   actions.resultLinkActivated = [this](const QString& link) {
+    const bool isBox = link.startsWith(QStringLiteral("box:"));
     const QStringList numbers = link.startsWith(QStringLiteral("point:")) ? link.mid(6).split(QLatin1Char(','))
-                                                                           : QStringList();
-    if (numbers.size() != 3) {
+                                : isBox ? link.mid(4).split(QLatin1Char(','))
+                                        : QStringList();
+    if (numbers.size() != (isBox ? 6 : 3)) {
       return;
     }
-    double at[3] = {0.0, 0.0, 0.0};
-    for (int i = 0; i < 3; ++i) {
+    double at[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    for (int i = 0; i < numbers.size(); ++i) {
       bool ok = false;
       at[i] = numbers.at(i).toDouble(&ok);
       if (!ok || !std::isfinite(at[i])) {
@@ -1349,7 +1357,11 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
       }
     }
     Bnd_Box box;
-    box.Update(at[0] - 10.0, at[1] - 10.0, at[2] - 10.0, at[0] + 10.0, at[1] + 10.0, at[2] + 10.0);
+    if (isBox) {
+      box.Update(at[0], at[1], at[2], at[3], at[4], at[5]);
+    } else {
+      box.Update(at[0] - 10.0, at[1] - 10.0, at[2] - 10.0, at[0] + 10.0, at[1] + 10.0, at[2] + 10.0);
+    }
     m_host.viewer().frameBox(box);
     qDebug().noquote() << QStringLiteral("%1: shows %2").arg(m_def.name, link);
   };
@@ -1694,6 +1706,8 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
     return;
   }
   const QString key = m_active;
+  // One item in an edit where a new feature takes several (mitcad#2670).
+  const int max = input->maxWhen(isEditing());
   Selection accepted;
   Selection raw; // as picked, with where the click hit
   for (const SelectionItem& item : items) {
@@ -1717,7 +1731,7 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
   }
   // Shift + click on an input of one item that places (mitcad#451): the
   // pick taken, then OK. Not a window, not with Ctrl (Ctrl + Shift adds).
-  const bool shiftApplies = !window && input->shiftClickApplies && input->max == 1 &&
+  const bool shiftApplies = !window && input->shiftClickApplies && max == 1 &&
                             modifiers.testFlag(Qt::ShiftModifier) && !modifiers.testFlag(Qt::ControlModifier);
   // A click on another component's geometry may ask to activate that
   // component first (mitcad#960, the Construct commands' question), or
@@ -1752,7 +1766,7 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
     const SelectKind kind = scoped ? SelectKind::None : preferredKind(accepted);
     for (const SelectionItem& item : accepted) {
       if ((scoped || item.kind == kind) && !containsEntry(selection, item, resolve) &&
-          (input->max == 0 || selection.size() < input->max)) {
+          (max == 0 || selection.size() < max)) {
         selection.append(item);
       }
     }
@@ -1768,9 +1782,9 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
       if (!input->keepOnRepick && !shiftApplies) {
         removeEntry(selection, item, resolve);
       }
-    } else if (input->max == 1) {
+    } else if (max == 1) {
       selection = {item};
-    } else if (input->max == 0 || selection.size() < input->max) {
+    } else if (max == 0 || selection.size() < max) {
       selection.append(item);
     }
     if (input->onPick && containsEntry(selection, item, resolve)) {
@@ -1923,9 +1937,9 @@ void CommandSession::moveKeyboardToValues() {
 
 void CommandSession::advanceIfFull() {
   const InputDef* input = activeInput();
-  if (input == nullptr || input->max == 0 || input->keepOnRepick ||
-      m_state.items(m_active).size() < input->max) {
-    return;
+  if (input == nullptr || input->maxWhen(isEditing()) == 0 || input->keepOnRepick ||
+      m_state.items(m_active).size() < input->maxWhen(isEditing())) {
+    return; // (one item in an edit where a new feature takes several, mitcad#2670)
   }
   const QVector<Slot> shown = slotsOf(true);
   bool after = false;
@@ -1934,8 +1948,9 @@ void CommandSession::advanceIfFull() {
       after = true;
       continue;
     }
+    const int slotMax = slot.def->maxWhen(isEditing());
     if (after && slot.def->type == InputDef::Type::Selection &&
-        (slot.def->max == 0 || m_state.items(slot.key).size() < slot.def->max)) {
+        (slotMax == 0 || m_state.items(slot.key).size() < slotMax)) {
       activate(slot.key);
       return;
     }
@@ -4775,6 +4790,7 @@ void CommandSession::resumePendingCommit() {
     m_commitRequested = false;
     if (!commit()) {
       m_continueAfterCommit = false; // an Apply that waited and was refused
+      m_okAgain = false;             // or a Shift + click on OK (mitcad#2670)
     }
   });
 }
@@ -5010,6 +5026,7 @@ void CommandSession::showSketchPreviewAsync(const Built& built) {
 }
 
 void CommandSession::recoverFailedCommit(const CommandHost::AsyncResult& result) {
+  m_okAgain = false; // the picks stay for a correction; the next OK says again (mitcad#2670)
   if (!asyncPresenterAvailable()) { return; }
   if (m_cancelRequested) {
     m_committing = false;
@@ -5238,7 +5255,7 @@ bool CommandSession::commitAsync() {
         ? QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_feature")},
                       {QStringLiteral("uid"), m_editUid}, {QStringLiteral("def"), built.def}}
         : addFeatureCommand(built);
-    commandSequenceAsync(QJsonArray{command}, [this, failed, before, description, depth](const CommandHost::AsyncResult& result) {
+    commandSequenceAsync(QJsonArray{command}, [this, failed, before, description, depth, built](const CommandHost::AsyncResult& result) {
       if (result.succeeded() && m_cancelRequested) {
         undoToDepthAsync(depth, [this, failed](const CommandHost::AsyncResult&) {
           if (isEditing()) {
@@ -5274,13 +5291,62 @@ bool CommandSession::commitAsync() {
           : QStringLiteral("Added %1 as %2").arg(m_def.name, result.answer.value(QStringLiteral("uid")).toString()));
       logCreatedParameters(result.answer);
       logVolumes(before);
-      finish(true);
+      if (isEditing() || built.more.isEmpty()) {
+        finish(true);
+        return;
+      }
+      // The rest of a batch (mitcad#2670: an axis through each round
+      // face), one undo step with the first; a refusal or Cancel takes the
+      // whole batch back.
+      QString label = m_def.name;
+      try {
+        label = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                    .value(QStringLiteral("undo"))
+                    .toString(m_def.name);
+      } catch (const std::exception&) {
+        // The command's name then.
+      }
+      QJsonArray further;
+      for (const QJsonObject& definition : built.more) {
+        further.append(addFeatureCommand(Built::of(definition)));
+      }
+      const qsizetype count = built.more.size() + 1;
+      commandSequenceAsync(further, [this, failed, depth, label, count](const CommandHost::AsyncResult& added) {
+        const auto takenBack = [this, failed, depth](const CommandHost::AsyncResult& why) {
+          const CommandHost::AsyncResult stopped =
+              m_cancelRequested && why.succeeded() ? CommandHost::AsyncResult{{}, QString(), true} : why;
+          undoToDepthAsync(depth, [failed, stopped](const CommandHost::AsyncResult& undone) {
+            failed(undone.succeeded() ? stopped : undone);
+          });
+        };
+        if (!added.succeeded() || m_cancelRequested) {
+          qDebug().noquote() << QStringLiteral("%1: the batch taken back").arg(m_def.name);
+          takenBack(added);
+          return;
+        }
+        const auto done = [this, takenBack, count](const CommandHost::AsyncResult& merged) {
+          if (!merged.succeeded() || m_cancelRequested) {
+            takenBack(merged);
+            return;
+          }
+          qDebug().noquote() << QStringLiteral("%1: %2 features added as one undo step").arg(m_def.name).arg(count);
+          m_host.refreshScene();
+          finish(true);
+        };
+        if (undoDepth() > depth + 1) {
+          commandSequenceAsync(QJsonArray{QJsonObject{{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
+              {QStringLiteral("depth"), depth}, {QStringLiteral("label"), label}}}, done);
+        } else {
+          done({});
+        }
+      }, 0, [this] { return m_cancelRequested; });
     });
   });
   return true;
 }
 
 void CommandSession::cancelAsync() {
+  m_okAgain = false;
   if (m_done || m_cancelRequested || m_finalizing) {
     return;
   }
@@ -5509,6 +5575,14 @@ bool CommandSession::commit() {
   logVolumes(before);
   // Its Suppress in the same undo step (mitcad#2293).
   followSuppressInput(isEditing() ? m_editUid : result.value(QStringLiteral("uid")).toString(), addDepth);
+  // The rest of a batch (mitcad#2670: an axis through each round face),
+  // one undo step with the first; a refusal takes the whole batch back.
+  if (!isEditing() && !addFurther(built, addDepth)) {
+    m_continueAfterCommit = false;
+    m_okAgain = false;
+    qDebug().noquote() << QStringLiteral("%1: OK not done").arg(m_def.name);
+    return false;
+  }
   if (m_continueAfterCommit && !isEditing()) {
     // Apply: the panel stays for the next one (mitcad#2293).
     m_continueAfterCommit = false;
@@ -5518,6 +5592,74 @@ bool CommandSession::commit() {
   m_continueAfterCommit = false;
   finish(true);
   return true;
+}
+
+bool CommandSession::addFurther(const Built& built, int depth) {
+  if (built.more.isEmpty()) {
+    return true;
+  }
+  // The undo step's name as the first feature's add gave it.
+  QString label;
+  try {
+    label = m_host.queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                .value(QStringLiteral("undo"))
+                .toString();
+  } catch (const std::exception&) {
+    label = m_def.name;
+  }
+  for (const QJsonObject& definition : built.more) {
+    QJsonObject result;
+    if (!m_host.runCommand(addFeatureCommand(Built::of(definition)), &result)) {
+      const bool cancelled = m_host.lastCancelled();
+      const QString refusal = m_host.lastError();
+      // Nothing of the batch stays: the design as it was before OK.
+      for (int guard = undoDepth() - depth + 8; undoDepth() > depth && guard > 0; --guard) {
+        if (!m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}})) {
+          break;
+        }
+      }
+      m_host.refreshScene();
+      if (cancelled) {
+        qDebug().noquote() << QStringLiteral("%1: OK cancelled; the batch taken back").arg(m_def.name);
+      } else {
+        if (!refusal.isEmpty()) {
+          showPanelMessage(refusal, NoticeLevel::Error);
+        }
+        qDebug().noquote() << QStringLiteral("%1: OK refused by the model, the batch taken back: %2")
+                                  .arg(m_def.name, QString(refusal).replace(QLatin1Char('\n'), QLatin1Char(' ')));
+      }
+      // The picks stay for a correction; the preview is shown again.
+      m_shownKey.clear();
+      schedulePreview(0);
+      return false;
+    }
+    if (m_def.describe && !m_def.describeBefore) {
+      qDebug().noquote() << m_def.describe(m_state, m_host);
+    }
+    qDebug().noquote() << QStringLiteral("Added %1 as %2")
+                              .arg(m_def.name, result.value(QStringLiteral("uid")).toString());
+  }
+  if (undoDepth() > depth + 1) {
+    m_host.runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
+                       {QStringLiteral("depth"), depth},
+                       {QStringLiteral("label"), label}});
+  }
+  qDebug().noquote() << QStringLiteral("%1: %2 features added as one undo step")
+                            .arg(m_def.name)
+                            .arg(built.more.size() + 1);
+  return true;
+}
+
+bool CommandSession::commitAgain() {
+  m_okAgain = !isEditing() && m_def.okAgain;
+  if (m_okAgain) {
+    qDebug().noquote() << QStringLiteral("%1: Shift+click on OK, the next one after it").arg(m_def.name);
+  }
+  const bool done = commit();
+  if (!done) {
+    m_okAgain = false;
+  }
+  return done;
 }
 
 bool CommandSession::applyAndContinue() {
@@ -6062,6 +6204,7 @@ bool CommandSession::keepAnalysis() {
 }
 
 void CommandSession::cancel() {
+  m_okAgain = false; // Cancel never opens the command again (mitcad#2670)
   if (m_host.asynchronousCommands()) {
     cancelAsync();
     return;
@@ -6183,6 +6326,10 @@ bool CommandSession::rollForward() {
 
 void CommandSession::finish(bool committed) {
   if (m_done) { return; }
+  // A Shift + click on OK that added its feature: the host opens the
+  // command again (mitcad#2670). Not after Cancel, an edit or a discard.
+  m_startsAgain = committed && m_okAgain && !isEditing() && m_def.okAgain && !m_cancelRequested;
+  m_okAgain = false;
   // A refused sketch command's blocking items no longer painted
   // (mitcad#1566).
   setSketchConflict({});

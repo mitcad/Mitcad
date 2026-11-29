@@ -27,3 +27,9 @@ mod link_tree_tests;
 mod single_component_tests;
 // Replace Component: a component swapped, its joints kept (mitcad#2640).
 mod replace_component_tests;
+// A design linked with its components in a row and values of its own,
+// its motion links and its rest pose (mitcad#2695).
+mod link_tree_options_tests;
+// A copy of another design brings its derived parts' library sources
+// (mitcad#2676).
+mod copied_sources_tests;

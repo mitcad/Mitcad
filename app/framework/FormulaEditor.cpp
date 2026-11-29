@@ -587,7 +587,9 @@ void FormulaEditor::inspectAt(int position,int end) {
     const QByteArray bytes=m_expression->toPlainText().toUtf8();
     const QString source=QString::fromUtf8(bytes.mid(part.value(QStringLiteral("start")).toInt(),
         part.value(QStringLiteral("end")).toInt()-part.value(QStringLiteral("start")).toInt()));
-    const QString value=part.value(QStringLiteral("error")).toString(part.value(QStringLiteral("text")).toString());
+    const QJsonValue error=part.value(QStringLiteral("error"));
+    const QString value=error.isString() ? mitcad::modelMessage(error.toString())
+                                         : part.value(QStringLiteral("text")).toString();
     m_part->setText(part.isEmpty() ? QString() : QStringLiteral("%1 → %2").arg(source,value));
     qDebug().noquote() << QStringLiteral("Formula part: %1").arg(m_part->text());
   } catch (const std::exception&) { m_part->clear(); }
@@ -602,9 +604,10 @@ void FormulaEditor::filterFunctions(const QString& filter) {
     for (const QJsonValue& value:functions) {
       const QJsonObject function=value.toObject();
       const QString name=function.value(QStringLiteral("name")).toString();
-      const QString description=function.value(QStringLiteral("description")).toString();
+      const QString englishDescription=function.value(QStringLiteral("description")).toString();
+      const QString description=mitcad::modelMessage(englishDescription);
       const QString example=function.value(QStringLiteral("example")).toString();
-      if (!(name+description+example).contains(filter,Qt::CaseInsensitive)) continue;
+      if (!(name+englishDescription+description+example).contains(filter,Qt::CaseInsensitive)) continue;
       auto* row=new QTreeWidgetItem(m_functions,{name,description,example});
       row->setData(0,Qt::UserRole,name);
       row->setToolTip(0,description+QStringLiteral("\n")+example);

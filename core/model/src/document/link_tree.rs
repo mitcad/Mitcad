@@ -10,10 +10,24 @@
 //! as-built joints and rigid groups come along as features of the
 //! components they belong to, their occurrences grounded as the design
 //! grounds them. Supported constraint sets and motion links come along
-//! too (mitcad#2252). A joint's origins become fixed planes at the frames the
+//! too (mitcad#2252): a motion link whose coupling has numbers for sizes
+//! and both of whose joints come along, its joints those made here. A
+//! joint's origins become fixed planes at the frames the
 //! design gives them, its values numbers, so that nothing of it depends
 //! on the design's history. [`crate::assembly::LinkTree`] records what was
 //! made for what, by the design's uids.
+//!
+//! The design is read at rest (mitcad#2695, [`at_rest`]): each free
+//! motion of its joints at its rest value, else at 0 within its limits
+//! (the lower limit when 0 is below it), so that a drive or a drag saved
+//! in the file moves neither the placements read nor the joints made
+//! here. A flexible occurrence's own values still place it.
+//!
+//! A design linked with options (mitcad#2695, `link_tree_options.rs`) is
+//! read in its row and values instead of as the file has it. An occurrence
+//! the design shows by a condition takes the condition's visibility each
+//! time the design is read; the others keep the visibility this design
+//! gives them.
 //!
 //! None of it can be changed here ([`DocState::editable`] refuses the
 //! components, so their features and occurrences, and the joints of the
@@ -116,6 +130,9 @@ pub(super) struct ReadOccurrence {
     previous: Option<OccurrenceUid>,
     pub transform: Transform,
     pub visible: bool,
+    /// Shown by a condition of the design (mitcad#2695): its visibility
+    /// follows the design each time the design is read.
+    pub conditioned: bool,
     pub transparent: bool,
     pub grounded: bool,
     /// Flexible in the design, with its own values (mitcad#1805), by the
@@ -134,13 +151,17 @@ pub(super) struct ReadFeature {
 }
 
 /// A linked design kept with its components, read again: the component,
-/// the file's digest and name, and what was read.
+/// the file's digest and name, and what was read (None: nothing is read
+/// again, only the options change, mitcad#2695).
 pub(super) struct TreeUpdate {
     pub component: ComponentUid,
     pub digest: String,
     pub file: String,
-    pub read: TreeRead,
+    pub read: Option<TreeRead>,
     pub envelopes: Vec<(FeatureUid, Vec<BaseBody>)>,
+    /// Linked with options (mitcad#2695): the options it is read in now,
+    /// with the source the design keeps for them when that changed.
+    pub options: Option<super::link_tree_options::OptionsRead>,
 }
 
 /// Whether a whole design linked now keeps its components: it has
@@ -150,6 +171,71 @@ pub(super) fn has_components(source: &DocState) -> bool {
         .assembly
         .children(ComponentUid::ROOT)
         .any(|o| o.pattern.is_none())
+}
+
+/// The design `source` at rest (mitcad#2695), as a design linked with its
+/// components reads it: its joints' drives (`position`) and drags
+/// (`start`) left out, each free motion of a joint starting at its rest
+/// value, else at 0 within its limits (the lower limit when 0 is below
+/// it, the upper when 0 is above it); an as-built joint, which stands at
+/// 0 without a position, is held at its rest value or at that limit. A
+/// flexible occurrence of the design keeps its own values.
+pub(super) fn at_rest(source: &DocState) -> DocState {
+    let mut posed = source.clone();
+    let params = &source.parameters;
+    let value = |id: Option<ParamId>| id.and_then(|id| params.value(id));
+    for f in &mut posed.features {
+        let mut def = f.def.clone();
+        let changed = match &mut def {
+            FeatureDef::Joint(j) => {
+                let mut start = BTreeMap::new();
+                for motion in j.kind.motions(j.slide_axis) {
+                    let limit = j.limits.get(&motion);
+                    let rest = limit.and_then(|l| value(l.rest));
+                    let min = limit.and_then(|l| value(l.min));
+                    let max = limit.and_then(|l| value(l.max));
+                    let held = rest.unwrap_or_else(|| {
+                        0.0_f64
+                            .max(min.unwrap_or(f64::NEG_INFINITY))
+                            .min(max.unwrap_or(f64::INFINITY))
+                    });
+                    start.insert(motion, held);
+                }
+                let changed = !j.position.is_empty() || j.start != start;
+                j.position.clear();
+                j.start = start;
+                changed
+            }
+            FeatureDef::AsBuiltJoint(j) => {
+                let mut position = BTreeMap::new();
+                for motion in j.kind.motions(j.slide_axis) {
+                    let Some(limit) = j.limits.get(&motion) else {
+                        continue;
+                    };
+                    let held = limit.rest.or_else(|| {
+                        if value(limit.min).is_some_and(|min| min > 0.0) {
+                            limit.min
+                        } else if value(limit.max).is_some_and(|max| max < 0.0) {
+                            limit.max
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(id) = held {
+                        position.insert(motion, id);
+                    }
+                }
+                let changed = j.position != position;
+                j.position = position;
+                changed
+            }
+            _ => false,
+        };
+        if changed {
+            Arc::make_mut(f).def = def;
+        }
+    }
+    posed
 }
 
 /// Resolved part names for the picker and a message for each missing part.
@@ -708,6 +794,28 @@ impl<K: Kernel> Document<K> {
         existing: Option<(ComponentUid, &LinkTree)>,
         top: Option<&LinkTop>,
     ) -> Result<TreeRead, ModelError> {
+        let host = &self.state.assembly;
+        self.design_tree_in(host, source, path, origin, chosen, existing, top)
+    }
+
+    /// [`Document::design_tree`] for the linked component `existing` of a
+    /// state of this design whose assembly is `host` (a state an edit
+    /// makes, mitcad#2695). The design is read at rest ([`at_rest`]).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn design_tree_in(
+        &self,
+        host: &Assembly,
+        source: &DocState,
+        path: &str,
+        origin: &CopySource<'_>,
+        chosen: Option<&[LinkPart]>,
+        existing: Option<(ComponentUid, &LinkTree)>,
+        top: Option<&LinkTop>,
+    ) -> Result<TreeRead, ModelError> {
+        // Its joints at rest (mitcad#2695): what the file was left driven
+        // or dragged to moves nothing here.
+        let posed = at_rest(source);
+        let source = &posed;
         let kernel = &self.kernel;
         // A cancel (P7) stops this too.
         let monitor = self.monitor.as_ref();
@@ -733,7 +841,7 @@ impl<K: Kernel> Document<K> {
         };
         // From the design's root, or from its one component (mitcad#2429),
         // which then stands for the root (Variant::ROOT).
-        let selection = tree_selection(&a, parts.as_deref(), existing, &self.state.assembly, top);
+        let selection = tree_selection(&a, parts.as_deref(), existing, host, top);
         let mut by_source = BTreeMap::<ComponentUid, Vec<Variant>>::new();
         for (index, chosen) in selection.components.iter().enumerate() {
             by_source
@@ -843,6 +951,7 @@ impl<K: Kernel> Document<K> {
                         .copied()
                         .unwrap_or(o.transform),
                     visible: o.visible,
+                    conditioned: source.bindings.occurrence_visible_when.contains_key(&o.uid),
                     transparent: o.transparent,
                     grounded: o.grounded,
                     flexible: o.flexible.clone(),
@@ -1549,13 +1658,31 @@ impl DocState {
             component: made,
             digest,
             file,
-            mut read,
+            read,
             envelopes,
+            options,
         } = update;
         let Some(mut link) = self.assembly.component(made).and_then(|c| c.link.clone()) else {
             return Ok(());
         };
         let Some(mut tree) = link.tree.clone() else {
+            return Ok(());
+        };
+        // Linked with options (mitcad#2695): the options it is read in, its
+        // source kept in the design.
+        if let Some(options) = options {
+            tree.options = Some(self.keep_tree_options(options));
+        }
+        // Only the options changed: what was made stays as it was.
+        let Some(mut read) = read else {
+            if let Some(l) = self
+                .assembly
+                .component_mut(made)
+                .and_then(|c| c.link.as_mut())
+            {
+                l.digest = digest;
+                l.tree = Some(tree);
+            }
             return Ok(());
         };
         messages.extend(read.messages.iter().cloned());
@@ -1629,7 +1756,8 @@ impl DocState {
         }
 
         // The occurrences: placed and grounded again, or new. Shown and
-        // see-through stay as this design has them.
+        // see-through stay as this design has them, but for those the
+        // design shows by a condition (mitcad#2695).
         for record in &mut tree.occurrences {
             record.gone = true;
         }
@@ -1674,6 +1802,11 @@ impl DocState {
                         x.component = component;
                         x.transform = o.transform;
                         x.grounded = o.grounded;
+                        // Shown by a condition of the design: as the
+                        // condition says now (mitcad#2695).
+                        if o.conditioned {
+                            x.visible = o.visible;
+                        }
                     }
                     uid
                 }
@@ -2016,5 +2149,8 @@ pub(super) fn copied_tree(
             .collect(),
         // It stands for the design's one component as before (mitcad#2429).
         top: tree.top,
+        // Read in the same options (mitcad#2695); the saved design keeps
+        // the sources.
+        options: tree.options.clone(),
     }
 }

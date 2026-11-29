@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Accessibility Analysis' block (mitcad#2638, tools/ui-scripts/accessibility-analysis.mitcad-ui): Body1 (F1.b0), a 40 x 40 x 20 mm box at the origin, with a 20 x 20 mm pocket cut from its bottom as deep as half the parameter pocket (20 mm: 10 mm deep, its closed end at z 10). The faces: the top 1600 mm^2, the bottom around the pocket 1200 mm^2, the outer sides 3200 mm^2, the pocket's walls 800 mm^2 and its closed end 400 mm^2."},
+  {"cmd": "add_parameter", "name": "pocket", "value": "20 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [10, 10],
+    "length": 20, "width": 20, "height": "pocket", "symmetric": true, "operation": "cut"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"total_volume": 28000, "tolerance": 1e-6}}
+]

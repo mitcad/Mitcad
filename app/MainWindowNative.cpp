@@ -1093,6 +1093,7 @@ void MainWindow::refreshNativeWindow() {
                                    row.node.type == BrowserNode::Type::ImageReference ||
                                    row.node.type == BrowserNode::Type::Decal ||
                                    (row.node.type == BrowserNode::Type::NamedView && row.node.uid.startsWith(QStringLiteral("named:"))));
+      item.editTitle = row.node.editName; // mitcad#2692
       item.hasVisibility = row.node.hasEye;
       // Bodies, sketches, construction and components in every mode (mitcad#295),
       // kept analyses and image references too (mitcad#1263).

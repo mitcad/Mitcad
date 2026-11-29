@@ -20,6 +20,16 @@ the user clicks is only offered to the system's browser after a question
 naming its site (mitcad#2615); Leave Tutorial ends the step and closes the
 pane, and the input is free again.
 
+The browser's sandbox (mitcad#2679): every run that starts the web browser
+must log its sandbox's state ("Component browser: sandbox on (...)" or
+"off (...)"; with MITCAD_TEST_EXPECT_SANDBOX=1 it must be on). The test's
+own source is not MitCad's public repository, so the runs above allow its
+tutorials without the sandbox (MITCAD_TEST_UNSANDBOXED_TUTORIALS=1, a test
+run's allowance, logged); a run of its own without that allowance then
+starts the same tutorial: where the first run logged the sandbox on, it
+opens; where off, it is refused with a message in words before the browser
+starts.
+
 Then the example tutorials repository (docs/examples/tutorials, the seed of
 the public tutorials repository, mitcad#2078) as the only source, in a run of
 its own: its sketch-extrude tutorial's card is shown by Help > Tutorials...,
@@ -1055,7 +1065,12 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
                        MITCAD_TUTORIALS_DIR=str(directory / "installed"),
                        MITCAD_WEB_PROFILE_DIR=str(directory / "profile"),
                        # Never the user's installed components.
-                       MITCAD_BROWSER_COMPONENTS_DIR=str(directory / "components"))
+                       MITCAD_BROWSER_COMPONENTS_DIR=str(directory / "components"),
+                       # The test's sources are not MitCad's public repository:
+                       # their tutorials open without the browser's sandbox in
+                       # this test run (mitcad#2679; run_app's
+                       # allow_unsandboxed).
+                       MITCAD_TEST_UNSANDBOXED_TUTORIALS="1")
     # The web browser component the build made (no download).
     if component:
         environment["MITCAD_BROWSER_COMPONENT_DIR"] = str(component)
@@ -1104,15 +1119,19 @@ def prepare_start_page(directory, example=None):
 
 
 def run_app(app, directory, name, qt_bin=None, component=None, script=None, arguments=(), start_page="0",
-            extra_environment=None, settings=None):
+            extra_environment=None, settings=None, allow_unsandboxed=True):
     """The application with the driver's steps (<name>.mitcad-ui unless
     `script` is given), its sources and folders those of `directory`, the
     Start page at launch by `start_page` (MITCAD_START_PAGE), the variables
     of `extra_environment` and its settings file `settings` (INI text) when
-    given; an error when it fails."""
+    given, the test's tutorials allowed without the browser's sandbox unless
+    `allow_unsandboxed` is false; an error when it fails, or when the
+    browser started without logging its sandbox's state (mitcad#2679)."""
     script = script or directory / (name + ".mitcad-ui")
     with tempfile.TemporaryDirectory(prefix="settings-", dir=directory) as temporary:
         environment = environment_for(directory, temporary, qt_bin, component)
+        if not allow_unsandboxed:
+            environment.pop("MITCAD_TEST_UNSANDBOXED_TUTORIALS", None)
         if settings:
             # The stored names Mitcad/Mitcad (main.cpp useStoredSettings).
             ini = Path(environment["MITCAD_SETTINGS_DIR"]) / "Mitcad" / "Mitcad.ini"
@@ -1143,13 +1162,76 @@ def run_app(app, directory, name, qt_bin=None, component=None, script=None, argu
         fatal = [line for line in lines if ":FATAL:" in line or "Check failed:" in line]
         if fatal:
             raise RuntimeError("the application logged a fatal check: %s (%s)" % (fatal[0], log_path))
+        # The browser's sandbox named as it starts (mitcad#2679).
+        if re.search(r"Component browser: CEF \S+ started from ", text):
+            state = sandbox_state(text)
+            if state is None:
+                raise RuntimeError("the web browser started without logging its sandbox's state: %s" % log_path)
+            if os.environ.get("MITCAD_TEST_EXPECT_SANDBOX") == "1" and state != "on":
+                raise RuntimeError("the web browser's sandbox is off, MITCAD_TEST_EXPECT_SANDBOX wants it on: %s"
+                                   % log_path)
         return text
+
+
+def sandbox_state(text):
+    """The web browser's sandbox as a run's log names it: "on", "off", or
+    None when the log does not say (mitcad#2679)."""
+    found = re.search(r"Component browser: sandbox (on|off) \(", text)
+    return found.group(1) if found else None
+
+
+def other_source_workflow(source, sandboxed):
+    """The test's tutorial started again without the test run's allowance
+    (mitcad#2679): its source is not MitCad's public repository, so it opens
+    only where the browser's sandbox is on, and is otherwise refused in
+    words before the browser starts."""
+    lines = [
+        "wait-idle",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page shown$' 20",
+        "expect-log '^Tutorials: listed two-steps \\(Two steps\\) from .*: not started$' 60",
+        "wait-idle",
+        "mark",
+        "button '^Start$' tutorialStart_two-steps",
+        "expect-log '^Tutorials: chosen two-steps \\(start\\)$' 20",
+    ]
+    if sandboxed:
+        lines += [
+            "expect-log '^Tutorial: two-steps from another source, browser sandbox on: allowed$' 30",
+            "expect-log '^Tutorial: opened Two steps ' 30",
+            "expect-log '^Tutorial page loaded: file:.*/two-steps/index\\.html \\(bridge: yes\\)$' 90",
+        ]
+    else:
+        lines += [
+            "expect-log '^Tutorial: two-steps from another source, browser sandbox [^:]*: "
+            "refused: the web browser runs without its sandbox here$' 30",
+            "focus-dialog '^Tutorials$' 20",
+            "button '^OK$'",
+            "focus-main",
+            "sleep 1",
+            "expect-no-log '^Tutorial: opened '",
+            "expect-no-log '^Component browser: CEF '",
+        ]
+    lines.append("quit")
+    return "\n".join(lines) + "\n"
 
 
 def run(app, cli, directory, qt_bin=None, component=None, example=None):
     del cli  # the same arguments as the other UI tests; nothing to build here
     directory = prepare(directory, example)
-    run_app(app, directory, "tutorials", qt_bin, component)
+    text = run_app(app, directory, "tutorials", qt_bin, component)
+    # The same tutorial without the test's allowance (mitcad#2679): opened
+    # with the sandbox, refused without it.
+    state = sandbox_state(text)
+    if state is None:
+        raise RuntimeError("the tutorials' run did not log the web browser's sandbox: %s"
+                           % (directory / "tutorials.log"))
+    source = (directory / "source.git").as_posix()
+    (directory / "other-source.mitcad-ui").write_text(other_source_workflow(source, state == "on"),
+                                                      encoding="utf-8")
+    run_app(app, directory, "other-source", qt_bin, component, allow_unsandboxed=False)
     run_app(app, directory / EXAMPLE_RUN, "example", qt_bin, component)
     run_app(app, directory / READING_RUN, "reading", qt_bin, component)
     verify(directory)
@@ -1157,7 +1239,8 @@ def run(app, cli, directory, qt_bin=None, component=None, example=None):
           "the steps completed with their events, no bridge outside the tutorial, Leave Tutorial frees the input; "
           "the example tutorial's steps done to its end; a page that reads the design tells a free square from "
           "a fully constrained one and a cut through from a blind pocket and a new body, and is refused a "
-          "command and another design")
+          "command and another design; the browser's sandbox %s, so a tutorial of another source %s"
+          % (state, "opens" if state == "on" else "is refused in words"))
 
 
 def look_workflow(source, manifest, picture):

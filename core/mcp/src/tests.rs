@@ -2896,6 +2896,9 @@ fn model_render_takes_an_overlay() {
         json!({"type": "thickness", "minimum": 1.2}),
         json!({"type": "draft", "pull": [0, 0, 1], "angle": 2, "color": "#00ff00"}),
         json!({"type": "failed"}),
+        // Thickness Analysis' colours (mitcad#2639).
+        json!("thickness_analysis"),
+        json!({"type": "thickness_analysis", "minimum": 1.5, "maximum": 4}),
     ] {
         let response = session
             .handle(call(

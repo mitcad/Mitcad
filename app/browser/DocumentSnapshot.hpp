@@ -173,6 +173,18 @@ struct DocumentSnapshot {
     // A component of such a design: the linked component it is part of
     // (read only like it); empty for any other component.
     QString linkedIn;
+    // Such a design linked in a configuration row or with options of its
+    // own (mitcad#2695, the `components` query's `link_options`): the row
+    // it starts from (empty: the design's default row), the row its values
+    // match (empty: none) and why it cannot be made (empty: it can).
+    bool linkOptions = false;
+    QString linkConfig;
+    QString linkRow;
+    QString linkError;
+    // The empty component an import made for a referenced file it did not
+    // find: the file's path as saved (mitcad#2658, Locate Missing File…);
+    // empty for any other component.
+    QString missingFile;
   };
   struct Body {
     QString uid;

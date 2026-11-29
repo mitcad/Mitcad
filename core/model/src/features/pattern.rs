@@ -369,6 +369,14 @@ pub struct PathPatternDef<P = ParamId> {
     /// outline. On by default; other paths ignore it.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub tangent_chain: bool,
+    /// Of each pattern or mirror of features among `objects`, the elements
+    /// whose copies it repeats, by their numbers (0 the inner pattern's
+    /// original; mitcad#2710): a path pattern of one element of an earlier
+    /// pattern, as the `.f3d` import's patterns that copy the features of
+    /// the inner pattern's element at the path's start. Every element when
+    /// empty (the default); other objects are repeated as they are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner_elements: Vec<u32>,
 }
 
 fn yes() -> bool {
@@ -570,6 +578,7 @@ impl<P> PathPatternDef<P> {
             skipped_copies: clone,
             suppressed_elements: clone,
             tangent_chain: copy,
+            inner_elements: clone,
         }
     }
 }
@@ -769,6 +778,47 @@ pub(super) fn check_suppressed(suppressed: &[u32]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// A path pattern's `inner_elements` (mitcad#2710): each number once, and
+/// a pattern or mirror of features or bodies among the objects to choose
+/// them from.
+fn check_inner_elements(
+    ctx: &CheckContext<'_>,
+    objects: &PatternObjects,
+    inner: &[u32],
+) -> Result<(), String> {
+    if inner.is_empty() {
+        return Ok(());
+    }
+    for (i, element) in inner.iter().enumerate() {
+        if inner[..i].contains(element) {
+            return Err(format!("inner element {element} is listed more than once"));
+        }
+    }
+    let repeats = match objects {
+        PatternObjects::Features { features } => features.iter().any(|uid| {
+            ctx.feature(*uid)
+                .is_ok_and(|entry| repeated(&entry.def).is_some())
+        }),
+        _ => false,
+    };
+    if repeats {
+        Ok(())
+    } else {
+        Err("inner elements need a pattern or mirror among the features it copies".to_owned())
+    }
+}
+
+/// The element of the pattern or mirror `uid` (one of a pattern's objects)
+/// that put a place's original where it is: the outermost step's, 0 where
+/// that pattern did not move it (mitcad#2710).
+fn element_of(place: &Placed, uid: FeatureUid) -> u32 {
+    place
+        .steps
+        .last()
+        .filter(|(_, instance)| instance.feature == uid)
+        .map_or(0, |(_, instance)| instance.index)
 }
 
 /// The number of elements a quantity parameter gives.
@@ -2198,6 +2248,34 @@ pub(crate) fn repeat<K: Kernel>(
     scaling: Option<&Scaling>,
     skipped: &[u32],
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    repeat_inner_elements(
+        ctx,
+        objects,
+        compute,
+        original_bodies,
+        elements,
+        combine,
+        scaling,
+        skipped,
+        &[],
+    )
+}
+
+/// [`repeat`] with `inner`: of each pattern or mirror among the features,
+/// only the copies its elements of these numbers placed (a path pattern's
+/// `inner_elements`, mitcad#2710); all where empty.
+#[allow(clippy::too_many_arguments)]
+fn repeat_inner_elements<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    objects: &PatternObjects,
+    compute: ComputeOption,
+    original_bodies: bool,
+    elements: &[Element],
+    combine: Combine,
+    scaling: Option<&Scaling>,
+    skipped: &[u32],
+    inner: &[u32],
+) -> Result<FeatureOutput<K::Shape>, String> {
     let instance = |uid: FeatureUid, element: &Element| Instance {
         feature: uid,
         index: element.index,
@@ -2345,7 +2423,27 @@ pub(crate) fn repeat<K: Kernel>(
             let mut set = BodySet::new(ctx.bodies());
             let mut places: Vec<Placed> = Vec::new();
             for uid in features {
+                // One element of a pattern or mirror among them
+                // (mitcad#2710): the copies its other elements placed are
+                // left out; an element it does not have is refused.
+                let chosen = !inner.is_empty() && repeated(&ctx.feature_entry(*uid)?.def).is_some();
+                if chosen {
+                    // A mirror stored before its elements were kept has two.
+                    let count = match ctx.feature_elements(*uid)?.len() {
+                        0 => 2,
+                        n => n,
+                    };
+                    if let Some(missing) = inner.iter().find(|n| **n as usize >= count) {
+                        return Err(format!(
+                            "the pattern it copies has {count} elements: there is no element \
+                             {missing}"
+                        ));
+                    }
+                }
                 for place in originals(ctx, *uid, 0)? {
+                    if chosen && !inner.contains(&element_of(&place, *uid)) {
+                        continue;
+                    }
                     // A feature at the same place twice (a mirror of a
                     // feature and of a pattern whose original it is) is
                     // copied once: the second copy would reach nothing.
@@ -4728,6 +4826,7 @@ impl FeatureInfo for PathPatternDef {
             &self.scale_spec(),
             &self.skipped_copies,
         )?;
+        check_inner_elements(ctx, &self.objects, &self.inner_elements)?;
         check_suppressed(&self.suppressed_elements)
     }
 
@@ -4777,7 +4876,7 @@ impl<K: Kernel> Evaluate<K> for CircularPatternDef {
 impl<K: Kernel> Evaluate<K> for PathPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let (elements, scaling) = self.elements(ctx)?;
-        repeat(
+        repeat_inner_elements(
             ctx,
             &self.objects,
             self.compute,
@@ -4786,6 +4885,7 @@ impl<K: Kernel> Evaluate<K> for PathPatternDef {
             Combine::of(self.combine, self.combine_any),
             scaling.as_ref(),
             &self.skipped_copies,
+            &self.inner_elements,
         )
     }
 }

@@ -50,6 +50,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "mitcad/geometry/naming.hpp"
 #include "replace.hpp"
 #include "util.hpp"
 
@@ -722,6 +723,153 @@ ShapePtr rebuilt(const Shape& body, const std::vector<int>& chosen, const gp_Trs
   return ShapePtr(out);
 }
 
+// The faces (indices, ascending) of the feature that the faces `chosen`
+// belong to and that stands on the face `support`: the faces reached from
+// the chosen ones across their edges without crossing `support` (a boss's
+// faces from its end, not crossing the plate's top). Empty where they
+// reach every other face of the body: the chosen faces then belong to no
+// feature on `support`, only to the rest of the body.
+std::vector<int> feature_on(const Shape& body, const Ancestors& edgeFaces, const std::vector<int>& chosen,
+                            int support) {
+  std::vector<bool> reached(static_cast<std::size_t>(body.face_count()), false);
+  std::vector<int> found;
+  for (const int f : chosen) {
+    if (!reached[static_cast<std::size_t>(f)]) {
+      reached[static_cast<std::size_t>(f)] = true;
+      found.push_back(f);
+    }
+  }
+  for (std::size_t k = 0; k < found.size(); ++k) {
+    for (TopExp_Explorer e(body.face(found[k]), TopAbs_EDGE); e.More(); e.Next()) {
+      for (const TopoDS_Face& face : faces_of(edgeFaces, e.Current())) {
+        const int n = body.face_index(face);
+        if (n < 0 || n == support || reached[static_cast<std::size_t>(n)]) {
+          continue;
+        }
+        reached[static_cast<std::size_t>(n)] = true;
+        found.push_back(n);
+      }
+    }
+  }
+  if (static_cast<int>(found.size()) + 1 >= body.face_count()) {
+    return {};
+  }
+  std::sort(found.begin(), found.end());
+  return found;
+}
+
+// The chosen faces moved with the feature they belong to stretched, not
+// moved whole (mitcad#2667, GitHub mitcad/Mitcad#769): the arc ending a
+// boss moved alone past the edge of the plate the boss stands on. The
+// faces' rebuild on the whole body cannot do it: the plate's top would
+// have to lose a boundary where the boss's foot crosses its edge. Here the
+// feature is split off the body (detail::feature_region: the plate with
+// its top extended over the foot, and the boss with a foot face of its
+// own), the chosen faces are moved in the feature alone by the same
+// rebuild (the boss's sides, top and foot follow along their surfaces),
+// and the feature is joined to the body again (detail::feature_joined):
+// the plate's top is trimmed where the foot meets it, and the part of the
+// foot past the plate's edge stays as the overhang's underside, a step
+// face. A pocket's floor and walls are cut again the same way. The feature
+// is the one standing on a face around the chosen ones (feature_on), the
+// smallest first. Throws NotAFeature where the chosen faces belong to no
+// such feature, or where its own rebuild fails too (the caller then gives
+// the body's rebuild's reason); the reason in words where the stretched
+// feature would no longer meet the rest of the body.
+ShapePtr stretched_feature(const Shape& body, const std::vector<int>& chosen, const gp_Trsf& motion,
+                           const std::string& feature) {
+  Ancestors edgeFaces;
+  TopExp::MapShapesAndAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, edgeFaces);
+  const auto contains = [](const std::vector<int>& list, int n) {
+    return std::find(list.begin(), list.end(), n) != list.end();
+  };
+  // The faces around the chosen ones: each may be the one the feature
+  // stands on.
+  std::vector<int> around;
+  for (const int f : chosen) {
+    for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More(); e.Next()) {
+      for (const TopoDS_Face& face : faces_of(edgeFaces, e.Current())) {
+        const int n = body.face_index(face);
+        if (n >= 0 && !contains(chosen, n) && !contains(around, n)) {
+          around.push_back(n);
+        }
+      }
+    }
+  }
+  std::vector<std::vector<int>> features;
+  for (const int support : around) {
+    const std::vector<int> faces = feature_on(body, edgeFaces, chosen, support);
+    if (!faces.empty() && std::find(features.begin(), features.end(), faces) == features.end()) {
+      features.push_back(faces);
+    }
+  }
+  std::stable_sort(features.begin(), features.end(),
+                   [](const std::vector<int>& a, const std::vector<int>& b) { return a.size() < b.size(); });
+  std::exception_ptr reason;
+  for (const std::vector<int>& faces : features) {
+    detail::FeatureRegion region;
+    try {
+      region = detail::feature_region(body, faces);
+    } catch (const detail::NotAFeature&) {
+      continue;
+    }
+    // The chosen faces in the feature's parts (by their names, which the
+    // parts carry).
+    ShapePtr parts[2] = {region.added, region.removed};
+    std::vector<int> in[2];
+    bool all = true;
+    for (const int f : chosen) {
+      bool found = false;
+      for (int k = 0; k < 2; ++k) {
+        if (!parts[k]) {
+          continue;
+        }
+        for (int i = 0; i < parts[k]->face_count(); ++i) {
+          const NameList& names = body.face_names(f);
+          if (!contains(in[k], i) && std::any_of(names.begin(), names.end(), [&](const std::string& name) {
+                return face_matches(parts[k]->face_names(i), name);
+              })) {
+            in[k].push_back(i);
+            found = true;
+          }
+        }
+      }
+      all = all && found;
+    }
+    if (!all) {
+      continue;
+    }
+    try {
+      for (int k = 0; k < 2; ++k) {
+        if (parts[k] && !in[k].empty()) {
+          parts[k] = rebuilt(*parts[k], in[k], motion);
+        }
+      }
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::bad_alloc&) {
+      throw;
+    } catch (const std::exception&) {
+      continue;
+    }
+    try {
+      return detail::feature_joined(body, region, parts[0], parts[1], faces, chosen.front(), feature);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::bad_alloc&) {
+      throw;
+    } catch (const std::exception&) {
+      if (!reason) {
+        reason = std::current_exception();
+      }
+    }
+  }
+  if (reason) {
+    std::rethrow_exception(reason);
+  }
+  throw detail::NotAFeature("the moved faces belong to no feature that can follow them");
+}
+
 } // namespace
 
 ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
@@ -759,9 +907,13 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
       // the faces bound a feature (a boss, a pocket), the feature moves
       // whole and the faces around are trimmed where they meet it
       // (mitcad#2632, GitHub mitcad/Mitcad#769: a boss slid partly over
-      // the edge of its plate). Where they bound none, the rebuild's
-      // reason, which says what the faces around cannot do; where they do,
-      // the feature's (one that would no longer meet the body says so).
+      // the edge of its plate). Where they bound no feature but belong to
+      // one (a single curved face ending a boss, mitcad#2667), the feature
+      // is stretched: the faces moved in it alone and the feature joined
+      // again (stretched_feature). Where neither applies, the rebuild's
+      // reason, which says what the faces around cannot do; where one
+      // does, the feature's (one that would no longer meet the body says
+      // so).
       std::exception_ptr failure;
       try {
         return own();
@@ -774,6 +926,10 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
       }
       try {
         return detail::move_feature_faces(body, chosen, exact, feature);
+      } catch (const detail::NotAFeature&) {
+      }
+      try {
+        return stretched_feature(body, chosen, exact, feature);
       } catch (const detail::NotAFeature&) {
         std::rethrow_exception(failure);
       }

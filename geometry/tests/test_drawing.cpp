@@ -37,6 +37,7 @@
 #include <HLRAlgo_Projector.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
@@ -56,6 +57,7 @@
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Torus.hxx>
 #include <gp_Trsf.hxx>
@@ -934,9 +936,10 @@ bool normals_at(const TopoDS_Edge& edge, const TopoDS_Face& face1, const TopoDS_
 }
 
 // An edge of a shape for the checks: points along it, and whether it is
-// no edge a drawing shows as sharp: a seam (a face's edge with itself), or
-// an edge whose two faces meet tangentially all along it (their normals
-// within kTangent of each other at points along it).
+// no edge a drawing shows as sharp: a seam (a face's edge with itself), an
+// edge stored G1 or smoother, or one whose two faces meet tangentially all
+// along it (their normals within kTangent of each other at points along
+// it).
 const char* continuity_name(GeomAbs_Shape c) {
   switch (c) {
   case GeomAbs_C0:
@@ -1065,13 +1068,24 @@ std::vector<EdgeLine> edge_lines(const TopoDS_Shape& shape) {
       line.points.push_back(curve.Value(first + (last - first) * k / kPoints));
     }
     if (seam || !face2.IsNull()) {
+      // An edge stored G1 or smoother (as a fillet stores it on its
+      // boundaries) is a tangent edge as the drawings take it (they keep the
+      // continuity stored, encode_regularity), whatever its faces' normals
+      // there: on a free-form fillet they may part by a little more than
+      // kTangent, by an amount that depends on the platform's rounding
+      // (mitcad#2740: an edge between two of the crotch fillet's faces
+      // stored G1 counted sharp on one platform and tangent on another).
+      const bool stored = !seam && BRep_Tool::Continuity(edge, face1, face2) >= GeomAbs_G1;
       line.smooth = true;
       for (int k = 1; k < 16 && line.smooth; ++k) {
         gp_Vec n1;
         gp_Vec n2;
-        line.smooth = normals_at(edge, face1, seam ? face1 : face2, first + (last - first) * k / 16.0, n1, n2) &&
-                      (seam || (n1.Dot(n2) > 0.0 && n1.Crossed(n2).Magnitude() <= kTangent));
-        line.normals.push_back(n1);
+        const bool found =
+            normals_at(edge, face1, seam ? face1 : face2, first + (last - first) * k / 16.0, n1, n2);
+        line.smooth = stored || (found && (seam || (n1.Dot(n2) > 0.0 && n1.Crossed(n2).Magnitude() <= kTangent)));
+        if (found) {
+          line.normals.push_back(n1);
+        }
       }
     }
     if (!line.smooth) {
@@ -2438,6 +2452,728 @@ int print_round_outlines(const char* path, double scale) {
   return 0;
 }
 
+// --- A drawing's views at their scale on the sheet (mitcad#2612) ----------------
+
+// A drawing view's spec on the quick path at `scale` on its sheet, as
+// ViewSpec gives it (core/model-base/src/drawing_view.rs): its lines within
+// SHEET_DEVIATION (0.02 mm) on the sheet, its triangulation's angle the full
+// size one (0.2) divided by the scale, at most a twelfth of a turn.
+DrawingViewSpec sheet_view(const gp_Dir& eye, const gp_Dir& x, double scale, bool smooth) {
+  DrawingViewSpec spec = view(eye, x, true);
+  spec.smooth = smooth;
+  spec.quick = true;
+  spec.quick_deviation = std::max(0.02 / scale, spec.deflection);
+  spec.quick_chord_angle = std::min(std::max(0.2 / scale, 0.2), test::kPi / 6.0);
+  return spec;
+}
+
+// Points along the polyline at most `step` apart.
+std::vector<Point2> dense(const std::vector<Point2>& points, double step) {
+  std::vector<Point2> out;
+  for (std::size_t k = 0; k < points.size(); ++k) {
+    if (k > 0) {
+      const Point2& a = points[k - 1];
+      const Point2& b = points[k];
+      const int n = static_cast<int>(std::ceil(std::hypot(b[0] - a[0], b[1] - a[1]) / step));
+      for (int i = 1; i < n; ++i) {
+        const double t = static_cast<double>(i) / n;
+        out.push_back({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t});
+      }
+    }
+    out.push_back(points[k]);
+  }
+  return out;
+}
+
+// A view's curves with their boxes in the view's plane, for the distance
+// from a point to the nearest of those a test accepts.
+struct CurveIndex {
+  struct Entry {
+    const DrawnCurve* curve;
+    double x0, y0, x1, y1;
+  };
+  std::vector<Entry> entries;
+
+  explicit CurveIndex(const DrawnView& drawn) {
+    for (const DrawnCurve& c : drawn.curves) {
+      Entry e{&c, 1e300, 1e300, -1e300, -1e300};
+      for (const Point2& p : samples(c)) {
+        e.x0 = std::min(e.x0, p[0]);
+        e.y0 = std::min(e.y0, p[1]);
+        e.x1 = std::max(e.x1, p[0]);
+        e.y1 = std::max(e.y1, p[1]);
+      }
+      if (c.type == DrawnCurve::Type::Arc) {
+        // An arc's box: its circle's, which holds it.
+        e.x0 = std::min(e.x0, c.center[0] - c.radius);
+        e.y0 = std::min(e.y0, c.center[1] - c.radius);
+        e.x1 = std::max(e.x1, c.center[0] + c.radius);
+        e.y1 = std::max(e.y1, c.center[1] + c.radius);
+      }
+      entries.push_back(e);
+    }
+  }
+
+  // The distance from p to the nearest curve `take` accepts, up to `reach`
+  // (curves whose box lies farther are passed over); `nearest` that curve.
+  template <class Take>
+  double distance(const Point2& p, const Take& take, double reach, const DrawnCurve** nearest = nullptr) const {
+    double best = 1e300;
+    for (const Entry& e : entries) {
+      if (p[0] < e.x0 - reach || p[0] > e.x1 + reach || p[1] < e.y0 - reach || p[1] > e.y1 + reach ||
+          !take(*e.curve)) {
+        continue;
+      }
+      const double d = distance_to(*e.curve, p);
+      if (d < best) {
+        best = d;
+        if (nearest != nullptr) {
+          *nearest = e.curve;
+        }
+      }
+    }
+    return best;
+  }
+};
+
+const char* kind_name(DrawnKind kind) {
+  return kind == DrawnKind::Sharp ? "sharp" : (kind == DrawnKind::Outline ? "outline" : "smooth");
+}
+
+// For a check's message: the hidden line nearest p, or that none lies
+// within `reach` (mitcad#2740: CurveIndex::distance's "none" was printed as
+// a distance of 1e300).
+std::string hidden_near(const CurveIndex& lines, const Point2& p, double reach) {
+  const DrawnCurve* under = nullptr;
+  const double behind = lines.distance(p, [](const DrawnCurve& c) { return !c.visible; }, reach, &under);
+  char text[96];
+  if (under == nullptr) {
+    std::snprintf(text, sizeof text, "no hidden line within %.3f", reach);
+  } else {
+    std::snprintf(text, sizeof text, "a hidden %s line %.3f off", kind_name(under->kind), behind);
+  }
+  return text;
+}
+
+
+// The shape's edges whose projection runs within `tolerance` of p, each
+// with the model point nearest p in the view, its kind and how far its
+// faces' normal there is from square to the view (|normal . eye|).
+void print_edges_near(const Point2& p, const std::vector<EdgeLine>& edges, const DrawingViewSpec& spec,
+                      double tolerance) {
+  for (const EdgeLine& edge : edges) {
+    double best = 1e300;
+    std::size_t at = 0;
+    for (std::size_t k = 0; k + 1 < edge.points.size(); ++k) {
+      const double d = segment_distance(p, projected(edge.points[k], spec), projected(edge.points[k + 1], spec));
+      if (d < best) {
+        best = d;
+        at = k;
+      }
+    }
+    if (best > tolerance) {
+      continue;
+    }
+    const gp_Pnt& q = edge.points[at];
+    double facing = -1.0;
+    if (at < edge.point_normals.size() && edge.point_normals[at].Magnitude() > 0.5) {
+      facing = std::abs(edge.point_normals[at].Dot(gp_Vec(spec.toward_eye)));
+    }
+    std::fprintf(stderr,
+                 "    along edge %d (%s%s%s%s) at (%.3f, %.3f, %.3f), point %zu of %zu, %.3f off, faces' "
+                 "normal %.4f toward the eye\n",
+                 edge.index, edge.what.c_str(), edge.smooth ? ", smooth" : ", sharp", edge.seam ? ", seam" : "",
+                 edge.within ? ", within" : "", q.X(), q.Y(), q.Z(), at, edge.points.size() - 1, best, facing);
+  }
+}
+
+double cross2(const Point2& a, const Point2& b) { return a[0] * b[1] - a[1] * b[0]; }
+Point2 minus2(const Point2& a, const Point2& b) { return {a[0] - b[0], a[1] - b[1]}; }
+
+// How far in front of a point along the view a face must lie to hide it
+// (mitcad#2612): the rays from a point on an edge pass its own faces there.
+constexpr double kClear = 0.02;
+
+// Whether points of the shape are seen in a view, by rays toward the eye
+// (mitcad#2612): a reference that takes neither drawing algorithm's
+// hiding, as the exact one draws some edges seen that faces in front of
+// them hide. 1: no face in front of the point; 0: a face in front of it
+// farther than kClear; -1: not found.
+class Sight {
+public:
+  explicit Sight(const TopoDS_Shape& shape) { rays_.Load(shape, 1e-7); }
+
+  int seen(const gp_Pnt& p, const gp_Dir& toward_eye) {
+    try {
+      rays_.Perform(gp_Lin(p, toward_eye), kClear, 1e6);
+    } catch (const Standard_Failure&) {
+      return -1;
+    }
+    if (!rays_.IsDone()) {
+      return -1;
+    }
+    return rays_.NbPnt() == 0 ? 1 : 0;
+  }
+
+private:
+  IntCurvesFace_ShapeIntersector rays_;
+};
+
+// A view of the shape for the checks below: its edges' points seen or not
+// (every second point of each EdgeLine), their projections and boxes, and
+// the cells of a grid on the view's plane along the outer border of the
+// region the shape covers (its outer contour, always seen).
+struct ViewTruth {
+  DrawingViewSpec spec;
+  std::vector<std::vector<int>> seen;      // per edge, per point (every second one): Sight::seen
+  std::vector<std::vector<Point2>> points; // per edge, the same points projected
+  std::vector<std::array<double, 4>> boxes; // per edge, its projection's box
+  double cell = 0.0;
+  std::vector<Point2> contour; // the border cells' centres
+  std::vector<std::array<int, 2>> contour_at; // their places in the grid
+  // The grid: its corner, size and border cells.
+  double ox = 0.0;
+  double oy = 0.0;
+  int nx = 0;
+  int ny = 0;
+  std::vector<char> border;
+
+  // Whether a border cell lies within `reach` of p.
+  bool near_contour(const Point2& p, double reach) const {
+    if (border.empty()) {
+      return false;
+    }
+    const int r = static_cast<int>(std::ceil(reach / cell)) + 1;
+    const int ci = static_cast<int>(std::floor((p[0] - ox) / cell));
+    const int cj = static_cast<int>(std::floor((p[1] - oy) / cell));
+    for (int j = std::max(cj - r, 0); j <= std::min(cj + r, ny - 1); ++j) {
+      for (int i = std::max(ci - r, 0); i <= std::min(ci + r, nx - 1); ++i) {
+        if (border[static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i)] != 0 &&
+            std::hypot(ox + (i + 0.5) * cell - p[0], oy + (j + 0.5) * cell - p[1]) <= reach) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+};
+
+constexpr std::size_t kEdgeStep = 2;
+
+// The cells of a grid of `cell` on the view's plane at the border of the
+// region the shape covers: its triangles projected (a copy's, triangulated
+// within a fifth of a cell), each triangle's cells and those along its
+// sides filled, the filled cells beside an empty one.
+void contour_cells(const TopoDS_Shape& shape, ViewTruth& truth) {
+  TopoDS_Shape copy = BRepBuilderAPI_Copy(shape, true, false).Shape();
+  BRepMesh_IncrementalMesh mesher(copy, 0.2 * truth.cell, false, 0.1, false);
+  std::vector<std::array<Point2, 3>> triangles;
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  for (TopExp_Explorer it(copy, TopAbs_FACE); it.More(); it.Next()) {
+    TopLoc_Location location;
+    const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(TopoDS::Face(it.Current()), location);
+    if (mesh.IsNull()) {
+      continue;
+    }
+    const gp_Trsf trsf = location.Transformation();
+    for (int i = 1; i <= mesh->NbTriangles(); ++i) {
+      int n[3] = {0, 0, 0};
+      mesh->Triangle(i).Get(n[0], n[1], n[2]);
+      std::array<Point2, 3> t{};
+      for (int k = 0; k < 3; ++k) {
+        t[static_cast<std::size_t>(k)] = projected(mesh->Node(n[k]).Transformed(trsf), truth.spec);
+        x0 = std::min(x0, t[static_cast<std::size_t>(k)][0]);
+        y0 = std::min(y0, t[static_cast<std::size_t>(k)][1]);
+        x1 = std::max(x1, t[static_cast<std::size_t>(k)][0]);
+        y1 = std::max(y1, t[static_cast<std::size_t>(k)][1]);
+      }
+      triangles.push_back(t);
+    }
+  }
+  if (triangles.empty()) {
+    return;
+  }
+  const double c = truth.cell;
+  const double ox = x0 - 2.0 * c;
+  const double oy = y0 - 2.0 * c;
+  const int nx = static_cast<int>(std::ceil((x1 - x0) / c)) + 5;
+  const int ny = static_cast<int>(std::ceil((y1 - y0) / c)) + 5;
+  std::vector<char> filled(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny), 0);
+  const auto at = [&](int i, int j) -> char& {
+    return filled[static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i)];
+  };
+  const auto fill_point = [&](const Point2& p) {
+    const int i = static_cast<int>(std::floor((p[0] - ox) / c));
+    const int j = static_cast<int>(std::floor((p[1] - oy) / c));
+    if (i >= 0 && j >= 0 && i < nx && j < ny) {
+      at(i, j) = 1;
+    }
+  };
+  for (const std::array<Point2, 3>& t : triangles) {
+    // Along the sides, so that slivers narrower than a cell leave no holes.
+    for (int k = 0; k < 3; ++k) {
+      const Point2& a = t[static_cast<std::size_t>(k)];
+      const Point2& b = t[static_cast<std::size_t>((k + 1) % 3)];
+      for (const Point2& p : dense({a, b}, 0.5 * c)) {
+        fill_point(p);
+      }
+    }
+    const double area = cross2(minus2(t[1], t[0]), minus2(t[2], t[0]));
+    if (std::abs(area) < 1e-18) {
+      continue;
+    }
+    const int i0 = static_cast<int>(std::floor((std::min({t[0][0], t[1][0], t[2][0]}) - ox) / c));
+    const int i1 = static_cast<int>(std::floor((std::max({t[0][0], t[1][0], t[2][0]}) - ox) / c));
+    const int j0 = static_cast<int>(std::floor((std::min({t[0][1], t[1][1], t[2][1]}) - oy) / c));
+    const int j1 = static_cast<int>(std::floor((std::max({t[0][1], t[1][1], t[2][1]}) - oy) / c));
+    for (int j = std::max(j0, 0); j <= std::min(j1, ny - 1); ++j) {
+      for (int i = std::max(i0, 0); i <= std::min(i1, nx - 1); ++i) {
+        const Point2 p{ox + (i + 0.5) * c, oy + (j + 0.5) * c};
+        const double a = cross2(minus2(t[1], t[0]), minus2(p, t[0])) / area;
+        const double b = cross2(minus2(t[2], t[1]), minus2(p, t[1])) / area;
+        const double d = cross2(minus2(t[0], t[2]), minus2(p, t[2])) / area;
+        if (a >= 0.0 && b >= 0.0 && d >= 0.0) {
+          at(i, j) = 1;
+        }
+      }
+    }
+  }
+  truth.ox = ox;
+  truth.oy = oy;
+  truth.nx = nx;
+  truth.ny = ny;
+  truth.border.assign(filled.size(), 0);
+  for (int j = 1; j + 1 < ny; ++j) {
+    for (int i = 1; i + 1 < nx; ++i) {
+      if (at(i, j) != 0 && (at(i - 1, j) == 0 || at(i + 1, j) == 0 || at(i, j - 1) == 0 || at(i, j + 1) == 0)) {
+        truth.contour.push_back({ox + (i + 0.5) * c, oy + (j + 0.5) * c});
+        truth.contour_at.push_back({i, j});
+        truth.border[static_cast<std::size_t>(j) * static_cast<std::size_t>(nx) + static_cast<std::size_t>(i)] = 1;
+      }
+    }
+  }
+}
+
+ViewTruth view_truth(const ShapePtr& shape, const std::vector<EdgeLine>& edges, Sight& sight,
+                     const DrawingViewSpec& spec, double cell) {
+  ViewTruth truth;
+  truth.spec = spec;
+  truth.cell = cell;
+  for (const EdgeLine& edge : edges) {
+    std::vector<int> seen;
+    std::vector<Point2> points;
+    std::array<double, 4> box{1e300, 1e300, -1e300, -1e300};
+    for (std::size_t k = 0; k < edge.points.size(); k += kEdgeStep) {
+      seen.push_back(sight.seen(edge.points[k], spec.toward_eye));
+      const Point2 p = projected(edge.points[k], spec);
+      points.push_back(p);
+      box = {std::min(box[0], p[0]), std::min(box[1], p[1]), std::max(box[2], p[0]), std::max(box[3], p[1])};
+    }
+    truth.seen.push_back(std::move(seen));
+    truth.points.push_back(std::move(points));
+    truth.boxes.push_back(box);
+  }
+  contour_cells(shape->occt(), truth);
+  return truth;
+}
+
+struct SheetViewCounts {
+  int missing = 0; // runs of seen edges not drawn seen
+  int extra = 0;   // runs of seen lines along hidden edges or seams only
+  int contour = 0; // breaks in the outer contour
+};
+
+// Whether the edge's faces are square to the view at its point k (within
+// about half a degree): the outline runs along it there.
+bool on_outline_at(const EdgeLine& edge, std::size_t k, const DrawingViewSpec& spec) {
+  return k < edge.point_normals.size() && edge.point_normals[k].Magnitude() > 0.5 &&
+         std::abs(edge.point_normals[k].Dot(gp_Vec(spec.toward_eye))) <= 0.01;
+}
+
+// One drawn view against the shape's truth in it (mitcad#2612), counting
+// runs longer than `shortest` (in the view's plane):
+// - missing: of an edge seen there (by Sight: away from where it passes
+//   behind a face, and from its ends), with nothing drawn seen within
+//   `tolerance`: sharp edges always, tangent edges with the view's tangent
+//   edges (seams and edges within one surface are never drawn);
+// - extra: of a sharp or smooth line drawn seen that lies along edges only
+//   where they are hidden, or along seams only;
+// - contour: of the outer contour (ViewTruth::contour) with no seen line
+//   within `tolerance` and a cell.
+// `print`: each run, with what the view draws there.
+SheetViewCounts check_view(const std::vector<EdgeLine>& edges, const ViewTruth& truth, const DrawnView& drawn,
+                           double tolerance, double shortest, const std::string& label, bool print) {
+  const CurveIndex lines(drawn);
+  const DrawingViewSpec& spec = truth.spec;
+  const auto seen_line = [](const DrawnCurve& c) { return c.visible; };
+  SheetViewCounts counts;
+  // Missing.
+  for (std::size_t e = 0; e < edges.size(); ++e) {
+    const EdgeLine& edge = edges[e];
+    if (edge.seam || edge.within || (edge.smooth && !spec.smooth)) {
+      continue;
+    }
+    const std::vector<int>& seen = truth.seen[e];
+    const std::vector<Point2>& points = truth.points[e];
+    const std::size_t margin = 4;
+    std::size_t start = 0;
+    bool open = false;
+    for (std::size_t k = margin; k + margin <= points.size(); ++k) {
+      bool uncovered = false;
+      if (k + margin < points.size()) {
+        const bool clear = seen[k] == 1 && seen[k - 1] == 1 && seen[k + 1] == 1;
+        uncovered = clear && lines.distance(points[k], seen_line, tolerance) > tolerance;
+      }
+      if (uncovered && !open) {
+        start = k;
+        open = true;
+      } else if (!uncovered && open) {
+        open = false;
+        double length = 0.0;
+        for (std::size_t i = start; i + 1 < k; ++i) {
+          length += std::hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+        }
+        if (length <= shortest) {
+          continue;
+        }
+        ++counts.missing;
+        if (!print) {
+          continue;
+        }
+        const Point2& mid = points[(start + k - 1) / 2];
+        const std::string behind = hidden_near(lines, mid, 10.0 * tolerance);
+        const gp_Pnt& a = edge.points[start * kEdgeStep];
+        const gp_Pnt& b = edge.points[(k - 1) * kEdgeStep];
+        double facing = -1.0;
+        const std::size_t m = (start + k - 1) / 2 * kEdgeStep;
+        if (m < edge.point_normals.size() && edge.point_normals[m].Magnitude() > 0.5) {
+          facing = std::abs(edge.point_normals[m].Dot(gp_Vec(spec.toward_eye)));
+        }
+        std::fprintf(stderr,
+                     "%s: %.3f of edge %d (%s, %s) seen and not drawn seen, (%.3f, %.3f, %.3f) to (%.3f, %.3f, "
+                     "%.3f), points %zu to %zu of %zu; %s; faces' normal %.4f toward the eye\n",
+                     label.c_str(), length, edge.index, edge.what.c_str(), edge.smooth ? "smooth" : "sharp", a.X(),
+                     a.Y(), a.Z(), b.X(), b.Y(), b.Z(), start * kEdgeStep, (k - 1) * kEdgeStep,
+                     edge.points.size() - 1, behind.c_str(), facing);
+      }
+    }
+  }
+  // Extra: per point of a seen edge line, whether it lies along edges, and
+  // along any seen one (not a seam, nor within one surface).
+  for (const DrawnCurve& c : drawn.curves) {
+    if (!c.visible || c.kind == DrawnKind::Outline) {
+      continue;
+    }
+    const std::vector<Point2> points = dense(samples(c), 0.25 * shortest);
+    std::size_t start = 0;
+    bool open = false;
+    for (std::size_t k = 0; k <= points.size(); ++k) {
+      bool wrong = false;
+      if (k < points.size()) {
+        const Point2& p = points[k];
+        bool along_edge = false;
+        bool along_seen = false;
+        for (std::size_t e = 0; e < edges.size() && !along_seen; ++e) {
+          const std::array<double, 4>& box = truth.boxes[e];
+          if (p[0] < box[0] - tolerance || p[0] > box[2] + tolerance || p[1] < box[1] - tolerance ||
+              p[1] > box[3] + tolerance) {
+            continue;
+          }
+          const std::vector<Point2>& q = truth.points[e];
+          for (std::size_t i = 0; i + 1 < q.size() && !along_seen; ++i) {
+            if (segment_distance(p, q[i], q[i + 1]) > tolerance) {
+              continue;
+            }
+            along_edge = true;
+            // Where it passes behind a face, either end seen counts; where
+            // the faces are square to the view the edge lies on the
+            // outline, which is drawn there (also along a seam), and the
+            // rays graze its faces.
+            const bool shows = !edges[e].seam && !edges[e].within;
+            along_seen = (shows && (truth.seen[e][i] != 0 || truth.seen[e][i + 1] != 0)) ||
+                         on_outline_at(edges[e], i * kEdgeStep, spec) ||
+                         on_outline_at(edges[e], (i + 1) * kEdgeStep, spec);
+          }
+        }
+        wrong = along_edge && !along_seen;
+      }
+      if (wrong && !open) {
+        start = k;
+        open = true;
+      } else if (!wrong && open) {
+        open = false;
+        double length = 0.0;
+        for (std::size_t i = start; i + 1 < k; ++i) {
+          length += std::hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+        }
+        if (length <= shortest) {
+          continue;
+        }
+        ++counts.extra;
+        if (print) {
+          std::fprintf(stderr,
+                       "%s: %.3f of a %s line drawn seen along hidden edges or seams only, (%.3f, %.3f) to (%.3f, "
+                       "%.3f)\n",
+                       label.c_str(), length, kind_name(c.kind), points[start][0], points[start][1],
+                       points[k - 1][0], points[k - 1][1]);
+          print_edges_near(points[(start + k - 1) / 2], edges, spec, tolerance);
+        }
+      }
+    }
+  }
+  // The outer contour's short breaks (mitcad#2612: pieces of a tenth of a
+  // millimetre hidden over the crotch's fillet): every end of a seen line
+  // on the contour meets another seen line within `tolerance`.
+  const double reach = tolerance + truth.cell;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (!c.visible) {
+      continue;
+    }
+    const std::vector<Point2> points = samples(c);
+    if (points.size() < 2 || std::hypot(points.front()[0] - points.back()[0],
+                                        points.front()[1] - points.back()[1]) <= 1e-9) {
+      continue; // closed
+    }
+    for (const Point2& end : {points.front(), points.back()}) {
+      if (!truth.near_contour(end, reach)) {
+        continue;
+      }
+      const auto other = [&c](const DrawnCurve& o) { return o.visible && &o != &c; };
+      const double gap = lines.distance(end, other, tolerance);
+      if (gap <= tolerance) {
+        continue;
+      }
+      ++counts.contour;
+      if (print) {
+        std::fprintf(stderr,
+                     "%s: a seen %s line ends on the outer contour at (%.3f, %.3f), no seen line within %.3f; %s\n",
+                     label.c_str(), kind_name(c.kind), end[0], end[1], tolerance,
+                     hidden_near(lines, end, 10.0 * reach).c_str());
+      }
+    }
+  }
+  // The outer contour: its uncovered cells, gathered into pieces of
+  // neighbouring cells.
+  std::vector<std::size_t> uncovered;
+  for (std::size_t i = 0; i < truth.contour.size(); ++i) {
+    if (lines.distance(truth.contour[i], seen_line, reach) > reach) {
+      uncovered.push_back(i);
+    }
+  }
+  std::vector<bool> taken(uncovered.size(), false);
+  for (std::size_t s = 0; s < uncovered.size(); ++s) {
+    if (taken[s]) {
+      continue;
+    }
+    taken[s] = true;
+    std::vector<std::size_t> piece{s};
+    for (std::size_t q = 0; q < piece.size(); ++q) {
+      const std::array<int, 2>& a = truth.contour_at[uncovered[piece[q]]];
+      for (std::size_t t = 0; t < uncovered.size(); ++t) {
+        const std::array<int, 2>& b = truth.contour_at[uncovered[t]];
+        if (!taken[t] && std::abs(a[0] - b[0]) <= 1 && std::abs(a[1] - b[1]) <= 1) {
+          taken[t] = true;
+          piece.push_back(t);
+        }
+      }
+    }
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const std::size_t q : piece) {
+      const Point2& p = truth.contour[uncovered[q]];
+      x0 = std::min(x0, p[0]);
+      y0 = std::min(y0, p[1]);
+      x1 = std::max(x1, p[0]);
+      y1 = std::max(y1, p[1]);
+    }
+    const double length = std::hypot(x1 - x0, y1 - y0) + truth.cell;
+    if (length <= shortest) {
+      continue;
+    }
+    ++counts.contour;
+    if (print) {
+      const Point2& mid = truth.contour[uncovered[piece[piece.size() / 2]]];
+      std::fprintf(stderr, "%s: the outer contour broken for %.3f, (%.3f, %.3f) to (%.3f, %.3f); %s\n",
+                   label.c_str(), length, x0, y0, x1, y1, hidden_near(lines, mid, 10.0 * reach).c_str());
+      print_edges_near(mid, edges, spec, reach);
+    }
+  }
+  return counts;
+}
+
+// The view's lines as an SVG file (a probe's picture): seen lines black,
+// smooth ones thin, hidden ones grey and dashed; 10 px a millimetre.
+void write_svg(const DrawnView& drawn, const std::string& path) {
+  double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+  std::vector<std::vector<Point2>> polylines;
+  for (const DrawnCurve& c : drawn.curves) {
+    polylines.push_back(samples(c));
+    for (const Point2& p : polylines.back()) {
+      x0 = std::min(x0, p[0]);
+      y0 = std::min(y0, p[1]);
+      x1 = std::max(x1, p[0]);
+      y1 = std::max(y1, p[1]);
+    }
+  }
+  std::FILE* f = std::fopen(path.c_str(), "w");
+  if (f == nullptr || polylines.empty()) {
+    if (f != nullptr) {
+      std::fclose(f);
+    }
+    return;
+  }
+  constexpr double k = 10.0;
+  std::fprintf(f,
+               "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%.0f\" height=\"%.0f\">\n<rect width=\"100%%\" "
+               "height=\"100%%\" fill=\"white\"/>\n",
+               (x1 - x0) * k + 40.0, (y1 - y0) * k + 40.0);
+  for (std::size_t i = 0; i < polylines.size(); ++i) {
+    const DrawnCurve& c = drawn.curves[i];
+    const char* style = !c.visible ? "stroke=\"#999\" stroke-width=\"1\" stroke-dasharray=\"6,4\""
+                        : c.kind == DrawnKind::Smooth ? "stroke=\"#0050c0\" stroke-width=\"1\""
+                        : c.kind == DrawnKind::Outline ? "stroke=\"#000\" stroke-width=\"2\""
+                                                       : "stroke=\"#a00000\" stroke-width=\"2\"";
+    std::fprintf(f, "<polyline fill=\"none\" %s points=\"", style);
+    for (const Point2& p : polylines[i]) {
+      std::fprintf(f, "%.2f,%.2f ", (p[0] - x0) * k + 20.0, (y1 - p[1]) * k + 20.0);
+    }
+    std::fprintf(f, "\"/>\n");
+  }
+  std::fprintf(f, "</svg>\n");
+  std::fclose(f);
+}
+
+// How long on the sheet a run of a line must be to count (mitcad#2612): a
+// quarter of a millimetre, a gap a thin line shows.
+constexpr double kSheetGap = 0.25;
+
+// `--at-scale … --near <sheet gap> <tolerance factor>` (mitcad#2740): the
+// runs counted from this length on the sheet, and the distance a seen line
+// may lie from them times this factor, to list the near misses a platform's
+// rounding may push over the limits.
+double near_gap = kSheetGap;
+double near_tolerance = 1.0;
+
+void add(SheetViewCounts& to, const SheetViewCounts& c) {
+  to.missing += c.missing;
+  to.extra += c.extra;
+  to.contour += c.contour;
+}
+
+// Every orthographic view and the isometric one of the shape at `scale` on
+// the sheet (mitcad#2612, GitHub #760: a Y tube's views at 1:2), with and
+// without tangent edges, on the quick path as a drawing's views take it,
+// checked against the shape (check_view): tangent and sharp edges drawn up
+// to their seen ends, the outer contour unbroken, and no line drawn seen
+// along hidden edges or seams. `probe`: also the exact algorithm's views,
+// the quick path's at the full size triangulation's angle and with the
+// polygonal outline rule off (mitcad#2510), counted, and with `svg` (a
+// folder) each view's quick and exact lines as pictures.
+SheetViewCounts check_views_at_scale(const ShapePtr& shape, const std::string& name, double scale, bool probe,
+                                     const std::string& svg) {
+  const std::vector<EdgeLine> edges = edge_lines(shape->occt());
+  Sight sight(shape->occt());
+  SheetViewCounts total;
+  SheetViewCounts exact_total;
+  SheetViewCounts finer;
+  SheetViewCounts by_itself;
+  int index = 0;
+  for (const auto& [eye, x] : view_directions()) {
+    ++index;
+    const DrawingViewSpec base = sheet_view(eye, x, scale, false);
+    // The quick path's lines lie within one and a half times its
+    // triangulation's deviation, itself within the view's.
+    const double tolerance = near_tolerance * (2.0 * base.quick_deviation + 0.01);
+    const double shortest = near_gap / scale;
+    const double cell = 0.05 / scale;
+    for (const bool smooth : {false, true}) {
+      const DrawingViewSpec spec = sheet_view(eye, x, scale, smooth);
+      const ViewTruth truth = view_truth(shape, edges, sight, spec, cell);
+      char label[160];
+      std::snprintf(label, sizeof label, "%s from (%.3f, %.3f, %.3f) %s tangent edges", name.c_str(), eye.X(),
+                    eye.Y(), eye.Z(), smooth ? "with" : "without");
+      const DrawnView quick = project_view({shape}, spec);
+      CHECK(quick.polygonal);
+      add(total, check_view(edges, truth, quick, tolerance, shortest, label, true));
+      if (!probe) {
+        continue;
+      }
+      DrawingViewSpec exact_spec = view(eye, x, true);
+      exact_spec.smooth = smooth;
+      const DrawnView exact = project_view({shape}, exact_spec);
+      add(exact_total, check_view(edges, truth, exact, tolerance, shortest, std::string(label) + " exact", true));
+      DrawingViewSpec fine = spec;
+      fine.quick_chord_angle = 0.2;
+      add(finer, check_view(edges, truth, project_view({shape}, fine), tolerance, shortest, label, false));
+      mitcad::geometry::detail::set_polygonal_true_outlines(false);
+      const DrawnView rule_off = project_view({shape}, spec);
+      mitcad::geometry::detail::set_polygonal_true_outlines(true);
+      add(by_itself, check_view(edges, truth, rule_off, tolerance, shortest, label, false));
+      if (!svg.empty()) {
+        const std::string stem = svg + "/view" + std::to_string(index) + (smooth ? "-tangent" : "");
+        write_svg(quick, stem + "-quick.svg");
+        write_svg(exact, stem + "-exact.svg");
+      }
+    }
+  }
+  std::printf("%s at %g on the sheet: in 7 views with and without tangent edges, the quick path leaves out %d runs "
+              "of seen edges, draws %d seen along hidden edges or seams, breaks the outer contour %d times\n",
+              name.c_str(), scale, total.missing, total.extra, total.contour);
+  if (probe) {
+    std::printf("%s probe (left out, extra, contour): exact %d %d %d; quick at the full size angle %d %d %d; quick "
+                "without the polygonal outline rule %d %d %d\n",
+                name.c_str(), exact_total.missing, exact_total.extra, exact_total.contour, finer.missing,
+                finer.extra, finer.contour, by_itself.missing, by_itself.extra, by_itself.contour);
+  }
+  CHECK(total.missing == 0);
+  CHECK(total.extra == 0);
+  CHECK(total.contour == 0);
+  return total;
+}
+
+// The filleted crotch's views at 1:2 on the sheet (mitcad#2612, GitHub
+// #760: a Y tube's drawing at 1:2) on the quick path, checked against the
+// shape (check_views_at_scale). Before the fix, from the sides the outer
+// contour lost about a millimetre next to the fillet's tips, where the
+// fillet's boundaries lie on the tubes' outline and the polygonal algorithm
+// took no chord of them for the outline, and in the isometric view short
+// pieces of the contour over the fillet were hidden, drawing it broken.
+void test_views_of_a_filleted_crotch_at_half_scale() {
+  const ShapePtr y = crotch_filleted_y();
+  CHECK(y != nullptr);
+  if (y == nullptr) {
+    return;
+  }
+  check_views_at_scale(y, "filleted crotch", 0.5, false, "");
+}
+
+// `test_drawing --at-scale <file.brep> <scale> [--probe] [--svg <folder>]
+// [--near <sheet gap> <tolerance factor>]`
+// (mitcad#2612): a reported design's body in a drawing's views at its scale
+// on the sheet (check_views_at_scale); `crotch` for the file: the test's
+// own filleted crotch (crotch_filleted_y).
+int check_brep_at_scale(const char* path, double scale, bool probe, const std::string& svg) {
+  TopoDS_Shape shape;
+  BRep_Builder builder;
+  if (std::string(path) == "crotch") {
+    const ShapePtr y = crotch_filleted_y();
+    if (y != nullptr) {
+      shape = y->occt();
+    }
+  } else if (!BRepTools::Read(shape, path, builder)) {
+    shape = TopoDS_Shape();
+  }
+  if (shape.IsNull() || !(scale > 0.0)) {
+    std::fprintf(stderr, "test_drawing: cannot read %s\n", path);
+    return 1;
+  }
+  test::guarded("the reported design's views at their scale",
+                [&] { check_views_at_scale(std::make_shared<Shape>(shape), path, scale, probe, svg); });
+  if (test::failures == 0) {
+    std::puts("test_drawing: all checks passed");
+  }
+  return test::failures == 0 ? 0 : 1;
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(drawing) {
@@ -2452,6 +3188,21 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   }
   if (argc == 6 && std::string(argv[1]) == "--project") {
     return print_view(argv[2], gp_Dir(std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5])));
+  }
+  if (argc >= 4 && std::string(argv[1]) == "--at-scale") {
+    bool probe = false;
+    std::string svg;
+    for (int i = 4; i < argc; ++i) {
+      if (std::string(argv[i]) == "--probe") {
+        probe = true;
+      } else if (std::string(argv[i]) == "--svg" && i + 1 < argc) {
+        svg = argv[++i];
+      } else if (std::string(argv[i]) == "--near" && i + 2 < argc) {
+        near_gap = std::atof(argv[++i]);
+        near_tolerance = std::atof(argv[++i]);
+      }
+    }
+    return check_brep_at_scale(argv[2], std::atof(argv[3]), probe, svg);
   }
   test::guarded("three views", test_three_views);
   test::guarded("a section view", test_section_view);
@@ -2470,6 +3221,7 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("the tangent edges, seams and hidden edges of a bent tube", test_tangent_edges_of_a_bent_tube);
   test::guarded("the tangent edges of a filleted crotch", test_tangent_edges_of_a_filleted_crotch);
   test::guarded("outlines along split round faces", test_outlines_along_split_round_faces);
+  test::guarded("the views of a filleted crotch at 1:2", test_views_of_a_filleted_crotch_at_half_scale);
   if (test::failures == 0) {
     std::puts("test_drawing: all checks passed");
   }

@@ -24,9 +24,12 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
@@ -95,7 +98,44 @@ struct SpaceMouseSettings {
   int crossTalk = 50;
   // The command each button runs (0 the first), empty for none.
   QStringList buttons{QStringLiteral("view.fit"), QStringLiteral("view.home")};
+  // The buttons (bit 0 the first) the user set to None (mitcad#2678). An
+  // empty entry of `buttons` without its bit is padding up to a later
+  // button's entry: it runs nothing either, but a device's default may
+  // still fill it (addSpaceMouseDeviceButtons). A bit counts only while
+  // its entry is empty (spaceMouseButtonSetToNone).
+  std::uint32_t noneButtons = 0;
 };
+
+// The largest number of buttons the settings keep.
+constexpr int kSpaceMouseButtonCount = 32;
+
+// Whether the user set `button` (0 the first) to None (mitcad#2678), not
+// only left it empty as padding.
+inline bool spaceMouseButtonSetToNone(const SpaceMouseSettings& settings, int button) {
+  return button >= 0 && button < kSpaceMouseButtonCount && button < int(settings.buttons.size()) &&
+         settings.buttons.at(button).isEmpty() && (settings.noneButtons & (std::uint32_t(1) << button)) != 0;
+}
+
+// Whether `button` has an entry of the user's or a device's: a command, or
+// None chosen (padding has none).
+inline bool spaceMouseButtonAssigned(const SpaceMouseSettings& settings, int button) {
+  return !settings.buttons.value(button).isEmpty() || spaceMouseButtonSetToNone(settings, button);
+}
+
+// The user's choice for `button` (0 the first): a command's id, or empty
+// for None, which is kept as the user's (mitcad#2678). The list grows
+// with padding up to it.
+inline void setSpaceMouseButton(SpaceMouseSettings& settings, int button, const QString& id) {
+  if (button < 0 || button >= kSpaceMouseButtonCount) {
+    return;
+  }
+  while (int(settings.buttons.size()) <= button) {
+    settings.buttons.append(QString());
+  }
+  settings.buttons[button] = id;
+  const std::uint32_t bit = std::uint32_t(1) << button;
+  settings.noneButtons = id.isEmpty() ? (settings.noneButtons | bit) : (settings.noneButtons & ~bit);
+}
 
 inline double sanitizeSpaceMouseSpeed(double speed) {
   return std::isfinite(speed) ? std::clamp(speed, 0.1, 4.0) : 1.0;
@@ -145,11 +185,37 @@ inline void loadSpaceMouseSettings(const QSettings& store, SpaceMouseSettings& s
     if (document.isArray()) {
       settings.buttons.clear();
       for (const auto& value : document.array()) {
-        if (settings.buttons.size() >= 32) {
+        if (settings.buttons.size() >= kSpaceMouseButtonCount) {
           break;
         }
         settings.buttons.append(value.isString() ? value.toString() : QString());
       }
+    }
+  }
+  // The buttons set to None (mitcad#2678): a JSON array of their numbers
+  // as Preferences shows them (1 the first). Settings saved before it have
+  // no such key and empty entries for both None and padding: there only
+  // the rotation lock key's empty entry (button 27) counts as None, since
+  // its default (Lock Rotation, mitcad#1910) never left it empty; every
+  // other empty entry counts as padding, so that the padding an earlier
+  // SpaceMouse Pro's lock key left (buttons 3 to 26) does not keep a
+  // SpaceMouse Enterprise's QuickView defaults out.
+  settings.noneButtons = 0;
+  const QString noneKey = prefix + QStringLiteral("ButtonsNone");
+  if (store.contains(noneKey)) {
+    const QJsonDocument document = QJsonDocument::fromJson(store.value(noneKey).toByteArray());
+    for (const auto& value : document.array()) {
+      const int number = value.toInt(0);
+      if (number >= 1 && number <= kSpaceMouseButtonCount) {
+        settings.noneButtons |= std::uint32_t(1) << (number - 1);
+      }
+    }
+  } else if (settings.buttons.size() > 26 && settings.buttons.at(26).isEmpty()) {
+    settings.noneButtons = std::uint32_t(1) << 26;
+  }
+  for (int button = 0; button < kSpaceMouseButtonCount; ++button) {
+    if (!spaceMouseButtonSetToNone(settings, button)) {
+      settings.noneButtons &= ~(std::uint32_t(1) << button);
     }
   }
 }
@@ -178,10 +244,15 @@ inline void saveSpaceMouseSettings(QSettings& store, const SpaceMouseSettings& s
   store.setValue(prefix + QStringLiteral("DominantAxis"), settings.dominantAxis);
   store.setValue(prefix + QStringLiteral("CrossTalk"), sanitizeSpaceMouseCrossTalk(settings.crossTalk));
   QJsonArray buttons;
-  for (const QString& id : settings.buttons) {
-    buttons.append(id);
+  QJsonArray none;
+  for (int button = 0; button < int(settings.buttons.size()); ++button) {
+    buttons.append(settings.buttons.at(button));
+    if (spaceMouseButtonSetToNone(settings, button)) {
+      none.append(button + 1);
+    }
   }
   store.setValue(prefix + QStringLiteral("Buttons"), QJsonDocument(buttons).toJson(QJsonDocument::Compact));
+  store.setValue(prefix + QStringLiteral("ButtonsNone"), QJsonDocument(none).toJson(QJsonDocument::Compact));
 }
 
 // Lock Rotation (mitcad#1910): the checkable view command a button can run
@@ -275,11 +346,12 @@ inline std::vector<SpaceMouseDefaultButton> spaceMouseDeviceDefaultButtons(int v
 
 // A connected device's default buttons (mitcad#1910, mitcad#2642): each
 // of its labeled keys (spaceMouseDeviceDefaultButtons) runs its default
-// command where the settings have no entry for that button yet (their
-// list ended before it); the list grows with empty entries (None) up to
-// it. Every other button, and a key the user has bound or set to None,
-// stays as it is. True when it changed the settings; `added` gets the
-// buttons it bound.
+// command where the settings have no entry for that button yet: their
+// list ends before it, or has padding there (mitcad#2678: an empty entry
+// the user did not set to None, such as the padding an earlier device's
+// default left); the list grows with padding up to it. Every other
+// button, and a key the user has bound or set to None, stays as it is.
+// True when it changed the settings; `added` gets the buttons it bound.
 inline bool addSpaceMouseDeviceButtons(SpaceMouseSettings& settings, const QString& device,
                                        std::vector<int>* added = nullptr) {
   int vendor = 0;
@@ -287,10 +359,10 @@ inline bool addSpaceMouseDeviceButtons(SpaceMouseSettings& settings, const QStri
   if (!spaceMouseHidIds(device, vendor, product)) {
     return false;
   }
-  const int entries = int(settings.buttons.size());
   bool changed = false;
   for (const SpaceMouseDefaultButton& entry : spaceMouseDeviceDefaultButtons(vendor, product)) {
-    if (entry.button < entries || entry.button >= 32) {
+    if (entry.button < 0 || entry.button >= kSpaceMouseButtonCount ||
+        spaceMouseButtonAssigned(settings, entry.button)) {
       continue;
     }
     while (int(settings.buttons.size()) <= entry.button) {
@@ -303,6 +375,67 @@ inline bool addSpaceMouseDeviceButtons(SpaceMouseSettings& settings, const QStri
     changed = true;
   }
   return changed;
+}
+
+// The key of a known device at a button (0 the first), as Preferences
+// names it beside the button's number (mitcad#2678), so that Rotation
+// Toggle, Fit and the numbered keys can be told apart; empty where the
+// device's numbering is not known. Known: the devices whose rotation lock
+// key is known (spaceMouseLockKeyButton: the SpaceMouse Pro family and the
+// SpaceMouse Enterprise), by their virtual key numbers (SpaceMouseButtons.hpp:
+// Menu 1, Fit 2, Top 3, Left 4, Right 5, Front 6, Bottom 7, Back 8, the
+// numbered keys 1 to 10 as 13 to 22, Esc 23, Alt 24, Shift 25, Ctrl 26,
+// Rotation 27). A SpaceMouse Pro has the numbered keys 1 to 4; a
+// SpaceMouse Enterprise's QuickView keys are T/B, R/L and F/BK, its held
+// views' own numbers (Left, Bottom, Back) named after them, and its keys
+// 11 and 12 lie beyond the 32 buttons the settings keep.
+inline QString spaceMouseKeyName(int vendor, int product, int button) {
+  if (spaceMouseLockKeyButton(vendor, product) < 0) {
+    return {};
+  }
+  const bool enterprise = isSpaceMouseEnterprise(vendor, product);
+  if (button >= 12 && button <= (enterprise ? 21 : 15)) {
+    return QString::number(button - 11);
+  }
+  switch (button) {
+  case 0:
+    return QCoreApplication::translate("SpaceMouseKey", "Menu");
+  case 1:
+    return QCoreApplication::translate("SpaceMouseKey", "Fit");
+  case 2:
+    return enterprise ? QStringLiteral("T/B") : QStringLiteral("T");
+  case 3:
+    return enterprise ? QCoreApplication::translate("SpaceMouseKey", "R/L held") : QString();
+  case 4:
+    return enterprise ? QStringLiteral("R/L") : QStringLiteral("R");
+  case 5:
+    return enterprise ? QStringLiteral("F/BK") : QStringLiteral("F");
+  case 6:
+    return enterprise ? QCoreApplication::translate("SpaceMouseKey", "T/B held") : QString();
+  case 7:
+    return enterprise ? QCoreApplication::translate("SpaceMouseKey", "F/BK held") : QString();
+  case 22:
+    return QCoreApplication::translate("SpaceMouseKey", "Esc");
+  case 23:
+    return QCoreApplication::translate("SpaceMouseKey", "Alt");
+  case 24:
+    return QCoreApplication::translate("SpaceMouseKey", "Shift");
+  case 25:
+    return QCoreApplication::translate("SpaceMouseKey", "Ctrl");
+  case 26:
+    return enterprise ? QCoreApplication::translate("SpaceMouseKey", "Rotation Toggle")
+                      : QCoreApplication::translate("SpaceMouseKey", "Rotation Lock");
+  default:
+    return {};
+  }
+}
+
+// The key name of the connected device (its name as the backend gives
+// it) at a button; empty without HID ids or a known numbering.
+inline QString spaceMouseKeyName(const QString& device, int button) {
+  int vendor = 0;
+  int product = 0;
+  return spaceMouseHidIds(device, vendor, product) ? spaceMouseKeyName(vendor, product, button) : QString();
 }
 
 // The share of a full deflection that does nothing (the cap's rest noise).
@@ -762,11 +895,42 @@ struct SpaceMouseStatus {
   QString text;
   int buttonsSeen = 0;
   bool vendorDriver = false;
+  // The connected device's name as the backend gives it (empty: none),
+  // for its keys' names (spaceMouseKeyName), and the buttons it pressed
+  // so far (bit 0 the first), whose rows Preferences shows (mitcad#2678).
+  QString device;
+  std::uint32_t buttonsPressed = 0;
+  // Preferences' 3D Mouse tab (mitcad#2678): whether it takes a button's
+  // press now (shown in the active window), and the press it takes, which
+  // then shows the button's row and runs nothing; `captureOwner` is the
+  // page that set them.
+  std::function<bool()> capturing;
+  std::function<void(int button)> capture;
+  const void* captureOwner = nullptr;
 };
 
 inline SpaceMouseStatus& spaceMouseStatus() {
   static SpaceMouseStatus status;
   return status;
+}
+
+// Whether Preferences' 3D Mouse tab takes the 3D mouse's button presses
+// now (mitcad#2678): the window's acceptsInput lets them in then.
+inline bool spaceMouseButtonsCaptured() {
+  const SpaceMouseStatus& status = spaceMouseStatus();
+  return status.capturing && status.capture && status.capturing();
+}
+
+// A button's press for Preferences' 3D Mouse tab (mitcad#2678): true when
+// the tab took it (its row shown), so that it runs nothing.
+inline bool spaceMouseCaptureButton(int button) {
+  if (!spaceMouseButtonsCaptured()) {
+    return false;
+  }
+  // A copy: the page may set the hooks again while it takes the press.
+  const std::function<void(int)> take = spaceMouseStatus().capture;
+  take(button);
+  return true;
 }
 
 } // namespace mitcad

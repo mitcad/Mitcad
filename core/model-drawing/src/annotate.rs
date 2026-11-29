@@ -1331,6 +1331,15 @@ fn linear(
     words: &ValueText,
 ) {
     let n = perp(d);
+    let [a, b, fa, fb] = linear_feet(annotation, seen, d, frame);
+    dimension_line(g, a, b, fa, fb, n, annotation, words, frame);
+}
+
+/// Where a linear dimension between two picks along `d` (unit) has its
+/// extension lines start and its feet on its dimension line, on the sheet:
+/// `[a, b, fa, fb]`.
+fn linear_feet(annotation: &ViewAnnotation, seen: &[Seen], d: P2, frame: &Frame<'_>) -> [P2; 4] {
+    let n = perp(d);
     let (pa, pb) = (frame.at(seen[0].point()), frame.at(seen[1].point()));
     let middle = mid(pa, pb);
     let c = linear_offset(annotation, middle, n, &frame.view_box);
@@ -1339,7 +1348,35 @@ fn linear(
     let a = anchor_of(&seen[0], frame, toward);
     let b = anchor_of(&seen[1], frame, toward);
     let foot = |p: P2| add2(p, mul2(n, c - dot2(sub2(p, middle), n)));
-    dimension_line(g, a, b, foot(a), foot(b), n, annotation, words, frame);
+    [a, b, foot(a), foot(b)]
+}
+
+/// The along part of the text offset that leaves an ASME linear
+/// dimension's value where it is drawn without one (mitcad#2669): in the
+/// line's middle (0) when it fits between the feet, else past the line's
+/// end beyond its arrow ([`unidirectional_middle`]), as far as the value's
+/// width (`words`, the frame's letters) takes it. None when its line is
+/// upright and too short for the value ([`elbowed`]): its elbow starts a
+/// drag from its own bend.
+fn asme_drawn_along(
+    annotation: &ViewAnnotation,
+    seen: &[Seen],
+    d: P2,
+    frame: &Frame<'_>,
+    words: &ValueText,
+) -> Option<f64> {
+    let [_, _, fa, fb] = linear_feet(annotation, seen, d, frame);
+    let towards = if len2(sub2(fb, fa)) > 1e-9 {
+        unit2(sub2(fb, fa))
+    } else {
+        perp(perp(d)).map(|v| -v)
+    };
+    let (half, _) = words.half_box(frame.text);
+    if elbowed(fa, fb, towards, half) {
+        return None;
+    }
+    let c = unidirectional_middle(fa, fb, towards, half);
+    Some(dot2(sub2(c, mid(fa, fb)), upright_along(towards)))
 }
 
 /// Extension lines from `a` and `b` to the feet `fa` and `fb` on the
@@ -3002,8 +3039,18 @@ pub fn group_bounds(g: &Group) -> Bounds {
 
 /// The place a drag of an annotation by `delta` (sheet) gives it: a
 /// dimension line moves across, its text along it; a radius' or a
-/// leader's text moves; an angle's arc grows or shrinks.
-pub fn moved(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, delta: P2) {
+/// leader's text moves; an angle's arc grows or shrinks. `value`: a
+/// dimension's words as [`lay_out`] takes them, laid out with the frame's
+/// letters, so that an ASME linear dimension's value drawn past its line's
+/// end without a text offset starts its drag from where it is drawn
+/// (mitcad#2669); without them its drag starts from the line's middle.
+pub fn moved(
+    annotation: &mut ViewAnnotation,
+    seen: &[Seen],
+    frame: &Frame<'_>,
+    value: Option<&ValueText>,
+    delta: P2,
+) {
     let shift = |offset: Option<P2>, default: P2| {
         let [u, v] = offset.unwrap_or(default);
         Some([u + delta[0], v + delta[1]])
@@ -3016,8 +3063,16 @@ pub fn moved(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, 
             let n = perp(d);
             let (pa, pb) = (frame.at(seen[0].point()), frame.at(seen[1].point()));
             let c = linear_offset(annotation, mid(pa, pb), n, &frame.view_box);
+            // From where its value is drawn: under ASME past the line's
+            // end when it does not fit between the feet (mitcad#2669).
+            let drawn = match (annotation.text_offset, value) {
+                (None, Some(words)) if frame.standard.unidirectional() => {
+                    asme_drawn_along(annotation, seen, d, frame, words).map(|u| [u, 0.0])
+                }
+                _ => None,
+            };
             annotation.line_offset = Some(c + dot2(delta, n));
-            let [u, v] = annotation.text_offset.unwrap_or([0.0, 0.0]);
+            let [u, v] = annotation.text_offset.or(drawn).unwrap_or([0.0, 0.0]);
             let along = upright_along(d);
             annotation.text_offset = Some([u + dot2(delta, along), v]);
         }
@@ -3191,7 +3246,7 @@ pub fn snap_leader(
 ) -> Option<LeaderSnap> {
     let line = |d: P2| {
         let mut placed = annotation.clone();
-        moved(&mut placed, seen, frame, d);
+        moved(&mut placed, seen, frame, None, d);
         let (from, to) = leader_line(&placed, seen, frame, cells)?;
         let run = sub2(to, from);
         (len2(run) > 1e-6).then_some((from, to, run[1].atan2(run[0]).to_degrees()))
@@ -3517,7 +3572,7 @@ mod tests {
         assert_eq!(d.line_offset, Some(30.0));
         assert_eq!(d.text_offset, None);
         // Dragged down by 5: 5 nearer.
-        moved(&mut d, &seen, &frame, [3.0, -5.0]);
+        moved(&mut d, &seen, &frame, None, [3.0, -5.0]);
         assert_eq!(d.line_offset, Some(25.0));
         assert_eq!(d.text_offset, Some([3.0, 0.0]));
     }
@@ -3548,7 +3603,7 @@ mod tests {
             d.along = Some(Along::Horizontal);
             let before = text_x(&lay_out(&d, &seen, &frame, Some(&words("40")), &[]).unwrap());
             // Dragged 30 mm right: past the right end, the line run on under it.
-            moved(&mut d, &seen, &frame, [30.0, 0.0]);
+            moved(&mut d, &seen, &frame, None, [30.0, 0.0]);
             let laid = lay_out(&d, &seen, &frame, Some(&words("40")), &[]).unwrap();
             assert!(
                 (text_x(&laid) - before - 30.0).abs() < 1e-9,
@@ -4826,13 +4881,13 @@ mod tests {
                 let mut delta = [0.0, 0.0];
                 for _ in 0..4 {
                     let mut placed = a.clone();
-                    moved(&mut placed, &[edge], &frame, delta);
+                    moved(&mut placed, &[edge], &frame, None, delta);
                     let (from, to) = leader_line(&placed, &[edge], &frame, &cells).unwrap();
                     let want = add2(from, [r * at.cos(), r * at.sin()]);
                     delta = add2(delta, sub2(want, to));
                 }
                 let mut placed = a.clone();
-                moved(&mut placed, &[edge], &frame, delta);
+                moved(&mut placed, &[edge], &frame, None, delta);
                 let (angle, length) = angle_of(&placed);
                 assert!(
                     (angle - degrees).abs() < 1e-6,
@@ -4845,7 +4900,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{kind:?}: not snapped"));
             assert!((snap.angle - 45.0).abs() < 1e-9, "{kind:?}: {snap:?}");
             let mut placed = a.clone();
-            moved(&mut placed, &[edge], &frame, snap.to);
+            moved(&mut placed, &[edge], &frame, None, snap.to);
             let (angle, length) = angle_of(&placed);
             assert!((angle - 45.0).abs() < 1e-6, "{kind:?}: {angle}");
             assert!((length - r).abs() < 1e-6, "{kind:?}: {length}");
@@ -5220,6 +5275,10 @@ mod callout_tests;
 #[cfg(test)]
 #[path = "annotate_asme_leader_tests.rs"]
 mod asme_leader_tests;
+
+#[cfg(test)]
+#[path = "annotate_asme_drag_tests.rs"]
+mod asme_drag_tests;
 
 #[cfg(test)]
 mod hole_callout_tests {

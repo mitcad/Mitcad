@@ -572,6 +572,109 @@ std::vector<V2> closedFitSplinePreview(const std::vector<V2>& points, int sample
   return result;
 }
 
+std::vector<V2> tangentFitSplinePreview(const std::vector<V2>& points,
+                                        const std::vector<std::optional<V2>>& tangents, bool closed,
+                                        int samplesPerSpan) {
+  const std::size_t n = points.size();
+  if (n < 2 || (closed && n < 3)) {
+    return points;
+  }
+  // The stretches' chord lengths; the curve is a cubic Hermite stretch on
+  // each, by the chord length s, with the tangents m (dC/ds) at the
+  // points. The model's spline is the same curve: its parameter is s over
+  // the total chord length.
+  const std::size_t stretches = closed ? n : n - 1;
+  std::vector<double> h(stretches);
+  for (std::size_t i = 0; i < stretches; ++i) {
+    h[i] = dist(points[i], points[(i + 1) % n]);
+    if (h[i] <= kTiny) {
+      return points;
+    }
+  }
+  const auto own = [&tangents](std::size_t i) -> std::optional<V2> {
+    return i < tangents.size() ? tangents[i] : std::nullopt;
+  };
+  // One row per point: its own tangent, or C2 with its neighbours
+  // (h1 m[i-1] + 2 (h0 + h1) m[i] + h0 m[i+1] = 3 (h1 (p[i] - p[i-1]) / h0
+  // + h0 (p[i+1] - p[i]) / h1)), or at an open end no curvature
+  // (2 m[0] + m[1] = 3 (p[1] - p[0]) / h0, and alike at the end).
+  std::vector<std::vector<double>> a(n, std::vector<double>(n, 0.0));
+  std::vector<V2> rhs(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (const auto d = own(i)) {
+      a[i][i] = 1.0;
+      rhs[i] = *d;
+      continue;
+    }
+    if (!closed && i == 0) {
+      a[i][0] = 2.0;
+      a[i][1] = 1.0;
+      rhs[i] = (points[1] - points[0]) * (3.0 / h[0]);
+      continue;
+    }
+    if (!closed && i == n - 1) {
+      a[i][n - 2] = 1.0;
+      a[i][n - 1] = 2.0;
+      rhs[i] = (points[n - 1] - points[n - 2]) * (3.0 / h[n - 2]);
+      continue;
+    }
+    const std::size_t before = (i + n - 1) % n;
+    const std::size_t after = (i + 1) % n;
+    const double h0 = h[before];
+    const double h1 = h[i];
+    a[i][before] += h1;
+    a[i][i] += 2.0 * (h0 + h1);
+    a[i][after] += h0;
+    rhs[i] = ((points[i] - points[before]) * (h1 / h0) + (points[after] - points[i]) * (h0 / h1)) * 3.0;
+  }
+  // Gaussian elimination with partial pivoting (a few dozen points at most).
+  for (std::size_t c = 0; c < n; ++c) {
+    std::size_t pivot = c;
+    for (std::size_t r = c + 1; r < n; ++r) {
+      if (std::abs(a[r][c]) > std::abs(a[pivot][c])) {
+        pivot = r;
+      }
+    }
+    if (std::abs(a[pivot][c]) <= kTiny) {
+      return points;
+    }
+    std::swap(a[c], a[pivot]);
+    std::swap(rhs[c], rhs[pivot]);
+    for (std::size_t r = c + 1; r < n; ++r) {
+      const double f = a[r][c] / a[c][c];
+      if (f == 0.0) {
+        continue;
+      }
+      for (std::size_t k = c; k < n; ++k) {
+        a[r][k] -= f * a[c][k];
+      }
+      rhs[r] = rhs[r] - rhs[c] * f;
+    }
+  }
+  std::vector<V2> m(n);
+  for (std::size_t c = n; c-- > 0;) {
+    V2 s = rhs[c];
+    for (std::size_t k = c + 1; k < n; ++k) {
+      s = s - m[k] * a[c][k];
+    }
+    m[c] = s / a[c][c];
+  }
+  std::vector<V2> result;
+  for (std::size_t i = 0; i < stretches; ++i) {
+    const std::size_t next = (i + 1) % n;
+    const double len = h[i];
+    for (int s = 0; s < samplesPerSpan; ++s) {
+      const double u = static_cast<double>(s) / samplesPerSpan;
+      const double u2 = u * u;
+      const double u3 = u2 * u;
+      result.push_back(points[i] * (2.0 * u3 - 3.0 * u2 + 1.0) + m[i] * (len * (u3 - 2.0 * u2 + u)) +
+                       points[next] * (3.0 * u2 - 2.0 * u3) + m[next] * (len * (u3 - u2)));
+    }
+  }
+  result.push_back(closed ? points.front() : points.back());
+  return result;
+}
+
 std::vector<V2> controlSplinePreview(const std::vector<V2>& control, int degree, int samples) {
   const int n = static_cast<int>(control.size());
   if (n < 2) {

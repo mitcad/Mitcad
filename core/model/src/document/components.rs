@@ -82,6 +82,10 @@ pub struct InsertOptions {
     /// follows them. None: its bodies as they are (or as its row makes
     /// them).
     pub parameters: Option<BTreeMap<String, crate::features::ValueInput>>,
+    /// Linked in a configuration row of the design (mitcad#2695), with
+    /// `parameters` or alone (as with `parameters: {}`); None: the
+    /// design's default row.
+    pub config: Option<String>,
     /// Linked parts of the design only (mitcad#2130): the occurrences and
     /// root bodies chosen. None: the whole design.
     pub parts: Option<super::link_parts::LinkPartsInput>,
@@ -96,6 +100,7 @@ impl Default for InsertOptions {
             base: None,
             mount: None,
             parameters: None,
+            config: None,
             parts: None,
         }
     }
@@ -472,6 +477,40 @@ impl<K: Kernel> Document<K> {
             let occurrence = state.assembly.place(made, parent, transform);
             let label = format!("New Component {}", state.assembly.name(made));
             Ok((label, (made, occurrence), false))
+        })
+    }
+
+    /// Marks a component as the empty one an importer made for a
+    /// referenced file it did not find (mitcad#2658), by the file's path as
+    /// the importing file saved it, or clears the mark (None): Locate
+    /// Missing File fills such a component later. An undo step of its own
+    /// (an importer merges it into its import's step); the root is never
+    /// one.
+    pub fn set_component_missing_file(
+        &mut self,
+        uid: ComponentUid,
+        saved: Option<&str>,
+    ) -> Result<(), ModelError> {
+        self.state.require_component(uid)?;
+        if uid.is_root() {
+            return Err(invalid("the root component stands for no missing file"));
+        }
+        self.state.editable(uid)?;
+        let saved = saved.map(str::to_owned);
+        if self
+            .state
+            .assembly
+            .component(uid)
+            .is_some_and(|c| c.missing_file == saved)
+        {
+            return Ok(());
+        }
+        self.apply_with(|state| {
+            let name = state.assembly.name(uid).to_owned();
+            if let Some(c) = state.assembly.component_mut(uid) {
+                c.missing_file = saved;
+            }
+            Ok((format!("Missing File of {name}"), (), false))
         })
     }
 
@@ -1423,13 +1462,26 @@ impl<K: Kernel> Document<K> {
         path: &str,
         options: &InsertOptions,
     ) -> Result<super::mounts::Inserted, ModelError> {
-        if let Some(parameters) = &options.parameters {
+        if options.parameters.is_some() || options.config.is_some() {
             if options.parts.is_some() {
                 return Err(invalid(
                     "a design linked with options takes the whole design, not chosen parts",
                 ));
             }
-            return self.insert_file_with_options(path, options, parameters);
+            if !options.link {
+                return Err(invalid(
+                    "a copy has the design's own parameters: insert it linked to give it options, \
+                     or change the copy's parameters",
+                ));
+            }
+            let parameters = options.parameters.clone().unwrap_or_default();
+            // A design with components keeps them, read in its options
+            // (mitcad#2695); one without is made by a derived part.
+            let (source, text, resolved) = self.read_file_to_insert(path, options)?;
+            if super::link_tree::has_components(&source) {
+                return self.insert_tree_with_options(path, options, &source, &text, &resolved);
+            }
+            return self.insert_file_with_options(path, options, &parameters);
         }
         check_transform(&options.transform)?;
         let parent = self.state.assembly.active;
@@ -1841,6 +1893,21 @@ impl<K: Kernel> Document<K> {
             found,
             names: part_names,
         })
+    }
+
+    /// The design of a file to insert, its text and the file (mitcad#2695).
+    fn read_file_to_insert(
+        &self,
+        path: &str,
+        options: &InsertOptions,
+    ) -> Result<(DocState, String, PathBuf), ModelError> {
+        let resolved = std::path::absolute(resolve_path(path, options.base.as_deref()))
+            .map_err(|e| invalid(format!("cannot resolve {path}: {e}")))?;
+        let text = std::fs::read_to_string(&resolved)
+            .map_err(|e| invalid(format!("cannot read {path}: {e}")))?;
+        let (source, _) = crate::file::load_state_at(&text, &resolved)
+            .map_err(|e| invalid(format!("{path}: {e}")))?;
+        Ok((source, text, resolved))
     }
 
     /// The design of a file to insert and the name its component takes

@@ -66,7 +66,7 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/update` (`mitcad-update`) | Rust | Release manifest, signatures, version selection; the `mitcad-release` tool. No network ([updates.md](updates.md)). |
 | `core/mcp` (`mitcad-mcp`) | Rust | MCP lifecycle, JSON-RPC envelopes, tool schemas, the command-reference resource and `model_reference`, the reference in sections (mitcad#714); the guides for agents (`core/mcp/guide/`, Agent Skills layout, behind `model_reference {"guide": …}` and `mitcad://guide/<id>`, mitcad#1508); headless stdio and live application profiles. No geometry dependency; its tests read the model API's permitted names ([mcp.md](mcp.md)). |
 | `core/preview` (`mitcad-preview`) | Rust | Preview images without a GPU or a display (mitcad#1486): `model_render`'s arguments, its camera (shared by every quality), a software rasterizer over the bodies' display meshes (with a section's caps and highlighted edges, mitcad#1487, and the overlay of an analysis' triangles over them, mitcad#1488) and a PNG writer; deterministic on one platform. The live server draws the same pictures through `Document::mcp_render`. The model builds the scene (`core/model/src/preview.rs`) ([mcp.md](mcp.md), Preview images); its line art as SVG (mitcad#1736, `format: "svg"`) is a drawing view's projection along the camera (`core/model/src/preview/lines.rs`). |
-| `core/cam` (`mitcad-cam`) | Rust | CAM for CNC milling (mitcad#1013, [cam.md](cam.md)): tools and the tool library, planar outlines of lines and arcs, toolpaths, the 2.5-axis operations (facing, contour with the tool radius compensation, offset pocketing with islands, drilling), the machine model with its keep-out zones and tool changers and the check of a program against it, and the post-processors (one `PostProcessor` trait; grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4, LinuxCNC, Makera Carvera and Carvera Air, Estlcam); turning on a 2-axis lathe in `turning/` (mitcad#1869: the lathe, turning tools, the revolved profile, facing, roughing, finishing, grooving, parting off, threading, the Fanuc turning dialect with G71/G70/G76 and the LinuxCNC one longhand (mitcad#2425), the program check, the turned section's simulation; live tools on the C axis in `turning/live.rs`, mitcad#2067: milling and drilling on the face and the diameter, polar and cylindrical interpolation; mitcad#2319: planes with the Y axis and tilted by a B head, the sub-spindle's hand-over, the whole program cut in 3D in `turning/solid.rs`; mitcad#2375: live tools on the sub-spindle with its own C axis, its speeds, travel and chuck in the lathe check; mitcad#2392: its body and moving zones in the lathe check and the simulation, a control that mirrors only Z on it; mitcad#2405: its own revolved profile, the turret's body against it, its outline and place per operation for Simulate; mitcad#2412: the turret's body against the main chuck and the fixed zones in `turning/turret.rs`, a body per station, the zones' Y on a lathe with a Y axis, the zones and the turret per operation for Simulate in `turning/drawn.rs`). No model, no OCCT; offsets by cavalier_contours. |
+| `core/cam` (`mitcad-cam`) | Rust | CAM for CNC milling (mitcad#1013, [cam.md](cam.md)): tools and the tool library, planar outlines of lines and arcs, toolpaths, the 2.5-axis operations (facing, contour with the tool radius compensation, offset pocketing with islands, drilling), the machine model with its keep-out zones and tool changers and the check of a program against it, including same-tool rapids between operations (mitcad#2701), and the post-processors (one `PostProcessor` trait; grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4, LinuxCNC, Makera Carvera and Carvera Air, Estlcam); turning on a 2-axis lathe in `turning/` (mitcad#1869: the lathe, turning tools, the revolved profile, facing, roughing, finishing, grooving, parting off, threading, the Fanuc turning dialect with G71/G70/G76 and the LinuxCNC one longhand (mitcad#2425), the program check, the turned section's simulation; live tools on the C axis in `turning/live.rs`, mitcad#2067: milling and drilling on the face and the diameter, polar and cylindrical interpolation; mitcad#2319: planes with the Y axis and tilted by a B head, the sub-spindle's hand-over, the whole program cut in 3D in `turning/solid.rs`; mitcad#2375: live tools on the sub-spindle with its own C axis, its speeds, travel and chuck in the lathe check; mitcad#2392: its body and moving zones in the lathe check and the simulation, a control that mirrors only Z on it; mitcad#2405: its own revolved profile, the turret's body against it, its outline and place per operation for Simulate; mitcad#2412: the turret's body against the main chuck and the fixed zones in `turning/turret.rs`, a body per station, the zones' Y on a lathe with a Y axis, the zones and the turret per operation for Simulate in `turning/drawn.rs`). No model, no OCCT; offsets by cavalier_contours. |
 | `core/subdiv` (`mitcad-subdiv`) | Rust | Forms (mitcad#1757): control cages, their edits, Catmull-Clark subdivision with creases and boundaries and the limit surface as bicubic patches, below the model (re-exported as `mitcad_model::subdiv`); no OCCT ([Forms](#forms-subdivision-surfaces)). |
 | `core/ffi` (`mitcad-ffi-bridges`), `core/cpp` | Rust, C++ | CXX bridges: the `Kernel` on OCCT, the document API for C++. An rlib (mitcad#792), so that Cargo starts it on its dependencies' metadata. |
 | `core/ffi-staticlib` (`mitcad-ffi`) | Rust | The static library the application links (CMake target `mitcad_ffi`): `mitcad-ffi-bridges` with every Rust library it uses, no code of its own ([README](../core/ffi-staticlib/README.md)). |
@@ -677,14 +677,39 @@ design in a project.
   `measure` query places two selections) until no box is nearer than the
   distance found, keeping each pair's result by the picks' key of the
   measurement objects; the app draws the line between the closest points
-  with Print Analysis' overlay. No kernel method of its own. Interference
+  with Print Analysis' overlay. No kernel method of its own.
+  Accessibility analyses (mitcad#2638,
+  `document/accessibility_analyses.rs`) are kept the same way with their
+  bodies, a direction or a plane (resolved at the marker as Draft
+  Analysis' pull and a section's plane), a tool radius and the obstacles
+  (every shown placement, or picked bodies and components); the faces are
+  classed in Rust (`core/model/src/accessibility.rs`, the
+  `accessibility_analysis` query) by rays, or with a tool radius balls
+  swept along the approach, tested through a bounding volume hierarchy
+  against the triangle meshes of the analysed bodies and of the obstacles
+  placed in the design. No kernel method of its own: the meshes
+  (`Kernel::triangle_mesh_faces`, `Kernel::triangle_mesh`) suffice; the
+  app draws the classes with Print Analysis' overlay. Interference
   checks (mitcad#2664) are kept the same way with their bodies (none:
   every body at the marker), but they are not drawn
   (`AnalysisDef::is_drawn`): never shown, leaving the shown analysis
   shown; the app runs one again when it is opened from the Analysis
   folder, through the `interference` query (the kernel's
   `interferences`), as Inspect › Interference runs it
-  (`CommandDef::keepsAnalysis`).
+  (`CommandDef::keepsAnalysis`). Thickness
+  analyses (mitcad#2639, `document/thickness_analysis.rs`) are kept the
+  same way with their bodies, a minimum, a maximum (left out: the
+  Plastic Rules' `min_thickness` and `max_thickness`, read from the
+  `plastic_rule` features before the marker) and a colour scale; the walls
+  are Print Analysis' thin-wall rays with every ray kept
+  (`print_analysis::thickness_map`: each triangle's shortest ray, and the
+  surface in pieces each with its wall, finer where a triangle's samples
+  differ), kept in the print cache per minimum so a new maximum casts no
+  ray; the `thickness_analysis` query and `model_render`'s
+  `thickness_analysis` overlay share them, and the app draws the pieces
+  in their colours with Print Analysis' overlay, its thin walls, two
+  markers and a hover that reads a piece's wall. No kernel method of its
+  own.
 - **Point clouds and Point Cloud Deviation** (mitcad#2240;
   `core/model/src/point_cloud_files.rs`,
   `core/model/src/document/point_clouds.rs`, `api/point_clouds.rs`): a
@@ -968,7 +993,9 @@ design in a project.
   definition state, not on the timeline, though features can create
   components. Occurrences belong to a component, so sub-assemblies are
   shared and world placements are paths from the root. One timeline;
-  occurrence moves on it are placement changes. A feature refers only to
+  occurrence moves on it are placement changes. Move/Copy stores a move
+  of a picked occurrence in its parent, which can also be an ancestor
+  of the active component (`MoveTarget.cpp`). A feature refers only to
   geometry of its own component, except joints (below) and a sketch's
   plane and projections, which may name another component's geometry
   through an `OccurrenceLink` (mitcad#100, `core/model/src/links.rs`):
@@ -1538,7 +1565,61 @@ design in a project.
   `through_length`) cuts the holes into the other part and joins what
   grows to the first, or cuts both parts and makes each loose piece a
   new body ([commands.md](../core/model-api/src/commands.md), "Wood
-  Joint"). Not the assembly joints of `features/joint.rs`.
+  Joint"). Not the assembly joints of `features/joint.rs`. The kinds whose
+  shapes do not lie on the end face (dovetails, cross lap, biscuit, miter
+  key, pocket hole, scarf) are prisms of their own in
+  `wood_joint/shapes.rs`: a profile across the end face or along it in a
+  frame of the face's axes, extruded along the face or across it, and
+  sorted into what joins the first part, what is cut from either part and
+  the loose pieces (a miter key trimmed to the parts by an intersection);
+  measurements come from `Kernel::segment_crossings` and bounding boxes.
+- **Shaft Spline** (mitcad#2646, `core/model/src/features/shaft_spline.rs`,
+  `shaft_spline/profile.rs`): no kernel method of its own. The standards'
+  sizes (ISO 4156, DIN 5480, ISO 14, ISO 286's deviations for the fit) and
+  the closed outline of named segments (involute flanks fitted as
+  B-splines with the gear profile's `fit`, circular root fillets solved
+  tangent to flank and root circle) are worked out in Rust; the face is
+  read as a seat (`seat.rs`: axis, end, diameter, hole), and Gear's
+  `gear_sweep` sweeps the outline (in a ring for a shaft) into the tool
+  the body is cut by, a run-out trimmed by a `primitive` cone. A mating
+  spline reads its mate's definition and values, as a meshed gear does
+  ([commands.md](../core/model-api/src/commands.md), "Shaft splines").
+- **Midsurface** (mitcad#2643, `core/model/src/features/midsurface.rs`,
+  `Kernel::midsurface`, `geometry/src/midsurface.cpp`): the geometry
+  finds the walls (lines into the material from points of each face,
+  the pairs checked as offsets or planes at a small angle and thinner
+  than they are wide), makes each wall's mid-surface, extends it through
+  the material that is no other wall's slab and splits all patches by
+  each other (OCCT's general fuse), keeping the pieces that hold part of
+  their own footprint. The patches' thicknesses travel with the result
+  (`Output::midsurface`, kept in the result store) to the
+  `midsurface_patches` query; faces left out are a warning whose places
+  are on the solid ([commands.md](../core/model-api/src/commands.md),
+  "Midsurface").
+- **Weld** (mitcad#2644, `core/model/src/features/weld.rs`): welds in the
+  3D model with no kernel method of their own. The joint edges are found
+  (or checked) with the kernel's queries: the first part's edges
+  (`edges`, `edge_geometry`) on the second part (`boundary_distances`
+  within 0.01 mm), the contact face by which of the edge's two faces has
+  the other part's material beyond it (`face_point_normal`,
+  `points_inside`), a tube's bore left out by a ray from the toe
+  (`segment_crossings`). Each kind's section (a fillet's triangle, a
+  groove's V, a stake weld's slab) is a sketch region in a frame square
+  to the edge at its start, extruded along a straight edge or revolved
+  about a circle's axis (`extrude_feature`, `revolve`); a spot is a
+  circle extruded across the faying face; a continuous fillet's convex
+  corners are its section revolved about the corner. The pieces are
+  united into one new body (a solid bead), or kept as the feature's
+  curves (a cosmetic bead: `FeatureDef::makes_curve`). A solid groove
+  weld cuts its preparation from both parts (`apply_tool`). Parts of other
+  components are read through `links`, their points and normals moved
+  between their coordinates and the weld's. The result's
+  `FeatureInputs::weld` (`WeldRuns`: the joint edges, the pieces, length,
+  section, filler volume, all around) is what the `welds` query
+  (`core/model-api/src/welds.rs`), the lists' `welds`, BUILD's Welds tab
+  and `propose_drawing_welds`' `from_model` read; welds are not kept in
+  the result store ([commands.md](../core/model-api/src/commands.md),
+  "Weld").
 - **Envelope** (mitcad#1271, `core/model/src/features/envelope.rs`,
   `features/envelope/wrap.rs`, `document/envelope.rs`): no kernel method
   of its own. The kernel tessellates the source (`Kernel::triangle_mesh`);
@@ -2403,7 +2484,10 @@ is the crate `core/sketch`, mitcad#780) is stored; its evaluation
 - **Entities:** point, line, circle, arc (centre/start/end, CCW), ellipse,
   elliptical arc, spline (fit or control points, degree, weights, knots; a
   fit point spline may be closed: periodic, C2 through its first point,
-  mitcad#783), text, projections (optionally linked). Flags `construction` and `fixed`.
+  mitcad#783; its fit points may have tangents of their own, Bezier-style
+  handles: `dC/ds` in the chord length, solved as a doubled knot (C1) at
+  an inner point and in place of the natural end condition at an end,
+  mitcad#2627, `mitcad_sketch::spline_tangents`), text, projections (optionally linked). Flags `construction` and `fixed`.
   Points are entities and curves refer to them, so a shared point is a
   real connection. An equation curve (mitcad#2237, `mitcad_sketch::equation`)
   is a fit point spline whose formulas of the design's parameters the
@@ -3989,6 +4073,10 @@ it and compares the two.
   (Preferences > Display, the user's settings), sent as the worker's
   first command; a device that is not there or fails hands over to the
   CPU, which renders the same scene and says why (`RenderDevices.cpp`).
+  If the Automatic choice's executable worker exits after its protocol
+  handshake, the application tries a new CPU worker once and shows a warning.
+  It sends the current camera, frame memory, environment and scene again so
+  the view renders without further input (mitcad#2686).
   The final render (Render Image, `mitcad-cli render`, mitcad#48)
   runs the same worker in a batch mode on a job file (scene, environment,
   camera, output settings): it writes the image file itself (PNG and
@@ -4039,8 +4127,8 @@ it and compares the two.
   dialogs, menus, sizes, colors, folders), whose `kComponentBrowserAbi`
   both sides check. CEF runs windowless, its loop pumped from Qt's, each
   page painted from its software buffer into a widget (`CefView`) that
-  forwards input; its GPU process draws WebGL on the GPU, or in software
-  (SwiftShader) where there is none (mitcad#1861, app/COMMANDS.md), and in software only from the next start after the GPU path failed, with the browser's WebGL, GPU and page errors in the feedback diagnostics through a property of the application object (mitcad#1906, `webbrowser/BrowserDiagnostics.hpp`); CEF is given the view in physical pixels at a scale of 1
+  forwards input; its helper processes run in Chromium's sandbox where the platform and the system give one (Linux: user namespaces or the setuid helper, decided before CEF starts; mitcad#2679, `webbrowser/BrowserSandbox.hpp`, docs/development.md), and a tutorial of another source than MitCad's own opens only there; its GPU process draws WebGL on the GPU, or in software
+  (SwiftShader) where there is none and CEF was started for Component from Web, never for a tutorial (mitcad#1861, mitcad#2679, app/COMMANDS.md), and in software only from the next start after the GPU path failed, with the browser's WebGL, GPU and page errors in the feedback diagnostics through a property of the application object (mitcad#1906, `webbrowser/BrowserDiagnostics.hpp`); CEF is given the view in physical pixels at a scale of 1
   and the page's zoom is the display's scale, as CEF paints windowless
   frames at 1 whatever it is told (mitcad#1657, app/COMMANDS.md). `ComponentBrowser` is a window of its own with
   one browsing profile for the application; its downloads go into
@@ -4444,6 +4532,8 @@ Sketch, Construct, Select, Material and the sheet rules); a place marked
 user's layer (a difference from the default kept in the settings) at the
 start and again only when the layout changes; the ribbon, both chromes'
 menu bars and the macOS frontend build from the layout held in memory.
+User-hidden groups remain in the layout for command lookup and customization.
+The ribbon omits their widgets when constructing the toolbar.
 `app.layout_coverage` checks it against the registered commands (app/
 COMMANDS.md, *The layout file*).
 
@@ -5158,7 +5248,10 @@ just made).
   elided in the middle by the rows' delegate, and the width dragged by the
   panel's edge and remembered (the card's grip,
   `GlassCard::setWidthAdjustable` with `FloatingLayout::setCardWidth`; the
-  dock's edge). The AppKit frontend presents the shared Projects panel through
+  dock's edge). Folders closed by hand or by Collapse All (mitcad#2619)
+  are kept per project and folder path in the settings
+  (`projects/ProjectFolds`), applied at each read and after a restart;
+  Collapse All changes only the view. The AppKit frontend presents the shared Projects panel through
   `NativeDialogs`, in a bounded native outline above Browser. Its header
   disclosure collapses the content; View > Projects controls whole-panel
   visibility. The native bridge must preserve the panel's workflow capabilities;
@@ -5272,7 +5365,7 @@ lock controller per window keeps the open design's lock:
 
 An optional MQTT broker tells the open projects at once about edit locks,
 requests for them, pushed versions and who has a design open (mitcad#89;
-commands and events: [commands.md](../core/model-api/src/commands.md#live-updates)).
+commands and events: [commands.md](../core/model-api/src/commands-2.md#live-updates)).
 It only speeds things up: a message makes the application poll git at
 once, and only the lock refs on the remote grant a lock.
 

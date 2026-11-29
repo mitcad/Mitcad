@@ -18,6 +18,7 @@ struct DatumCurve;
 struct DatumPointing;
 struct DatumFaceEntry;
 struct DatumEdgeEntry;
+struct DatumVertexEntry;
 
 DatumSurface datum_face_geometry(const geometry::Shape& shape, rust::Str face);
 DatumCurve datum_edge_geometry(const geometry::Shape& shape, rust::Str edge);
@@ -36,5 +37,7 @@ rust::Vec<DatumSurface> datum_recognised_face_geometries(const geometry::Shape& 
                                                          rust::Slice<const std::uint32_t> faces);
 rust::Vec<DatumCurve> datum_recognised_edge_geometries(const geometry::Shape& shape,
                                                        rust::Slice<const std::uint32_t> edges);
+// Every vertex's name (empty: unnamed) and point (mitcad#2677).
+rust::Vec<DatumVertexEntry> datum_vertex_points(const geometry::Shape& shape);
 
 } // namespace mitcad::bridge

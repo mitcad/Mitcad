@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# The French interface (mitcad#2651), MitCad started with --language fr:
+#   1. the tabs in French, and no group caption cut;
+#   2. the command search finds a command by its English name
+#      (Preferences, Préférences in French);
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in French (model_fr.ts) in plain words.
+# Run by tools/ui-language-test.sh (Linux) and
+# tools/ui-windows-language-test.ps1 (Windows).
+expect-ever '^Language: fr [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels Accueil Solide Surface 'Pièces en feuille' Construction 'Impression 3D' Laser CNC Gérer
+
+# 2. The English name in the command search.
+command tools.search
+focus-widget commandSearchInput
+type preferences
+expect-command-search preferences tools.preferences
+mark
+key Return
+expect-log '^Command search chose tools.preferences$'
+focus-dialog '^Préférences$'
+key Escape
+expect-dialog-gone '^Préférences$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in French, its
+#    plain words without the feature's id (mitcad#1612): "a feature does not
+#    exist" ("une fonction n'existe pas"; its apostrophe matched by ".").
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error une fonction n.existe pas$' 10

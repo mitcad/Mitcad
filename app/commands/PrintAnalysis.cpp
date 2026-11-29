@@ -633,6 +633,19 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
       overlay.legend.emplace_back(draftColors[c], words[c]);
     }
   }
+  // Accessibility Analysis (mitcad#2638): its faces by class in the draft
+  // classes' places and colors (accessible, not accessible, partly), the
+  // legend in the order the panel lists them.
+  const QJsonObject access = json.value(QStringLiteral("accessibility")).toObject();
+  if (!access.isEmpty()) {
+    overlay.accessibility = true;
+    flatten(access.value(QStringLiteral("accessible")), overlay.draft[0]);
+    flatten(access.value(QStringLiteral("inaccessible")), overlay.draft[1]);
+    flatten(access.value(QStringLiteral("partial")), overlay.draft[2]);
+    overlay.legend.emplace_back(draftColors[0], QObject::tr("Accessible"));
+    overlay.legend.emplace_back(draftColors[2], QObject::tr("Partly accessible"));
+    overlay.legend.emplace_back(draftColors[1], QObject::tr("Not accessible"));
+  }
   // Point Cloud Deviation (mitcad#2240): the measured points, each in its
   // colour on the diverging scale, the farthest marked, and the legend.
   const QJsonObject deviation = json.value(QStringLiteral("deviation")).toObject();
@@ -761,8 +774,18 @@ QString printOverlayLog(const PrintOverlay& overlay) {
                     .arg(overlay.narrowestLabel, plain(g[0]), plain(g[1]), plain(g[2]));
     }
   }
-  // Draft Analysis' classes (mitcad#2166), when it has any.
-  if (!overlay.draft[0].empty() || !overlay.draft[1].empty() || !overlay.draft[2].empty()) {
+  // Accessibility Analysis' faces (mitcad#2638), in the draft classes'
+  // places.
+  if (overlay.accessibility) {
+    marker += QStringLiteral(", accessibility %1 accessible %2, %3 partly %4, %5 not %6")
+                  .arg(static_cast<qulonglong>(overlay.draft[0].size() / 9))
+                  .arg(overlay.draftColors[0].name())
+                  .arg(static_cast<qulonglong>(overlay.draft[2].size() / 9))
+                  .arg(overlay.draftColors[2].name())
+                  .arg(static_cast<qulonglong>(overlay.draft[1].size() / 9))
+                  .arg(overlay.draftColors[1].name());
+  } else if (!overlay.draft[0].empty() || !overlay.draft[1].empty() || !overlay.draft[2].empty()) {
+    // Draft Analysis' classes (mitcad#2166), when it has any.
     marker += QStringLiteral(", draft %1 along %2, %3 under %4, %5 against %6")
                   .arg(static_cast<qulonglong>(overlay.draft[0].size() / 9))
                   .arg(overlay.draftColors[0].name())
@@ -786,7 +809,15 @@ QString printOverlayLog(const PrintOverlay& overlay) {
                   .arg(static_cast<qulonglong>(overlay.zebra[1].size() / 9))
                   .arg(overlay.zebraColors[1].name());
   }
-  if (!overlay.shaded.empty()) {
+  // Thickness Analysis' thickest wall and colored pieces (mitcad#2639).
+  if (overlay.thickest) {
+    const std::array<double, 3>& t = *overlay.thickest;
+    marker += QStringLiteral(", marker %1 at (%2, %3, %4)")
+                  .arg(overlay.thickestLabel, plain(t[0]), plain(t[1]), plain(t[2]));
+  }
+  if (!overlay.shaded.empty() && !overlay.thicknessValues.empty()) {
+    marker += QStringLiteral(", thickness %1 piece(s)").arg(static_cast<qulonglong>(overlay.shaded.size() / 9));
+  } else if (!overlay.shaded.empty()) {
     marker += QStringLiteral(", curvature %1 triangle(s)").arg(static_cast<qulonglong>(overlay.shaded.size() / 9));
   }
   if (!overlay.isoLines.empty()) {

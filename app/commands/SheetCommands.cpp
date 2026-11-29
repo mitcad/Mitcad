@@ -2379,26 +2379,100 @@ CommandDef sheetRefoldCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Sheet Cut
 
+namespace {
+
+// What Sheet Cut cuts with (mitcad#2675): sketch profiles through the
+// thickness, or a plane that trims the free ends of flat faces.
+const Choices kSheetCutTypes = {{QStringLiteral("profiles"), QStringLiteral("Profiles")},
+                                {QStringLiteral("plane"), QStringLiteral("To Plane")}};
+// Their labels for the catalogues: the panel translates them in the
+// context Choice (choiceLabel, framework/CommandPanel.cpp).
+[[maybe_unused]] constexpr const char* kSheetCutTypeLabels[] = {QT_TRANSLATE_NOOP("Choice", "Profiles"),
+                                                                QT_TRANSLATE_NOOP("Choice", "To Plane")};
+
+bool cutToPlane(const CommandState& state) {
+  return state.choice(QStringLiteral("cut_type")) == QStringLiteral("plane");
+}
+
+bool cutByProfiles(const CommandState& state) { return !cutToPlane(state); }
+
+// A Sheet Cut to a plane (mitcad#2675): the plane, the flat faces whose
+// free ends it trims, and the side kept (flip: the side the plane's
+// normal points to).
+Built buildPlaneCut(const CommandState& state, const CommandContext& context) {
+  Built result;
+  const Selection& faces = state.items(QStringLiteral("faces"));
+  if (faces.isEmpty() || state.items(QStringLiteral("plane")).isEmpty()) {
+    return Built::failure(QObject::tr("Select the plane and the flat faces to trim."), QStringLiteral("faces"));
+  }
+  const QString body = faces.first().owner;
+  QJsonArray panels;
+  for (const SelectionItem& item : faces) {
+    if (item.owner != body) {
+      return Built::failure(QObject::tr("Select flat faces of one sheet."), QStringLiteral("faces"));
+    }
+    const QJsonObject panel = pickedPanel(item, context, result, QStringLiteral("faces"));
+    if (!result.error.isEmpty()) {
+      return result;
+    }
+    if (!panels.contains(panel)) {
+      panels.append(panel);
+    }
+  }
+  result.def = {{QStringLiteral("type"), QStringLiteral("sheet_cut")},
+                {QStringLiteral("body"), body},
+                {QStringLiteral("mode"), QStringLiteral("plane")},
+                {QStringLiteral("plane"), state.items(QStringLiteral("plane")).first().reference()},
+                {QStringLiteral("panels"), panels}};
+  if (state.checked(QStringLiteral("flip"))) {
+    result.def.insert(QStringLiteral("flip"), true);
+  }
+  return result;
+}
+
+} // namespace
+
 CommandDef sheetCutCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("sheet.cut");
   def.name = QObject::tr("Sheet Cut");
   def.icon = QStringLiteral("sheet-cut");
-  def.tooltip = QObject::tr("Cuts sketch profiles through a sheet's thickness, also across bends");
-  def.keywords = {QStringLiteral("sheet metal"), QStringLiteral("hole"), QStringLiteral("cutout")};
+  def.tooltip = QObject::tr("Cuts profiles through a sheet's thickness, or trims flat faces to a plane");
+  def.keywords = {QStringLiteral("sheet metal"), QStringLiteral("hole"), QStringLiteral("cutout"),
+                  QStringLiteral("trim")};
   def.featureType = QStringLiteral("sheet_cut");
   def.inputs = {
-      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0),
+      choiceInput(QStringLiteral("cut_type"), QObject::tr("Type"), kSheetCutTypes, QStringLiteral("profiles"))
+          .withTooltip(QObject::tr("What cuts the sheet: sketch profiles, or a plane that trims flat faces square")),
+      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0)
+          .withVisible(cutByProfiles),
       selectionInput(QStringLiteral("stationary"), QObject::tr("Face"), SelectKind::Face, 1, 1)
           .withTooltip(QObject::tr("The flat face the sketch lies on"))
-          .withAccepts(isPanelFace),
+          .withAccepts(isPanelFace)
+          .withVisible(cutByProfiles),
       selectionInput(QStringLiteral("bends"), QObject::tr("Across Bends"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Bends to open for the cut, so that it runs on across them"))
-          .withAccepts(isBendFace),
+          .withAccepts(isBendFace)
+          .withVisible(cutByProfiles),
+      // To Plane (mitcad#2675).
+      selectionInput(QStringLiteral("plane"), QObject::tr("Plane"), kPlaneKinds, 1, 1)
+          .withTooltip(QObject::tr("The plane the faces are trimmed to"))
+          .withAccepts(isPlanar)
+          .withVisible(cutToPlane),
+      selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 1, 0)
+          .withTooltip(QObject::tr("Flat faces whose free ends are trimmed, such as flange walls"))
+          .withAccepts(isPanelFace)
+          .withVisible(cutToPlane),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
+          .withTooltip(QObject::tr("Off: removes what lies on the side the plane's normal points to"))
+          .withVisible(cutToPlane),
   };
   def.enabled = [&context] { return hasSheets(context); };
   def.init = [](CommandState& state, const CommandContext& model) { newestProfile(state, model); };
   def.build = [&context](const CommandState& state, const CommandContext&) {
+    if (cutToPlane(state)) {
+      return buildPlaneCut(state, context);
+    }
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
     // Profiles of several sketches are one cut (mitcad#209).
@@ -2421,8 +2495,20 @@ CommandDef sheetCutCommand(const CommandContext& context) {
                   {QStringLiteral("profiles"), refsOf(profiles)}};
     return result;
   };
-  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext&) {
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     const QString body = str(feature, "body");
+    if (str(feature, "mode") == QStringLiteral("plane")) {
+      state.setChoice(QStringLiteral("cut_type"), QStringLiteral("plane"));
+      state.setItems(QStringLiteral("plane"), {itemOf(feature.value(QStringLiteral("plane")), context)});
+      Selection faces;
+      for (const QJsonValue& panel : feature.value(QStringLiteral("panels")).toArray()) {
+        faces.append(panelFace(body, panel.toObject()));
+      }
+      state.setItems(QStringLiteral("faces"), faces);
+      state.setChecked(QStringLiteral("flip"), feature.value(QStringLiteral("flip")).toBool());
+      return;
+    }
+    state.setChoice(QStringLiteral("cut_type"), QStringLiteral("profiles"));
     state.setItems(QStringLiteral("profiles"), profilesOf(feature.value(QStringLiteral("profiles")).toArray()));
     state.setItems(QStringLiteral("stationary"), {panelFace(body, feature.value(QStringLiteral("stationary")).toObject())});
     Selection bends;
@@ -2432,6 +2518,11 @@ CommandDef sheetCutCommand(const CommandContext& context) {
     state.setItems(QStringLiteral("bends"), bends);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
+    if (cutToPlane(state)) {
+      return QStringLiteral("Added sheet cut to a plane of %1 face(s)%2")
+          .arg(state.items(QStringLiteral("faces")).size())
+          .arg(state.checked(QStringLiteral("flip")) ? QStringLiteral(" flipped") : QString());
+    }
     return QStringLiteral("Added sheet cut of %1 profile(s) across %2 bend(s)")
         .arg(state.items(QStringLiteral("profiles")).size())
         .arg(state.items(QStringLiteral("bends")).size());

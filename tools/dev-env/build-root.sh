@@ -49,11 +49,13 @@ usage() {
 
 # The tools the build, check-all and the tests use beyond
 # install-packages.sh (an Ubuntu desktop has them); the core fonts for the
-# sketch texts of imported designs.
+# sketch texts of imported designs; the Chinese, Japanese and Korean glyphs
+# of the Simplified Chinese interface (mitcad#2650) and of names in those
+# scripts.
 BUILD_EXTRAS=(
   ca-certificates locales systemd dbus jq file openssl xz-utils zstd bc lsof patch
   x11-xkb-utils xauth fonts-dejavu-core fonts-liberation fonts-noto-core
-  ttf-mscorefonts-installer
+  ttf-mscorefonts-installer fonts-noto-cjk
 )
 # What an Ubuntu 24.04 desktop has that Mitcad's AppImage uses (glibc,
 # libstdc++, X11/xcb, OpenGL with GLVND's libOpenGL, EGL, Wayland's client
@@ -61,7 +63,7 @@ BUILD_EXTRAS=(
 # GLib, fonts; each package is on the 24.04 desktop image's manifest),
 # and Xvfb, xdotool and xwininfo to start it on a hidden display.
 PLAIN_PACKAGES=(
-  ca-certificates locales xvfb xauth xdotool x11-utils fonts-dejavu-core
+  ca-certificates locales xvfb xauth xdotool x11-utils fonts-dejavu-core fonts-noto-cjk
   libgl1 libopengl0 libegl1 libglx-mesa0 libgl1-mesa-dri libfontconfig1 libfreetype6 libdbus-1-3
   libglib2.0-0t64 libx11-6 libx11-xcb1 libxext6 libxrender1 libxi6 libsm6 libice6
   libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0

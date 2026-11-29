@@ -18,7 +18,10 @@ in design coordinates. Then:
   unknown), and every sketch and construction feature copied into the
   components of other documents is shown or hidden as in its document's
   own import (`light_bulbs.copies_differ`): before, the copies showed every
-  sketch a document hides;
+  sketch a document hides; every document's construction features have the
+  file's light bulb too, and the saved design shows no more of them than
+  the file does (mitcad#2704: the planes the import makes to carry sketches
+  are hidden);
 - placements: each solid of the STEP file has a body of the import of its
   volume (within 1 %) whose centre of mass lies within TOLERANCE of the
   solid's: the occurrences are where the file places them. The solids
@@ -29,7 +32,9 @@ in design coordinates. Then:
 - joints (mitcad#2530): the top design's joints that do not come in as
   joints (kept as as-built joints or left out) are counted (at most
   TOP_NOT_JOINTS_AT_MOST), and the joints that come in as joints over the
-  design and its documents (each once, at least JOINTS_AT_LEAST);
+  design and its documents (each once, at least JOINTS_AT_LEAST), and the
+  joints that fail on recompute because neither side can move (the
+  timeline the import prints; at most STILL_JOINTS_AT_MOST, mitcad#2706);
 - the import's time per document, printed for the record;
 - the progress total (mitcad#2635): the items mitcad-cli import-f3d
   --count-items counts before the import (the application's progress
@@ -55,6 +60,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -81,8 +87,19 @@ VOLUME = 0.01  # relative volume difference of a body taken for a solid
 # volume; the 44 left are under the two wheel assemblies (20), one board's
 # swapped package bodies (18), the geared motors' planetary gears (4) and
 # two connectors (2). mitcad#2556 links the board's history blobs to their
-# own components (the swapped bodies): 26 expected, to be set to the
-# bundle's run.)
+# own components (the swapped bodies): 26 expected. 27.11.2026, measured in
+# the check of bundle-dev-180 (with mitcad#2556; recounted from its saved
+# report and bodies, mitcad#2597): 26, 3508 placed; the two wheel
+# assemblies (20), the geared motors' sun gears (2) and input gears (2) and
+# two connectors (2). mitcad#2597 places the levels the other documents'
+# own positions move off their stored places (the wheels' tyres and
+# bearings now 6.000 mm above the STEP export with the rest of the axle
+# groups, where the file itself stores them). Placing the grounded levels
+# the top design's paths put elsewhere (the sun gears, the wheels' hubs)
+# gave 24 in the bundle-dev-181 and -183 checks but broke two joints of
+# the wheel assembly document (93 joints) and was taken back: 26 expected,
+# the wheel assemblies (20), the sun gears (2), the input gears (2) and the
+# connectors (2).)
 MISPLACED_AT_MOST = 26
 # Without mitcad#2492's documents: 33 before mitcad#2493's decoder fixes,
 # 16 in its first run (the board holes' flat bottoms and the derive of one
@@ -104,10 +121,26 @@ MISPLACED_AT_MOST = 26
 # component mirror and a circular pattern of faces (the derived context
 # read). The gear ring's extrusion is read since the sketch regions take
 # the designs' resolution (mitcad#2557): 9 expected, to be lowered to the
-# bundle's run.
-FALLBACKS_AT_MOST = 10
+# bundle's run. Measured in the package reports of the bundle-dev-179 and
+# -180 checks (dev with mitcad#2557 and mitcad#2573, mitcad#2599): 8, the
+# same with four threads and with
+# one: the base's rectangular pattern (its chamfer), path pattern, mirror
+# and Fillet8, a two-face delete, an electronics board item, a component
+# mirror and a circular pattern of faces. The gear ring's third extrusion
+# and the one-face offset read.
+FALLBACKS_AT_MOST = 8
 # Sketches whose light bulb the decoder does not read (sketch class 12).
 UNKNOWN_BULBS_AT_MOST = 0
+# Construction features whose light bulb the decoder does not read: 11
+# before mitcad#2704, all the package's construction planes (plane class
+# 0, laid out without the newer class's flag before the name).
+UNKNOWN_CONSTRUCTION_BULBS_AT_MOST = 0
+# The construction features the design shows (mitcad#2704): the planes
+# whose file light bulb is on, one in each of five documents (the bytes of
+# the 11 planes read 5 on, 6 off). 42 before: every one of the documents'
+# 14 planes in the design (the documents placed twice copy theirs) and the
+# 28 fixed planes the import made for copies of the gear sketches.
+SHOWN_PLANES_AT_MOST = 5
 # The top design's joints that do not come in as joints (kept as as-built
 # joints or left out). 31 before mitcad#2530, all kept as as-built joints:
 # none of its joints (class version 5) had its sides read. With them read,
@@ -120,14 +153,31 @@ UNKNOWN_BULBS_AT_MOST = 0
 # 8893f3948 (mitcad#2556): 1, Assemble5, whose side one is a part of the
 # first wheel assembly's second side assembly, which the position the top
 # design's paths give it puts at the design's origin (136.6 mm from side
-# two); Assemble6 and Assemble52 come in as joints.
+# two); Assemble6 and Assemble52 come in as joints. The same in the check
+# of bundle-dev-180, -181 and -183 (mitcad#2597). The design's path to that
+# side part puts it where the STEP export has it, but the side part is
+# grounded in its own document and stays where its side assembly puts it
+# (a grounded level inside a copy is not moved: its document's own joints
+# would carry the levels joined to it along).
 TOP_NOT_JOINTS_AT_MOST = 1
 # The joints that come in as joints, the top design's and each document's
 # once: 36 before mitcad#2530 (2 of the top design); with the top design's
 # 28 more at least, and the joints of the documents whose sides (class
 # version 5) or motions (states of class version 4) were not read before.
-# Measured at dev 8893f3948 (mitcad#2556): 95 (32 of the top design).
+# Measured at dev 8893f3948 (mitcad#2556): 95 (32 of the top design); the
+# same in the check of bundle-dev-180. In the bundle-dev-181 and -183
+# checks 93: the wheel assembly document's Assemble5 and Assemble6 kept as
+# as-built joints, as the wheel's grounded hub, placed where that
+# document's paths put it, carried the wheel's bearings along by the
+# wheel's own joints (mitcad#2597; grounded levels are not moved again).
 JOINTS_AT_LEAST = 95
+# The joints that fail on recompute because neither side can move. 8 at
+# 0.76.0 and dev b2e5ed15 (mitcad#2706): four as-built joints in each
+# planetary gear set, between gears, rings and sun gears the planetary
+# assembly grounds and frees again by its ground items; the import read
+# every ground item as grounding its occurrence, so both ends were grounded
+# and stayed apart where the top design's paths placed one of them.
+STILL_JOINTS_AT_MOST = 0
 
 
 def content_id(path):
@@ -205,6 +255,19 @@ def replayed_items(report):
         designs += 1
         todo.extend(entry.get("references", []))
     return items, designs
+
+
+def shown_construction(path):
+    """The construction planes, axes and points of a saved design whose
+    light bulb is on (no `"visible": false`), as `name (component)`."""
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    names = {c.get("uid"): c.get("name") for c in doc.get("components", [])}
+    return sorted(f"{f.get('name')} ({names.get(f.get('component'), 'root')})"
+                  for f in doc.get("features", [])
+                  if f.get("type") in ("construction_plane", "construction_axis",
+                                       "construction_point")
+                  and f.get("visible", True) is not False)
 
 
 def compare_designs(path, reference_path):
@@ -309,6 +372,7 @@ def main():
     with open(os.path.join(work, "import-output.txt"), "w", encoding="utf-8") as f:
         f.write(out)
         f.write(err)
+    import_text = out + err
     if status != 0:
         print(f"FAIL the import failed ({status}):\n{(out + err)[-4000:]}")
         return 1
@@ -371,6 +435,26 @@ def main():
              f"otherwise than in their documents")
     if not bulbs.get("copied"):
         fail("no sketch or construction feature was copied into a component of another document")
+    # Construction planes (mitcad#2704): every document's have the file's
+    # light bulb, and the design shows only those the file shows; the
+    # planes the import makes to carry sketches are hidden.
+    unknown = [f"{d.get('name')}: {d['light_bulbs']['construction_bulbs_unknown']} of "
+               f"{d['light_bulbs']['construction_bulbs']} construction features"
+               for d in documents.values()
+               if (d.get("light_bulbs") or {}).get("construction_bulbs_unknown")]
+    unknown_construction = sum((d.get("light_bulbs") or {}).get("construction_bulbs_unknown", 0)
+                               for d in documents.values())
+    carriers = sum((d.get("light_bulbs") or {}).get("carrier_planes", 0)
+                   for d in documents.values()) + bulbs.get("carrier_planes", 0)
+    print(f"note {unknown_construction} construction features whose light bulb the import did "
+          f"not read; {carriers} planes made to carry sketches")
+    if unknown_construction > UNKNOWN_CONSTRUCTION_BULBS_AT_MOST:
+        fail(f"construction features whose light bulb the import did not read, more than "
+             f"{UNKNOWN_CONSTRUCTION_BULBS_AT_MOST}", unknown)
+    shown = shown_construction(saved)
+    print(f"note {len(shown)} construction features shown: {', '.join(shown)}")
+    if len(shown) > SHOWN_PLANES_AT_MOST:
+        fail(f"construction features shown, more than the file's {SHOWN_PLANES_AT_MOST}", shown)
 
     # Fallbacks, each document once.
     fallbacks = [f"(top design) {i.get('name')}: {i.get('note')}" for i in report.get("items", [])
@@ -413,6 +497,23 @@ def main():
     if as_joints < JOINTS_AT_LEAST:
         fail(f"{as_joints} joints of the package come in as joints, fewer than "
              f"{JOINTS_AT_LEAST}")
+
+    # The design's joints that fail on recompute (its timeline as the
+    # import prints it), and of them those that fail because neither side
+    # can move (mitcad#2706).
+    if "Timeline (marker" not in import_text:
+        fail("the import printed no timeline to read the joints' recompute from")
+    failed = [line.strip() for line in import_text.splitlines()
+              if re.match(r"^\s+F\d+ .* \((joint|as_built_joint)\): error: ", line)]
+    still = [line for line in failed if "neither side can move" in line]
+    print(f"note {len(failed)} joints fail on recompute, {len(still)} of them because neither "
+          f"side can move")
+    if options.diagnose:
+        for line in failed:
+            print(f"     {line}")
+    if len(still) > STILL_JOINTS_AT_MOST:
+        fail(f"joints that fail on recompute because neither side can move, more than "
+             f"{STILL_JOINTS_AT_MOST}", still)
 
     # Placements against the STEP file's solids.
     reference = os.path.join(work, "reference.mitcad")

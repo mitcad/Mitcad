@@ -364,10 +364,12 @@ function Test-Programs([string]$Install) {
   if ($licenseFiles.Count -gt 0) { Pass "$($licenseFiles.Count) vcpkg licence texts" } else { Fail 'no vcpkg licence texts' }
   # The interface languages (mitcad#1460): the catalogue of each language of
   # app\translations\languages.txt in bin\translations, Qt's own for
-  # Finnish, and never the tests' pseudo-language.
+  # Finnish, Italian, Japanese, Simplified Chinese, Ukrainian, Brazilian
+  # Portuguese, Spanish, German and French.
+  # The pseudo-language is only for tests.
   $languages = @(Get-Content (Join-Path $PSScriptRoot '..\app\translations\languages.txt') |
     ForEach-Object { ($_ -replace '#.*', '').Trim() } | Where-Object { $_ } | ForEach-Object { ($_ -split '\s+')[0] })
-  foreach ($file in @($languages | ForEach-Object { "translations\mitcad_$_.qm" }) + 'translations\qtbase_fi.qm') {
+  foreach ($file in @($languages | ForEach-Object { "translations\mitcad_$_.qm" }) + @('translations\qtbase_fi.qm', 'translations\qtbase_it.qm', 'translations\qtbase_ja.qm', 'translations\qtbase_zh_CN.qm', 'translations\qtbase_uk.qm', 'translations\qtbase_pt_BR.qm', 'translations\qtbase_es.qm', 'translations\qtbase_de.qm', 'translations\qtbase_fr.qm')) {
     if (Test-Path (Join-Path $bin $file)) { Pass "bin\$file" } else { Fail "bin\$file is missing" }
   }
   if (Test-Path (Join-Path $bin 'translations\mitcad_xx.qm')) { Fail 'the tests'' pseudo-language is installed' }

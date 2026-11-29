@@ -26,6 +26,10 @@ export MITCAD_BROWSER_COMPONENTS_DIR=$MITCAD_TEST_WORK/components
 export MITCAD_REMEMBER_PANEL_VALUES=0 MITCAD_LOG_TYPED_TEXT=1
 # The web browser component the build made (no download).
 export MITCAD_BROWSER_COMPONENT_DIR=$4
+# The test's sources are not MitCad's public repository, and the macOS
+# helpers have no sandbox yet (mitcad#2679): their tutorials open in this
+# test run all the same.
+export MITCAD_TEST_UNSANDBOXED_TUTORIALS=1
 UI_TIMEOUT=300
 MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/tutorials.mitcad-ui MITCAD_TEST_STEP_MS=100 \
   ui_run_app tutorials --ui=qt --no-native-dialogs --no-recovery --no-mcp

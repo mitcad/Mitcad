@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MIT
-# The Finnish interface walked (mitcad#1473), MitCad started with
-# --language fi and MITCAD_LOG_UNTRANSLATED=1: every menu filled, the
-# Browser's context menus on a design with a body and a sketch, then every
-# command opened and closed again; in a sketch, the sketch commands.
-# tools/ui-language-walk-test.sh reads the "Untranslated:" and "Fallback:"
+# An interface language walked (mitcad#1473; a parameter since German,
+# mitcad#2653), MitCad started with --language <code> and
+# MITCAD_LOG_UNTRANSLATED=1: every menu filled, the Browser's context menus
+# on a design with a body and a sketch, then every command opened and closed
+# again; in a sketch, the sketch commands. tools/ui-language-walk-lib.sh
+# (each language's tools/ui-language-walk-<code>-test.sh) checks the language's code and reads the "Untranslated:" and "Fallback:"
 # lines this logs.
-expect-ever '^Language: fi [(]--language[)]$' 30
+expect-ever '^Language: [a-zA-Z_]+ [(]--language[)]$' 30
 wait-idle
 
 # The menus.
@@ -22,7 +23,13 @@ wait-idle
 
 # Every command but those that end the design, the window or the app, undo
 # its body, or leave it (a folder, a page, a remote).
-walk-commands '.' '^(file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|sketch[.]|drawing[.])'
+walk-commands '.' '^(file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|view[.]rendered$|sketch[.]|drawing[.])'
+wait-idle
+
+# Rendered is a toggle. Visit it and restore the raster view before the
+# sketch edits, which would otherwise keep queuing new rendered previews.
+walk-commands '^view[.]rendered$'
+walk-commands '^view[.]rendered$'
 wait-idle
 
 # The sketch commands, in a sketch on the XY plane, but those that leave it

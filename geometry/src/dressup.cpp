@@ -41,6 +41,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeHalfSpace.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
 #include <BRep_Builder.hxx>
@@ -87,6 +88,7 @@
 #include <gp_Mat.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Sphere.hxx>
 #include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 
@@ -4711,6 +4713,42 @@ gp_Pnt middle_of(const TopoDS_Edge& edge) {
   return curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
 }
 
+// The material past a chain's end at `at` against a spherical end face
+// `sphere` of `solid` (mitcad#2699, GitHub mitcad/Mitcad#803: the valley
+// between two domes of a three-lobed body running into the third dome at
+// the point where the three meet): where the face's material lies inside
+// the sphere and the edge leaves it outward (`off`, a point of the edge
+// just off the end), the ball within the box of half-side `reach` round
+// the end. Taken off, the faces beside the edge end on the ball's surface
+// across the whole section of the dressup, and the dressup ends on that
+// surface as on an end plane; the ball's material put back cuts off what
+// of the dressup runs into the dome. Null where the material lies outside
+// the sphere (a dish), the edge runs into the ball or the box and the ball
+// cannot be intersected.
+TopoDS_Shape ball_past(const TopoDS_Shape& solid, const gp_Sphere& sphere, const gp_Pnt& at, const gp_Pnt& off,
+                       double reach, double tolerance) {
+  const gp_Pnt& centre = sphere.Location();
+  const double radius = sphere.Radius();
+  if (!(radius > 10.0 * tolerance) || at.Distance(centre) <= tolerance || off.Distance(centre) - radius <= 1.0e-9) {
+    return TopoDS_Shape();
+  }
+  const gp_Dir in(gp_Vec(at, centre));
+  // (The material inside the sphere: just inside it at the end, the body.)
+  const gp_Pnt inside = at.Translated(gp_Vec(in) * std::max(1.0e-3 * radius, 100.0 * tolerance));
+  if (BRepClass3d_SolidClassifier(solid, inside, tolerance).State() != TopAbs_IN) {
+    return TopoDS_Shape();
+  }
+  const TopoDS_Shape box = BRepPrimAPI_MakeBox(gp_Pnt(at.X() - reach, at.Y() - reach, at.Z() - reach),
+                                               gp_Pnt(at.X() + reach, at.Y() + reach, at.Z() + reach))
+                               .Shape();
+  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(centre, radius).Shape();
+  BRepAlgoAPI_Common within(box, ball);
+  if (!within.IsDone() || within.HasErrors() || within.Shape().IsNull()) {
+    return TopoDS_Shape();
+  }
+  return within.Shape();
+}
+
 // A dressup of the selected edges (`owner`) whose chain ends against a
 // planar face that does not reach across the dressup's section there
 // (GitHub #353, mitcad#1819: a shelf standing out from a bore's wall, flush
@@ -4729,7 +4767,10 @@ gp_Pnt middle_of(const TopoDS_Edge& edge) {
 // material is put back less the region the dressup took away continued past
 // the plane (removal_continued, mitcad#2330): its walls run on through it. A chain end counts where one face at it
 // beside the edge's own two is a plane, and the material past it touches
-// no selected edge but at that end. Null where there is no such end or the
+// no selected edge but at that end; also where that face is a dome's, the
+// material past it the ball (ball_past, mitcad#2699:
+// a valley between two domes rounded up to the point where it runs into a
+// third). Null where there is no such end or the
 // result is not one valid closed solid holding a face of the dressup
 // (`generated`, its faces' names' start); never throws but for cancelling.
 template <class Build>
@@ -4797,16 +4838,36 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
         }
         const TopoDS_Face& end_face = input.face(at_end.front());
         const BRepAdaptor_Surface surface(end_face, false);
+        const gp_Pnt at = BRep_Tool::Pnt(vertex);
+        // (A point of the edge just off the end: the side the edge leaves
+        // the end face to.)
+        const bool at_first = vertex.IsSame(TopExp::FirstVertex(edge));
+        const gp_Pnt off = curve.Value(at_first ? first + 1.0e-3 * (last - first) : last - 1.0e-3 * (last - first));
+        if (surface.GetType() == GeomAbs_Sphere) {
+          // A dome's face (mitcad#2699): the material past it the ball,
+          // near the end (ball_past), where it touches the picked edges at
+          // the end only. The dressup never goes on through it.
+          const TopoDS_Shape ball =
+              ball_past(solid, surface.Sphere(), at, off, extent * contact + 10.0 * tolerance, tolerance);
+          if (ball.IsNull()) {
+            continue;
+          }
+          BRepExtrema_DistShapeShape near_ball(ball, picked);
+          bool clear_of_ball = near_ball.IsDone();
+          for (int i = 1; clear_of_ball && i <= near_ball.NbSolution(); ++i) {
+            clear_of_ball =
+                near_ball.Value() > tolerance || near_ball.PointOnShape2(i).Distance(at) <= 10.0 * tolerance;
+          }
+          if (clear_of_ball) {
+            pasts.push_back(ball);
+          }
+          continue;
+        }
         if (surface.GetType() != GeomAbs_Plane) {
           continue;
         }
         const gp_Pln plane = surface.Plane();
-        const gp_Pnt at = BRep_Tool::Pnt(vertex);
         const gp_Dir normal = plane.Axis().Direction();
-        // (A point of the edge just off the end: the side the edge leaves
-        // the plane to.)
-        const bool at_first = vertex.IsSame(TopExp::FirstVertex(edge));
-        const gp_Pnt off = curve.Value(at_first ? first + 1.0e-3 * (last - first) : last - 1.0e-3 * (last - first));
         const double side = gp_Vec(at, off).Dot(gp_Vec(normal));
         if (std::abs(side) <= 1.0e-9) {
           continue;

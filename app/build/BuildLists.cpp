@@ -505,10 +505,70 @@ QVector<ListTable> sheetMetalTables(const QJsonObject& answer) {
   return {sheets};
 }
 
+QVector<ListTable> weldsTables(const QJsonArray& welds) {
+  if (welds.isEmpty()) {
+    return {};
+  }
+  ListTable table{QObject::tr("Welds"),
+                  {QObject::tr("Weld"), QObject::tr("Type"), QObject::tr("Parts"), QObject::tr("Side"),
+                   QObject::tr("Bead"), QObject::tr("Size (mm)"), QObject::tr("Welds"), QObject::tr("Length (mm)"),
+                   QObject::tr("Volume (mm³)"), QObject::tr("Mass (kg)"), QObject::tr("Process"),
+                   QObject::tr("Not built")},
+                  {}};
+  table.nameColumn = 0;
+  const auto number = [](const QJsonValue& value, int decimals) {
+    return value.isDouble() ? QString::number(value.toDouble(), 'f', decimals) : QString();
+  };
+  // The model's keys in words.
+  const QHash<QString, QString> words{{QStringLiteral("fillet"), QObject::tr("Fillet")},
+                                      {QStringLiteral("groove"), QObject::tr("Groove")},
+                                      {QStringLiteral("spot"), QObject::tr("Spot")},
+                                      {QStringLiteral("stake"), QObject::tr("Stake")},
+                                      {QStringLiteral("arrow"), QObject::tr("Arrow side")},
+                                      {QStringLiteral("other"), QObject::tr("Other side")},
+                                      {QStringLiteral("both"), QObject::tr("Both sides")},
+                                      {QStringLiteral("solid"), QObject::tr("Solid")},
+                                      {QStringLiteral("cosmetic"), QObject::tr("Cosmetic")}};
+  double length = 0.0;
+  double volume = 0.0;
+  double mass = 0.0;
+  for (const QJsonValue& value : welds) {
+    const QJsonObject row = value.toObject();
+    const bool built = text(row, "status") == QStringLiteral("ok");
+    QStringList parts;
+    for (const QJsonValue& part : row.value(QStringLiteral("parts")).toArray()) {
+      parts << part.toString();
+    }
+    // A spot weld counts its spots, the others their welds.
+    const QJsonValue count =
+        text(row, "kind") == QStringLiteral("spot") ? row.value(QStringLiteral("spots")) : row.value(QStringLiteral("welds"));
+    QString problem;
+    if (!built) {
+      problem = row.contains(QStringLiteral("error")) ? text(row, "error") : QObject::tr("Suppressed or rolled back");
+    }
+    table.rows.append({text(row, "name"), words.value(text(row, "kind"), text(row, "kind")),
+                       parts.join(QStringLiteral(" / ")), words.value(text(row, "side"), text(row, "side")),
+                       words.value(text(row, "bead"), text(row, "bead")), number(row.value(QStringLiteral("size")), 1),
+                       built ? countText(count) : QString(), built ? number(row.value(QStringLiteral("length")), 1) : QString(),
+                       built ? number(row.value(QStringLiteral("volume")), 0) : QString(),
+                       built ? massText(row.value(QStringLiteral("mass"))) : QString(), text(row, "process"), problem});
+    if (built) {
+      length += row.value(QStringLiteral("length")).toDouble();
+      volume += row.value(QStringLiteral("volume")).toDouble();
+      mass += row.value(QStringLiteral("mass")).toDouble();
+    }
+  }
+  table.rows.append({QObject::tr("Total"), QString(), QString(), QString(), QString(), QString(), QString(),
+                     QString::number(length, 'f', 1), QString::number(volume, 'f', 0), QString::number(mass, 'f', 3),
+                     QString(), QString()});
+  return {table};
+}
+
 BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent)
     : QDialog(parent), m_model(model), m_design(design) {
-  setWindowTitle(page == Page::CutList ? tr("Cut List")
+  setWindowTitle(page == Page::CutList      ? tr("Cut List")
                  : page == Page::SheetMetal ? tr("Sheet Metal")
+                 : page == Page::Welds      ? tr("Welds")
                                             : tr("Bill of Materials"));
   resize(980, 600);
   auto* layout = new QVBoxLayout(this);
@@ -640,7 +700,20 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   toSheet->addWidget(m_sheetNote, 1);
   sheet->addLayout(toSheet);
   m_tabs->addTab(sheetPage, tr("Sheet Metal"));
-  m_tabs->setCurrentIndex(page == Page::CutList ? 0 : page == Page::SheetMetal ? 2 : 1);
+  // The Welds list (mitcad#2644): the design's welds with their lengths
+  // and masses, and their totals.
+  auto* weldsPage = new QWidget;
+  auto* weldsLayout = new QVBoxLayout(weldsPage);
+  m_weldsTable = newTable(QStringLiteral("buildWeldsList"));
+  weldsLayout->addWidget(m_weldsTable, 1);
+  m_weldsTotal = new QLabel;
+  m_weldsTotal->setObjectName(QStringLiteral("buildWeldsTotal"));
+  weldsLayout->addWidget(m_weldsTotal);
+  m_tabs->addTab(weldsPage, tr("Welds"));
+  m_tabs->setCurrentIndex(page == Page::CutList      ? 0
+                          : page == Page::SheetMetal ? 2
+                          : page == Page::Welds      ? 3
+                                                     : 1);
 
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
   auto* copy = buttons->addButton(tr("Copy as &CSV"), QDialogButtonBox::ActionRole);
@@ -713,7 +786,8 @@ void BuildListsDialog::load() {
   QJsonObject parts;
   try {
     cut = m_model.queryObject({{QStringLiteral("query"), QStringLiteral("build_cut_list")},
-                               {QStringLiteral("kerf"), m_kerf->value()}});
+                               {QStringLiteral("kerf"), m_kerf->value()},
+                               {QStringLiteral("welds"), true}});
   } catch (const std::exception& error) {
     qWarning().noquote() << QStringLiteral("Cut list not read: %1").arg(errorText(error));
   }
@@ -758,6 +832,26 @@ void BuildListsDialog::load() {
   m_parts = partsListTables(parts, cut, keys);
   m_sheets = sheetMetalTables(sheets);
   fill(m_sheetTable, m_sheets.first());
+  // The welds (mitcad#2644), as the cut list's answer carries them.
+  const QJsonArray welds = cut.value(QStringLiteral("welds")).toArray();
+  m_welds = weldsTables(welds);
+  fill(m_weldsTable, m_welds.isEmpty() ? ListTable{} : m_welds.first());
+  if (m_welds.isEmpty()) {
+    m_weldsTotal->setText(tr("The design has no welds."));
+  } else {
+    const QStringList& total = m_welds.first().rows.last();
+    m_weldsTotal->setText(tr("%n weld(s): %1 mm long, %2 kg of filler", nullptr, static_cast<int>(welds.size()))
+                              .arg(total.value(7), total.value(9)));
+  }
+  if (!m_welds.isEmpty()) {
+    for (const QStringList& row : std::as_const(m_welds.first().rows)) {
+      qInfo().noquote() << QStringLiteral("Welds row: %1: %2, %3, %4 mm, %5 weld(s), %6 mm, %7 kg%8")
+                               .arg(row.value(0), row.value(1), row.value(4), row.value(5), row.value(6),
+                                    row.value(7), row.value(9),
+                                    row.value(11).isEmpty() ? QString() : QStringLiteral(": ") + row.value(11));
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Welds list: %1 weld(s)").arg(welds.size());
   for (int i = 0; i < m_cut.size() && i < m_cutTables.size(); ++i) {
     fill(m_cutTables[i], m_cut[i]);
   }
@@ -909,13 +1003,27 @@ void BuildListsDialog::logLayout() {
 }
 
 QVector<ListTable> BuildListsDialog::shownTables() const {
+  // The cut list and the Bill of Materials carry the welds' table after
+  // their own when the design has welds (mitcad#2644).
   switch (m_tabs->currentIndex()) {
   case 0:
-    return m_cut;
+    return m_cut + m_welds;
   case 2:
     return m_sheets;
+  case 3: {
+    if (!m_welds.isEmpty()) {
+      return m_welds;
+    }
+    // No welds: the table's heading alone.
+    ListTable none;
+    none.heading = tr("Welds");
+    none.columns.append(tr("Weld"));
+    QVector<ListTable> tables;
+    tables.append(none);
+    return tables;
+  }
   default:
-    return m_parts;
+    return m_parts + m_welds;
   }
 }
 
@@ -925,6 +1033,8 @@ QString BuildListsDialog::shownTitle() const {
     return tr("Cut List");
   case 2:
     return tr("Sheet Metal");
+  case 3:
+    return tr("Welds");
   default:
     return tr("Bill of Materials");
   }
@@ -1086,7 +1196,10 @@ bool BuildListsDialog::saveList(const QString& caption, const QString& extension
 
 void BuildListsDialog::savePdf() {
   const int tab = m_tabs->currentIndex();
-  const QString what = tab == 0 ? tr("cut list") : tab == 2 ? tr("sheet metal list") : tr("bill of materials");
+  const QString what = tab == 0   ? tr("cut list")
+                       : tab == 2 ? tr("sheet metal list")
+                       : tab == 3 ? tr("welds")
+                                  : tr("bill of materials");
   const QString name = m_design.isEmpty() ? tr("Untitled") : m_design;
   // The Export group's folder (mitcad#498), else the design's, else Documents.
   const auto* host = dynamic_cast<const DocumentHost*>(parentWidget());
@@ -1098,6 +1211,7 @@ void BuildListsDialog::savePdf() {
                                 .filePath(QStringLiteral("%1 %2.pdf").arg(QFileInfo(name).completeBaseName(), what));
   const QString caption = tab == 0   ? tr("Save Cut List as PDF")
                           : tab == 2 ? tr("Save Sheet Metal List as PDF")
+                          : tab == 3 ? tr("Save Welds as PDF")
                                      : tr("Save Bill of Materials as PDF");
   const QString path = dialogSaveFileName(this, caption, suggested, tr("PDF documents (*.pdf)"));
   if (path.isEmpty()) {

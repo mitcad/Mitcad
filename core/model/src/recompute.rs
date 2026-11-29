@@ -380,6 +380,8 @@ pub struct Output<S> {
     /// The pieces a Split Body made before it kept some, also when it
     /// failed (mitcad#2504): the panel's dots.
     pub piece_choices: Vec<crate::features::split_body::PieceChoice>,
+    /// A Midsurface's patches with their walls' thicknesses (mitcad#2643).
+    pub midsurface: Vec<crate::kernel::MidsurfacePatch>,
 }
 
 pub struct FeatureResult<S> {
@@ -2433,6 +2435,21 @@ fn log_timing() -> bool {
     })
 }
 
+/// One whole line on standard error, written at once (mitcad#2673).
+/// `eprintln!` writes its pieces one by one (standard error is not
+/// buffered), so a line the application wrote from another thread at the
+/// same time (a drag proxy's, while a preview evaluated here) landed in the
+/// middle of this one, and both lines were broken in the log. (A log, as
+/// `eprintln!`: the translations' message scan passes its text by.)
+macro_rules! stderr_line {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let mut text = format!($($arg)*);
+        text.push('\n');
+        let _ = std::io::stderr().lock().write_all(text.as_bytes());
+    }};
+}
+
 fn evaluate<K: Kernel>(
     kernel: &K,
     entry: &FeatureEntry,
@@ -2442,7 +2459,7 @@ fn evaluate<K: Kernel>(
     let params = env.params;
     let start = Instant::now();
     if log_timing() {
-        eprintln!("Timing evaluate {} {}: started", entry.uid, entry.name);
+        stderr_line!("Timing evaluate {} {}: started", entry.uid, entry.name);
     }
     let mut ctx = EvalContext::new(kernel, entry.uid, env);
     crate::sheet::footprint(&entry.def, &mut ctx);
@@ -2456,7 +2473,7 @@ fn evaluate<K: Kernel>(
     // Where a recompute's or a preview's time goes, by feature
     // (mitcad#2444), with MITCAD_LOG_TIMING.
     if log_timing() {
-        eprintln!(
+        stderr_line!(
             "Timing evaluate {} {}: {:.2} ms",
             entry.uid,
             entry.name,
@@ -2481,6 +2498,8 @@ fn evaluate<K: Kernel>(
     // A Split Body's pieces before it kept some, also of one that kept
     // none (mitcad#2504).
     let piece_choices = std::mem::take(&mut ctx.piece_choices);
+    // A Midsurface's patches (mitcad#2643).
+    let midsurface = std::mem::take(&mut ctx.midsurface);
     let version = output_version(entry.uid, def_fp, &reads, params);
     let output = match result {
         Ok(produced) => Output {
@@ -2545,6 +2564,7 @@ fn evaluate<K: Kernel>(
             drawn: produced.drawn,
             machined: produced.machined,
             piece_choices,
+            midsurface,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -2592,6 +2612,7 @@ fn evaluate<K: Kernel>(
             machined: Vec::new(),
             // The pieces it found, none of which it could keep (mitcad#2504).
             piece_choices,
+            midsurface: Vec::new(),
         },
     };
     Arc::new(output)

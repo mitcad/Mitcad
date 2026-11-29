@@ -11,6 +11,7 @@
 #include <optional>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
@@ -76,13 +77,12 @@ bool hasProfileFace(const CommandState& state) {
 // The starts the profiles take: a body face's extrusion starts at the face
 // or an offset from it (mitcad#2033).
 Choices startChoices(const CommandState& state) {
-  if (!hasProfileFace(state)) {
-    return kStarts;
-  }
+  const bool onFace = hasProfileFace(state);
   Choices offered;
-  for (const auto& start : kStarts) {
-    if (start.first != QStringLiteral("object")) {
-      offered.append(start);
+  for (const auto& [value, label] : kStarts) {
+    if (!onFace || value != QStringLiteral("object")) {
+      const QByteArray source = label.toUtf8();
+      offered.append({value, QCoreApplication::translate("Choice", source.constData())});
     }
   }
   return offered;
@@ -167,24 +167,38 @@ bool boundsNoProfile(const SelectionItem& item, const CommandContext& context) {
 // open curve, or one selected before the command): Type becomes Thin
 // Extrude, and Profiles keep the curves alone, since walls follow curves
 // or profiles, not both (an automatic profile or a face picked before is
-// left out).
-void thinForCurves(CommandState& state) {
-  if (state.choice(QStringLiteral("type")) == QStringLiteral("thin")) {
-    return;
-  }
+// left out). With Type set to Thin Extrude first, the first curve clicked
+// (`picked`) leaves them out the same way (mitcad#2594): before, the
+// automatic profile stayed beside it, so that a curve of another sketch
+// built nothing ("Select items of one sketch") and one of the same sketch
+// walled the profile too. A profile clicked after a curve stays.
+void thinForCurves(CommandState& state, const SelectionItem* picked) {
   Selection& profiles = state.items(QStringLiteral("profiles"));
   const auto isCurve = [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; };
-  if (std::none_of(profiles.begin(), profiles.end(), isCurve)) {
+  const auto curves = std::count_if(profiles.begin(), profiles.end(), isCurve);
+  if (curves == 0) {
+    return;
+  }
+  const bool thin = state.choice(QStringLiteral("type")) == QStringLiteral("thin");
+  if (thin && (picked == nullptr || !isCurve(*picked) || curves != 1 ||
+               std::find(profiles.begin(), profiles.end(), *picked) == profiles.end())) {
     return;
   }
   const auto others = std::count_if(profiles.begin(), profiles.end(),
                                     [&isCurve](const SelectionItem& item) { return !isCurve(item); });
+  if (thin && others == 0) {
+    return;
+  }
   profiles.erase(std::remove_if(profiles.begin(), profiles.end(),
                                 [&isCurve](const SelectionItem& item) { return !isCurve(item); }),
                  profiles.end());
-  state.setChoice(QStringLiteral("type"), QStringLiteral("thin"));
   const QString leftOut =
       others > 0 ? QStringLiteral(" (%1 other picks left out)").arg(static_cast<qlonglong>(others)) : QString();
+  if (thin) {
+    qDebug().noquote() << QStringLiteral("Extrude Profiles: sketch curve taken alone%1").arg(leftOut);
+    return;
+  }
+  state.setChoice(QStringLiteral("type"), QStringLiteral("thin"));
   qDebug().noquote() << QStringLiteral("Extrude Profiles: open sketch curve taken, Type set to Thin Extrude%1")
                             .arg(leftOut);
 }
@@ -421,16 +435,17 @@ CommandDef extrudeCommand(const CommandContext& context) {
       // A whole sketch picked on its Browser row or timeline cell is its
       // outline set's unused regions (mitcad#2194, ProfilePicks).
       // With Type Extrude, a click on an open sketch curve sets Thin
-      // Extrude and takes the curve (mitcad#2594, thinForCurves).
+      // Extrude and takes the curve; the first curve clicked leaves out
+      // the profiles held (mitcad#2594, thinForCurves).
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"),
                      SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Sketch, 1, 0)
           .withTooltip(QObject::tr("Profiles or one planar face; for a thin extrusion, sketch curves instead"))
           .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::Face || isPlanar(item); })
           .withoutMeshes()
           .withOnPick(
-              [](const SelectionItem&, CommandState& state, const CommandContext& model) {
+              [](const SelectionItem& picked, CommandState& state, const CommandContext& model) {
                 expandWholeSketches(state, model);
-                thinForCurves(state);
+                thinForCurves(state, &picked);
               },
               false)
           .withMissingText(crossingNote)
@@ -602,7 +617,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
   def.init = [](CommandState& state, const CommandContext& model) {
     // Open sketch curves selected before the command: walls along them
     // (mitcad#2594).
-    thinForCurves(state);
+    thinForCurves(state, nullptr);
     newestOutline(state, model);
     // What the view hides now (mitcad#475): targets hidden there start
     // unchecked when the previews find them. Editing a cut keeps its stored

@@ -1345,6 +1345,12 @@ fi
 # rows follow the ctest step's.
 bg_join lint
 
+# Each UI test within UI_TIMEOUT; each language's walk is a test of its own
+# (ui-language-walk-<code>), so the limit applies to each language.
+run_ui_script() {
+  timeout -k 30 "$UI_TIMEOUT" bash "tools/ui-$1-test.sh"
+}
+
 # run_ui name: one UI test, with its exit status and time in <log>.status.
 # The logs of a run that failed (the test's, and the application's that a
 # failed test keeps, ui_keep_log) are kept as ui-<name>.failed.log and
@@ -1359,7 +1365,7 @@ run_ui() {
     done
   fi
   start=$(now_us)
-  MITCAD_UI_LOG_DIR=$LOGS timeout -k 30 "$UI_TIMEOUT" bash "tools/ui-$1-test.sh" > "$LOGS/ui-$1.log" 2>&1 9>&-
+  MITCAD_UI_LOG_DIR=$LOGS run_ui_script "$1" > "$LOGS/ui-$1.log" 2>&1 9>&-
   status=$?
   echo "$status $(seconds_since "$start")" > "$LOGS/ui-$1.status"
 }
@@ -1450,8 +1456,8 @@ reap_ui() {
   if [ "$crashed" = 1 ]; then
     echo "   ui-$name crashed: once more under gdb (ui-$name.gdb.log)"
     mkdir -p "$LOGS/ui-$name.gdb"
-    UI_GDB=1 MITCAD_UI_LOG_DIR=$LOGS/ui-$name.gdb timeout -k 30 "$UI_TIMEOUT" \
-      bash "tools/ui-$name-test.sh" > "$LOGS/ui-$name.gdb.log" 2>&1 9>&-
+    UI_GDB=1 MITCAD_UI_LOG_DIR=$LOGS/ui-$name.gdb run_ui_script "$name" \
+      > "$LOGS/ui-$name.gdb.log" 2>&1 9>&-
   fi
   if [ "${result%-again}" = ok ] && [ "$BUILT" = 1 ] && [ "$UI_LAYOUT_FINGERPRINT" != unknown ]; then
     mkdir -p "$UI_PASSED"

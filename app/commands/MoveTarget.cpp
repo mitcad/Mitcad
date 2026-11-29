@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The component a Move/Copy of components works in (mitcad#2302): see
-// MoveTarget.hpp.
+// The component a Move/Copy of components works in: see MoveTarget.hpp.
 #include "MoveTarget.hpp"
 
 #include <functional>
@@ -37,6 +36,16 @@ QString firstOccurrenceOf(const QJsonArray& tree, const QString& component) {
     return QString();
   };
   return find(tree, QString());
+}
+
+bool hasAncestorComponent(const QJsonArray& tree, QString path, const QString& component) {
+  while (!path.isEmpty()) {
+    path = parentPathOf(path);
+    if (componentAtPath(tree, path) == component) {
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace
@@ -99,23 +108,15 @@ MoveTarget moveTargetOf(const QStringList& paths, const QString& home, const QJs
     if (path.isEmpty()) {
       continue;
     }
-    const QStringList steps = path.split(QLatin1Char('/'));
-    const QString parentPath = parentPathOf(path);
-    const QString parent = componentAtPath(tree, parentPath);
-    // Placed directly in `home`, or deeper on a path through it, or not
-    // under it at all (the model's refusal).
     QString component = home;
     QString framePath;
-    if (parent == home) {
-      framePath = parentPath;
-    } else {
-      for (qsizetype i = 0; i + 1 < steps.size(); ++i) {
-        const QString above = steps.mid(0, i).join(QLatin1Char('/'));
-        if (componentAtPath(tree, above) == home) {
-          component = parent;
-          framePath = parentPath;
-          break;
-        }
+    if (!occurrenceNodeAt(tree, path).isEmpty()) {
+      const QString parentPath = parentPathOf(path);
+      const QJsonObject parentNode = occurrenceNodeAt(tree, parentPath);
+      const QJsonArray children = parentPath.isEmpty() ? tree : parentNode.value(QStringLiteral("children")).toArray();
+      if (hasAncestorComponent(tree, path, home) || !firstOccurrenceOf(children, home).isEmpty()) {
+        component = parentPath.isEmpty() ? kRootComponent : parentNode.value(QStringLiteral("component")).toString();
+        framePath = parentPath;
       }
     }
     if (first) {

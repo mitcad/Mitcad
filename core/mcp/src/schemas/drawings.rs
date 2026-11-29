@@ -612,12 +612,14 @@ fn drawings(name: &str) -> Option<Value> {
                 "view": view(),
                 "members": ids("The members (BUILD parts) by their components; every joint the view shows when left out"),
                 "picks": {"type": "array", "items": {"type": "object"}, "description": "Instead of members or with them: picks on the view (as an annotation's), each the member its body is of"},
-                "weld": described("The weld each new proposal gets (sizes, tail); a fillet on the arrow side when left out", "Weld symbols on drawing views")
+                "weld": described("The weld each new proposal gets (sizes, tail); a fillet on the arrow side when left out", "Weld symbols on drawing views"),
+                "from_model": {"type": "boolean", "description": "The symbols of the model's Weld features instead of BUILD's joints (mitcad#2644): each built weld whose first part the view shows, as its definition gives it; picks limit them to the welds of the parts picked; members and weld are refused"}
             },
             "required": ["drawing", "view"],
             "examples": [{"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1},
                          {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "members": ["C2", "C3"],
-                          "weld": {"arrow_side": {"symbol": "fillet", "size": 4}, "tail": "135"}}]
+                          "weld": {"arrow_side": {"symbol": "fillet", "size": 4}, "tail": "135"}},
+                         {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "from_model": true}]
         }),
         _ => return None,
     };

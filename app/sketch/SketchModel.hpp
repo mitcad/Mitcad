@@ -36,6 +36,21 @@ struct PointData {
   QString axis;             // "x" or "y": the far end of an axis line (mitcad#500)
 };
 
+// A fit point's tangent handle of a fit point spline (mitcad#2627), as
+// the model's sketch query lists them: where the point is, the tips before
+// and after it (an open spline's ends have one), whether the point has a
+// tangent of its own, and what a drag of a tip changes: "free" (direction
+// and length), "length" (a tangency holds the direction), "held" (a
+// smooth join holds it: no drag).
+struct SplineHandle {
+  QString point;
+  V2 at;
+  std::optional<V2> before;
+  std::optional<V2> after;
+  bool own = false;
+  QString drag;
+};
+
 struct CurveData {
   QString id;   // c4
   QString type; // line, circle, arc, ellipse, elliptical_arc, spline, fitted_spline, conic
@@ -59,6 +74,8 @@ struct CurveData {
   // "x" or "y": the line that stands for a sketch axis (mitcad#500), which
   // the overlay draws across the view instead.
   QString axis;
+  // A fit point spline's tangent handles, one per fit point (mitcad#2627).
+  std::vector<SplineHandle> handles;
 
   bool isLine() const { return type == QStringLiteral("line"); }
   bool isCircle() const { return type == QStringLiteral("circle"); }
@@ -317,7 +334,7 @@ public:
   // name): the text they belong to, for a letter and its counter alike
   // (the `sketch` query's regions with a `text`, mitcad#1369).
   QHash<QString, QString> regionTexts;
-  // The regions Convert to Sketch Geometry takes, by region key
+  // The regions Convert to Unlinked Sketch Geometry takes, by region key
   // (mitcad#2051): with projected curves on their boundaries (`projected`)
   // or bounded by the supporting face's edges (`face_bounded`).
   QStringList convertibleRegions;

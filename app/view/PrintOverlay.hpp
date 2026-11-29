@@ -60,6 +60,12 @@ private:
   occ::handle<AIS_InteractiveObject> m_marker; // the thinnest point's card
   occ::handle<AIS_InteractiveObject> m_gapMarker; // the smallest narrow gap's card
   occ::handle<AIS_InteractiveObject> m_legend; // the legend's card
+  // Thickness Analysis' thickest wall (mitcad#2639): its card, point,
+  // label and color.
+  occ::handle<AIS_InteractiveObject> m_thickMarker;
+  std::optional<gp_Pnt> m_thickPoint;
+  QString m_thickLabel;
+  QColor m_thickColor;
   bool m_shown = false;
   std::optional<gp_Pnt> m_point; // the thinnest point, in the design
   QString m_label;

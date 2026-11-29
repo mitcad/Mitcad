@@ -77,6 +77,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.equation_curve",
     "sketch.edit_equation_curve",
     "sketch.set_profile_boundary",
+    "sketch.set_spline_tangent",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -437,7 +438,8 @@ fn planar(name: &str) -> Option<Value> {
                 "points": {"type": "array", "minItems": 2, "items": point("A point"), "description": "Its points in order"},
                 "degree": {"type": "integer", "minimum": 1, "description": "A B-spline by these control points; left out: a cubic through them"},
                 "closed": flag(false, "Fit points only: closed and smooth through the first point"),
-                "construction": flag(false, "A construction spline")
+                "construction": flag(false, "A construction spline"),
+                "tangents": {"type": "array", "items": {"anyOf": [{"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, {"type": "null"}]}, "description": "Fit points only: each point's own tangent [dx, dy] (dC/ds in the chord length, 1 about the speed of an automatic one), or null for an automatic one"}
             },
             "required": ["sketch", "points"],
             "examples": [{"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 0], [10, 5], ["w", 0]]}]
@@ -1067,6 +1069,21 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {"sketch": sketch(), "curves": ids("The outline's curves (c<n>)"), "boundary": flag(true, "They bound profiles")},
             "required": ["sketch", "curves"],
             "examples": [{"cmd": "sketch.set_profile_boundary", "sketch": "F3", "curves": ["c12", "c14"]}]
+        }),
+        // A fit point spline's tangent handle (mitcad#2627).
+        "sketch.set_spline_tangent" => json!({
+            "description": "The tangent of a fit point of a spline through fit points: its own tangent (direction and length, dC/ds in the chord length: 1 is about the speed of an automatic tangent), the tip of its handle dragged to a place (the tip is a third of the neighbouring stretch's chord along the tangent), or automatic again. The point stays; an inner point's two sides stay aligned. At an end a tangency holds, only the length changes; an end a smooth join holds is refused. The sketch query lists each fit point spline's handles.",
+            "properties": {
+                "sketch": sketch(),
+                "curve": id("The fit point spline (c<n>)"),
+                "point": id("Its fit point (p<n>)"),
+                "tangent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "Its own tangent [dx, dy]: dC/ds in the chord length"},
+                "to": position("Where the handle's tip is dragged to"),
+                "side": {"type": "string", "enum": ["before", "after"], "default": "after", "description": "With to: the tip before the point or after it"},
+                "automatic": flag(false, "The tangent automatic again")
+            },
+            "required": ["sketch", "curve", "point"],
+            "examples": [{"cmd": "sketch.set_spline_tangent", "sketch": "F1", "curve": "c3", "point": "p2", "to": [12, 8]}]
         }),
         _ => return None,
     };

@@ -112,6 +112,9 @@ public:
   void closeBrowser();
   // The GPU path failed this run (CefEngine, mitcad#1906): gpuFailed().
   void gpuFailedNotice() { emit gpuFailed(); }
+  // The page found WebGL off in a run without software WebGL (CefEngine,
+  // mitcad#2679): softwareWebglMissing().
+  void softwareWebglMissingNotice() { emit softwareWebglMissing(); }
 
   // Where a download goes: its full path, or empty to refuse it. Called
   // with the file's suggested name and the address.
@@ -133,6 +136,9 @@ signals:
   // WebGL failed on the GPU this run: it is drawn in software from the next
   // start of MitCad (mitcad#1906).
   void gpuFailed();
+  // WebGL is off and this run's CEF, started for a tutorial, draws none in
+  // software: a restart of MitCad brings it (mitcad#2679).
+  void softwareWebglMissing();
   // state: a DownloadState.
   void downloadUpdated(quint32 id, qint64 received, qint64 total, int state, const QString& path,
                        const QString& reason);
@@ -249,6 +255,22 @@ private:
   QString m_bridgeFolder;
   CefRefPtr<CefMessageRouterBrowserSide> m_router;
   std::unique_ptr<cef::BridgeHandler> m_bridge;
+  // The bridge's calls waiting for what the page logged before them: the
+  // page's console lines and its calls reach MitCad by different ways, so a
+  // call is answered once a line MitCad's script logs on the page's console
+  // after the call (kBridgeCallMarker) is back, which comes after the
+  // page's own earlier lines (a page that logs and then leaves the tutorial
+  // keeps its line in the log); after a second at the latest.
+  struct PendingBridgeCall {
+    std::uint64_t id = 0;
+    QString request;
+    std::function<void(bool ok, const QString& text)> reply;
+  };
+  void queueBridgeCall(const QString& request, const std::function<void(bool ok, const QString& text)>& reply);
+  // Answers the waiting calls up to `id`, in their order.
+  void answerBridgeCalls(std::uint64_t id);
+  std::deque<PendingBridgeCall> m_pendingCalls;
+  std::uint64_t m_lastCallId = 0;
   CefRefPtr<CefBrowser> m_browser;
   bool m_creating = false;
   QUrl m_pending; // loaded once the browser exists

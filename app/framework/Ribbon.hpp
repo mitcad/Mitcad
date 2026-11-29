@@ -338,8 +338,8 @@ public:
   // (in a submenu as "Pattern › Rectangular Pattern"), each with a check
   // box, ticked when the command has a button on the toolbar (its own in
   // the layout, a submenu's split button, or the user's pin); OK keeps the
-  // changes in the user's layer ("Customize Toolbar SOLID: solid.sweep on,
-  // solid.hole off"). Reset Toolbar: the tab's changes and pins dropped
+  // group visibility and button changes in the user's layer. Reset Toolbar:
+  // the tab's changes and pins dropped
   // ("Toolbar reset: SOLID").
   void customizeToolbar(const QString& tab);
   void resetToolbar(const QString& tab);

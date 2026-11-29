@@ -60,7 +60,7 @@ between entities: a shared point is a join; an explicit `Coincident` works too.
 | Ellipse | centre, major-axis end point, minor radius | 5 |
 | Elliptical arc | ellipse + start/end points, each tied to the ellipse by an internal parameter | 7 |
 | B-spline | control points; degree, knots, weights fixed (default: clamped uniform, non-rational) | 2 per control point |
-| Fitted spline | fit points; cubic, internal control points, interpolation at fixed chord-length parameters; natural or free ends, or closed (periodic at both ends, mitcad#783: the curve runs back to the first fit point with equal first and second derivatives at both ends of its clamped knots) | 2 per fit point (+2 per free end) |
+| Fitted spline | fit points; cubic, internal control points, interpolation at fixed chord-length parameters; natural or free ends, or closed (periodic at both ends, mitcad#783: the curve runs back to the first fit point with equal first and second derivatives at both ends of its clamped knots); fit points' own tangents (`add_fitted_spline_with_tangents`, mitcad#2627: `C'(t)` held at the point, an inner point's knot doubled so the curve is C1 there; at an end a tangency holds, only the tangent's length, at a smooth end none) | 2 per fit point (+2 per free end, +2 per inner own tangent) |
 
 Internal unknowns (curve parameters of point-on-curve and spline tangency,
 hidden control points of fitted splines) are balanced by their equations, so

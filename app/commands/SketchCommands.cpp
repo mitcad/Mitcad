@@ -38,6 +38,36 @@
 #include "PatternOptions.hpp"
 #include "SketchConstraintKeys.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kSketchCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Sharp"),
+    QT_TRANSLATE_NOOP("Choice", "Round"),
+    QT_TRANSLATE_NOOP("Choice", "Equal Distance"),
+    QT_TRANSLATE_NOOP("Choice", "Distance and Distance"),
+    QT_TRANSLATE_NOOP("Choice", "Distance and Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Tangent"),
+    QT_TRANSLATE_NOOP("Choice", "Curvature"),
+    QT_TRANSLATE_NOOP("Choice", "Translate"),
+    QT_TRANSLATE_NOOP("Choice", "Rotate"),
+    QT_TRANSLATE_NOOP("Choice", "Point to Point"),
+    QT_TRANSLATE_NOOP("Choice", "Scale with Geometry"),
+    QT_TRANSLATE_NOOP("Choice", "Keep Values"),
+    QT_TRANSLATE_NOOP("Choice", "Explicit: y(x)"),
+    QT_TRANSLATE_NOOP("Choice", "Parametric: x(t), y(t)"),
+    QT_TRANSLATE_NOOP("Choice", "Polar: r(t)"),
+    QT_TRANSLATE_NOOP("Choice", "Plain number"),
+    QT_TRANSLATE_NOOP("Choice", "Length"),
+    QT_TRANSLATE_NOOP("Choice", "Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Left"),
+    QT_TRANSLATE_NOOP("Choice", "Center"),
+    QT_TRANSLATE_NOOP("Choice", "Right"),
+    QT_TRANSLATE_NOOP("Choice", "Baseline"),
+    QT_TRANSLATE_NOOP("Choice", "Top"),
+    QT_TRANSLATE_NOOP("Choice", "Middle"),
+    QT_TRANSLATE_NOOP("Choice", "Bottom"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -103,8 +133,8 @@ QJsonObject base(SketchController& c, const char* command) {
 // arc about the source's corner at each outer corner of lines and arcs
 // (Round, mitcad#1786).
 InputDef offsetCornersInput() {
-  const QVector<QPair<QString, QString>> corners = {{QStringLiteral("sharp"), QObject::tr("Sharp")},
-                                                    {QStringLiteral("round"), QObject::tr("Round")}};
+  const QVector<QPair<QString, QString>> corners = {{QStringLiteral("sharp"), QStringLiteral("Sharp")},
+                                                    {QStringLiteral("round"), QStringLiteral("Round")}};
   return choiceInput(QStringLiteral("corners"), QObject::tr("Corners"), corners, QStringLiteral("sharp"))
       .withTooltip(QObject::tr("Round: an arc about each outer corner, as far from it as the offset"));
 }
@@ -769,17 +799,20 @@ void addProjectAgain(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
-// Convert to Sketch Geometry (mitcad#257): the selected projected curves and
-// points become ordinary free sketch geometry that no longer follows its
-// source, at once, as one undo step. Enabled while the selection holds
-// projected geometry (SketchController::selectionHasProjected); also in the
-// context menu of projected geometry.
+// Convert to Unlinked Sketch Geometry (mitcad#257; named so since
+// mitcad#2689, GitHub mitcad/Mitcad#797, so that the label says the link
+// goes): the selected projected curves and points, a profile's projected
+// outline and an offset's curves become ordinary free sketch geometry that
+// no longer follows its source, at once, as one undo step. Enabled while the
+// selection holds projected geometry (SketchController::selectionHasProjected);
+// also in the context menu of projected geometry. The sketch item list
+// (SketchItemList::describeStep) names its step with the same words.
 void addConvertProjected(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.convert_projected", QObject::tr("Convert to Sketch Geometry"),
+  CommandDef def = sketchCommand("sketch.convert_projected", QObject::tr("Convert to Unlinked Sketch Geometry"),
                                  "convert-projected", CommandDef::Kind::Action);
   def.run = [&c] { c.convertProjected(); };
   def.enabled = [&c] { return c.selectionHasProjected(); };
-  def.tooltip = QObject::tr("Turns the selected projected geometry into ordinary sketch geometry");
+  def.tooltip = QObject::tr("Makes the selected linked geometry editable; it stops following its source");
   def.keywords = {QStringLiteral("projected"), QStringLiteral("unlink"), QStringLiteral("reference"),
                   QStringLiteral("convert")};
   registry.add(def);
@@ -934,9 +967,9 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
   def.sketchCommand = true;
   def.tooltip = QObject::tr("Bevels the corner of two lines");
   const QVector<QPair<QString, QString>> types = {
-      {QStringLiteral("equal_distance"), QObject::tr("Equal Distance")},
-      {QStringLiteral("two_distances"), QObject::tr("Distance and Distance")},
-      {QStringLiteral("distance_angle"), QObject::tr("Distance and Angle")}};
+      {QStringLiteral("equal_distance"), QStringLiteral("Equal Distance")},
+      {QStringLiteral("two_distances"), QStringLiteral("Distance and Distance")},
+      {QStringLiteral("distance_angle"), QStringLiteral("Distance and Angle")}};
   def.inputs = {
       selectionInput(QStringLiteral("a"), QObject::tr("First Line"), SelectKind::SketchCurve, 1, 1)
           .withAccepts(linesOf(c)),
@@ -1031,8 +1064,8 @@ void addBlendCurve(CommandRegistry& registry, SketchController& c) {
         })
         .withTooltip(QObject::tr("Pick the curve near the end to join"));
   };
-  const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QObject::tr("Tangent")},
-                                                       {QStringLiteral("curvature"), QObject::tr("Curvature")}};
+  const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QStringLiteral("Tangent")},
+                                                       {QStringLiteral("curvature"), QStringLiteral("Curvature")}};
   def.inputs = {
       curveInput("curve1", QObject::tr("Curve 1")),
       curveInput("curve2", QObject::tr("Curve 2")),
@@ -1154,9 +1187,9 @@ void addMove(CommandRegistry& registry, SketchController& c) {
   def.sketchCommand = true;
   def.shortcut = QKeySequence(Qt::Key_M);
   def.tooltip = QObject::tr("Moves or copies sketch geometry and texts; a move keeps its constraints");
-  const QVector<QPair<QString, QString>> types = {{QStringLiteral("translate"), QObject::tr("Translate")},
-                                                   {QStringLiteral("rotate"), QObject::tr("Rotate")},
-                                                   {QStringLiteral("point_to_point"), QObject::tr("Point to Point")}};
+  const QVector<QPair<QString, QString>> types = {{QStringLiteral("translate"), QStringLiteral("Translate")},
+                                                   {QStringLiteral("rotate"), QStringLiteral("Rotate")},
+                                                   {QStringLiteral("point_to_point"), QStringLiteral("Point to Point")}};
   const auto typeIs = [](const char* type) {
     const QString wanted = QString::fromLatin1(type);
     return [wanted](const CommandState& s) {
@@ -1357,8 +1390,8 @@ void addScale(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("Scales sketch geometry and texts about a base point");
   def.keywords = {QStringLiteral("resize"), QStringLiteral("enlarge"), QStringLiteral("shrink")};
   const QVector<QPair<QString, QString>> dimensionChoices = {
-      {QStringLiteral("scale"), QObject::tr("Scale with Geometry")},
-      {QStringLiteral("keep"), QObject::tr("Keep Values")}};
+      {QStringLiteral("scale"), QStringLiteral("Scale with Geometry")},
+      {QStringLiteral("keep"), QStringLiteral("Keep Values")}};
   InputDef basePoint = selectionInput(QStringLiteral("center"), QObject::tr("Base Point"), SelectKind::SketchPoint, 0, 1)
                            .withAccepts([&c](const SelectionItem& item) {
                              return item.owner == c.uid() &&
@@ -1913,12 +1946,12 @@ std::function<bool(const CommandState&)> equationRangeIs(const char* suffix) {
 // Construction.
 QVector<InputDef> equationInputs() {
   const QVector<QPair<QString, QString>> modes = {
-      {QStringLiteral("explicit"), QObject::tr("Explicit: y(x)")},
-      {QStringLiteral("parametric"), QObject::tr("Parametric: x(t), y(t)")},
-      {QStringLiteral("polar"), QObject::tr("Polar: r(t)")}};
-  const QVector<QPair<QString, QString>> units = {{QStringLiteral("none"), QObject::tr("Plain number")},
-                                                  {QStringLiteral("length"), QObject::tr("Length")},
-                                                  {QStringLiteral("angle"), QObject::tr("Angle")}};
+      {QStringLiteral("explicit"), QStringLiteral("Explicit: y(x)")},
+      {QStringLiteral("parametric"), QStringLiteral("Parametric: x(t), y(t)")},
+      {QStringLiteral("polar"), QStringLiteral("Polar: r(t)")}};
+  const QVector<QPair<QString, QString>> units = {{QStringLiteral("none"), QStringLiteral("Plain number")},
+                                                  {QStringLiteral("length"), QStringLiteral("Length")},
+                                                  {QStringLiteral("angle"), QStringLiteral("Angle")}};
   const QString unit = QStringLiteral("variable_unit");
   const QString ofX = QObject::tr("A formula of x (in the length unit) and the parameters, such as x^2 / 20");
   const QString ofT = QObject::tr("A formula of t and the parameters, such as 10 * cos(t); angles in radians");
@@ -2200,19 +2233,19 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       checkInput(QStringLiteral("bold"), QObject::tr("Bold")),
       checkInput(QStringLiteral("italic"), QObject::tr("Italic")),
       choiceInput(QStringLiteral("align"), QObject::tr("Horizontal Alignment"),
-                  {{QStringLiteral("left"), QObject::tr("Left")},
-                   {QStringLiteral("center"), QObject::tr("Center")},
-                   {QStringLiteral("right"), QObject::tr("Right")}},
+                  {{QStringLiteral("left"), QStringLiteral("Left")},
+                   {QStringLiteral("center"), QStringLiteral("Center")},
+                   {QStringLiteral("right"), QStringLiteral("Right")}},
                   QStringLiteral("left")),
       checkInput(QStringLiteral("wrap"), QObject::tr("Wrap in Frame"))
           .withTooltip(QObject::tr("Breaks the lines at spaces to fit the frame's width; a word wider than the "
                                    "frame stays whole"))
           .withVisible(wrapShown),
       choiceInput(QStringLiteral("valign"), QObject::tr("Vertical Alignment"),
-                  {{QStringLiteral("baseline"), QObject::tr("Baseline")},
-                   {QStringLiteral("top"), QObject::tr("Top")},
-                   {QStringLiteral("middle"), QObject::tr("Middle")},
-                   {QStringLiteral("bottom"), QObject::tr("Bottom")}},
+                  {{QStringLiteral("baseline"), QStringLiteral("Baseline")},
+                   {QStringLiteral("top"), QStringLiteral("Top")},
+                   {QStringLiteral("middle"), QStringLiteral("Middle")},
+                   {QStringLiteral("bottom"), QStringLiteral("Bottom")}},
                   QStringLiteral("baseline"))
           .withVisible([onPath](const CommandState& s) { return !onPath(s); }),
       valueInput(QStringLiteral("spacing"), QObject::tr("Character Spacing (%)"), ValueKind::Unitless,

@@ -127,6 +127,8 @@ pub mod edge_continuity;
 // Surface quality analyses: curvature at a face mesh's vertices and the
 // faces' iso curves (mitcad#2517).
 pub mod surface_quality;
+// Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+pub mod midsurface;
 
 use std::sync::Arc;
 
@@ -3784,6 +3786,61 @@ impl Kernel for OcctKernel {
             start = end;
         }
         Ok(curves)
+    }
+
+    // Vertices by place for Replace Component (mitcad#2677).
+
+    fn vertex_positions(
+        &self,
+        shape: &Self::Shape,
+    ) -> Result<Vec<(Option<String>, Vec3)>, KernelError> {
+        let vertices = datum::ffi::datum_vertex_points(occt(shape)?).map_err(failed)?;
+        Ok(vertices
+            .into_iter()
+            .map(|v| ((!v.name.is_empty()).then_some(v.name), v.point))
+            .collect())
+    }
+
+    // Midsurface: the mid-surface of a thin-walled solid (mitcad#2643;
+    // midsurface.rs).
+
+    fn midsurface(
+        &self,
+        feature: FeatureUid,
+        shape: &Self::Shape,
+        pairs: &[(FaceName, FaceName)],
+    ) -> Result<mitcad_model::kernel::Midsurface<Self::Shape>, KernelError> {
+        occt(shape)?;
+        let body = shape.clone();
+        let feature = feature.to_string();
+        let firsts: Vec<String> = pairs.iter().map(|(one, _)| one.to_string()).collect();
+        let seconds: Vec<String> = pairs.iter().map(|(_, other)| other.to_string()).collect();
+        let (made, info) = abandon::abandonable(move || {
+            let made = midsurface::ffi::midsurface(&feature, occt(&body)?, &firsts, &seconds)
+                .map_err(failed)?;
+            Ok((made.shape(), made.info()))
+        })?;
+        if made.is_null() {
+            return Err(KernelError::failed("the midsurface made no shape"));
+        }
+        Ok(mitcad_model::kernel::Midsurface {
+            shape: made,
+            patches: info
+                .patches
+                .into_iter()
+                .map(|patch| mitcad_model::kernel::MidsurfacePatch {
+                    face: patch.face,
+                    first: patch.first,
+                    second: patch.second,
+                    thickness: patch.thickness,
+                    min_thickness: patch.min_thickness,
+                    max_thickness: patch.max_thickness,
+                    area: patch.area,
+                })
+                .collect(),
+            unmatched: info.unmatched,
+            unmatched_pairs: info.unmatched_pairs as usize,
+        })
     }
 }
 

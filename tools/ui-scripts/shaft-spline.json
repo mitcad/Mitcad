@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Shaft Spline (mitcad#2646) for tools/ui-scripts/shaft-spline.mitcad-ui: a shaft 64 across and 40 long on XY about the origin (Cylinder1 F1, its side F1:side0)."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 64,
+    "height": 40, "operation": "new_body"}}
+]

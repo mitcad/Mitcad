@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QStringList>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -25,6 +26,26 @@ namespace {
 
 QJsonObject cmd(const char* name) { return {{QStringLiteral("cmd"), QString::fromLatin1(name)}}; }
 
+// The library part chosen as the panel names it: its name with its row or
+// its open table's options (mitcad#2677), as they are inserted.
+QString libraryLabel(const QJsonObject& chosen) {
+  const QString name = chosen.value(QStringLiteral("name")).toString();
+  const QJsonObject parameters = chosen.value(QStringLiteral("parameters")).toObject();
+  if (!parameters.isEmpty()) {
+    QStringList options;
+    for (auto it = parameters.constBegin(); it != parameters.constEnd(); ++it) {
+      const QString value = it.value().isString() ? it.value().toString() : QString::number(it.value().toDouble());
+      options << QStringLiteral("%1 %2").arg(it.key(), value);
+    }
+    return ReplaceComponentDialog::tr("%1, %2").arg(name, options.join(QStringLiteral(", ")));
+  }
+  const QString row = chosen.value(QStringLiteral("library")).toObject().value(QStringLiteral("config")).toString();
+  if (!row.isEmpty()) {
+    return ReplaceComponentDialog::tr("%1, row %2").arg(name, row);
+  }
+  return name;
+}
+
 } // namespace
 
 ReplaceComponentDialog::ReplaceComponentDialog(Run run, LastError lastError, ReplaceComponentSetup setup,
@@ -34,8 +55,8 @@ ReplaceComponentDialog::ReplaceComponentDialog(Run run, LastError lastError, Rep
   setWindowTitle(tr("Replace Component"));
   auto* layout = new QVBoxLayout(this);
   auto* intro = new QLabel(tr("Replaces %1 with another design, a library part or another component. Joints, "
-                              "constraints and bound lengths stay on the replacement's geometry wherever it "
-                              "has a match.")
+                              "constraints, sketches and the other features that use its geometry stay on the "
+                              "replacement's geometry wherever it has a match.")
                                .arg(m_setup.occurrenceName));
   intro->setWordWrap(true);
   layout->addWidget(intro);
@@ -138,7 +159,7 @@ ReplaceComponentDialog::ReplaceComponentDialog(Run run, LastError lastError, Rep
       return;
     }
     m_library = chosen;
-    m_libraryName->setText(chosen.value(QStringLiteral("name")).toString());
+    m_libraryName->setText(libraryLabel(chosen));
     m_fromLibrary->setChecked(true);
     preview();
   });
@@ -190,6 +211,11 @@ QJsonObject ReplaceComponentDialog::command() const {
     }
     out.insert(QStringLiteral("library"), library);
     out.insert(QStringLiteral("link"), m_library.value(QStringLiteral("link")).toBool(true));
+    // An open table's options as the browser chose them (mitcad#2677).
+    const QJsonObject parameters = m_library.value(QStringLiteral("parameters")).toObject();
+    if (!parameters.isEmpty()) {
+      out.insert(QStringLiteral("parameters"), parameters);
+    }
     return out;
   }
   const QString path = m_path->text().trimmed();
@@ -265,7 +291,7 @@ void ReplaceComponentDialog::preview() {
   lines << tr("%1 is in its place in %n occurrence(s).", "", occurrences)
                .arg(answer.value(QStringLiteral("name")).toString());
   if (references.isEmpty()) {
-    lines << tr("No joint, constraint or bound length is on the replaced component's geometry.");
+    lines << tr("No joint, constraint or other feature uses the replaced component's geometry.");
   }
   for (const QJsonValue& value : references) {
     const QJsonObject reference = value.toObject();

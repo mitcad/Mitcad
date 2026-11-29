@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #799's design (mitcad#2697; the design and the sections: fillet_slot_notch_reported_r5.json). Both slot floor edges in one Fillet feature at 7 (Fillet2 deleted, both edges picked in Fillet1's panel: the preview, then OK): the same body as two features of 7 (fillet_slot_notch_reported_r7_both.json)."},
+  {"cmd": "delete_feature", "uid": "F18"},
+  {"preview": {"cmd": "edit_feature", "uid": "F17", "def": {"type": "fillet", "body": "F2.b0", "radius": 7,
+    "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c15[c14,c12])}",
+              "E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}}},
+  {"cmd": "edit_feature", "uid": "F17", "def": {"type": "fillet", "body": "F2.b0", "radius": 7,
+    "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c15[c14,c12])}",
+              "E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 19, 0], "normal": [0, 1, 0]}, "bodies": ["F2.b0"]},
+              "result": {"area": 708.516404675, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 17], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1749.649488574}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 20.5], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1131.138166370}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 21], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1127.771107663}, "tolerance": 2e-6}}
+]

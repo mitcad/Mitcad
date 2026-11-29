@@ -172,3 +172,6 @@ mod sketch_dimension_text_move_2580_tests;
 // Placed dimension values turn with geometry Move/Copy's Rotate turns
 // (mitcad#2586).
 mod sketch_dimension_text_rotate_2586_tests;
+// Tangent handles of planar fit point splines: own tangents set while
+// placing points and by dragging handles (mitcad#2627).
+mod sketch_spline_tangents_2627_tests;

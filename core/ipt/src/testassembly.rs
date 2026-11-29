@@ -391,7 +391,7 @@ pub fn top_assembly() -> TestAssembly {
                 1,
                 placement(0.0, [20.0, 0.0, 0.0]),
                 0,
-                [0xC4; 16],
+                MISSING_ID,
                 cube,
             ),
             occurrence(
@@ -628,6 +628,25 @@ pub fn write_test_project(dir: &Path) -> std::io::Result<()> {
             LISTED_ID,
         ),
     )?;
+    Ok(())
+}
+
+/// The version id of the top assembly's part that is missing.
+pub const MISSING_ID: [u8; 16] = [0xC4; 16];
+
+/// Writes the top assembly's missing part where the test project's import
+/// does not find it (mitcad#2658: a part moved after the assembly was
+/// saved), into `dir`, a folder outside the project: `library/missing.ipt`
+/// (the part moved to another folder, found there by a search folder) and
+/// `renamed/bracket.ipt` (the same part under another name, found only as
+/// a file chosen for it). Both are the 10 mm cube with its design, the
+/// version id the assembly's occurrence stores.
+pub fn write_moved_parts(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir.join("library"))?;
+    std::fs::create_dir_all(dir.join("renamed"))?;
+    let part = with_document_id(&crate::testdata::test_part_with_design(), MISSING_ID);
+    std::fs::write(dir.join("library").join("missing.ipt"), &part)?;
+    std::fs::write(dir.join("renamed").join("bracket.ipt"), &part)?;
     Ok(())
 }
 

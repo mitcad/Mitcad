@@ -29,7 +29,7 @@ key F2
 expect-tree-rename Plate
 key Escape
 dblclick-logged '^Browser Root/Bracket:1 at '
-expect-tree-rename Bracket:1
+expect-tree-rename Bracket
 screenshot ${MITCAD_TEST_SHOTS}/component.png
 key Escape
 # Projects starts hidden until the user requests it.

@@ -18,6 +18,7 @@ use super::components::{digest, followed_link};
 use super::copy::CopySource;
 use super::library_parts::LinkUpdate;
 use super::link_tree::TreeUpdate;
+use super::link_tree_options::FileOptions;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::ExternalLink;
 use crate::features::FeatureDef;
@@ -69,6 +70,12 @@ impl<K: Kernel> Document<K> {
                 if options && c.build.is_some() {
                     return None;
                 }
+                // With its components and options (mitcad#2695).
+                let options = options
+                    || link
+                        .tree
+                        .as_ref()
+                        .is_some_and(|tree| tree.options.is_some());
                 let (file, changed, problem) = match followed_link(&link.path, base.as_deref()) {
                     Err(why) => (None, false, Some(why.problem())),
                     Ok(file) => match std::fs::read_to_string(&file) {
@@ -284,6 +291,37 @@ impl<K: Kernel> Document<K> {
         let name = self.state.assembly.name(component);
         // With its components (mitcad#2209): read with them.
         if let Some(tree) = &link.tree {
+            // In its options (mitcad#2695): the file's design kept as its
+            // source and configured; a bound value its rules no longer
+            // allow keeps what was made, with the options' error.
+            let mut refresh = None;
+            let source = match (source, &tree.options) {
+                (Ok(source), Some(options)) => {
+                    match self.tree_file_options(&link.path, &source, options) {
+                        Ok(FileOptions::Read(configured, read)) => {
+                            refresh = Some(read);
+                            Ok(*configured)
+                        }
+                        Ok(FileOptions::Kept(read, why)) => {
+                            messages.push(format!(
+                                "{name}: {why}; it keeps what it was read as until its values \
+                                 are allowed"
+                            ));
+                            trees.push(TreeUpdate {
+                                component,
+                                digest: new_digest,
+                                file: super::components::file_label(&link.path),
+                                read: None,
+                                envelopes: Vec::new(),
+                                options: Some(read),
+                            });
+                            return Ok(());
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+                (source, _) => source,
+            };
             let read = match source {
                 Ok(source) => {
                     // Linked as its one component (mitcad#2429): so again
@@ -317,8 +355,9 @@ impl<K: Kernel> Document<K> {
                         component,
                         digest: new_digest,
                         file: super::components::file_label(&link.path),
-                        read,
+                        read: Some(read),
                         envelopes,
+                        options: refresh,
                     });
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),

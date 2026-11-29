@@ -380,6 +380,13 @@ ui_step "countersink 17"                   ui_type_in "Panel Hole input cs_diame
 ui_expect_new "Hole cs_diameter typed: kept when the size changes" "the typed countersink is kept"
 ui_expect_new "Panel Hole cs_diameter mark: Typed: does not follow the size" "and marked"
 ui_expect_new "Panel Hole mark cs_diameter at " "its mark is in the field"
+# The typed countersink's field, with its step buttons, fx and the mark,
+# shows an ordinary value whole at the panel's width, under its label where
+# beside it the value would be cut (mitcad#2688, GitHub mitcad/Mitcad#784).
+ui_expect_new "Panel Hole inputs" "the Hole panel's inputs logged with the mark"
+grep -F "Panel Hole inputs" "$UI_LOG" | tail -1 | grep -qF "Panel Hole inputs: none clipped" ||
+  ui_fail "an input of the Hole panel is clipped with the countersink's mark: $(grep -F 'Panel Hole inputs' "$UI_LOG" | tail -1)"
+echo "ok   no input of the Hole panel clipped with the countersink's mark"
 ui_mark
 ui_step "Screw Size M8"                    ui_choose "Panel Hole input clearance_size" 1
 ui_expect_new "; kept cb_depth, cs_diameter" "the typed countersink stays at M8"

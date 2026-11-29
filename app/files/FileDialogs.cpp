@@ -1172,9 +1172,11 @@ std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& fi
   return choice;
 }
 
-std::optional<InsertLink> askLinked(QWidget* parent, const QString& file) {
+std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, const QStringList& rows,
+                                          const QString& defaultRow) {
   // Linked (the whole design, as before, or chosen parts of it,
-  // mitcad#2130) or a copy; Enter takes the whole design linked.
+  // mitcad#2130) or a copy; Enter takes the whole design linked, in its
+  // default row when it has rows (mitcad#2695).
   QDialog dialog(parent);
   dialog.setObjectName(QStringLiteral("insertLinkDialog"));
   dialog.setWindowTitle(QObject::tr("Insert Component"));
@@ -1204,13 +1206,33 @@ std::optional<InsertLink> askLinked(QWidget* parent, const QString& file) {
   auto* choices = new QVBoxLayout;
   choices->setContentsMargins(panel::kTreeIndentation + 8, 0, 0, 0);
   choices->addWidget(whole);
+  // The design's configuration row (mitcad#2695), under Whole design: a
+  // design linked with chosen parts takes no row, a copy brings the whole
+  // table.
+  QComboBox* row = nullptr;
+  if (!rows.isEmpty()) {
+    row = new QComboBox(&dialog);
+    row->setObjectName(QStringLiteral("insertLinkRow"));
+    row->addItems(rows);
+    row->setCurrentIndex(std::max(0, static_cast<int>(rows.indexOf(defaultRow))));
+    row->setToolTip(QObject::tr("The configuration row the design is linked in"));
+    auto* rowForm = new QFormLayout;
+    rowForm->setContentsMargins(panel::kTreeIndentation + 8, 0, 0, 0);
+    rowForm->addRow(QObject::tr("Configuration &row:"), row);
+    choices->addLayout(rowForm);
+  }
   choices->addWidget(parts);
   layout->addLayout(choices);
   layout->addWidget(copy);
-  QObject::connect(linked, &QRadioButton::toggled, &dialog, [whole, parts](bool on) {
-    whole->setEnabled(on);
-    parts->setEnabled(on);
-  });
+  const auto follow = [linked, whole, parts, row] {
+    whole->setEnabled(linked->isChecked());
+    parts->setEnabled(linked->isChecked());
+    if (row != nullptr) {
+      row->setEnabled(linked->isChecked() && whole->isChecked());
+    }
+  };
+  QObject::connect(linked, &QRadioButton::toggled, &dialog, follow);
+  QObject::connect(whole, &QRadioButton::toggled, &dialog, follow);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -1219,18 +1241,32 @@ std::optional<InsertLink> askLinked(QWidget* parent, const QString& file) {
     ok->setDefault(true);
   }
   qDebug().noquote() << QStringLiteral("Insert Component asked: %1").arg(QFileInfo(file).fileName());
+  if (row != nullptr) {
+    qDebug().noquote() << QStringLiteral("Insert Component rows: %1 (%2 first)")
+                              .arg(rows.join(QStringLiteral(", ")), row->currentText());
+    QObject::connect(row, &QComboBox::currentTextChanged, &dialog, [](const QString& text) {
+      qDebug().noquote() << QStringLiteral("Insert Component row chosen: %1").arg(text);
+    });
+  }
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
     qDebug().noquote() << QStringLiteral("Insert Component: canceled");
     return std::nullopt;
   }
-  const InsertLink chosen = copy->isChecked()    ? InsertLink::Copy
-                            : parts->isChecked() ? InsertLink::ChooseParts
-                                                 : InsertLink::Whole;
+  InsertLinkChoice chosen;
+  chosen.how = copy->isChecked()    ? InsertLink::Copy
+               : parts->isChecked() ? InsertLink::ChooseParts
+                                    : InsertLink::Whole;
+  if (row != nullptr && chosen.how == InsertLink::Whole) {
+    chosen.row = row->currentText();
+  }
   qDebug().noquote() << QStringLiteral("Insert Component: %1")
-                            .arg(chosen == InsertLink::Copy          ? QStringLiteral("copy")
-                                 : chosen == InsertLink::ChooseParts ? QStringLiteral("linked, chosen parts")
-                                                                     : QStringLiteral("linked, whole design"));
+                            .arg(chosen.how == InsertLink::Copy          ? QStringLiteral("copy")
+                                 : chosen.how == InsertLink::ChooseParts ? QStringLiteral("linked, chosen parts")
+                                                                         : QStringLiteral("linked, whole design"));
+  if (!chosen.row.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Insert Component row: %1").arg(chosen.row);
+  }
   return chosen;
 }
 

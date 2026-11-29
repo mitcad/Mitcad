@@ -200,8 +200,10 @@ pub(super) struct ShownExplode {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct InterferenceQuery {
+    /// Each body where the design places it (mitcad#2685): a uid for
+    /// every placement of the body, `{"body", "occurrence"}` for one.
     #[serde(default)]
-    bodies: Vec<BodyUid>,
+    bodies: Vec<InterferenceTarget>,
     /// A kept interference check (mitcad#2664) by its name: its bodies,
     /// every body at the marker when it has none.
     #[serde(default)]
@@ -213,6 +215,138 @@ pub(super) struct InterferenceQuery {
 
 fn min_volume() -> f64 {
     1e-6
+}
+
+/// A body an `interference` check takes (mitcad#2685): its uid
+/// (`"F2.b0"`), every placement of the body in the design, or `{"body",
+/// "occurrence"}`, the body where that occurrence path from the root
+/// places it, the path by ids or names as `measure` takes it (mitcad#985).
+#[derive(Debug, Clone)]
+pub(super) struct InterferenceTarget {
+    body: BodyUid,
+    /// None: every placement of the body.
+    occurrence: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for InterferenceTarget {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Given {
+            Uid(BodyUid),
+            Placed(Placed),
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Placed {
+            body: BodyUid,
+            #[serde(default)]
+            occurrence: Option<String>,
+        }
+        match Given::deserialize(d).map_err(|_| {
+            serde::de::Error::custom(
+                "expected a body id like \"F3.b0\" or {\"body\": \"F3.b0\", \
+                 \"occurrence\": \"O1/O4\"}",
+            )
+        })? {
+            Given::Uid(body) => Ok(Self {
+                body,
+                occurrence: None,
+            }),
+            Given::Placed(Placed { body, occurrence }) => Ok(Self { body, occurrence }),
+        }
+    }
+}
+
+impl From<&mitcad_model::InterferenceBody> for InterferenceTarget {
+    fn from(kept: &mitcad_model::InterferenceBody) -> Self {
+        Self {
+            body: kept.body,
+            occurrence: kept.occurrence.as_ref().map(ToString::to_string),
+        }
+    }
+}
+
+/// A body as the design places it, for `interference` (mitcad#2685).
+struct CheckedInstance<'a, S> {
+    uid: BodyUid,
+    name: String,
+    /// In the body's own coordinates.
+    shape: &'a S,
+    /// From the body's coordinates into the design's.
+    placed: Transform,
+    /// The occurrences from the root down to the body's component; empty
+    /// for the root's bodies (and a component placed nowhere).
+    occurrence: OccurrencePath,
+}
+
+/// An instance of the design to check for interference (mitcad#2685).
+fn checked_instance<'a, K: Kernel>(
+    doc: &'a Document<K>,
+    instance: &mitcad_model::InstanceView,
+) -> Result<CheckedInstance<'a, K::Shape>, ApiError> {
+    Ok(CheckedInstance {
+        uid: instance.body,
+        name: instance.name.clone(),
+        shape: doc.require_body(instance.body)?,
+        placed: instance.transform,
+        occurrence: OccurrencePath(instance.path.clone()),
+    })
+}
+
+/// Adds an instance to check unless that placement of its body is there
+/// already (mitcad#2685): a body would overlap itself.
+fn add_once<'a, S>(checked: &mut Vec<CheckedInstance<'a, S>>, instance: CheckedInstance<'a, S>) {
+    if !checked
+        .iter()
+        .any(|c| c.uid == instance.uid && c.occurrence == instance.occurrence)
+    {
+        checked.push(instance);
+    }
+}
+
+/// The instances' shapes where the design places them (mitcad#2685): their
+/// own when one rigid motion places them all (their overlaps are the same
+/// there), else each moved by its placement. `moved` holds the copies.
+fn placed_shapes<'s, K: Kernel>(
+    kernel: &K,
+    checked: &'s [CheckedInstance<'s, K::Shape>],
+    moved: &'s mut Vec<Option<K::Shape>>,
+) -> Result<Vec<&'s K::Shape>, ApiError> {
+    let same = checked.windows(2).all(|w| w[0].placed == w[1].placed)
+        && checked.first().is_none_or(|c| c.placed.is_rigid());
+    *moved = checked
+        .iter()
+        .map(|c| {
+            if same || c.placed.is_identity() {
+                Ok(None)
+            } else {
+                kernel
+                    .transform_shape(c.shape, &c.placed, None)
+                    .map(Some)
+                    .map_err(kernel_error("interference"))
+            }
+        })
+        .collect::<Result<_, _>>()?;
+    let moved: &'s [Option<K::Shape>] = moved;
+    Ok(checked
+        .iter()
+        .zip(moved)
+        .map(|(c, m)| m.as_ref().unwrap_or(c.shape))
+        .collect())
+}
+
+/// An interference pair's side as text (mitcad#2685): the body's name, and
+/// where a component places it, the occurrence's names in brackets.
+fn interference_side(pair: &Value, i: usize) -> String {
+    let name = pair["names"][i].as_str().unwrap_or_default();
+    match pair["occurrence_names"][i]
+        .as_str()
+        .filter(|n| !n.is_empty())
+    {
+        Some(place) => format!("{name} ({place})"),
+        None => name.to_owned(),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -284,8 +418,13 @@ enum ShapeRequest {
         #[serde(default)]
         occurrence: Option<OccurrencePath>,
     },
-    /// The overlap of two bodies.
-    Interference { a: BodyUid, b: BodyUid },
+    /// The overlap of two bodies where the design places them, in the
+    /// design's coordinates (mitcad#2685): each a uid (its component's only
+    /// placement) or `{"body", "occurrence"}`.
+    Interference {
+        a: InterferenceTarget,
+        b: InterferenceTarget,
+    },
     /// The developed solid of a body's valid Flat Pattern (mitcad#210), in
     /// the body's coordinates; none for an invalid one.
     FlatPattern { body: BodyUid },
@@ -838,8 +977,8 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                     let _ = writeln!(
                         text,
                         "  {} and {}: {:.3} mm3",
-                        pair["names"][0].as_str().unwrap_or_default(),
-                        pair["names"][1].as_str().unwrap_or_default(),
+                        interference_side(&pair, 0),
+                        interference_side(&pair, 1),
                         pair["volume"].as_f64().unwrap_or(0.0)
                     );
                 }
@@ -970,11 +1109,24 @@ impl<K: Kernel> AnalysisApi<K> for Document<K> {
                     .map_err(kernel_error("section"))
             }
             ShapeRequest::Interference { a, b } => {
-                let shapes = [self.require_body(a)?, self.require_body(b)?];
+                let checked = [self.placed_target(&a)?, self.placed_target(&b)?];
+                let mut moved = Vec::new();
+                let shapes = placed_shapes(kernel, &checked, &mut moved)?;
                 let found = kernel
                     .interferences(&shapes, min_volume())
                     .map_err(kernel_error("interference"))?;
-                Ok(found.into_iter().next().map(|i| i.shape))
+                let Some(overlap) = found.into_iter().next().map(|i| i.shape) else {
+                    return Ok(None);
+                };
+                // Found where both are made: moved into the design.
+                let placed = checked[0].placed;
+                if moved.iter().all(Option::is_none) && !placed.is_identity() {
+                    return kernel
+                        .transform_shape(&overlap, &placed, None)
+                        .map(Some)
+                        .map_err(kernel_error("interference"));
+                }
+                Ok(Some(overlap))
             }
             ShapeRequest::FlatPattern { body } => Ok(self.flat_pattern_shape(body)),
         }
@@ -1368,8 +1520,8 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
 
     fn interference_json(&self, query: &InterferenceQuery) -> Result<Value, ApiError> {
         // A kept check's bodies (mitcad#2664), or why they are not there.
-        let kept;
-        let uids: &[BodyUid] = match &query.name {
+        let kept: Vec<InterferenceTarget>;
+        let targets: &[InterferenceTarget] = match &query.name {
             Some(name) => {
                 if !query.bodies.is_empty() {
                     return Err(ApiError(
@@ -1385,13 +1537,16 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                     return Err(ApiError(format!("{name} is not an interference check")));
                 };
                 self.interference_check(def).map_err(ApiError)?;
-                kept = def.bodies.clone();
+                kept = def.bodies.iter().map(InterferenceTarget::from).collect();
                 &kept
             }
             None => &query.bodies,
         };
-        let bodies = self.chosen_bodies(uids)?;
-        let shapes: Vec<&K::Shape> = bodies.iter().map(|b| b.shape).collect();
+        // Each body where the design places it (mitcad#2685): a component
+        // placed twice is two bodies to check, also against each other.
+        let bodies = self.interference_instances(targets)?;
+        let mut moved = Vec::new();
+        let shapes = placed_shapes(self.kernel(), &bodies, &mut moved)?;
         // In a model job (a live MCP query, mitcad#2540) the job's Cancel
         // stops the pairs' booleans and the query answers that it was
         // cancelled; for tests the job's delay
@@ -1414,15 +1569,27 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             None => self.kernel().interferences(&shapes, query.min_volume),
         }
         .map_err(kernel_error("interference"))?;
+        let assembly = self.assembly();
         let pairs: Vec<Value> = found
             .iter()
             .map(|i| {
-                json!({"a": bodies[i.first].uid, "b": bodies[i.second].uid, "volume": i.volume,
-                       "names": [bodies[i.first].name, bodies[i.second].name]})
+                let (a, b) = (&bodies[i.first], &bodies[i.second]);
+                let mut pair = json!({"a": a.uid, "b": b.uid, "volume": i.volume,
+                       "names": [a.name, b.name]});
+                // Which placements overlap (mitcad#2685), where a component
+                // places either: their paths by ids and by names.
+                if !(a.occurrence.is_empty() && b.occurrence.is_empty()) {
+                    pair["occurrences"] = json!([a.occurrence, b.occurrence]);
+                    pair["occurrence_names"] = json!([
+                        assembly.path_name(&a.occurrence.0),
+                        assembly.path_name(&b.occurrence.0)
+                    ]);
+                }
+                pair
             })
             .collect();
         let mut answer = json!({"bodies": bodies.len(), "pairs": pairs});
-        if let Some(warning) = interference_warning(uids.is_empty(), bodies.len()) {
+        if let Some(warning) = interference_warning(targets.is_empty(), bodies.len()) {
             answer["warning"] = json!(warning);
         }
         Ok(answer)
@@ -1623,6 +1790,25 @@ trait AnalysisLocal<K: Kernel> {
     /// The bodies asked for, or all at the marker; each must exist there.
     fn chosen_bodies(&self, uids: &[BodyUid]) -> Result<Vec<BodyView<'_, K::Shape>>, ApiError>;
 
+    /// What an `interference` check checks (mitcad#2685): each body where
+    /// the design places it, in the order given; every body's placements
+    /// at the marker when none is given. A uid takes in every placement of
+    /// the body (the machined pieces a machined occurrence shows in its
+    /// place, mitcad#2131), or the body itself where its component is
+    /// placed nowhere; `{"body", "occurrence"}` the one placement there.
+    /// A placement given twice is checked once.
+    fn interference_instances(
+        &self,
+        targets: &[InterferenceTarget],
+    ) -> Result<Vec<CheckedInstance<'_, K::Shape>>, ApiError>;
+
+    /// One body of an interference as placed (mitcad#2685): at its
+    /// occurrence, else where its component's only placement places it.
+    fn placed_target(
+        &self,
+        target: &InterferenceTarget,
+    ) -> Result<CheckedInstance<'_, K::Shape>, ApiError>;
+
     /// The fields of a selection given as text, or in the entity form
     /// (mitcad#985).
     fn selection_fields(&self, arg: &SelectionArg) -> Result<SelectionInput, ApiError>;
@@ -1776,6 +1962,81 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
                 })
             })
             .collect()
+    }
+
+    fn interference_instances(
+        &self,
+        targets: &[InterferenceTarget],
+    ) -> Result<Vec<CheckedInstance<'_, K::Shape>>, ApiError> {
+        let instances = self.instances();
+        let machined = self.machined_occurrences();
+        // A machined occurrence's piece counts as the body it stands for.
+        let source = |body: BodyUid| machined.replaced_by(body).unwrap_or(body);
+        let mut checked = Vec::new();
+        if targets.is_empty() {
+            // The bodies the check took before placements counted
+            // (`Document::bodies`), each where the design places it.
+            let chosen: std::collections::BTreeSet<BodyUid> =
+                self.bodies().iter().map(|b| b.uid).collect();
+            for instance in instances
+                .iter()
+                .filter(|i| chosen.contains(&source(i.body)))
+            {
+                add_once(&mut checked, checked_instance(self, instance)?);
+            }
+            return Ok(checked);
+        }
+        for target in targets {
+            if target.occurrence.is_some() {
+                add_once(&mut checked, self.placed_target(target)?);
+                continue;
+            }
+            self.require_body(target.body)?;
+            let mut found = false;
+            for instance in instances.iter().filter(|i| source(i.body) == target.body) {
+                add_once(&mut checked, checked_instance(self, instance)?);
+                found = true;
+            }
+            // A component placed nowhere: the body where it is made, as a
+            // selection of it is placed (`selection_transform`).
+            if !found {
+                add_once(&mut checked, self.placed_target(target)?);
+            }
+        }
+        Ok(checked)
+    }
+
+    fn placed_target(
+        &self,
+        target: &InterferenceTarget,
+    ) -> Result<CheckedInstance<'_, K::Shape>, ApiError> {
+        let body = target.body;
+        let shape = self.require_body(body)?;
+        let given = target
+            .occurrence
+            .as_deref()
+            .map(|text| self.occurrence_path(text))
+            .transpose()?;
+        let owner = self.body_component(body);
+        let placed = self.selection_transform(owner, given.as_ref(), &format!("body {body}"))?;
+        // The path that places it: the one given, else the owner's only
+        // placement (none in the root or where it is placed nowhere).
+        let occurrence = given.unwrap_or_else(|| {
+            owner
+                .filter(|owner| !owner.is_root())
+                .and_then(|owner| match self.assembly().paths_to(owner).as_slice() {
+                    [path] => Some(OccurrencePath(path.clone())),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        });
+        Ok(CheckedInstance {
+            uid: body,
+            name: self.body_name(body),
+            shape,
+            placed,
+            occurrence,
+        })
     }
 
     fn selection_fields(&self, arg: &SelectionArg) -> Result<SelectionInput, ApiError> {

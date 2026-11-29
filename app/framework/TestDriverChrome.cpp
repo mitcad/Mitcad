@@ -70,7 +70,12 @@ void TestDriver::testRibbonLabels(const QStringList& expected) {
         acronym = acronym || words == QLatin1String(name) ||
                   words == QCoreApplication::translate("RibbonName", name);
       }
-      const bool shouting = words == words.toUpper() && !acronym;
+      // Chinese and Japanese captions can mix acronyms and letters without case.
+      // Count a caption as all-caps only when all its letters are uppercase.
+      const bool shouting = !acronym && words != words.toLower() &&
+          std::none_of(words.cbegin(), words.cend(), [](QChar ch) {
+            return ch.isLetter() && !ch.isUpper();
+          });
       if (text.isEmpty() || shouting || button->font().capitalization() == QFont::AllUppercase) {
         m_waitDetail = QStringLiteral("all-caps group caption: %1").arg(text);
         return false;

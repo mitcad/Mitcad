@@ -2143,6 +2143,16 @@ fn rename_def(
     def: &FeatureDef,
     rename: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<FeatureDef>, ModelError> {
+    edit_def(def, &mut |value| Ok(rename_value(value, rename)))
+}
+
+/// A definition with its JSON form edited by `edit` (its parameters kept
+/// aside), when `edit` says it changed it; None otherwise. Replace
+/// Component re-points other features' picks so (mitcad#2677).
+pub(super) fn edit_def(
+    def: &FeatureDef,
+    edit: &mut dyn FnMut(&mut Value) -> Result<bool, ModelError>,
+) -> Result<Option<FeatureDef>, ModelError> {
     let mut slots = Vec::new();
     let marked = def
         .map_params(&mut |_, id: &ParamId| {
@@ -2151,7 +2161,7 @@ fn rename_def(
         })
         .expect("never fails");
     let mut value = serde_json::to_value(&marked).map_err(|e| invalid(e.to_string()))?;
-    if !rename_value(&mut value, rename) {
+    if !edit(&mut value)? {
         return Ok(None);
     }
     let renamed: FeatureDef<String> =

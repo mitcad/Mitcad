@@ -51,3 +51,7 @@ mod mirror_rebuild_tests;
 mod split_body_keep_tests;
 // Boundary Surface's Fill a Loop through guide curves (mitcad#2526).
 mod boundary_guides_tests;
+// Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+mod midsurface_tests;
+// A path pattern of one element of an earlier pattern (mitcad#2710).
+mod path_pattern_inner_element_tests;

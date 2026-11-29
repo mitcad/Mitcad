@@ -167,7 +167,9 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Continuity Analysis: the continuity across a body's edges (mitcad#2521).
   kernel/edge_continuity.rs
   # Surface quality analyses: curvature and iso curves of faces (mitcad#2517).
-  kernel/surface_quality.rs)
+  kernel/surface_quality.rs
+  # Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+  kernel/midsurface.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -408,6 +410,10 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/surface_quality.cpp
   cpp/bridge/surface_quality.hpp)
+# Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/midsurface.cpp
+  cpp/bridge/midsurface.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.

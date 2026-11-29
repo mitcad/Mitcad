@@ -84,7 +84,13 @@ pub const IMAGE_INLINE_BYTES: u64 = catalog::SCREENSHOT_INLINE_BYTES;
 /// Resource containing the model's command and query reference.
 pub const COMMANDS_URI: &str = "mitcad://reference/commands";
 
-const COMMANDS_REFERENCE: &str = include_str!("../../model-api/src/commands.md");
+/// The reference is one text kept in two files, each under the repository's
+/// size limit for a file (`commands.md` and the sections it moved to
+/// `commands-2.md`).
+const COMMANDS_REFERENCE: &str = concat!(
+    include_str!("../../model-api/src/commands.md"),
+    include_str!("../../model-api/src/commands-2.md")
+);
 
 /// The longest server instructions, in characters (mitcad#1506): Claude
 /// Code before v2.1.296 keeps only the first 2,048 and later versions the

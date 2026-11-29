@@ -316,6 +316,7 @@ fn planar_kind(curve: &SpatialCurve, flipped: bool, centerline: bool) -> Option<
         SpatialCurveKind::FittedSpline { points, closed, .. } => EntityKind::FittedSpline {
             points: points.clone(),
             closed: *closed,
+            tangents: Vec::new(),
         },
         SpatialCurveKind::Reference { .. } => return None,
     })

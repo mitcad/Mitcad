@@ -4,8 +4,10 @@
 //! deviations (mitcad#2240), minimum radius analyses (mitcad#2518),
 //! minimum distances (mitcad#2519), the
 //! surface quality analyses Zebra, Curvature Map, Isocurve Analysis and
-//! Environment Map (mitcad#2517, `surface_analyses.rs`) and interference
-//! checks (mitcad#2664), listed in the
+//! Environment Map (mitcad#2517, `surface_analyses.rs`), accessibility
+//! analyses (mitcad#2638, `accessibility_analyses.rs`), interference
+//! checks (mitcad#2664) and thickness analyses (mitcad#2639,
+//! `thickness_analysis.rs`), listed in the
 //! browser's Analysis folder and saved in the design file. They change no
 //! geometry: adding, editing, renaming, showing, hiding and deleting one is
 //! an undo step that recomputes nothing.
@@ -80,9 +82,16 @@ pub enum AnalysisDef {
     Curvature(super::CurvatureAnalysis),
     Isocurve(super::IsocurveAnalysis),
     Environment(super::EnvironmentAnalysis),
+    /// The faces of bodies by whether a tool reaches them from a direction
+    /// or a plane, the rest of the design in the way (mitcad#2638,
+    /// `accessibility_analyses.rs`).
+    Accessibility(super::AccessibilityAnalysis),
     /// The pairs of bodies that overlap, and by how much, run again on its
     /// bodies whenever it is opened (mitcad#2664).
     Interference(InterferenceAnalysis),
+    /// The faces coloured by the wall thickness behind them, with a minimum
+    /// and a maximum (mitcad#2639, `thickness_analysis.rs`).
+    Thickness(super::ThicknessAnalysis),
 }
 
 impl AnalysisDef {
@@ -106,7 +115,9 @@ impl AnalysisDef {
             Self::Curvature(_) => "Curvature",
             Self::Isocurve(_) => "Isocurves",
             Self::Environment(_) => "Environment",
+            Self::Accessibility(_) => "Accessibility",
             Self::Interference(_) => "Interference",
+            Self::Thickness(_) => "Thickness",
         }
     }
 }
@@ -117,24 +128,105 @@ impl AnalysisDef {
 /// bodies it checks every body at the timeline marker when it runs, so the
 /// bodies added since it was kept are checked too. A body that is gone is
 /// said in words ([`Document::interference_check`]) until the check is
-/// edited or an undo brings the body back.
+/// edited or an undo brings the body back. Each body is checked where the
+/// design places it (mitcad#2685): every placement of a body listed by its
+/// uid, the one placement of a body listed with its occurrence.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InterferenceAnalysis {
     /// The bodies checked against each other; none: every body.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bodies: Vec<BodyUid>,
+    pub bodies: Vec<InterferenceBody>,
+}
+
+/// A body of an interference check (mitcad#2685): `"F2.b0"` in files and
+/// commands, every placement of the body, or `{"body": "F2.b0",
+/// "occurrence": "O1/O4"}`, the body as that occurrence path from the root
+/// places it (a body picked in the view).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterferenceBody {
+    pub body: BodyUid,
+    /// None: every placement of the body.
+    pub occurrence: Option<OccurrencePath>,
+}
+
+impl From<BodyUid> for InterferenceBody {
+    fn from(body: BodyUid) -> Self {
+        Self {
+            body,
+            occurrence: None,
+        }
+    }
+}
+
+impl Serialize for InterferenceBody {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match &self.occurrence {
+            None => self.body.serialize(s),
+            Some(occurrence) => {
+                #[derive(Serialize)]
+                struct Placed<'a> {
+                    body: BodyUid,
+                    occurrence: &'a OccurrencePath,
+                }
+                Placed {
+                    body: self.body,
+                    occurrence,
+                }
+                .serialize(s)
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for InterferenceBody {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Given {
+            Uid(BodyUid),
+            Placed(Placed),
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Placed {
+            body: BodyUid,
+            #[serde(default)]
+            occurrence: Option<OccurrencePath>,
+        }
+        match Given::deserialize(d).map_err(|_| {
+            serde::de::Error::custom(
+                "expected a body id like \"F3.b0\" or {\"body\": \"F3.b0\", \
+                 \"occurrence\": \"O1/O4\"}",
+            )
+        })? {
+            Given::Uid(body) => Ok(body.into()),
+            Given::Placed(Placed { body, occurrence }) => Ok(Self { body, occurrence }),
+        }
+    }
+}
+
+impl InterferenceBody {
+    /// Whether both take in a placement of the same body: the same body
+    /// at the same occurrence, or every placement of it.
+    fn meets(&self, other: &Self) -> bool {
+        self.body == other.body
+            && (self.occurrence.is_none()
+                || other.occurrence.is_none()
+                || self.occurrence == other.occurrence)
+    }
 }
 
 impl InterferenceAnalysis {
     /// Why the settings cannot be kept, if they cannot (not the geometry):
-    /// a body listed twice, which would overlap itself.
+    /// a body listed twice (also once by its uid and once at an
+    /// occurrence), which would overlap itself.
     fn check(&self) -> Result<(), String> {
         let twice = self
             .bodies
             .iter()
             .enumerate()
-            .any(|(i, body)| self.bodies[..i].contains(body));
+            .any(|(i, body)| self.bodies[..i].iter().any(|b| b.meets(body)));
         if twice {
             return Err("the interference check lists a body more than once".to_owned());
         }
@@ -734,9 +826,19 @@ impl Analysis {
                     .check()
                     .map_err(|e| format!("{}: {e}", self.name))?;
             }
+            // mitcad#2638
+            AnalysisDef::Accessibility(access) => {
+                access.check().map_err(|e| format!("{}: {e}", self.name))?;
+            }
             // mitcad#2664
             AnalysisDef::Interference(interference) => {
                 interference
+                    .check()
+                    .map_err(|e| format!("{}: {e}", self.name))?;
+            }
+            // mitcad#2639
+            AnalysisDef::Thickness(thickness) => {
+                thickness
                     .check()
                     .map_err(|e| format!("{}: {e}", self.name))?;
             }
@@ -1028,10 +1130,34 @@ impl<K: Kernel> Document<K> {
                                 value["error"] = json!(error);
                             }
                         }
+                        // Where the tool comes from at the marker, or why a
+                        // body, the reference or an obstacle is not there
+                        // (mitcad#2638).
+                        AnalysisDef::Accessibility(access) => {
+                            match self.accessibility_check(access) {
+                                Ok(approach) => value["approach"] = approach_json(approach),
+                                Err(error) => value["error"] = json!(error),
+                            }
+                        }
                         // Why a body it checks is not there (mitcad#2664);
                         // its pairs are the `interference` query's.
                         AnalysisDef::Interference(interference) => {
                             if let Err(error) = self.interference_check(interference) {
+                                value["error"] = json!(error);
+                            }
+                        }
+                        // The limits it uses (given, the Plastic Rules' or
+                        // the defaults), or why a body is not there
+                        // (mitcad#2639).
+                        AnalysisDef::Thickness(thickness) => {
+                            let limits = self.thickness_limits(thickness);
+                            value["limits"] = json!({
+                                "minimum": limits.minimum,
+                                "minimum_from": limits.minimum_from.name(),
+                                "maximum": limits.maximum,
+                                "maximum_from": limits.maximum_from.name(),
+                            });
+                            if let Err(error) = self.thickness_check(thickness) {
                                 value["error"] = json!(error);
                             }
                         }
@@ -1081,10 +1207,20 @@ impl<K: Kernel> Document<K> {
                         .map_err(|e| invalid(format!("the surface analysis: {e}")))?;
                 }
             }
+            // mitcad#2638
+            AnalysisDef::Accessibility(access) => {
+                self.accessibility_check(access)
+                    .map_err(|e| invalid(format!("the accessibility analysis: {e}")))?;
+            }
             // mitcad#2664
             AnalysisDef::Interference(interference) => {
                 self.interference_check(interference)
                     .map_err(|e| invalid(format!("the interference check: {e}")))?;
+            }
+            // mitcad#2639
+            AnalysisDef::Thickness(thickness) => {
+                self.thickness_check(thickness)
+                    .map_err(|e| invalid(format!("the thickness analysis: {e}")))?;
             }
         }
         Ok(())
@@ -1092,12 +1228,20 @@ impl<K: Kernel> Document<K> {
 
     /// Why an interference check's bodies are not there at the marker, if
     /// they are not (mitcad#2664): in words, how many of them are gone,
-    /// with what to do; an empty list (every body) always is.
+    /// with what to do; an empty list (every body) always is. A body kept
+    /// with its occurrence (mitcad#2685) is gone too when that occurrence
+    /// no longer places the body's component.
     pub fn interference_check(&self, def: &InterferenceAnalysis) -> Result<(), String> {
         let gone = def
             .bodies
             .iter()
-            .filter(|body| self.body_shape(**body).is_none())
+            .filter(|checked| {
+                self.body_shape(checked.body).is_none()
+                    || checked.occurrence.as_ref().is_some_and(|path| {
+                        path_component(self.assembly(), ComponentUid::ROOT, &path.0).ok()
+                            != self.body_component(checked.body)
+                    })
+            })
             .count();
         match gone {
             0 => Ok(()),
@@ -1462,6 +1606,18 @@ impl<K: Kernel> Document<K> {
             .iter()
             .position(|a| a.name == name)
             .ok_or_else(|| invalid(format!("there is no analysis {name}")))
+    }
+}
+
+/// Where an Accessibility Analysis' tool comes from (mitcad#2638), as the
+/// `analyses` query and the `accessibility_analysis` query give it:
+/// `{"direction": [x, y, z]}` or `{"plane": {"origin", "normal"}}`.
+pub fn approach_json(approach: crate::accessibility::Approach) -> Value {
+    match approach {
+        crate::accessibility::Approach::Direction(direction) => json!({"direction": direction}),
+        crate::accessibility::Approach::Plane { origin, normal } => {
+            json!({"plane": {"origin": origin, "normal": normal}})
+        }
     }
 }
 

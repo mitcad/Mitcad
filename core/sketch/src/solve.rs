@@ -390,7 +390,10 @@ impl Built {
                 EntityKind::FittedSpline {
                     points: fit,
                     closed,
+                    tangents,
                 } => {
+                    // The fit points' own tangents (mitcad#2627).
+                    let own = crate::spline_tangents::by_point(fit, tangents);
                     let fit = fit.iter().map(|u| p(*u)).collect::<Result<Vec<_>, _>>()?;
                     // A closed one is periodic (mitcad#783).
                     let end = if *closed {
@@ -398,7 +401,9 @@ impl Built {
                     } else {
                         SplineEnd::Natural
                     };
-                    system.add_fitted_spline(&fit, [end, end]).map_err(what)?
+                    system
+                        .add_fitted_spline_with_tangents(&fit, [end, end], &own)
+                        .map_err(what)?
                 }
                 // A conic (mitcad#2236): the rational quadratic Bezier of
                 // its ends and apex, Rho fixed in its middle weight.

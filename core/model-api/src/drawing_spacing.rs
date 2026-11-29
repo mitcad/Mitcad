@@ -362,7 +362,7 @@ fn snap_moved<K: Kernel>(
         };
         let to = snap.map_or(delta, |s| s.to);
         let mut placed = annotation.clone();
-        annotate::moved(&mut placed, &seen, &frame, to);
+        annotate::moved(&mut placed, &seen, &frame, None, to);
         let mut value = json!({
             "move": to,
             "snapped": snap.is_some(),
@@ -394,6 +394,17 @@ fn snap_moved<K: Kernel>(
     };
     let to = snap.map_or(delta, |s| s.to);
     let mut placed = annotation.clone();
-    annotate::moved(&mut placed, &seen, &frame, to);
+    // A linear dimension's text from where it is drawn, as the edit's
+    // drag has it (mitcad#2669).
+    let words = (annotation.kind == AnnotationType::Linear)
+        .then(|| doc.value_words(drawing, si, &view, annotation))
+        .flatten();
+    match &words {
+        Some(words) => {
+            let lettered = view.frame_with(drawing.defaults.text(annotation.height));
+            annotate::moved(&mut placed, &seen, &lettered, Some(words), to);
+        }
+        None => annotate::moved(&mut placed, &seen, &frame, None, to),
+    }
     Ok(answer("move", to, &placed, &seen, &frame, snap.zip(from)))
 }

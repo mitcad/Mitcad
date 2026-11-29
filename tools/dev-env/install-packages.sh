@@ -12,7 +12,7 @@ apt-get install -y -qq \
   libxcursor-dev libxinerama-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
   libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 \
   libxcb-xkb1 libxcb-shape0 libxcb-randr0 libfontconfig1-dev libfreetype-dev libdbus-1-3 \
-  mesa-utils gdb xdotool xvfb x11-apps librsvg2-bin imagemagick
+  mesa-utils gdb xdotool xvfb x11-apps librsvg2-bin imagemagick fonts-noto-cjk
 # The MQTT broker of the live updates' tests (mitcad#89), a test tool: each
 # test starts its own on free ports, so the system service is not needed.
 apt-get install -y -qq mosquitto mosquitto-clients

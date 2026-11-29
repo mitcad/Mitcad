@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Anchored hidden-edge dashes (mitcad#2732, follow-up of mitcad#2661), tools/ui-view-hidden-dashes-test.sh: a 40 x 30 x 20 box in the root with a 12 mm hole through it (straight and round hidden edges), and Placed:1, a component turned 30 degrees about Z and moved 70 mm along X, with the same box and hole."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-20, -15],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 12, "height": 20, "operation": "cut"}},
+  {"cmd": "create_component", "name": "Placed",
+    "transform": [[0.8660254, -0.5, 0, 70], [0.5, 0.8660254, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-20, -15],
+    "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 12, "height": 20, "operation": "cut"}},
+  {"cmd": "activate_component", "component": "Root"}
+]

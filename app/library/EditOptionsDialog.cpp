@@ -3,6 +3,7 @@
 
 #include <utility>
 
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QJsonArray>
@@ -22,7 +23,7 @@ namespace mitcad {
 
 EditOptionsDialog::EditOptionsDialog(JsonRunner query, const QString& component, const QString& name,
                                      const QJsonObject& libraryTable, QWidget* parent)
-    : QDialog(parent), m_component(component), m_name(name),
+    : QDialog(parent), m_query(query), m_component(component), m_name(name),
       m_suppliers(libraryTable.value(QStringLiteral("suppliers")).toArray()),
       m_productPage(libraryTable.value(QStringLiteral("supplier_url")).toString()) {
   setObjectName(QStringLiteral("editOptionsDialog"));
@@ -138,6 +139,8 @@ void EditOptionsDialog::fillExpressions() {
     // A value of the source's own formula is not the component's to set.
     const bool sourceDriven = option.driven && !option.bound && !m_bound.contains(option.name);
     edit->setReadOnly(sourceDriven);
+    // Another row chosen gives the values (mitcad#2695).
+    edit->setEnabled(config().isEmpty());
     QString text;
     if (m_bound.contains(option.name)) {
       text = m_bound.value(option.name).toString();
@@ -204,6 +207,7 @@ void EditOptionsDialog::showSupplierParts() {
 
 QJsonObject EditOptionsDialog::parameters() const {
   QJsonObject out;
+  const bool otherRow = !config().isEmpty();
   for (const PartOption& option : m_chooser->answer().options) {
     if (m_bound.contains(option.name)) {
       out.insert(option.name, m_bound.value(option.name));
@@ -211,6 +215,11 @@ QJsonObject EditOptionsDialog::parameters() const {
     }
     if (option.driven) {
       continue; // the source's own formula
+    }
+    if (otherRow) {
+      // The component's own value removed: the row's holds (mitcad#2695).
+      out.insert(option.name, QJsonValue(QJsonValue::Null));
+      continue;
     }
     out.insert(option.name, isConstantExpression(option.expression) ? option.expression
                                                                       : constantExpression(option, option.valueText));
@@ -220,13 +229,88 @@ QJsonObject EditOptionsDialog::parameters() const {
 
 QString EditOptionsDialog::summary() const {
   QStringList parts;
+  if (const QString row = config(); !row.isEmpty()) {
+    parts << QStringLiteral("row %1").arg(row);
+  }
   const QJsonObject expressions = parameters();
   for (const QString& option : m_order) {
-    if (expressions.contains(option)) {
+    if (expressions.value(option).isString()) {
       parts << QStringLiteral("%1 = %2").arg(option, expressions.value(option).toString());
     }
   }
   return parts.join(QStringLiteral(", "));
+}
+
+void EditOptionsDialog::offerRows() {
+  if (m_row != nullptr || !m_has || !m_query) {
+    return;
+  }
+  const QJsonObject answer =
+      m_query({{QStringLiteral("query"), QStringLiteral("configure")}, {QStringLiteral("component"), m_component}});
+  QStringList rows;
+  for (const QJsonValue& value : answer.value(QStringLiteral("rows")).toArray()) {
+    if (!value.toString().isEmpty()) {
+      rows << value.toString();
+    }
+  }
+  auto* box = qobject_cast<QVBoxLayout*>(layout());
+  if (rows.isEmpty() || box == nullptr) {
+    return;
+  }
+  // The component's own row, else the design's default row.
+  m_startRow = answer.value(QStringLiteral("config")).toString();
+  if (m_startRow.isEmpty()) {
+    m_startRow = answer.value(QStringLiteral("default_row")).toString();
+  }
+  m_row = new QComboBox;
+  m_row->setObjectName(QStringLiteral("editOptionsRow"));
+  m_row->addItems(rows);
+  m_row->setCurrentIndex(static_cast<int>(rows.indexOf(m_startRow)));
+  m_row->setToolTip(tr("The configuration row the design starts from"));
+  auto* form = new QFormLayout;
+  form->addRow(tr("&Row:"), m_row);
+  m_rowNote = new QLabel;
+  m_rowNote->setObjectName(QStringLiteral("editOptionsRowNote"));
+  m_rowNote->setWordWrap(true);
+  m_rowNote->hide();
+  // Under the text, above the choosers, its label in their column.
+  box->insertLayout(1, form);
+  box->insertWidget(2, m_rowNote);
+  m_chooser->alignLabelsWith(form);
+  connect(m_row, &QComboBox::currentIndexChanged, this, [this] { rowChosen(); });
+  qInfo().noquote() << QStringLiteral("Edit Options rows: %1 (%2 first)")
+                           .arg(rows.join(QStringLiteral(", ")),
+                                m_startRow.isEmpty() ? QStringLiteral("none") : m_startRow);
+}
+
+QString EditOptionsDialog::config() const {
+  if (m_row == nullptr || m_row->currentIndex() < 0 || m_row->currentText() == m_startRow) {
+    return {};
+  }
+  return m_row->currentText();
+}
+
+void EditOptionsDialog::rowChosen() {
+  const QString row = config();
+  const bool own = row.isEmpty();
+  // Another row gives the values: the choosers and the expressions wait.
+  m_chooser->setEnabled(own);
+  for (QLineEdit* edit : std::as_const(m_expressions)) {
+    edit->setEnabled(own);
+  }
+  QString note;
+  if (!own) {
+    note = m_bound.isEmpty()
+               ? tr("The options take the values of row %1.").arg(row)
+               : tr("The options take the values of row %1, but for those bound to this design's parameters.")
+                     .arg(row);
+  }
+  m_rowNote->setText(note);
+  m_rowNote->setVisible(!note.isEmpty());
+  qInfo().noquote() << QStringLiteral("Edit Options row chosen: %1").arg(m_row->currentText());
+  if (isVisible()) {
+    m_placesTimer.start();
+  }
 }
 
 void EditOptionsDialog::accept() {

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QFormLayout>
 #include <QLayout>
+#include <QLineEdit>
 #include <QPointer>
 #include <QRect>
 #include <QSize>
+#include <QString>
+#include <QWidget>
 
 #include <vector>
-
-class QLineEdit;
-class QWidget;
 
 namespace mitcad {
 
@@ -60,6 +61,10 @@ public:
   // mark), in its font, text margins and frame; never less than its
   // minimum.
   static int readableWidth(const QLineEdit* edit);
+  // The same for a text of its own (a command panel's form field: an
+  // ordinary value with its unit, mitcad#2688), the caret after it
+  // included.
+  static int readableWidth(const QLineEdit* edit, const QString& text);
 
   // The width the one line needs: every item at its size hint, each field
   // at its readable width.
@@ -104,6 +109,40 @@ private:
   Arrangement m_arranged = Arrangement::OneLine;
   mutable int m_cachedWidth = -1;
   mutable int m_cachedHeight = -1;
+};
+
+// The field of a command panel's form row: a value field and the note under
+// it (mitcad#2688, GitHub mitcad/Mitcad#784). With a line edit set, it is
+// never narrower, as a minimum, than what the line edit needs to show a
+// sample value whole beside the buttons shown in it (the step buttons, fx,
+// a field's mark), plus the form's spacing between a label and its field.
+// A form that wraps long rows (QFormLayout::WrapLongRows) then puts the
+// field under its label where the two do not fit side by side, rather than
+// squeezing the value to a character or two beside the widest label: Qt
+// tests a row's label column and its field's minimum against the form's
+// width without that spacing, and gives the field the width less it. The
+// minimum follows the buttons shown, the font and the style as they change.
+class ReadableFieldBox : public QWidget {
+public:
+  explicit ReadableFieldBox(QWidget* parent = nullptr);
+
+  // The line edit, the text it shows whole and the form the box is a field
+  // of (none: no spacing). A null line edit takes the minimum off.
+  void setReadable(QLineEdit* edit, const QString& text, QFormLayout* form);
+  QLineEdit* readableEdit() const { return m_edit; }
+  // The line edit's readable width for the text (0 without a line edit or
+  // while it is hidden).
+  int readableWidth() const;
+
+  QSize minimumSizeHint() const override;
+  QSize sizeHint() const override;
+
+private:
+  int formSpacing() const;
+
+  QPointer<QLineEdit> m_edit;
+  QString m_text;
+  QPointer<QFormLayout> m_form;
 };
 
 } // namespace mitcad

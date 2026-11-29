@@ -33,6 +33,7 @@
 #include "framework/CommandLayout.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchSurface.hpp"
 
 namespace mitcad {
@@ -552,7 +553,28 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
           // Linked parts of the design (mitcad#2130, mitcad#2252).
           addCall(QStringLiteral("component"), tr("Choose Linked Parts…"),
                   [this, component] { chooseLinkedParts(component); });
+          // Its options and, linked with its components, its configuration
+          // row (mitcad#810, mitcad#2695), as on its Browser row.
+          const QString componentName = c.name;
+          addCall(QStringLiteral("parameters"), tr("Edit Options…"), [this, component, componentName] {
+            if (m_controller != nullptr) {
+              m_controller->editOptions(component, componentName);
+            }
+          });
         }
+        break;
+      }
+    }
+  }
+  // Locate Missing File… (mitcad#2658): the empty component of a file an
+  // .iam import did not find, selected (it has no bodies to pick in the
+  // view, but the selection may come from the Browser).
+  if (selection.size() == 1 && first.kind == SelectKind::Component && !windowReadOnly()) {
+    const QString component = first.owner;
+    for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
+      if (c.uid == component && !c.missingFile.isEmpty()) {
+        addCall(QStringLiteral("open"), tr("Locate Missing File…"),
+                [this, component] { locateMissingFile(component); });
         break;
       }
     }
@@ -630,6 +652,64 @@ void MainWindow::deleteBuildParts(const QStringList& components, bool sets) {
                               .arg(sets ? QStringLiteral("spacing set of") : QStringLiteral("member"),
                                    names.join(QStringLiteral(", ")));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Repeat in a sketch (mitcad#2659, GitHub mitcad/Mitcad#719)
+
+void MainWindow::rememberStartedCommand(const CommandDef& def, bool fresh) {
+  if (def.mode != CommandDef::Mode::Sketch) {
+    m_lastCommand = def.id; // the model's Repeat and Enter (mitcad#1620)
+    return;
+  }
+  // A sketch panel (Mirror, Offset, a pattern) is the sketch's last command
+  // when it starts anew from the SKETCH tab; the edit panels (Edit Text,
+  // Edit Pattern) have no place there and only edit what is picked.
+  if (fresh && defaultHome(def.id).tab == QStringLiteral("SKETCH")) {
+    rememberSketchCommand(def.id);
+  }
+}
+
+void MainWindow::rememberSketchCommand(const QString& id) {
+  if (m_lastSketchCommand == id) {
+    return;
+  }
+  m_lastSketchCommand = id;
+  qDebug().noquote() << QStringLiteral("Sketch last command: %1").arg(id);
+}
+
+const CommandDef* MainWindow::repeatableSketchCommand() const {
+  if (m_mode != Mode::Sketch || m_session || m_lastSketchCommand.isEmpty()) {
+    return nullptr;
+  }
+  // A 3D sketch's tool that runs keeps the menu without Repeat: Repeat
+  // follows the tool, as in a 2D sketch, whose right-click is the tool's Esc.
+  if (m_sketch3d != nullptr && m_sketch3d->isActive() && m_sketch3d->tool() != sketch::Sketch3dTool::None) {
+    return nullptr;
+  }
+  // Its availability now: a 2D tool in a 3D sketch is not (mitcad#1524),
+  // nor is one that needs what the sketch does not have.
+  const CommandDef* last = m_registry->find(m_lastSketchCommand);
+  return last != nullptr && isAvailable(*last) ? last : nullptr;
+}
+
+void MainWindow::addSketchRepeat(QMenu& menu, QStringList& entries) {
+  const CommandDef* last = repeatableSketchCommand();
+  if (last == nullptr) {
+    return;
+  }
+  const QString id = last->id;
+  const QString name = last->name;
+  auto* action = new QAction(themeIcon(last->icon), tr("Repeat %1").arg(name), &menu);
+  // The command's own path (trigger): its availability, the sketch and the
+  // selection as they are then.
+  connect(action, &QAction::triggered, &menu, [this, id, name] {
+    qDebug().noquote() << QStringLiteral("Repeat %1 (sketch)").arg(name);
+    repeatCommand(id);
+  });
+  menu.addAction(action);
+  entries << action->text().remove(QLatin1Char('&'));
+  menu.addSeparator();
 }
 
 } // namespace mitcad

@@ -256,9 +256,13 @@ The **check** (`machine::check`) finds what the machine cannot do: a
 spindle speed outside its range, a feed above its maximum, the gauge line
 beyond the travel, the tool (a cylinder of its radius and length) or the
 nose (a cylinder above it) inside a zone. Moves are sampled at most a
-quarter of the tool's radius apart (1 mm at most). Each finding says
-what in words (`"Contour 1: the tool runs into the front clamp."`), with
-the operation's index and the point for the view.
+quarter of the tool's radius apart (1 mm at most). A rapid between
+operations that use the same tool follows the posted path, up first on a
+rise and across first on a descent. The check reports it on the operation
+that the rapid enters. At the start and after a tool change, the first
+move is checked at its known endpoint. Each finding says what in words
+(`"Contour 1: the tool runs into the front clamp."`), with the operation's
+index and the point for the view.
 
 ## Tool changers
 

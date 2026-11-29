@@ -107,6 +107,8 @@ RenderMode::RenderMode(OcctViewer& viewer, std::function<void(QObject*, std::fun
   // asked, a warning (mitcad#1051).
   connect(m_client, &render::RenderClient::deviceFallback, this, [this](const QString& text) {
     if (m_enabled) {
+      // A replacement process must become ready before we send it commands.
+      m_ready = m_ready && m_client->isRunning();
       showMessage(text + QLatin1Char('.'), NoticeLevel::Warning);
     }
   });
@@ -227,6 +229,9 @@ void RenderMode::workerReady(const QString& renderer) {
   m_ready = true;
   m_client->send(
       {{QStringLiteral("cmd"), QStringLiteral("pause")}, {QStringLiteral("paused"), !m_documentVisible || m_paused}});
+  // The new worker needs its own camera, frame memory, environment and meshes.
+  m_lastView.clear();
+  m_sentEnvironment.clear();
   m_workerMeshes.clear();
   // Full-resolution previews (docs/rendering.md, "Previews"): none unless
   // asked for, as each costs a denoise of the whole view.
@@ -281,12 +286,13 @@ void RenderMode::sendEnvironment() {
   if (key == m_sentEnvironment) {
     return;
   }
-  m_sentEnvironment = key;
-  m_client->send(command);
-  // A complaint about the last environment (its image) no longer holds.
-  if (m_message) {
+  // A change clears the previous environment's warning. Sending the initial
+  // environment to a replacement worker keeps the device warning visible.
+  if (!m_sentEnvironment.isEmpty() && m_message) {
     m_message->hide();
   }
+  m_sentEnvironment = key;
+  m_client->send(command);
   const QJsonObject environment = command.value(QStringLiteral("environment")).toObject();
   const QJsonObject ground = command.value(QStringLiteral("ground")).toObject();
   qInfo().noquote() << QStringLiteral("Render environment %1, background %2, ground %3")

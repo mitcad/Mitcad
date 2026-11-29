@@ -48,6 +48,13 @@ pub mod ffi {
         curve: DatumCurve,
     }
 
+    /// A vertex's name (empty: unnamed) and point
+    /// ([`datum_vertex_points`], mitcad#2677).
+    struct DatumVertexEntry {
+        name: String,
+        point: [f64; 3],
+    }
+
     unsafe extern "C++" {
         include!("bridge/datum.hpp");
         include!("bridge/trycatch.hpp");
@@ -93,6 +100,8 @@ pub mod ffi {
             shape: &Shape,
             edges: &[u32],
         ) -> Result<Vec<DatumCurve>>;
+        /// Every vertex's name and point in one pass (mitcad#2677).
+        fn datum_vertex_points(shape: &Shape) -> Result<Vec<DatumVertexEntry>>;
     }
 }
 

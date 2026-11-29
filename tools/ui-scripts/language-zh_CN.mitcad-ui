@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# The Simplified Chinese interface (mitcad#2650), MitCad started with
+# --language zh_CN:
+#   1. the tabs in Chinese, and no group caption cut;
+#   2. a translated model refusal of a feature that does not exist;
+#   3. search by an English command name and select the language in the
+#      localized Preferences dialog or macOS Settings window.
+expect-ever '^Language: zh_CN [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels 开始 实体 曲面 板件 建造 '3D 打印' 激光 CNC 管理
+
+# 2. A model message (mitcad#1284): the model's refusal in Chinese, its
+#    plain words without the feature's id (mitcad#1612): "a feature does
+#    not exist".
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error 特征不存在$' 10
+
+# 3. Find Fit by its English name on every platform and open Preferences.
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+key Escape
+focus-main
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+expect-widget-property autoselect_drawn text '绘制轮廓 (1)'
+command solid.extrude
+expect-widget-property input_start currentText '轮廓平面'
+key Escape
+focus-main
+wait-idle
+
+command tools.preferences.general
+focus-dialog '^(首选项|设置)$'
+qt-choice preferencesLanguage '简体中文'
+expect-widget-property preferencesLanguage currentText '简体中文'
+expect-widget-whole preferencesLanguage

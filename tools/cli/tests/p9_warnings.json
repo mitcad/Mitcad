@@ -1,5 +1,5 @@
 [
-  {"comment": "Model warnings (P9): a rib 2 mm wide, 40 long and 20 high (F2.b0). Rounding all four top edges by 1 mm (a full round, the rib's ends rounded too) or bevelling them by 1 mm takes the top face away: since the OCCT port's patches 1652 and 1655 both build at their size, the top face gone (the end edges' dressups meet the long ones at the ridge's ends, the long ones meet on one ridge edge), with no information. A boss's top edge rounded with the boss's own radius (a dome) closes its top face to a point: built at its size since the OCCT port's patch 2582 (mitcad#2582). A boss under a spherical cap rounded so that the ball touches the cap at its pole only, which OCCT cannot build: the geometry builds it 0.1 % smaller, which leaves a sliver of the cap, and the feature succeeds with a warning that says so (mitcad#1783; before, information only, mitcad#1106). (The two long top edges alone build exactly since the OCCT port's patch 0950.) A real warning last: a plane at 90 radians."},
+  {"comment": "Model warnings (P9): a rib 2 mm wide, 40 long and 20 high (F2.b0). Rounding all four top edges by 1 mm (a full round, the rib's ends rounded too) or bevelling them by 1 mm takes the top face away: since the OCCT port's patches 1652 and 1655 both build at their size, the top face gone (the end edges' dressups meet the long ones at the ridge's ends, the long ones meet on one ridge edge), with no information. A boss's top edge rounded with the boss's own radius (a dome) closes its top face to a point: built at its size since the OCCT port's patch 2582 (mitcad#2582). A boss under a spherical cap rounded so that the ball touches the cap at its pole only: built at its size since mitcad#2666 (the same patch). A frustum under that cap rounded the same way, which OCCT cannot build: the geometry builds it 0.1 % smaller, which leaves a sliver of the cap, and the feature succeeds with a warning that says so (mitcad#1783; before, information only, mitcad#1106). (The two long top edges alone build exactly since the OCCT port's patch 0950.) A real warning: a plane at 90 radians."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 2, "height": 40},
   {"cmd": "add_feature", "def": {"type": "extrude",
@@ -55,7 +55,7 @@
   {"cmd": "undo"},
   {"expect": {"query": {"query": "feature", "uid": "F8"}, "result": {"status": "ok", "level": null}}},
 
-  {"comment": "A boss that still leaves a sliver: 10 across (Cylinder F10, 12 high, Body3 F10.b0) under a spherical cap of radius 10 through its rim at z = 10 (Sphere F11 about (40, 0, 10 - sqrt 75) on the offset plane F9, intersected with the boss), its rim rounded by 5 (Capped F12): the ball touches the cap at its pole only, which the geometry kernel cannot build (a rounding between a cylinder and a sphere about one axis that closes the sphere to a point; the plane's case is the dome above). It is built 0.1 % smaller, which leaves a spherical disc 10 micrometres across at the pole that cannot be taken away (the faces round it cannot be grown to meet), and the feature succeeds with a warning that says so (mitcad#1783; information only where the sliver is taken away, mitcad#1106)."},
+  {"comment": "A boss 10 across (Cylinder F10, 12 high, Body3 F10.b0) under a spherical cap of radius 10 through its rim at z = 10 (Sphere F11 about (40, 0, 10 - sqrt 75) on the offset plane F9, intersected with the boss), its rim rounded by 5 (Capped F12): the ball's centre is on the axis at 15 - sqrt 75 and it touches the cap at its pole only. Built 0.1 % smaller before, with a warning that it leaves a spherical disc 10 micrometres across at the pole; since mitcad#2666 (OCCT port patch 2582) at its size without a note: the cylinder below the ball's centre and the hemisphere, 25 pi (15 - sqrt 75) + 250 / 3 pi, the cap gone (three faces: the bottom, the cylinder, the ball's sphere)."},
   {"cmd": "add_feature", "def": {"type": "construction_plane",
     "definition": {"type": "offset", "plane": "xy", "distance": 1.3397459621556135}}},
   {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
@@ -65,13 +65,25 @@
   {"expect": {"body": "Body3", "faces": 3}},
   {"cmd": "add_feature", "name": "Capped", "def": {"type": "fillet", "body": "F10.b0",
     "edges": ["E{F10:side0|F11:side0}"], "radius": 5}},
-  {"expect": {"feature": "Capped", "status": "warning", "body": "Body3",
-    "error_contains": "the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it"}},
-  {"expect": {"query": {"query": "feature", "uid": "F12"}, "result": {"status": "warning", "level": "warning"}}},
+  {"expect": {"feature": "Capped", "status": "ok", "body": "Body3", "volume": 759.7218713074901, "faces": 3,
+    "min_face_area": 1, "tolerance": 1e-8}},
+  {"expect": {"query": {"query": "feature", "uid": "F12"}, "result": {"status": "ok", "level": null}}},
 
   {"comment": "A feature that succeeds with a warning (yellow in the timeline): a plane at 90 radians, an angle typed as a number of more than one turn (mitcad#714)."},
   {"cmd": "add_feature", "name": "Tilted", "def": {"type": "construction_plane",
     "definition": {"type": "angle", "line": "z", "angle": 90, "plane": "xz"}}},
   {"expect": {"feature": "Tilted", "status": "warning", "error_contains": "is read as radians"}},
-  {"expect": {"query": {"query": "feature", "uid": "F13"}, "result": {"status": "warning", "level": "warning"}}}
+  {"expect": {"query": {"query": "feature", "uid": "F13"}, "result": {"status": "warning", "level": "warning"}}},
+
+  {"comment": "A rounding that still leaves a sliver (mitcad#2666: the capped boss above no longer does): a frustum 14 across at its foot and 9.2 at z = 12 (Cone F14, Body4 F14.b0) under the same spherical cap of radius 10 through its rim at z = 10 (Sphere F15 about (60, 0, 10 - sqrt 75) on the plane F9, intersected with it), its rim rounded by (15 + sqrt 75) / (sqrt 26 - 1) (ConeCapped F16): the ball's centre is on the axis (at that distance from the cone's side and 10 minus it from the sphere's centre) and it touches the cap at its pole only. The geometry kernel builds that only where the side is a cylinder (OCCT port patch 2582); with a cone it cannot start the rounding at the pole, builds it 0.1 % smaller, which leaves a spherical disc at the pole that cannot be taken away (the rounding round it cannot be grown to close it), and the feature succeeds with a warning that says so (mitcad#1783; information only where the sliver is taken away, mitcad#1106)."},
+  {"cmd": "add_feature", "def": {"type": "cone", "plane": {"type": "origin", "plane": "xy"},
+    "center": [60, 0], "radius": 7, "top_radius": 4.6, "height": 12, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "sphere", "plane": "F9", "center": [60, 0], "diameter": 20,
+    "operation": "intersect", "participants": ["F14.b0"]}},
+  {"expect": {"body": "Body4", "faces": 3}},
+  {"cmd": "add_feature", "name": "ConeCapped", "def": {"type": "fillet", "body": "F14.b0",
+    "edges": ["E{F14:side0|F15:side0}"], "radius": 5.772174042935017}},
+  {"expect": {"feature": "ConeCapped", "status": "warning", "body": "Body4",
+    "error_contains": "the fillet is built 0.1 % smaller than asked and leaves a sliver of a face it should take away: at its exact size the geometry kernel cannot build it"}},
+  {"expect": {"query": {"query": "feature", "uid": "F16"}, "result": {"status": "warning", "level": "warning"}}}
 ]

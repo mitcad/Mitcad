@@ -150,8 +150,10 @@ bool CommandSession::scriptInputs(const QJsonObject& inputs, const ItemReader& r
         }
         items.append(input.takenIn(*item, m_state, m_host));
       }
-      if (input.max > 0 && items.size() > input.max) {
-        error = tr("%1: %2 takes at most %3").arg(m_def.name, input.label).arg(input.max);
+      // One item in an edit where a new feature takes several (mitcad#2670).
+      const int max = input.maxWhen(isEditing());
+      if (max > 0 && items.size() > max) {
+        error = tr("%1: %2 takes at most %3").arg(m_def.name, input.label).arg(max);
         return false;
       }
       m_state.setItems(key, uniqueProfiles(items, resolver()));

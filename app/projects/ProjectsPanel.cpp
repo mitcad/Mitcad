@@ -77,6 +77,18 @@ const QString kSuffix = QStringLiteral(".mitcad");
 // A design's name as the panel shows it: its file's name without .mitcad.
 QString designName(const QString& path) { return designDisplayName(path); }
 
+// The folder rows below `item` (RowType::Folder is `folderType`), parents
+// before their children (mitcad#2619).
+void collectFolders(const QTreeWidgetItem* item, int folderType, QVector<QTreeWidgetItem*>& found) {
+  for (int i = 0; i < item->childCount(); ++i) {
+    QTreeWidgetItem* child = item->child(i);
+    if (child->data(kName, kTypeRole).toInt() == folderType) {
+      found << child;
+      collectFolders(child, folderType, found);
+    }
+  }
+}
+
 // What a name typed in place is for, as the log names it.
 QString namingWhat(bool isNew, bool folder, const QString& from) {
   if (isNew) {
@@ -824,7 +836,18 @@ ProjectsPanel::ProjectsPanel(Host host, QWidget* parent) : QWidget(parent), m_ho
   });
   const auto remember = [this](QTreeWidgetItem* item, bool expanded) {
     if (!m_building) {
-      m_expanded.insert(keyOf(item), expanded);
+      // A folder's state is kept on this computer (mitcad#2619); Collapse
+      // All keeps its folds at once.
+      if (typeOf(item) == RowType::Folder) {
+        if (!m_folding) {
+          keepFold(item, !expanded);
+        }
+      } else {
+        m_expanded.insert(keyOf(item), expanded);
+      }
+      if (!m_folding) {
+        logFolders();
+      }
       emit contentHeightChanged();
       scheduleLayoutLog();
     }
@@ -976,6 +999,8 @@ void ProjectsPanel::rebuild() {
   const QString selected = keyOf(m_tree->currentItem());
   const int scroll = m_tree->verticalScrollBar()->value();
   const QString current = m_host.currentRoot ? m_host.currentRoot() : QString();
+  // The folds as kept (another window's panel may have changed them).
+  m_folds = ProjectFolds::load();
   m_building = true;
   m_tree->clear();
   m_messageItem = nullptr; // not there while a name is typed (the rows wait)
@@ -993,6 +1018,26 @@ void ProjectsPanel::rebuild() {
     QTreeWidgetItem* projectRow = addProjectRow(*row, projectKeyOf(*row));
     const bool open = m_revealed.contains(row->root) || sameRoot(row->root, current);
     projectRow->setExpanded(m_expanded.value(keyOf(projectRow), open));
+  }
+  // Folds of folders that are gone are dropped (mitcad#2619); only for
+  // projects read whole (a missing or unreadable one lists no folders).
+  bool foldsChanged = false;
+  for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* projectRow = m_tree->topLevelItem(i);
+    const ProjectRow* row = project(rootOf(projectRow));
+    if (row == nullptr || (row->kind != ProjectRow::Kind::Local && row->kind != ProjectRow::Kind::Cloud)) {
+      continue;
+    }
+    QVector<QTreeWidgetItem*> folders;
+    collectFolders(projectRow, static_cast<int>(RowType::Folder), folders);
+    QStringList paths;
+    for (const QTreeWidgetItem* folder : std::as_const(folders)) {
+      paths << pathOf(folder);
+    }
+    foldsChanged = m_folds.keepOnly(row->root, paths) || foldsChanged;
+  }
+  if (foldsChanged) {
+    m_folds.save();
   }
   QTreeWidgetItem* select = nullptr;
   if (!m_reveal.isEmpty()) {
@@ -1027,6 +1072,10 @@ void ProjectsPanel::rebuild() {
   }
   applyMarks();
   updateActions();
+  // Each read logs the folders' state again (the UI tests look after a
+  // refresh and a restart, mitcad#2619).
+  m_loggedFolders.clear();
+  logFolders();
   emit contentHeightChanged();
   scheduleLayoutLog();
   if (m_hasPending) {
@@ -1145,9 +1194,10 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
     item->setToolTip(kName, fileTip(row.root, file));
     item->setToolTip(kState, fileTip(row.root, file));
   }
+  // Open unless folded by hand or by Collapse All (mitcad#2619).
   for (auto it = folders.cbegin(); it != folders.cend(); ++it) {
     if (!it.key().isEmpty()) {
-      it.value()->setExpanded(m_expanded.value(keyOf(it.value()), true));
+      it.value()->setExpanded(!m_folds.isFolded(row.root, it.key()));
     }
   }
   return top;
@@ -2148,6 +2198,10 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
     menu.separator();
     addFiles(folder);
     recordChanges(folder);
+    // Collapse All ends a row's menu, as in the Browser (mitcad#2619). The
+    // row is found again: a read while the menu is open rebuilds the rows.
+    menu.separator();
+    menu.add(QString(), tr("Collapse All"), [this, root, folder] { collapseAll(folderItem(root, folder)); });
     menu.exec(m_tree->viewport()->mapToGlobal(at));
     return;
   }
@@ -2179,6 +2233,11 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
     if (healthy || row->kind == ProjectRow::Kind::NoHistory) {
       menu.add(QString(), tr("Remove Project…"), [this, root] { emit removeProjectRequested(root); });
     }
+    // The project's folders folded, the project's row open (mitcad#2619).
+    if (healthy) {
+      menu.separator();
+      menu.add(QString(), tr("Collapse All"), [this, root] { collapseAll(projectItem(root)); });
+    }
   }
   menu.separator();
   menu.add(QStringLiteral("new-project"), tr("New Project…"),
@@ -2187,6 +2246,86 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
            [this] { emit commandRequested(QStringLiteral("file.open_remote")); });
   menu.add(QStringLiteral("folder"), tr("Add Existing Project Folder…"), [this] { emit addFolderRequested(); });
   menu.exec(m_tree->viewport()->mapToGlobal(at));
+}
+
+// ---------------------------------------------------------------------------
+// Folded folders (mitcad#2619)
+
+void ProjectsPanel::collapseAll(QTreeWidgetItem* item) {
+  const RowType type = typeOf(item);
+  if (item == nullptr || (type != RowType::Project && type != RowType::Folder)) {
+    return;
+  }
+  const QString root = rootOf(item);
+  const QString folder = type == RowType::Folder ? pathOf(item) : QString();
+  QVector<QTreeWidgetItem*> below;
+  collectFolders(item, static_cast<int>(RowType::Folder), below);
+  QStringList paths;
+  for (const QTreeWidgetItem* each : std::as_const(below)) {
+    paths << pathOf(each);
+  }
+  // Kept first, all at once (the rows' signals below keep nothing).
+  ProjectFolds kept = ProjectFolds::load();
+  if (kept.foldBranch(root, folder, paths)) {
+    kept.save();
+  }
+  m_folds = kept;
+  // The deepest first, so that the rows in sight are laid out once. A
+  // folder under a closed one is folded too (QTreeView keeps the state of
+  // hidden rows).
+  m_folding = true;
+  for (auto it = below.crbegin(); it != below.crend(); ++it) {
+    (*it)->setExpanded(false);
+  }
+  // A folder's own row folds; a project's opens, its top-level folders and
+  // designs in sight.
+  item->setExpanded(type == RowType::Project);
+  m_folding = false;
+  qInfo().noquote() << QStringLiteral("Projects panel: collapse all in %1 (%2 folder(s) folded)")
+                           .arg(keyOf(item))
+                           .arg(below.size() + (type == RowType::Folder ? 1 : 0));
+  logFolders();
+  emit contentHeightChanged();
+  scheduleLayoutLog();
+}
+
+void ProjectsPanel::keepFold(const QTreeWidgetItem* folder, bool folded) {
+  if (typeOf(folder) != RowType::Folder) {
+    return;
+  }
+  // Read again first: another window's panel may have kept folds since.
+  ProjectFolds kept = ProjectFolds::load();
+  if (kept.setFolded(rootOf(folder), pathOf(folder), folded)) {
+    kept.save();
+  }
+  m_folds = kept;
+}
+
+void ProjectsPanel::logFolders() {
+  for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
+    const QTreeWidgetItem* project = m_tree->topLevelItem(i);
+    if (typeOf(project) != RowType::Project) {
+      continue;
+    }
+    QVector<QTreeWidgetItem*> folders;
+    collectFolders(project, static_cast<int>(RowType::Folder), folders);
+    if (folders.isEmpty()) {
+      continue;
+    }
+    std::sort(folders.begin(), folders.end(),
+              [this](const QTreeWidgetItem* a, const QTreeWidgetItem* b) { return pathOf(a) < pathOf(b); });
+    QStringList states;
+    for (const QTreeWidgetItem* folder : std::as_const(folders)) {
+      states << QStringLiteral("%1/ %2").arg(pathOf(folder), folder->isExpanded() ? QStringLiteral("open")
+                                                                                   : QStringLiteral("folded"));
+    }
+    const QString key = keyOf(project);
+    const QString line = QStringLiteral("Projects folders %1: %2").arg(key, states.join(QStringLiteral(", ")));
+    if (m_loggedFolders.value(key) != line) {
+      m_loggedFolders.insert(key, line);
+      qInfo().noquote() << line;
+    }
+  }
 }
 
 bool ProjectsPanel::dropTarget(const QTreeWidgetItem* dragged, const QTreeWidgetItem* over, QString* folder) const {

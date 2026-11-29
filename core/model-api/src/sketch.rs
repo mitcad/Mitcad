@@ -217,6 +217,10 @@ named_enum! {
             closed: bool,
             #[serde(default)]
             construction: bool,
+            /// Fit points only (mitcad#2627): each point's own tangent
+            /// `dC/ds` in the chord length, or null for an automatic one.
+            #[serde(default)]
+            tangents: Option<Vec<Option<[f64; 2]>>>,
         },
         "sketch.add_text" => AddText {
             sketch: FeatureUid,
@@ -962,6 +966,24 @@ named_enum! {
             #[serde(default = "yes")]
             boundary: bool,
         },
+        // A fit point's tangent handle (mitcad#2627, `spline_tangents.rs`
+        // of the sketch crate): its own tangent, its handle's tip dragged
+        // to a place, or automatic again.
+        "sketch.set_spline_tangent" => SetSplineTangent {
+            sketch: FeatureUid,
+            #[serde(with = "mitcad_model::internal::ids::curve_serde")]
+            curve: EntityUid,
+            #[serde(with = "mitcad_model::sketch::internal::point_serde")]
+            point: EntityUid,
+            #[serde(default)]
+            tangent: Option<[f64; 2]>,
+            #[serde(default)]
+            to: Option<[f64; 2]>,
+            #[serde(default)]
+            side: mitcad_model::sketch::spline_tangents::HandleSide,
+            #[serde(default)]
+            automatic: bool,
+        },
     }
 }
 
@@ -1569,6 +1591,7 @@ fn refused_change(command: &SketchCommand) -> &'static str {
         C::Scale { .. } => "the scale",
         C::BlendCurve { .. } => "the blend curve",
         C::EquationCurve { .. } | C::EditEquationCurve { .. } => "the equation curve",
+        C::SetSplineTangent { .. } => "the tangent",
         _ => "the change",
     }
 }
@@ -1730,6 +1753,7 @@ pub(super) fn step_changes(command: &Value) -> Vec<EntityUid> {
         && name != "sketch.break"
         && name != "sketch.edit_equation_curve"
         && name != "sketch.remove_spline_point"
+        && name != "sketch.set_spline_tangent"
     {
         return Vec::new();
     }
@@ -2326,6 +2350,15 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                     }
                 }
                 if let Some(solved) = &solved {
+                    // A fit point spline's tangent handles (mitcad#2627).
+                    if let EntityKind::FittedSpline { .. } = &e.kind {
+                        let handles = mitcad_model::sketch::spline_tangents::tangent_handles(
+                            def, solved, e.id,
+                        );
+                        if !handles.is_empty() {
+                            value["handles"] = json!(handles);
+                        }
+                    }
                     match &e.kind {
                         EntityKind::Point { .. } => {
                             if let Some(at) = solved.points.get(&e.id) {
@@ -3516,6 +3549,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             C::EquationCurve { sketch, .. } => (*sketch, "Add Equation Curve to {sketch}"),
             C::EditEquationCurve { sketch, .. } => (*sketch, "Edit Equation Curve in {sketch}"),
             C::SetProfileBoundary { sketch, .. } => (*sketch, "Profile Boundary in {sketch}"),
+            C::SetSplineTangent { sketch, .. } => (*sketch, "Change Spline Tangent in {sketch}"),
             C::Create { .. }
             | C::AddRectangle { .. }
             | C::AddCircle { .. }
@@ -3833,6 +3867,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     degree,
                     closed,
                     construction,
+                    tangents,
                     ..
                 } => {
                     let mut read = Vec::with_capacity(points.len());
@@ -3840,6 +3875,10 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         read.push(drawn.read_at(edit, "points", Some(i), p)?);
                     }
                     let id = edit.spline(&read, degree, closed, construction)?;
+                    // Fit points' own tangents (mitcad#2627).
+                    if let Some(tangents) = tangents.filter(|t| t.iter().any(Option::is_some)) {
+                        edit.set_spline_tangents(id, &tangents)?;
+                    }
                     made_ref.push(Ref::Curve(id).to_string());
                 }
                 C::AddText {
@@ -4716,6 +4755,28 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 C::SetProfileBoundary {
                     curves, boundary, ..
                 } => edit.set_profile_boundary(&curves, boundary)?,
+                C::SetSplineTangent {
+                    curve,
+                    point,
+                    tangent,
+                    to,
+                    side,
+                    automatic,
+                    ..
+                } => {
+                    use mitcad_model::sketch::spline_tangents::TangentChange;
+                    let change = match (tangent, to, automatic) {
+                        (Some(d), None, false) => TangentChange::Set(d),
+                        (None, Some(to), false) => TangentChange::Handle { side, to },
+                        (None, None, true) => TangentChange::Automatic,
+                        _ => {
+                            return Err(
+                                "give one of \"tangent\", \"to\" or \"automatic\"".to_owned()
+                            );
+                        }
+                    };
+                    edit.set_spline_tangent(curve, point, change)?;
+                }
                 C::Create { .. }
                 | C::AddRectangle { .. }
                 | C::AddCircle { .. }

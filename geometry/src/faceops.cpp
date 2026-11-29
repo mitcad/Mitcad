@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <array>
 #include <exception>
+#include <limits>
 #include <map>
 #include <new>
 #include <optional>
@@ -27,6 +28,7 @@
 #include <Bnd_Box.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
@@ -47,6 +49,7 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomLProp_SLProps.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Line.hxx>
@@ -57,10 +60,12 @@
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
+#include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopLoc_Location.hxx>
 #include <Precision.hxx>
 #include <ShapeBuild_ReShape.hxx>
+#include <ShapeFix_Shape.hxx>
 #include <ShapeUpgrade_ShapeDivideContinuity.hxx>
 #include <Standard_OutOfMemory.hxx>
 #include <TopExp.hxx>
@@ -887,10 +892,122 @@ std::string rim_of_no_width(const Shape& body, const std::set<int>& removed, dou
   return {};
 }
 
+// The widest gap a wire of the geometry kernel's offset may have between
+// two of its edges that should meet, closed by shape healing (mm,
+// mitcad#2699): a micrometre, far below the import's geometric tolerance.
+constexpr double kWireGap = 1.0e-3;
+
+// The largest distance in `shape` between the open ends of a face's wire:
+// the vertices only one edge of the wire ends at, each to the nearest
+// other such vertex of the same wire. 0 where every wire closes; infinite
+// where an open end has no other.
+double largest_wire_gap(const TopoDS_Shape& shape) {
+  double widest = 0.0;
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+    for (TopoDS_Iterator wires(faces.Current()); wires.More(); wires.Next()) {
+      if (wires.Value().ShapeType() != TopAbs_WIRE) {
+        continue;
+      }
+      NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> ends;
+      for (TopoDS_Iterator edges(wires.Value()); edges.More(); edges.Next()) {
+        if (edges.Value().ShapeType() != TopAbs_EDGE) {
+          continue;
+        }
+        TopoDS_Vertex first;
+        TopoDS_Vertex last;
+        TopExp::Vertices(TopoDS::Edge(edges.Value()), first, last);
+        for (const TopoDS_Vertex& vertex : {first, last}) {
+          if (vertex.IsNull()) {
+            continue;
+          }
+          if (ends.Contains(vertex)) {
+            ++ends.ChangeFromKey(vertex);
+          } else {
+            ends.Add(vertex, 1);
+          }
+        }
+      }
+      std::vector<gp_Pnt> open;
+      for (int i = 1; i <= ends.Extent(); ++i) {
+        if (ends(i) % 2 != 0) {
+          open.push_back(BRep_Tool::Pnt(TopoDS::Vertex(ends.FindKey(i))));
+        }
+      }
+      for (std::size_t i = 0; i < open.size(); ++i) {
+        double nearest = std::numeric_limits<double>::infinity();
+        for (std::size_t j = 0; j < open.size(); ++j) {
+          if (j != i) {
+            nearest = std::min(nearest, open[i].Distance(open[j]));
+          }
+        }
+        widest = std::max(widest, nearest);
+      }
+    }
+  }
+  return widest;
+}
+
+// A wall or an offset the geometry kernel built (`made`, named) that its
+// checker rejects only because a face's wire does not close: at a corner
+// the kernel made two vertices where its edges meet, at most kWireGap apart
+// (mitcad#2699, GitHub mitcad/Mitcad#803: the inside of the wall of a
+// three-lobed body whose valleys are rounded, at the corner where the
+// three valleys' roundings meet, two vertices 0.14 micrometres apart). The
+// vertices joined by shape healing, the names carried, where that gives
+// one valid solid of the same volume (within 1e-6 of it); else `made` as it
+// is, whose check then fails as before. A wider gap (a wall the kernel
+// built wrong, whose wires miss each other by millimetres) is never healed.
+ShapePtr with_wire_gaps_closed(const ShapePtr& made) {
+  try {
+    OCC_CATCH_SIGNALS
+    if (BRepCheck_Analyzer(made->occt()).IsValid()) {
+      return made;
+    }
+    const double gap = largest_wire_gap(made->occt());
+    if (!(gap > 0.0) || gap > kWireGap) {
+      return made;
+    }
+    // (Healing moves p-curves and widens tolerances in place.)
+    const ShapePtr copy = detail::working_copy(*made);
+    detail::own_pcurves(copy->occt());
+    ShapeFix_Shape fix(copy->occt());
+    fix.SetPrecision(kWireGap);
+    fix.SetMaxTolerance(kWireGap);
+    fix.Perform();
+    const TopoDS_Shape fixed = fix.Shape();
+    if (fixed.IsNull() || !BRepCheck_Analyzer(fixed).IsValid()) {
+      return made;
+    }
+    int solids = 0;
+    for (TopExp_Explorer it(fixed, TopAbs_SOLID); it.More(); it.Next()) {
+      ++solids;
+    }
+    const double before = std::abs(detail::volume_of(made->occt()));
+    const double after = std::abs(detail::volume_of(fixed));
+    if (solids != 1 || std::abs(after - before) > 1.0e-6 * std::max(1.0, before)) {
+      return made;
+    }
+    detail::shell_trace("the offset's wires closed across gaps of at most " + std::to_string(gap) + " mm");
+    detail::FaceNamer namer(fixed);
+    namer.carry(*fix.Context()->History(), *copy);
+    namer.carry_by_surface(*copy, "offset with its wires closed");
+    namer.carry_by_containment(*copy, 1.0e-6);
+    namer.finish();
+    namer.set_valid(true); // checked above
+    ShapePtr out = namer.shape();
+    out->copy_notes(*made);
+    return out;
+  } catch (const Standard_Failure&) {
+    return made;
+  }
+}
+
 // The wall between the body's surface and its offset by `offset` (negative
 // inside), with the removed faces open. The outside of the wall keeps the
 // face names; the inside is offset(<face>). The faces of `own_offsets` (of
-// the input) are offset by their own offsets (spread_own_offsets).
+// the input) are offset by their own offsets (spread_own_offsets). A wire
+// left open across a gap of at most kWireGap is closed
+// (with_wire_gaps_closed, mitcad#2699).
 ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
                      double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets = {},
                      bool tangent_chain = true) {
@@ -993,7 +1110,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::
     }
   }
   namer.finish();
-  return namer.shape();
+  return with_wire_gaps_closed(namer.shape());
 }
 
 // The body offset by `offset` as a closed solid, with each face named after
@@ -1384,6 +1501,143 @@ ShapePtr own_thickness_shell(const std::string& feature, const Shape& body, cons
   throw std::runtime_error(placed_error(said, said + " (" + names + "); " + what_of(failure), places));
 }
 
+// The point of the surface of `face` offset by `offset` along its outward
+// normal (negative: into the material) nearest `p`: `p` projected onto
+// the face's surface, moved along the normal there. None where the
+// projection or the normal fails (at a pole).
+std::optional<gp_Pnt> on_offset_surface(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface,
+                                        double offset, const gp_Pnt& p) {
+  GeomAPI_ProjectPointOnSurf projected(p, surface);
+  if (!projected.IsDone() || projected.NbPoints() == 0) {
+    return std::nullopt;
+  }
+  double u = 0.0;
+  double v = 0.0;
+  projected.LowerDistanceParameters(u, v);
+  GeomLProp_SLProps props(surface, u, v, 1, Precision::Confusion());
+  if (!props.IsNormalDefined()) {
+    return std::nullopt;
+  }
+  gp_Vec normal(props.Normal());
+  if (face.Orientation() == TopAbs_REVERSED) {
+    normal.Reverse();
+  }
+  return props.Value().Translated(normal * offset);
+}
+
+// The corner where an inside wall with sharp corners `thickness` thick
+// cannot be built (mitcad#2699, GitHub mitcad/Mitcad#803): a vertex of the
+// body on no removed face where three faces or more meet whose surfaces,
+// moved `thickness` into the material, have no point in common near it, so
+// that the inside of the wall has no corner there to meet in (the point
+// where the three domes of a three-lobed body meet: moved 2 mm in, the
+// domes' spheres reach only 9 mm from their centres, which lie 9.35 mm from
+// the point's axis). Found by projecting a point onto the moved surfaces in
+// turn, from the vertex, until it lies on all of them or stops coming
+// nearer; where it stays more than 5 % of the wall from one of them, they
+// do not meet. The faces there (by index) and how far apart their moved
+// surfaces stay; none where every corner has its point.
+struct UnmetCorner {
+  std::vector<int> faces;
+  double apart = 0.0;
+};
+
+std::optional<UnmetCorner> unmet_sharp_corner(const Shape& body, const std::set<int>& removed, double thickness) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
+  for (int i = 1; i <= faces_at.Extent(); ++i) {
+    throw_if_cancelled();
+    std::vector<int> faces;
+    bool open = false;
+    for (const TopoDS_Shape& face : faces_at(i)) {
+      const int f = body.face_index(face);
+      if (f < 0) {
+        continue;
+      }
+      open = open || removed.count(f) > 0;
+      if (std::find(faces.begin(), faces.end(), f) == faces.end()) {
+        faces.push_back(f);
+      }
+    }
+    if (open || faces.size() < 3) {
+      continue;
+    }
+    std::vector<occ::handle<Geom_Surface>> surfaces;
+    for (const int f : faces) {
+      surfaces.push_back(BRep_Tool::Surface(body.face(f)));
+    }
+    gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(faces_at.FindKey(i)));
+    const auto farthest = [&](const gp_Pnt& from) -> std::optional<double> {
+      double most = 0.0;
+      for (std::size_t k = 0; k < faces.size(); ++k) {
+        const std::optional<gp_Pnt> on = on_offset_surface(body.face(faces[k]), surfaces[k], -thickness, from);
+        if (!on) {
+          return std::nullopt;
+        }
+        most = std::max(most, from.Distance(*on));
+      }
+      return most;
+    };
+    bool judged = true;
+    double previous = std::numeric_limits<double>::infinity();
+    for (int sweep = 0; sweep < 200 && judged; ++sweep) {
+      for (std::size_t k = 0; k < faces.size() && judged; ++k) {
+        const std::optional<gp_Pnt> on = on_offset_surface(body.face(faces[k]), surfaces[k], -thickness, p);
+        judged = on.has_value();
+        if (on) {
+          p = *on;
+        }
+      }
+      const std::optional<double> apart = judged ? farthest(p) : std::nullopt;
+      judged = apart.has_value();
+      // (On all of them, or no nearer than a sweep before.)
+      if (!judged || *apart <= 1.0e-6 * thickness || *apart >= previous * (1.0 - 1.0e-6)) {
+        break;
+      }
+      previous = *apart;
+    }
+    const std::optional<double> apart = judged ? farthest(p) : std::nullopt;
+    if (apart && *apart > 0.05 * thickness) {
+      return UnmetCorner{faces, *apart};
+    }
+  }
+  return std::nullopt;
+}
+
+// An inside wall with sharp corners (`join` the intersection) that the
+// geometry kernel and the cavity both failed to build (`failure`, the error
+// thrown), where a corner of the body has no corner of the inside of the
+// wall to meet in (unmet_sharp_corner, mitcad#2699): the error that says so
+// in words, painting the faces there, and whether the Rounded shell type
+// builds the wall (`rounded_builds`, asked only then); empty where no such
+// corner is found.
+template <class RoundedBuilds>
+std::string unmet_corner_error(const Shape& body, const std::set<int>& removed, double thickness,
+                               const std::string& failure, RoundedBuilds&& rounded_builds) {
+  const std::optional<UnmetCorner> corner = unmet_sharp_corner(body, removed, thickness);
+  if (!corner) {
+    return {};
+  }
+  std::vector<ErrorPlace> places;
+  std::string names;
+  for (std::size_t k = 0; k < corner->faces.size(); ++k) {
+    const std::string name = detail::primary_name(body, corner->faces[k]);
+    places.push_back(face_place(name));
+    names += (k == 0 ? "" : (k + 1 == corner->faces.size() ? " and " : ", ")) + name;
+  }
+  std::string said = "shell failed; the faces that meet at a corner have inside walls that do not meet there at "
+                     "this thickness, so the wall cannot keep that corner sharp";
+  if (rounded_builds()) {
+    said += "; with the Rounded shell type the wall rounds that corner";
+  }
+  char apart[32];
+  std::snprintf(apart, sizeof apart, "%.3g", corner->apart);
+  return placed_error(said,
+                      said + " (the corner of faces " + names + ": moved into the material, their surfaces stay " +
+                          apart + " mm apart there); " + failure,
+                      places);
+}
+
 } // namespace
 
 ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec) {
@@ -1414,15 +1668,47 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
     // less a cavity: parts no thicker than the wall stay solid.
     const std::set<int> removed = as_set(faces);
     const auto inside_wall = [&](const Shape* outer, auto&& primary) {
-      return or_by_cavity(
-          [&] {
-            ShapePtr wall = primary();
-            check_result(wall, "the shell");
-            detail::note_missing_walls(feature, body, removed, spec.inside, *wall);
-            return wall;
-          },
-          [&] { return cavity_shell(feature, body, removed, spec.inside, join, outer); },
-          [&] { return shell_refusal(body, removed); });
+      try {
+        return or_by_cavity(
+            [&] {
+              ShapePtr wall = primary();
+              check_result(wall, "the shell");
+              detail::note_missing_walls(feature, body, removed, spec.inside, *wall);
+              return wall;
+            },
+            [&] { return cavity_shell(feature, body, removed, spec.inside, join, outer); },
+            [&] { return shell_refusal(body, removed); });
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::runtime_error& error) {
+        // A sharp wall that fails where a corner of the body has no corner
+        // of the inside of the wall to meet in: said so in words
+        // (unmet_corner_error, mitcad#2699), and whether Rounded builds it.
+        if (join != GeomAbs_Intersection) {
+          throw;
+        }
+        std::string said;
+        try {
+          said = unmet_corner_error(body, removed, spec.inside, error_message(error.what()), [&] {
+            return builds([&] {
+              const ShapePtr rounded = removed.empty()
+                                           ? offset_body(feature, body, -spec.inside, GeomAbs_Arc, true)
+                                           : thick_solid(feature, body, removed, -spec.inside, GeomAbs_Arc);
+              check_result(rounded, "the shell");
+            });
+          });
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const Standard_OutOfMemory&) {
+          throw;
+        } catch (...) {
+          said.clear();
+        }
+        if (said.empty()) {
+          throw;
+        }
+        throw std::runtime_error(said);
+      }
     };
     ShapePtr result;
     if (faces.empty()) {

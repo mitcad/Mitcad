@@ -1843,8 +1843,16 @@ impl<P> SketchDef<P> {
                 EntityKind::FittedSpline {
                     points,
                     closed: true,
+                    ..
                 } if points.len() < 3 => {
                     return Err(format!("{what}: a closed spline needs three fit points"));
+                }
+                // The fit points' own tangents (mitcad#2627).
+                EntityKind::FittedSpline {
+                    points, tangents, ..
+                } if !tangents.is_empty() => {
+                    crate::spline_tangents::check(points, tangents)
+                        .map_err(|e| format!("{what}: {e}"))?;
                 }
                 _ => {}
             }

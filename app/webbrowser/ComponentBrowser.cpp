@@ -220,6 +220,19 @@ ComponentBrowser::ComponentBrowser(ComponentBrowserHost* host, QWidget* parent) 
   if (cef::gpuFailed()) {
     gpuNote();
   }
+  // CEF was started for a tutorial this run (mitcad#2679): no 3D previews
+  // in software until MitCad starts again.
+  const auto softwareNote = [this] {
+    qDebug().noquote() << QStringLiteral("Component browser: the software WebGL note shows");
+    showNote(tr("3D previews cannot be drawn on this computer until MitCad starts again, as a tutorial started "
+                "the browser without drawing them in software. Restart MitCad and open Component from Web "
+                "before a tutorial to see them."),
+             true);
+  };
+  connect(m_view, &CefView::softwareWebglMissing, this, softwareNote);
+  if (cef::softwareWebglMissing()) {
+    softwareNote();
+  }
   connect(m_view, &CefView::downloadUpdated, this, &ComponentBrowser::downloadUpdated);
   connect(this, &QDialog::finished, this, [] { qDebug().noquote() << QStringLiteral("Component browser closed"); });
   // The temporary files go as MitCad ends, even when its windows are not
@@ -747,7 +760,8 @@ extern "C" Q_DECL_EXPORT QDialog* mitcad_create_component_browser(mitcad::Compon
   }
   // CEF once for the process, from the component's folder.
   QString error;
-  if (!mitcad::cef::startEngine(host->componentFolder(), host->profileFolder(), &error)) {
+  if (!mitcad::cef::startEngine(host->componentFolder(), host->profileFolder(), mitcad::cef::EngineUse::ComponentBrowser,
+                                &error)) {
     qWarning().noquote() << QStringLiteral("Component browser: %1").arg(error);
     return nullptr;
   }

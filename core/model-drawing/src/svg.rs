@@ -15,6 +15,18 @@ fn n(v: f64) -> String {
     trim_number(v, 3)
 }
 
+/// The width of the outline in its own paint that closes the seams between
+/// a shaded view's faces (mitcad#2660), sheet millimetres: below the
+/// thinnest pen, so that the view's lines cover what it adds at the
+/// outline.
+const SHADE_SEAM: f64 = 0.06;
+
+/// A colour (sRGB, 0 to 1) as `#rrggbb`.
+fn hex(color: [f64; 3]) -> String {
+    let [r, g, b] = super::shade::bytes(color);
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -61,6 +73,8 @@ pub fn write(sheet: &Sheet) -> String {
         n(sheet.width),
         n(h)
     );
+    // The shaded faces' gradients so far: their ids.
+    let mut shades = 0usize;
     for group in &sheet.groups {
         match &group.id {
             Some(id) => {
@@ -160,16 +174,36 @@ pub fn write(sheet: &Sheet) -> String {
                         list.join(" ")
                     );
                 }
-                Item::Shade { points, grey } => {
+                Item::Shade { points, paint } => {
                     let list: Vec<String> = points
                         .iter()
                         .map(|q| format!("{},{}", n(q[0]), n(h - q[1])))
                         .collect();
-                    let level = (grey.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    // Its gradient in the sheet's coordinates (mitcad#2660),
+                    // one colour when it has one; outlined in the same
+                    // paint, a hair wide, so that no seam of the paper
+                    // shows between neighbouring faces.
+                    let fill = if paint.is_solid() {
+                        hex(paint.colors[0])
+                    } else {
+                        shades += 1;
+                        let _ = writeln!(
+                            out,
+                            r##"<defs><linearGradient id="shade-{shades}" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}"><stop offset="0" stop-color="{}"/><stop offset="1" stop-color="{}"/></linearGradient></defs>"##,
+                            n(paint.from[0]),
+                            n(h - paint.from[1]),
+                            n(paint.to[0]),
+                            n(h - paint.to[1]),
+                            hex(paint.colors[0]),
+                            hex(paint.colors[1])
+                        );
+                        format!("url(#shade-{shades})")
+                    };
                     let _ = writeln!(
                         out,
-                        r#"<polygon points="{}" fill="rgb({level},{level},{level})" stroke="none"/>"#,
-                        list.join(" ")
+                        r#"<polygon points="{}" fill="{fill}" stroke="{fill}" stroke-width="{}" stroke-linejoin="round"/>"#,
+                        list.join(" "),
+                        n(SHADE_SEAM)
                     );
                 }
                 Item::Image {

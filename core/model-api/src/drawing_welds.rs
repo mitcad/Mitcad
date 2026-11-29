@@ -28,6 +28,12 @@
 //! as edited (its edge found again when its pick is gone), a new joint
 //! gets one, and the proposals of joints no longer there go; all in one
 //! undo step.
+//!
+//! With `from_model` (mitcad#2644) the symbols come from the model's Weld
+//! features instead (`features/weld.rs`): each weld whose first part the
+//! view shows gets the symbol its definition and its last build give, its
+//! arrow on one of its joint edges, keyed by the weld (`weld:<uid>`) and
+//! followed as above.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,20 +42,21 @@ use super::ApiError;
 use super::drawing_annotations::{ViewAt, placed_curve};
 use super::drawings::Shown;
 use super::prelude::*;
-use mitcad_model::Document;
 use mitcad_model::assembly::inverse;
 use mitcad_model::datum::{CurveGeometry, Vec3};
-use mitcad_model::features::OccurrencePath;
-use mitcad_model::ids::ComponentUid;
+use mitcad_model::features::{FeatureDef, OccurrencePath, WeldDef, WeldRuns, WeldSides, WeldType};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
+use mitcad_model::parameters::ParamId;
 use mitcad_model::topo::EdgeName;
 use mitcad_model::transform::Transform;
+use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_build::prelude::*;
 use mitcad_model_build::{Junction, JunctionSide};
-use mitcad_model_drawing::P2;
 use mitcad_model_drawing::annotate::{
-    self, AnnotationType, ViewAnnotation, ViewPick, WeldKind, WeldSide, WeldSymbol,
+    self, AnnotationType, FilletMeasure, ViewAnnotation, ViewPick, WeldKind, WeldSide, WeldSymbol,
 };
+use mitcad_model_drawing::{P2, Units};
 
 /// How far (mm) an edge's points may lie outside the other part's box and
 /// still lie on it: the import's geometric tolerance.
@@ -80,6 +87,11 @@ pub(super) struct ProposeWeldsCommand {
     /// closes.
     #[serde(default)]
     weld: Option<WeldSymbol>,
+    /// The symbols come from the model's Weld features (mitcad#2644)
+    /// instead of BUILD's joints: each weld whose part the view shows gets
+    /// its symbol on a joint edge of it.
+    #[serde(default)]
+    from_model: bool,
 }
 
 /// An edge of a body a view shows, in the drawing's coordinates.
@@ -141,6 +153,9 @@ pub(super) trait DrawingWeldsOps<K: Kernel> {
 
 impl<K: Kernel> DrawingWeldsOps<K> for Document<K> {
     fn propose_drawing_welds(&mut self, c: ProposeWeldsCommand) -> Result<Value, ApiError> {
+        if c.from_model {
+            return self.propose_model_welds(c);
+        }
         let old = self.find_drawing(&c.drawing)?.clone();
         let (si, _) = old
             .find_view(c.view)
@@ -317,6 +332,20 @@ trait DrawingWeldsLocal<K: Kernel> {
     /// Why a joint gets no weld, in words naming it: its kind and its
     /// members (mitcad#2379).
     fn miss_words(&self, junction: &Junction, miss: Miss) -> String;
+
+    /// `propose_drawing_welds` with `from_model` (mitcad#2644): a symbol
+    /// for each of the model's Weld features whose first part the view
+    /// shows, read from the weld (its kind, size, intermittent lengths or
+    /// spots, side, all around, process), its arrow on one of its joint
+    /// edges the view draws as a visible line, the longest seen. Keyed by
+    /// the weld (`weld:<uid>`): proposing again keeps an edited symbol, finds
+    /// its edge again when its pick is gone, and removes those of welds no
+    /// longer in the design or no longer built.
+    fn propose_model_welds(&mut self, c: ProposeWeldsCommand) -> Result<Value, ApiError>;
+
+    /// The edge a model weld's symbol points at: of its joint edges on the
+    /// body the view shows, one drawn as a visible line, the longest seen.
+    fn model_weld_edge(&self, view: &ViewAt<'_>, s: &Shown, edges: &[String]) -> Option<JointEdge>;
 }
 
 impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
@@ -408,6 +437,261 @@ impl<K: Kernel> DrawingWeldsLocal<K> for Document<K> {
             Miss::NotSeen => format!("the view shows no edge of the {kind} joint of {a} and {b}"),
         }
     }
+
+    fn propose_model_welds(&mut self, c: ProposeWeldsCommand) -> Result<Value, ApiError> {
+        if c.weld.is_some() || c.members.is_some() {
+            return Err(ApiError(
+                "the model's welds give their own symbols: leave `weld` and `members` out (pick \
+                 their parts to choose some)"
+                    .to_owned(),
+            ));
+        }
+        let old = self.find_drawing(&c.drawing)?.clone();
+        let (si, _) = old
+            .find_view(c.view)
+            .ok_or_else(|| ApiError(format!("{} has no view {}", old.name, c.view)))?;
+        let picked: Option<Vec<BodyUid>> = match &c.picks {
+            Some(picks) if picks.is_empty() => {
+                return Err(ApiError(
+                    "pick the parts whose welds get symbols, or leave `picks` out for all"
+                        .to_owned(),
+                ));
+            }
+            Some(picks) => Some(picks.iter().map(|p| p.body).collect()),
+            None => None,
+        };
+        // Sizes in the sheet's length unit, else the design's.
+        let mm_per_unit = old
+            .sheets
+            .get(si)
+            .and_then(|s| s.units.as_deref())
+            .and_then(Units::by_symbol)
+            .unwrap_or_else(|| Units::of(self.parameters().context().default_length_unit))
+            .mm;
+        let welds: Vec<(FeatureUid, String, WeldDef, WeldRuns)> = self
+            .features()
+            .filter_map(|entry| match &entry.def {
+                FeatureDef::Weld(def) => Some((entry.uid, entry.name.clone(), def.clone())),
+                _ => None,
+            })
+            .filter_map(|(uid, name, def)| {
+                let built = matches!(self.status(uid), Some(FeatureStatus::Ok));
+                let runs = self.feature_inputs(uid).and_then(|i| i.weld.clone());
+                match runs {
+                    Some(runs) if built && !runs.edges.is_empty() => Some((uid, name, def, runs)),
+                    _ => None,
+                }
+            })
+            .filter(|(_, _, def, _)| {
+                picked
+                    .as_ref()
+                    .is_none_or(|bodies| bodies.contains(&def.body) || bodies.contains(&def.other))
+            })
+            .collect();
+        let evaluated = self.evaluate_views(&old, si);
+        let view = self
+            .view_at(&old, si, &evaluated, c.view)
+            .map_err(ApiError)?;
+        let vi = old.sheets[si]
+            .view_index(c.view)
+            .ok_or_else(|| ApiError(format!("{} has no view {}", old.name, c.view)))?;
+        let mut changed = old.clone();
+        let mut next = old.next_annotation_id();
+        let (mut added, mut updated, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
+        let mut keys_here: Vec<String> = Vec::new();
+        for (uid, name, def, runs) in &welds {
+            let key = format!("{MODEL_WELD}{uid}");
+            let Some(s) = view.shown.iter().find(|s| !s.flat && s.body == def.body) else {
+                // A weld of parts the view does not show.
+                continue;
+            };
+            keys_here.push(key.clone());
+            let existing = changed.sheets[si].views[vi]
+                .annotations
+                .iter()
+                .position(|x| proposal_of(x) == Some(key.as_str()));
+            let edge = self.model_weld_edge(&view, s, &runs.edges);
+            if let Some(k) = existing {
+                // Kept as edited; its edge found again when its pick is gone.
+                let annotation = &changed.sheets[si].views[vi].annotations[k];
+                if self.annotation_seen(&view, annotation).is_ok() {
+                    continue;
+                }
+                match edge {
+                    Some(edge) => {
+                        let annotation = &mut changed.sheets[si].views[vi].annotations[k];
+                        annotation.picks = vec![edge.pick];
+                        annotation.at = Some(edge.at);
+                        updated.push(annotation.id);
+                    }
+                    None => skipped.push(json!({"weld": uid, "why": format!(
+                        "the view shows none of the joint edges of {name}")})),
+                }
+                continue;
+            }
+            let Some(edge) = edge else {
+                skipped.push(json!({"weld": uid, "why": format!(
+                    "the view shows none of the joint edges of {name}")}));
+                continue;
+            };
+            let arrow_edge = runs
+                .edges
+                .iter()
+                .position(|e| edge.pick.edge.as_ref().is_some_and(|p| p.to_string() == *e))
+                .unwrap_or(0);
+            let value = |id: Option<ParamId>| {
+                id.and_then(|id| self.parameters().value(id))
+                    .map(|mm| mm / mm_per_unit)
+            };
+            let mut weld = model_symbol(def, &value, runs, arrow_edge);
+            weld.joint = Some(key.clone());
+            let mut annotation = ViewAnnotation::new(next, AnnotationType::Weld, vec![edge.pick]);
+            annotation.weld = Some(weld);
+            annotation.at = Some(edge.at);
+            annotation.check().map_err(ApiError)?;
+            if let Err(why) = self.annotation_seen(&view, &annotation) {
+                skipped.push(json!({"weld": uid, "why": why}));
+                continue;
+            }
+            next += 1;
+            added.push(annotation.id);
+            changed.sheets[si].views[vi].annotations.push(annotation);
+        }
+        // The proposals of welds no longer built, or no longer in the
+        // design, go (of the parts picked, when they are given).
+        let existing: Vec<String> = self
+            .features()
+            .filter(|e| matches!(e.def, FeatureDef::Weld(_)))
+            .map(|e| format!("{MODEL_WELD}{}", e.uid))
+            .collect();
+        let mut removed = Vec::new();
+        changed.sheets[si].views[vi].annotations.retain(|x| {
+            let Some(key) = proposal_of(x).filter(|k| k.starts_with(MODEL_WELD)) else {
+                return true;
+            };
+            let gone = if picked.is_some() {
+                !existing.iter().any(|e| e == key)
+            } else {
+                !keys_here.iter().any(|k| k == key)
+            };
+            if gone {
+                removed.push(x.id);
+            }
+            !gone
+        });
+        if added.is_empty() && updated.is_empty() && removed.is_empty() {
+            return Ok(json!({"drawing": old.uid, "annotations": [], "updated": [],
+                             "removed": [], "skipped": skipped}));
+        }
+        let label = match (added.len(), updated.len() + removed.len()) {
+            (1, 0) => format!(
+                "Propose weld symbol {} from the model in {}",
+                added[0], old.name
+            ),
+            (n, 0) => format!("Propose {n} weld symbols from the model in {}", old.name),
+            _ => format!(
+                "Update the weld symbols of the model's welds in {}",
+                old.name
+            ),
+        };
+        self.set_drawing(old.uid, label, changed)?;
+        Ok(
+            json!({"drawing": old.uid, "annotations": added, "updated": updated,
+                  "removed": removed, "skipped": skipped}),
+        )
+    }
+
+    fn model_weld_edge(&self, view: &ViewAt<'_>, s: &Shown, edges: &[String]) -> Option<JointEdge> {
+        let shown = self.shown_edges(s);
+        let spec = &view.placed.spec;
+        shown
+            .iter()
+            .filter(|e| {
+                e.pick
+                    .edge
+                    .as_ref()
+                    .is_some_and(|name| edges.contains(&name.to_string()))
+            })
+            .filter(|e| view.kept(e.middle) && view.sees(spec.project(e.middle)))
+            .map(|e| {
+                let middle = spec.project(e.middle);
+                let seen: f64 = e
+                    .points
+                    .windows(2)
+                    .map(|w| {
+                        let (p, q) = (spec.project(w[0]), spec.project(w[1]));
+                        (q[0] - p[0]).hypot(q[1] - p[1])
+                    })
+                    .sum();
+                (view.on_visible(middle), seen, middle, e)
+            })
+            .max_by(|x, y| x.0.cmp(&y.0).then(x.1.total_cmp(&y.1)))
+            .map(|(_, _, at, e)| JointEdge {
+                pick: e.pick.clone(),
+                at,
+                closed: false,
+            })
+    }
+}
+
+/// The joint key of a symbol proposed for a model weld: this and the
+/// weld's uid.
+const MODEL_WELD: &str = "weld:";
+
+/// A model weld's symbol (mitcad#2644): a fillet's leg (`z`), a groove's
+/// V (square at an angle of 0) and depth, a spot's diameter and count, a
+/// stake weld as a seam of its width; an intermittent weld's count (on the
+/// arrow's joint edge), length and pitch; on the weld's side or sides; all
+/// around when its joint edges close; its process as the tail. `value`
+/// gives a value in the drawing's unit.
+fn model_symbol(
+    def: &WeldDef,
+    value: &dyn Fn(Option<ParamId>) -> Option<f64>,
+    runs: &WeldRuns,
+    arrow_edge: usize,
+) -> WeldSymbol {
+    let mut side = match def.kind {
+        WeldType::Fillet => {
+            let mut side = WeldSide::new(WeldKind::Fillet);
+            side.measure = Some(FilletMeasure::Leg);
+            side
+        }
+        WeldType::Groove => {
+            // An angle of 0 is a square groove (0 in any unit).
+            let square = value(def.angle).is_some_and(|angle| angle <= 0.0);
+            WeldSide::new(if square {
+                WeldKind::Square
+            } else {
+                WeldKind::V
+            })
+        }
+        WeldType::Spot => WeldSide::new(WeldKind::Spot),
+        WeldType::Stake => WeldSide::new(WeldKind::Seam),
+    };
+    side.size = value(Some(def.size));
+    let count = runs.pieces.iter().filter(|p| p.edge == arrow_edge).count() as u32;
+    if def.kind == WeldType::Spot {
+        side.count = Some(count.max(1));
+    } else if def.length.is_some() && def.pitch.is_some() {
+        side.count = Some(count.max(1));
+        side.length = value(def.length);
+        side.pitch = value(def.pitch);
+    }
+    let mut symbol = match def.side {
+        WeldSides::Arrow => WeldSymbol::arrow(side),
+        WeldSides::Other => WeldSymbol {
+            other_side: Some(side),
+            ..WeldSymbol::default()
+        },
+        WeldSides::Both => WeldSymbol {
+            arrow_side: Some(side.clone()),
+            other_side: Some(side),
+            ..WeldSymbol::default()
+        },
+    };
+    symbol.all_around = runs.closed;
+    symbol.tail = def.process.clone();
+    symbol
 }
 
 /// A whole edge of a body a view shows as a pick.

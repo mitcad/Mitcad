@@ -3,9 +3,11 @@
 //! of one or several sketches on the fixed panel cut every chart developed into
 //! its plane; material the cut disconnects becomes several bodies. Mode
 //! `straight` (mitcad#242) cuts the folded sheet straight along the sketch's
-//! normal instead.
+//! normal instead. Mode `plane` (mitcad#2675) trims the free ends of flat
+//! faces to a plane, each cut at right angles to its own material.
 
 use super::extrude::ProfileRef;
+use super::geom_ref::{GeomRef, Want};
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -25,6 +27,10 @@ pub enum SheetCutMode {
     /// as an extrusion would: through a bend or an inclined panel the walls
     /// follow the sweep.
     Straight,
+    /// The free ends of the selected flat faces trimmed to a plane
+    /// (mitcad#2675): each face cut at right angles to its material, its
+    /// front and back both kept on the plane's kept side.
+    Plane,
 }
 
 /// How far a straight cut goes along its direction.
@@ -47,7 +53,12 @@ pub struct SheetCutDef<P = ParamId> {
     /// restored afterwards. Bends already open stay open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_bends: Vec<BendId>,
-    #[serde(deserialize_with = "super::extrude::profile_set")]
+    /// The cut's profiles; a cut to a plane has none.
+    #[serde(
+        default,
+        deserialize_with = "super::extrude::profile_set",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub profiles: Vec<ProfileRef>,
     #[serde(default, skip_serializing_if = "is_developed")]
     pub mode: SheetCutMode,
@@ -55,8 +66,18 @@ pub struct SheetCutDef<P = ParamId> {
     /// it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extent: Option<SheetCutExtent<P>>,
+    /// A straight cut: against the sketch's normal. A cut to a plane: the
+    /// side the plane's normal points to is kept, the other taken away.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    /// A cut to a plane (mitcad#2675): the plane (an origin or
+    /// construction plane, or a planar face); by default the material on
+    /// the side its normal points to is taken away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane: Option<GeomRef>,
+    /// A cut to a plane: the flat faces whose free ends it trims.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub panels: Vec<PanelId>,
 }
 
 fn is_developed(mode: &SheetCutMode) -> bool {
@@ -85,6 +106,8 @@ impl<P> SheetCutDef<P> {
                 None => None,
             },
             flip: self.flip,
+            plane: self.plane.clone(),
+            panels: self.panels.clone(),
         })
     }
 }
@@ -96,11 +119,21 @@ impl FeatureInfo for SheetCutDef {
         r.features.extend(self.stationary.map(|s| s.feature));
         r.features.extend(self.open_bends.iter().map(|b| b.feature));
         r.features.extend(self.profiles.iter().map(|p| p.sketch));
+        if let Some(plane) = &self.plane {
+            plane.add_to(&mut r);
+        }
+        r.features.extend(self.panels.iter().map(|p| p.feature));
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {
+        if self.mode == SheetCutMode::Plane {
+            return self.check_plane(c);
+        }
         if self.profiles.is_empty() {
             return Err("no profiles selected".into());
+        }
+        if self.plane.is_some() || !self.panels.is_empty() {
+            return Err("only a sheet cut to a plane names a plane and faces to trim".into());
         }
         match self.mode {
             SheetCutMode::Developed => {
@@ -130,6 +163,8 @@ impl FeatureInfo for SheetCutDef {
                     return Err("a straight sheet cut's profiles lie in one sketch".into());
                 }
             }
+            // Checked by `check_plane` above.
+            SheetCutMode::Plane => {}
         }
         // Several sketches may contribute; each must lie on the fixed panel.
         for profile in &self.profiles {
@@ -163,7 +198,41 @@ impl<K: Kernel> Evaluate<K> for SheetCutDef {
         let cut = match d.mode {
             SheetCutMode::Developed => crate::sheet::folded::cut(&d, ctx),
             SheetCutMode::Straight => crate::sheet::folded::cut::straight_cut(&d, ctx),
+            SheetCutMode::Plane => crate::sheet::folded::plane_trim::plane_trim(&d, ctx),
         };
         cut.map_err(|e| crate::sheet::folded::worded(ctx, &e))
+    }
+}
+
+impl SheetCutDef {
+    /// A cut to a plane (mitcad#2675): a plane and at least one flat face,
+    /// none of the other modes' inputs.
+    fn check_plane(&self, c: &CheckContext<'_>) -> Result<(), String> {
+        if !self.profiles.is_empty()
+            || self.stationary.is_some()
+            || !self.open_bends.is_empty()
+            || self.extent.is_some()
+        {
+            return Err(
+                "a sheet cut to a plane takes no profiles, fixed face, bends or extent".into(),
+            );
+        }
+        let Some(plane) = &self.plane else {
+            return Err("a sheet cut to a plane needs its plane".into());
+        };
+        plane.check(c, Want::Plane)?;
+        if self.panels.is_empty() {
+            return Err("a sheet cut to a plane needs the flat faces to trim".into());
+        }
+        for (i, panel) in self.panels.iter().enumerate() {
+            if self.panels[..i].contains(panel) {
+                return Err("a face to trim is selected more than once".into());
+            }
+        }
+        c.body(self.body)?;
+        for f in self.references().features {
+            c.feature(f)?;
+        }
+        Ok(())
     }
 }

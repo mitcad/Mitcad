@@ -9,9 +9,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -51,6 +54,7 @@
 #include "render/RenderDevices.hpp"
 #include "render/RenderImage.hpp"
 #include "render/RenderWorkerChoice.hpp"
+#include "render/RenderThreadGuard.hpp"
 #include "render/RenderWorkerFailure.hpp"
 #include "report/ReportText.hpp"
 #include "sketch/AutoConstraint.hpp"
@@ -159,6 +163,30 @@ void renderWorkerFailureTests() {
   const QString mismatch = workerExitReason(QStringLiteral("protocol mismatch"), 9, true, true);
   CHECK(mismatch.contains(QStringLiteral("protocol mismatch")));
   CHECK(mismatch.contains(QStringLiteral("exit code 9")));
+  // The automatic choice starts again on the CPU once, after a worker that
+  // spoke this protocol ended on its own (mitcad#2686); an explicit choice,
+  // a worker that never greeted, another version and a second time do not.
+  using mitcad::render::restartsOnCpu;
+  CHECK(restartsOnCpu(QStringLiteral("auto"), true, false, false));
+  CHECK(restartsOnCpu(QString(), true, false, false));
+  CHECK(restartsOnCpu(QStringLiteral(" Auto "), true, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("cpu"), true, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("CUDA_0"), true, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("auto"), false, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("auto"), true, true, false));
+  CHECK(!restartsOnCpu(QStringLiteral("auto"), true, false, true));
+  const QString restart = mitcad::render::cpuRestartMessage(QStringLiteral("Intel Arc"), QStringLiteral("exit code 70"));
+  CHECK(restart.contains(QStringLiteral("Intel Arc")) && restart.contains(QStringLiteral("exit code 70")));
+  CHECK(mitcad::render::cpuRestartMessage(QString(), QStringLiteral("x")).contains(QStringLiteral("render device")));
+  // A renderer thread's escaping exception in words, never its own text.
+  char detail[256];
+  const char* memory = mitcad::render::threadFailureWords(std::make_exception_ptr(std::bad_alloc()), detail, sizeof detail);
+  CHECK(QString::fromLatin1(memory).contains(QStringLiteral("memory")));
+  CHECK(QString::fromLatin1(detail).contains(QStringLiteral("bad_alloc")));
+  const char* other = mitcad::render::threadFailureWords(std::make_exception_ptr(std::runtime_error("E{F1}")), detail, sizeof detail);
+  CHECK(!QString::fromLatin1(other).contains(QStringLiteral("E{F1}")));
+  CHECK(QString::fromLatin1(detail).contains(QStringLiteral("E{F1}")));
+  CHECK(!QString::fromLatin1(mitcad::render::threadFailureWords(std::exception_ptr(), detail, sizeof detail)).isEmpty());
 }
 
 // The render worker that starts (mitcad#1332): MITCAD_RENDER_WORKER over the

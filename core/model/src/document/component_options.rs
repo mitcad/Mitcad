@@ -34,7 +34,7 @@ use crate::features::{FeatureDef, Operation, ValueInput};
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::library::{LibraryRef, LibraryRequest};
-use crate::parameters::ParamId;
+use crate::parameters::{ParamId, Parameters};
 use crate::part_options::{
     self, BrokenRule, Combination, ConfiguredSource, Naming, OptionMove, PartValue,
 };
@@ -102,7 +102,7 @@ impl DocState {
 
 /// How a source names its parts: a library's pattern and standard; a BUILD
 /// part's default is the name and the row, as BUILD names them.
-fn naming(source: &LibrarySourceDef, build: bool) -> Naming<'_> {
+pub(super) fn naming(source: &LibrarySourceDef, build: bool) -> Naming<'_> {
     Naming {
         pattern: &source.library.designation,
         standard: &source.standard,
@@ -265,7 +265,11 @@ fn refresh_record(state: &mut DocState, component: ComponentUid, configured: &Do
 /// A linked design as a source the design keeps: written as one file, so
 /// that its text holds everything (as a library's source is), named by
 /// its path.
-fn file_source(path: &str, state: &DocState, stem: &str) -> Result<LibrarySourceDef, ModelError> {
+pub(super) fn file_source(
+    path: &str,
+    state: &DocState,
+    stem: &str,
+) -> Result<LibrarySourceDef, ModelError> {
     if crate::file::has_references(state) {
         return Err(invalid(format!(
             "{path}: B-rep data it refers to is missing"
@@ -290,7 +294,7 @@ fn file_source(path: &str, state: &DocState, stem: &str) -> Result<LibrarySource
 
 /// The source of the same design the design keeps already, else the next
 /// free id.
-fn source_id(state: &DocState, source: &LibrarySourceDef) -> SourceId {
+pub(super) fn source_id(state: &DocState, source: &LibrarySourceDef) -> SourceId {
     state
         .library_sources
         .iter()
@@ -395,12 +399,22 @@ impl<K: Kernel> Document<K> {
         let (design, _) = crate::file::load_state_at(&text, &resolved)
             .map_err(|e| invalid(format!("{path}: {e}")))?;
         let stem = file_stem(path);
+        // A row of the design's (mitcad#2695), one it has.
+        if let Some(row) = &options.config
+            && design.configurations.row(row).is_none()
+        {
+            return Err(invalid(format!(
+                "{} has no configuration {row} (its rows: {})",
+                file_label(path),
+                super::library_parts::row_names(&design.configurations)
+            )));
+        }
         // Recorded relative to the design when in its project (mitcad#929),
         // as `update_links` reads it again.
         let recorded = recorded_link_path(path, &resolved, options.base.as_deref());
         let insert = OptionsInsert {
             source: file_source(&recorded, &design, &stem)?,
-            config: None,
+            config: options.config.clone(),
             library: false,
             policy: Some(design.assembly.root_policy),
             path: recorded,
@@ -559,58 +573,7 @@ impl<K: Kernel> Document<K> {
         label: &str,
         parameters: &BTreeMap<String, ValueInput>,
     ) -> Result<TrialValues, ModelError> {
-        let params = &self.state.parameters;
-        let mut values = Vec::with_capacity(parameters.len());
-        let mut pinned = BTreeSet::new();
-        for (name, input) in parameters {
-            let param = design
-                .parameters
-                .find(name)
-                .and_then(|id| design.parameters.get(id))
-                .ok_or_else(|| invalid(format!("{label} has no parameter {name}")))?;
-            if param.kind() != ParamKind::User {
-                return Err(invalid(format!(
-                    "{name} of {label} is not a user parameter: a component's options are its \
-                     source's user parameters"
-                )));
-            }
-            let (value, bound) = match input {
-                ValueInput::Number(number) => (PartValue::Number(*number), false),
-                ValueInput::Name(text) => {
-                    let expression = split_named(text)
-                        .map_or(text.as_str(), |(_, rest)| rest)
-                        .trim();
-                    let mut trial = params.clone();
-                    let id = match params.find(expression) {
-                        Some(id) => id,
-                        None => {
-                            let unit = param.unit();
-                            let unit = if !unit.is_text() && unit.dims() == Unit::MM.dims() {
-                                Unit::of_length(params.context().default_length_unit)
-                            } else {
-                                unit
-                            };
-                            trial
-                                .add_dimension(expression, unit, "", None)
-                                .map_err(|e| invalid(format!("{name}: {e}")))?
-                        }
-                    };
-                    let value = match trial.text(id) {
-                        Some(text) => PartValue::Text(text.to_owned()),
-                        None => PartValue::Number(trial.value(id).unwrap_or(f64::NAN)),
-                    };
-                    (
-                        value,
-                        !Expr::parse(expression).is_ok_and(|e| e.is_constant()),
-                    )
-                }
-            };
-            if bound {
-                pinned.insert(name.clone());
-            }
-            values.push((name.clone(), value));
-        }
-        Ok((values, pinned))
+        trial_values_in(&self.state.parameters, design, label, parameters)
     }
 
     /// Changes an inserted component's options (`set_component_parameters`):
@@ -630,6 +593,12 @@ impl<K: Kernel> Document<K> {
             .ok_or_else(|| invalid(format!("component {component} does not exist")))?;
         let name = c.name.clone();
         let build = c.build.is_some();
+        // A design linked with its components (mitcad#2695): read again in
+        // the options, in place.
+        let tree = c.link.as_ref().is_some_and(|l| l.tree.is_some());
+        if tree && c.library.is_none() && self.state.options_part(component).is_none() {
+            return self.set_tree_options(change);
+        }
         let part = self.state.options_part(component).ok_or_else(|| {
             invalid(format!(
                 "{name} has no options: insert a library part or a linked design with \
@@ -746,10 +715,13 @@ impl<K: Kernel> Document<K> {
     }
 
     /// An inserted component's options (one with a derived part: inserted
-    /// with `parameters`, or a BUILD part), None for another component.
+    /// with `parameters`, or a BUILD part; a design linked with its
+    /// components and options, mitcad#2695), None for another component.
     pub fn component_options(&self, component: ComponentUid) -> Option<ComponentOptions> {
         let state = &self.state;
-        let part = state.options_part(component)?;
+        let Some(part) = state.options_part(component) else {
+            return self.tree_component_options(component);
+        };
         let def = part_def(state, part).ok()?;
         let source = state.library_sources.get(def.source)?;
         let params = &state.parameters;
@@ -821,7 +793,26 @@ impl<K: Kernel> Document<K> {
         component: ComponentUid,
         overrides: &BTreeMap<String, ValueInput>,
     ) -> Result<Value, ModelError> {
+        self.component_configure_json_in(component, overrides, None)
+    }
+
+    /// [`Document::component_configure_json`] in the row `config` of its
+    /// source instead of its own when given (mitcad#2695: the Edit Options
+    /// dialog's preview of another row); an unknown row is refused with
+    /// the rows. Nothing changes.
+    pub fn component_configure_json_in(
+        &self,
+        component: ComponentUid,
+        overrides: &BTreeMap<String, ValueInput>,
+        config: Option<&str>,
+    ) -> Result<Value, ModelError> {
         let name = self.state.assembly.name(component);
+        // A design linked with its components and options (mitcad#2695).
+        if self.state.options_part(component).is_none()
+            && let Some(answer) = self.tree_configure_json(component, overrides, config)
+        {
+            return answer;
+        }
         let part = self
             .state
             .options_part(component)
@@ -838,6 +829,16 @@ impl<K: Kernel> Document<K> {
             .design
             .state()
             .map_err(|e| invalid(format!("{label}: {e}")))?;
+        // The row tried, one the source has (mitcad#2695).
+        if let Some(row) = config
+            && design.configurations.row(row).is_none()
+        {
+            return Err(invalid(format!(
+                "{label} has no configuration {row} (its rows: {})",
+                super::library_parts::row_names(&design.configurations)
+            )));
+        }
+        let row = config.or(def.config.as_deref());
         let (mut values, mut pinned) =
             part_options::part_values(&def, &self.state.parameters, part);
         let (tried, tried_bound) = self.trial_values(&design, &label, overrides)?;
@@ -864,32 +865,20 @@ impl<K: Kernel> Document<K> {
         let mut answer = part_options::configure_json(
             &design,
             &label,
-            def.config.as_deref(),
+            row,
             &values,
             &pinned,
             &expressions,
             Some(&naming(source, build)),
         )
         .map_err(invalid)?;
-        // The source's rows, which a part's edit panel offers (mitcad#1812):
-        // their names in the table's order, the part's own row (null for the
-        // source's default) and that default.
-        let table = &design.configurations;
-        answer["rows"] = Value::from(
-            table
-                .rows
-                .iter()
-                .map(|row| row.name.clone())
-                .collect::<Vec<_>>(),
-        );
-        answer["config"] = def.config.clone().map_or(Value::Null, Value::from);
-        answer["default_row"] = table
-            .default_row()
-            .map_or(Value::Null, |row| Value::from(row.name.clone()));
-        // Whether its rows are the only combinations: a part's edit panel
-        // offers an open table's options beside its rows (mitcad#1950).
-        answer["closed"] = Value::from(table.closed);
-        answer["open"] = Value::from(table.open.clone());
+        rows_json(&mut answer, &design, row);
+        // Its values as written and what is wrong with them (mitcad#2695),
+        // as a design linked with options gives them.
+        if let Some(options) = self.component_options(component) {
+            answer["parameters"] = serde_json::json!(options.parameters);
+            answer["error"] = options.error.map_or(Value::Null, Value::from);
+        }
         Ok(answer)
     }
 
@@ -1215,7 +1204,7 @@ impl<K: Kernel> Document<K> {
 
     /// The folder of the file a component is linked to, when it is
     /// followed (mitcad#1923: where its design's images are).
-    fn part_folder(&self, component: ComponentUid) -> Option<PathBuf> {
+    pub(super) fn part_folder(&self, component: ComponentUid) -> Option<PathBuf> {
         let link = self.state.assembly.component(component)?.link.as_ref()?;
         let base = self.source_directory();
         followed_link(&link.path, base.as_deref())
@@ -1265,6 +1254,28 @@ pub(super) fn apply_file_updates(
     Ok(())
 }
 
+/// The source's rows in a `configure` answer, which a part's edit panel
+/// offers (mitcad#1812): their names in the table's order, the part's own
+/// row `config` (null for the source's default) and that default; and
+/// whether its rows are the only combinations: a part's edit panel offers
+/// an open table's options beside its rows (mitcad#1950).
+pub(super) fn rows_json(answer: &mut Value, design: &DocState, config: Option<&str>) {
+    let table = &design.configurations;
+    answer["rows"] = Value::from(
+        table
+            .rows
+            .iter()
+            .map(|row| row.name.clone())
+            .collect::<Vec<_>>(),
+    );
+    answer["config"] = config.map_or(Value::Null, Value::from);
+    answer["default_row"] = table
+        .default_row()
+        .map_or(Value::Null, |row| Value::from(row.name.clone()));
+    answer["closed"] = Value::from(table.closed);
+    answer["open"] = Value::from(table.open.clone());
+}
+
 /// Whether looks taken give any body a material or an appearance.
 fn part_gives_any(looks: &Option<PartLooks>) -> bool {
     looks
@@ -1274,7 +1285,7 @@ fn part_gives_any(looks: &Option<PartLooks>) -> bool {
 }
 
 /// A file's name without its extension, for a component's name.
-fn file_stem(path: &str) -> String {
+pub(super) fn file_stem(path: &str) -> String {
     Path::new(path)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -1285,4 +1296,66 @@ fn file_stem(path: &str) -> String {
 
 /// The values a trial gives a component's parameters, and the names of
 /// those bound to the design's parameters.
-type TrialValues = (Vec<(String, PartValue)>, BTreeSet<String>);
+pub(super) type TrialValues = (Vec<(String, PartValue)>, BTreeSet<String>);
+
+/// The values `parameters` give a source's design `design` (named `label`
+/// in messages), evaluated in the parameters `params` of the design that
+/// inserts it, and the names of those bound to them.
+pub(super) fn trial_values_in(
+    params: &Parameters,
+    design: &DocState,
+    label: &str,
+    parameters: &BTreeMap<String, ValueInput>,
+) -> Result<TrialValues, ModelError> {
+    let mut values = Vec::with_capacity(parameters.len());
+    let mut pinned = BTreeSet::new();
+    for (name, input) in parameters {
+        let param = design
+            .parameters
+            .find(name)
+            .and_then(|id| design.parameters.get(id))
+            .ok_or_else(|| invalid(format!("{label} has no parameter {name}")))?;
+        if param.kind() != ParamKind::User {
+            return Err(invalid(format!(
+                "{name} of {label} is not a user parameter: a component's options are its \
+                 source's user parameters"
+            )));
+        }
+        let (value, bound) = match input {
+            ValueInput::Number(number) => (PartValue::Number(*number), false),
+            ValueInput::Name(text) => {
+                let expression = split_named(text)
+                    .map_or(text.as_str(), |(_, rest)| rest)
+                    .trim();
+                let mut trial = params.clone();
+                let id = match params.find(expression) {
+                    Some(id) => id,
+                    None => {
+                        let unit = param.unit();
+                        let unit = if !unit.is_text() && unit.dims() == Unit::MM.dims() {
+                            Unit::of_length(params.context().default_length_unit)
+                        } else {
+                            unit
+                        };
+                        trial
+                            .add_dimension(expression, unit, "", None)
+                            .map_err(|e| invalid(format!("{name}: {e}")))?
+                    }
+                };
+                let value = match trial.text(id) {
+                    Some(text) => PartValue::Text(text.to_owned()),
+                    None => PartValue::Number(trial.value(id).unwrap_or(f64::NAN)),
+                };
+                (
+                    value,
+                    !Expr::parse(expression).is_ok_and(|e| e.is_constant()),
+                )
+            }
+        };
+        if bound {
+            pinned.insert(name.clone());
+        }
+        values.push((name.clone(), value));
+    }
+    Ok((values, pinned))
+}

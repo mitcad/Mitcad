@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Navigation's 3D Mouse tab adds a physical button's row
+# (mitcad#2678): fresh settings show the rows of buttons 1 and 2; a press
+# of button 13 while the tab is shown (the test driver's space-mouse-press
+# gives the connection the press a device gives) adds its row and runs
+# nothing, and the row is given Isometric View; button 9 chosen in the
+# add choice and added with Add Button gets Top View; a press of button 1,
+# which has a row, shows it and runs nothing. With Preferences closed
+# (OK, or ctrl+w for the macOS Settings window: MITCAD_TEST_PREFERENCES_DONE
+# from the runner), button 13 runs Isometric View and button 9 Top View,
+# and the saved list keeps both with padding between, none of it None.
+# Run by ui-space-mouse-buttons-test.sh on Linux,
+# ui-windows-space-mouse-buttons-test.ps1 in the Windows VM and
+# ui-macos-space-mouse-buttons-test.sh in the macOS VM, on the demo design.
+wait-idle
+expect-ever '^3D mouse: (none|.+ connected \()'
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+navigation-tab '3D Mouse'
+wait-log '^Navigation tab shown: 3D Mouse$'
+expect-widget-property navigationSpaceMouseButtons rowCount 2
+expect-widget-property navigationSpaceMouseAdd text 'Add Button'
+# A press while the tab is shown: its row, and no command.
+mark
+space-mouse-press 13
+wait-log '^3D mouse: button 13 shown in Preferences$'
+wait-log '^Preferences: 3D mouse button 13 added \(pressed\)$'
+expect-no-log '^3D mouse: button 13 has no command$'
+expect-widget-property navigationSpaceMouseButtons rowCount 3
+expect-widget-property navigationSpaceMouseButton12 currentText None
+invoke-widget navigationSpaceMouseButton12 setCurrentText 'Isometric View'
+expect-widget-property navigationSpaceMouseButton12 currentText 'Isometric View'
+# A button chosen in the add choice.
+mark
+invoke-widget navigationSpaceMouseAddChoice setCurrentText 'Button 9'
+invoke-widget navigationSpaceMouseAdd click
+wait-log '^Preferences: 3D mouse button 9 added$'
+expect-widget-property navigationSpaceMouseButtons rowCount 4
+invoke-widget navigationSpaceMouseButton8 setCurrentText 'Top View'
+expect-widget-property navigationSpaceMouseButton8 currentText 'Top View'
+# A press of a button that has a row shows it; its command does not run.
+mark
+space-mouse-press 1
+wait-log '^Preferences: 3D mouse button 1 shown \(pressed\)$'
+expect-no-log '^3D mouse: button 1 runs '
+expect-widget-property navigationSpaceMouseButtons rowCount 4
+focus-widget navigationSpaceMouseLockHorizon
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+# Closed: the buttons run their new commands, and the settings keep them.
+mark
+space-mouse-button 13
+wait-log '^3D mouse: button 13 runs view\.iso$'
+space-mouse-button 9
+wait-log '^3D mouse: button 9 runs view\.top$'
+expect-no-log '^3D mouse: button [0-9]+ shown in Preferences$'
+expect-setting view/spaceMouseButtons '["view.fit","view.home","","","","","","","view.top","","","","view.iso"]'
+expect-setting view/spaceMouseButtonsNone '[]'

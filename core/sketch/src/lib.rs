@@ -237,6 +237,11 @@ mod followed_ellipse_2408_tests;
 pub mod boundary;
 #[cfg(test)]
 mod boundary_2551_tests;
+// Tangent handles of fit point splines (mitcad#2627): a fit point's own
+// tangent, set as it is placed or by dragging its handle.
+pub mod spline_tangents;
+#[cfg(test)]
+mod spline_tangents_2627_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -479,11 +484,17 @@ pub enum EntityKind {
     /// `closed` (mitcad#783): it runs on from the last point back to the
     /// first (listed once, at least three) and is smooth (C2) through it:
     /// one closed curve without ends, like a circle.
+    ///
+    /// `tangents` (mitcad#2627): the fit points with a tangent of their
+    /// own (a Bezier-style handle), each listed once; the others' tangents
+    /// are automatic. None in older designs, whose splines keep their shape.
     FittedSpline {
         #[serde(with = "points_serde")]
         points: Vec<EntityUid>,
         #[serde(default, skip_serializing_if = "is_false")]
         closed: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tangents: Vec<spline_tangents::FitTangent>,
     },
     /// A conic (mitcad#2236) from `start` to `end`, its end tangents
     /// meeting at the shoulder `apex`, shaped by `rho` (0 < rho < 1: 0.5 a
@@ -561,6 +572,7 @@ impl EntityKind {
             | Self::FittedSpline {
                 points: p,
                 closed: false,
+                ..
             } => Some((*p.first()?, *p.last()?)),
             _ => None,
         }
@@ -603,9 +615,17 @@ impl EntityKind {
             }
             Self::Spline {
                 control: points, ..
-            }
-            | Self::FittedSpline { points, .. } => {
+            } => {
                 points.iter_mut().for_each(swap);
+            }
+            // A fit point's own tangent goes with it (mitcad#2627).
+            Self::FittedSpline {
+                points, tangents, ..
+            } => {
+                points.iter_mut().for_each(swap);
+                for t in tangents.iter_mut() {
+                    swap(&mut t.point);
+                }
             }
             Self::Conic {
                 start, end, apex, ..

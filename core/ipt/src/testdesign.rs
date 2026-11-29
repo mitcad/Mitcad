@@ -62,6 +62,9 @@ pub struct DesignWriter {
     pub top: Vec<usize>,
     /// The part's parameter table.
     pub table: usize,
+    /// The sketches features' labels list, hidden by
+    /// [`DesignWriter::finish`].
+    consumed: Vec<usize>,
 }
 
 impl DesignWriter {
@@ -73,6 +76,7 @@ impl DesignWriter {
             node: 100,
             top: Vec::new(),
             table: 1,
+            consumed: Vec::new(),
         };
         let mut doc = w.header(None);
         doc.extend_from_slice(&r(1));
@@ -191,6 +195,24 @@ impl DesignWriter {
         self.push(INTEGER, b)
     }
 
+    /// Sets or clears the flag of record `i`'s header that the browser's
+    /// light bulb is (`design::SHOWN`, mitcad#2649). Records start shown;
+    /// [`DesignWriter::finish`] hides the sketches a feature's label lists,
+    /// as the files keep them.
+    pub fn set_shown(&mut self, i: usize, on: bool) {
+        let b = &mut self.records[i].1;
+        let Some(word) = b.get(10..14) else {
+            return;
+        };
+        let mut flags = u32::from_le_bytes(word.try_into().expect("four bytes"));
+        if on {
+            flags |= crate::design::SHOWN;
+        } else {
+            flags &= !crate::design::SHOWN;
+        }
+        b[10..14].copy_from_slice(&flags.to_le_bytes());
+    }
+
     /// A label of `owner` with the records shown under it.
     pub fn label(
         &mut self,
@@ -199,6 +221,16 @@ impl DesignWriter {
         children: &[usize],
         class: [u8; 16],
     ) -> usize {
+        let is_sketch = |records: &[([u8; 16], Vec<u8>)], i: usize| {
+            records.get(i).is_some_and(|(t, _)| *t == SKETCH)
+        };
+        if !is_sketch(&self.records, owner) {
+            for &c in children {
+                if is_sketch(&self.records, c) {
+                    self.consumed.push(c);
+                }
+            }
+        }
         let mut b = vec![0u8; 4];
         b.extend_from_slice(&7u16.to_le_bytes());
         b.extend_from_slice(&[0; 8]);
@@ -589,6 +621,11 @@ impl DesignWriter {
 
     /// The records, with the document's label listing the top-level ones.
     pub fn finish(mut self) -> Vec<([u8; 16], Vec<u8>)> {
+        // A sketch a feature lists under it is hidden, as the files keep
+        // it (mitcad#2649).
+        for sketch in std::mem::take(&mut self.consumed) {
+            self.set_shown(sketch, false);
+        }
         let top = std::mem::take(&mut self.top);
         self.label(0, "Part", &top, [0; 16]);
         self.records
@@ -690,6 +727,20 @@ fn cube_design_with(
     extent: u16,
     second: Option<f64>,
 ) -> Vec<([u8; 16], Vec<u8>)> {
+    cube_writer(major, flags, selected, extent, second)
+        .0
+        .finish()
+}
+
+/// The cube's design of [`cube_design_with`] not yet finished, and its
+/// sketch.
+fn cube_writer(
+    major: u8,
+    flags: u32,
+    selected: usize,
+    extent: u16,
+    second: Option<f64>,
+) -> (DesignWriter, usize) {
     let mut w = DesignWriter::new(major);
     let length = w.unit(LENGTH, 1.0);
     let mm = w.unit(METRE, 1e-3);
@@ -777,6 +828,51 @@ fn cube_design_with(
     w.label(extrusion, "Extrusion1", &[sketch], EXTRUSION);
     w.top.push(extrusion);
     w.states(&[(node, 2, 1)]);
+    (w, sketch)
+}
+
+/// The cube's design with the browser's light bulbs (mitcad#2649): the
+/// cube's sketch (`Sketch1`) under its extrusion, hidden as the files keep
+/// it or shown with `used_shown`; then at the top of the browser two
+/// sketches of a line no feature uses, `Sketch2` shown and `Sketch3`
+/// hidden, and two work planes through three work points, `Work Plane1`
+/// (z = 1 cm) hidden and `Work Plane2` (z = 2 cm) shown.
+pub fn light_bulbs_design(major: u8, used_shown: bool) -> Vec<([u8; 16], Vec<u8>)> {
+    use crate::features::PLANE_THREE_POINTS;
+    let (mut w, cube_sketch) = cube_writer(major, 0, 0, 1, None);
+    let identity = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    let lone = |w: &mut DesignWriter, name: &str, shown: bool| {
+        let sketch = w.sketch();
+        let transform = w.transform(identity);
+        let normal = w.direction([0.0, 0.0, 1.0]);
+        let a = w.sketch_point(sketch, [0.0, 0.0]);
+        let b = w.sketch_point(sketch, [1.0, 2.0]);
+        let line = w.sketch_line(sketch, a, b, 0);
+        w.finish_sketch(sketch, &[a, b, line], transform, normal);
+        w.set_shown(sketch, shown);
+        w.label(sketch, name, &[], [0; 16]);
+        w.top.push(sketch);
+    };
+    lone(&mut w, "Sketch2", true);
+    lone(&mut w, "Sketch3", false);
+    let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    for (name, z, shown) in [("Work Plane1", 1.0, false), ("Work Plane2", 2.0, true)] {
+        let plane = w.work_plane([0.0, 0.0, z], x, y);
+        w.set_shown(plane, shown);
+        w.label(plane, name, &[], [0; 16]);
+        w.top.push(plane);
+        let points = [[0.0, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]].map(|p| w.work_point(p));
+        w.plane_definition(PLANE_THREE_POINTS, plane, &points);
+    }
+    if used_shown {
+        // Not hidden by finish, as the extrusion uses it.
+        w.consumed.retain(|&s| s != cube_sketch);
+    }
     w.finish()
 }
 

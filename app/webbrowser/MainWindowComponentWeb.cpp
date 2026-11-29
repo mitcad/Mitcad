@@ -62,6 +62,9 @@ struct LoadedModule {
   // The rules the module keeps for tutorial pages (mitcad#2615,
   // TutorialPageRules.hpp); 0 for a module from before them.
   int tutorialGuards = 0;
+  // How its browser keeps a page from the computer (mitcad#2679); null for
+  // a module from before it.
+  tutorialrules::TutorialPageIsolationFunction tutorialIsolation = nullptr;
   QString folder;
   QString version;
 };
@@ -118,6 +121,10 @@ CreateComponentBrowserFunction loadBrowserModule(const BrowserComponentInfo& com
   const auto guards = reinterpret_cast<tutorialrules::TutorialPageGuardsFunction>(
       library->resolve(tutorialrules::kTutorialPageGuardsSymbol));
   loaded.tutorialGuards = guards != nullptr ? guards() : 0;
+  // Not part of the interface either (mitcad#2679): a module without it
+  // shows only the tutorials of MitCad's own source.
+  loaded.tutorialIsolation = reinterpret_cast<tutorialrules::TutorialPageIsolationFunction>(
+      library->resolve(tutorialrules::kTutorialPageIsolationSymbol));
   loaded.folder = component.folder;
   loaded.version = component.version;
   qInfo().noquote() << QStringLiteral("Component from Web: loaded %1 (component %2, CEF %3)")
@@ -233,6 +240,11 @@ CreateTutorialPageFunction loadTutorialPageModule(const BrowserComponentInfo& co
   }
   *folder = loadedModule().folder;
   return loadedModule().createTutorial;
+}
+
+tutorialrules::BrowserIsolation loadedTutorialIsolation() {
+  const tutorialrules::TutorialPageIsolationFunction isolation = loadedModule().tutorialIsolation;
+  return isolation != nullptr ? tutorialrules::isolationFromInt(isolation()) : tutorialrules::BrowserIsolation{};
 }
 
 void MainWindow::registerComponentWebCommand() {

@@ -159,6 +159,10 @@ struct BrowserNode {
   QString feature;
   QString curve;      // a SketchCurve row: the curve's id in its sketch (c3)
   QString name;       // as shown
+  // The name a rename starts with when it is not `name` (mitcad#2692): an
+  // occurrence row's component name as stored (`Bracket` on `Bracket:2`,
+  // `Mount:2` on `Mount:2:1`); empty for every other row. renameText().
+  QString editName;
   QString path;       // the names from the root, "Root/Bodies/Body1"
   bool visible = true; // its light bulb
   bool hasEye = false;
@@ -199,6 +203,9 @@ struct BrowserNode {
 
   bool isValid() const { return type != Type::None; }
   bool isSetMember() const { return !selectionSet.isEmpty(); }
+  // The text a rename of the row starts with and is compared with: the
+  // stored name (editName), else the label.
+  QString renameText() const { return editName.isEmpty() ? name : editName; }
   bool isFolder() const {
     return type == Type::Bodies || type == Type::Sketches || type == Type::Construction ||
            type == Type::Origin || type == Type::Analyses || type == Type::Joints ||
@@ -693,6 +700,8 @@ private:
   QHash<QTreeWidgetItem*, BrowserNode> m_nodes;
   QHash<QString, bool> m_expanded; // by row key
   QHash<QString, QString> m_loggedLevels; // the rows' levels last logged, by path (mitcad#1040)
+  // A linked subassembly's row and failure last logged, by path (mitcad#2695).
+  QHash<QString, QString> m_loggedLinkRows;
   // The explode view shown in the 3D view, and the Exploded Views rows as
   // last logged (mitcad#2113).
   QString m_shownExplodeView;

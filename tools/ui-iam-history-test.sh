@@ -60,6 +60,14 @@ import_assembly() {
   ui_step "import (Enter)"                 ui_key Return
   ui_expect_new "Import Assembly: $name, parts with their design history $want" "imported with the history $want"
   ui_expect_new "Import of $name: parts with their design history $want" "the import runs with that choice"
+  # Its files listed (mitcad#2658): missing ones are asked for in the
+  # Missing Files dialog, which imports without them.
+  ui_expect_new "Missing Files" "its files listed" 300
+  if grep -qF -- "Missing Files dialog opened: $name" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG"); then
+    ui_focus_dialog '^Missing Files$'
+    ui_step "import without the missing files (Enter)" ui_key Return
+    ui_expect_new "Missing Files: import of $name: 0 chosen" "imported without the missing files"
+  fi
   ui_expect_new "Import report: $name: " "the import finished with a report" "$IMPORT_WAIT"
   ui_focus_dialog '^Import Report$'
   ui_step "close the report (Enter)"       ui_key Return

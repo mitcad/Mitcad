@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# mitcad#2619 (GitHub mitcad/Mitcad#691): the start after
+# tools/ui-scripts/projects-collapse.mitcad-ui (the runner is
+# tools/ui-projects-collapse-test.sh): the folders folded by Collapse All
+# are still folded, the ones opened by hand since are open, in both
+# projects. The rows are walked with the arrow keys, as in that script: Up
+# and Down pass over the rows in sight only, whatever the panel's height
+# (the Docked panel restored after a restart shows about four rows). All
+# designs are synthetic.
+wait-idle
+expect-ever '^Projects row Shop at ' 30
+expect-ever '^Projects folders Shop: frame/ open, frame/posts/ folded, frame/rails/ open, frame/rails/ends/ folded, parts/ folded, parts/small/ folded$' 30
+expect-ever '^Projects folders Yard: gates/ open, posts/ open, posts/bases/ open, posts/caps/ folded, posts/caps/round/ folded, posts/caps/round/tops/ folded$' 30
+expect-never '^Projects panel: collapse all'
+
+# Shop opened. The rows in sight, in order: frame/, posts/ (folded: its
+# design hidden), rails/ (opened by hand), ends/ (folded: its design
+# hidden), parts/ (folded: small/ hidden), plate.
+mark
+click-logged '^Projects row Shop at '
+focus-widget projectsTree
+wait-log '^Projects panel selected Shop$' 10
+key Right
+wait-log '^Projects row Shop/frame/ at ' 10
+mark
+key Down
+wait-log '^Projects panel selected Shop/frame/$' 10
+key Down
+wait-log '^Projects panel selected Shop/frame/posts/$' 10
+key Down
+wait-log '^Projects panel selected Shop/frame/rails/$' 10
+key Down
+wait-log '^Projects panel selected Shop/frame/rails/ends/$' 10
+key Down
+wait-log '^Projects panel selected Shop/parts/$' 10
+key Down
+wait-log '^Projects panel selected Shop/plate\.mitcad$' 10
+expect-no-log '^Projects panel selected Shop/frame/posts/post\.mitcad$'
+expect-no-log '^Projects panel selected Shop/frame/rails/ends/cap\.mitcad$'
+expect-no-log '^Projects panel selected Shop/parts/small/$'
+
+# Shop closed, Yard opened. In sight below Yard: gates/, gate, posts/,
+# bases/, base, caps/ (folded: round/ hidden), and nothing after it.
+mark
+key Left
+wait-log '^Projects panel selected Shop$' 10
+key Left
+key Down
+wait-log '^Projects panel selected Yard$' 10
+key Right
+wait-log '^Projects row Yard/gates/ at ' 10
+key Down Down Down Down Down Down
+wait-log '^Projects panel selected Yard/posts/caps/$' 10
+key Down
+expect-no-log '^Projects panel selected Yard/posts/caps/round/$'
+expect-no-log '^Projects row Yard/posts/caps/round/ at '
+expect-never 'TestDriver: FAIL'

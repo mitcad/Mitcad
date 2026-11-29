@@ -46,6 +46,9 @@ pub(crate) use lofted::lofted_flange;
 // Bead: ribs pressed into a panel along sketch lines (mitcad#2645).
 pub(crate) mod bead;
 pub(crate) use bead::bead;
+// Sheet Cut to a plane: free ends of flat faces trimmed at right angles to
+// their material (mitcad#2675).
+pub(crate) mod plane_trim;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;

@@ -1026,3 +1026,172 @@ fn a_sphere_is_classed_by_its_triangles_normals() {
     let share = found.share(print_analysis::DraftClass::Under);
     assert!(close(share, sine, 0.02), "{share}");
 }
+
+/// A 40 x 30 mm plate 2 mm thick with a 3 x 3 mm boss on its top, 5 mm
+/// high from the plate's bottom (x 18 to 21, y 13 to 16), one closed
+/// surface: the top a ring of eight rectangles round the boss, the bottom
+/// nine (the middle one under the boss), the boss's four sides and top,
+/// and the plate's four sides.
+fn plate_with_boss() -> TriangleMesh {
+    let (xs, ys) = ([0.0, 18.0, 21.0, 40.0], [0.0, 13.0, 16.0, 30.0]);
+    let mut mesh = TriangleMesh::default();
+    for i in 0..3 {
+        for j in 0..3 {
+            let (dx, dy) = (xs[i + 1] - xs[i], ys[j + 1] - ys[j]);
+            let (x, y) = ([dx, 0.0, 0.0], [0.0, dy, 0.0]);
+            rect(&mut mesh, [xs[i], ys[j], 0.0], y, x); // bottom, -z
+            if (i, j) != (1, 1) {
+                rect(&mut mesh, [xs[i], ys[j], 2.0], x, y); // top, +z
+            }
+        }
+    }
+    let (bx, by, bz) = ([3.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 3.0]);
+    rect(&mut mesh, [18.0, 13.0, 5.0], bx, by); // the boss's top
+    rect(&mut mesh, [18.0, 13.0, 2.0], bx, bz); // -y
+    rect(&mut mesh, [18.0, 16.0, 2.0], bz, bx); // +y
+    rect(&mut mesh, [18.0, 13.0, 2.0], bz, by); // -x
+    rect(&mut mesh, [21.0, 13.0, 2.0], by, bz); // +x
+    let (px, py, pz) = ([40.0, 0.0, 0.0], [0.0, 30.0, 0.0], [0.0, 0.0, 2.0]);
+    rect(&mut mesh, [0.0; 3], px, pz); // the plate's -y side
+    rect(&mut mesh, [0.0, 30.0, 0.0], pz, px); // +y
+    rect(&mut mesh, [0.0; 3], pz, py); // -x
+    rect(&mut mesh, [40.0, 0.0, 0.0], py, pz); // +x
+    welded(mesh)
+}
+
+fn centroid(mesh: &TriangleMesh, t: usize) -> [f64; 3] {
+    let [a, b, c] = mesh.triangles[t].map(|i| mesh.vertices[i as usize]);
+    std::array::from_fn(|i| (a[i] + b[i] + c[i]) / 3.0)
+}
+
+#[test]
+fn a_plate_with_a_boss_has_its_walls_on_every_triangle() {
+    // mitcad#2639: every triangle's wall from the rays Print Analysis
+    // casts, not only the thinnest: the plate 2 mm, the boss and the bottom
+    // under it 5 mm, the boss's sides 3 mm across it; a ray from the
+    // plate's sides runs along the plate (40 mm in x, 30 mm in y): the wall
+    // along the inward normal, not the largest sphere inside.
+    let mesh = plate_with_boss();
+    let map = print_analysis::thickness_map(&mesh, 2.5, &|| false).unwrap();
+    assert_eq!(map.walls.len(), mesh.triangles.len());
+    for t in 0..mesh.triangles.len() {
+        let (n, c) = (normal(&mesh, t), centroid(&mesh, t));
+        let under_boss = (18.0..21.0).contains(&c[0]) && (13.0..16.0).contains(&c[1]);
+        let expected = if n[2].abs() > 0.5 {
+            if close(c[2], 5.0, TOL) || under_boss {
+                5.0
+            } else {
+                2.0
+            }
+        } else if c[2] > 2.0 {
+            3.0
+        } else if n[0].abs() > 0.5 {
+            40.0
+        } else {
+            30.0
+        };
+        let wall = map.walls[t].unwrap_or_else(|| panic!("no wall under triangle {t} at {c:?}"));
+        assert!(
+            close(wall, expected, TOL),
+            "triangle {t} at {c:?}: {wall}, not {expected}"
+        );
+    }
+    // 2 mm and 5 mm found: each triangle's samples agree, so each is one
+    // piece with its wall.
+    assert_eq!(map.pieces.len(), mesh.triangles.len());
+    let walls: Vec<f64> = map
+        .pieces
+        .iter()
+        .filter_map(|p| p.ray)
+        .map(|r| r.distance)
+        .collect();
+    assert!(walls.iter().any(|w| close(*w, 2.0, TOL)));
+    assert!(walls.iter().any(|w| close(*w, 5.0, TOL)));
+    assert!(close(
+        map.area(),
+        2.0 * 1200.0 + 4.0 * 9.0 + 2.0 * (80.0 + 60.0),
+        1e-6
+    ));
+    // The thinnest as Print Analysis has it; the thickest along the plate.
+    assert!(close(map.thickness.thinnest.unwrap(), 2.0, TOL));
+    let thickest = map.thickest.unwrap();
+    assert!(close(thickest.distance, 40.0, TOL), "{thickest:?}");
+    assert!(close((thickest.to[0] - thickest.from[0]).abs(), 40.0, TOL));
+    // Under 2.5 mm: the top's ring and the bottom round the boss, the two
+    // sides of one wall: one region of 2 x 1191 mm².
+    assert_eq!(map.thickness.regions, 1);
+    assert!(
+        close(map.thickness.thin_area(), 2382.0, 1e-6),
+        "{}",
+        map.thickness.thin_area()
+    );
+    // Over 4 mm: the boss's top with the bottom under it (one wall), and
+    // the plate's four sides that meet at its corners: two regions, 18 and
+    // 280 mm². The boss's sides (3 mm) are within the limits.
+    let thick = print_analysis::thick_walls(&mesh, &map, 4.0);
+    assert_eq!(thick.regions, 2, "{thick:?}");
+    assert!(close(thick.area, 18.0 + 280.0, 1e-6), "{thick:?}");
+    // Over 10 mm the plate's sides alone; nothing over 50 mm.
+    let thick = print_analysis::thick_walls(&mesh, &map, 10.0);
+    assert_eq!((thick.regions, thick.pieces), (1, 8), "{thick:?}");
+    assert_eq!(print_analysis::thick_walls(&mesh, &map, 50.0).regions, 0);
+    // The map's thin walls are those thickness finds.
+    let thin = print_analysis::thickness(&mesh, 2.5, &|| false).unwrap();
+    assert_eq!(thin, map.thickness);
+    // Cancelled, as thickness is.
+    assert!(print_analysis::thickness_map(&mesh, 2.5, &|| true).is_err());
+}
+
+#[test]
+fn a_large_triangle_under_a_boss_and_beside_it_is_coloured_in_pieces() {
+    // mitcad#2639: a 40 x 30 mm plate 2 mm thick with a rib 10 mm wide
+    // along y (x 15 to 25) up to 5 mm. The bottom is one face of two
+    // triangles that span the plate: their samples under the rib find 5
+    // mm, the others 2 mm, so each is mapped in the pieces of a finer
+    // subdivision, each with its wall, not as a whole at its thinnest.
+    let mesh = prism(
+        &[
+            [0.0, 0.0],
+            [40.0, 0.0],
+            [40.0, 2.0],
+            [25.0, 2.0],
+            [25.0, 5.0],
+            [15.0, 5.0],
+            [15.0, 2.0],
+            [0.0, 2.0],
+        ],
+        30.0,
+    );
+    let map = print_analysis::thickness_map(&mesh, 0.8, &|| false).unwrap();
+    let on_bottom = |p: &print_analysis::WallPiece| p.corners.iter().all(|c| close(c[2], 0.0, TOL));
+    let bottom: Vec<&print_analysis::WallPiece> =
+        map.pieces.iter().filter(|p| on_bottom(p)).collect();
+    assert!(bottom.len() > 2, "{} pieces", bottom.len());
+    let area: f64 = bottom.iter().map(|p| triangle_area(&p.corners)).sum();
+    assert!(close(area, 1200.0, 1e-6), "{area}");
+    // Each bottom triangle's own wall is its thinnest, 2 mm.
+    for t in 0..mesh.triangles.len() {
+        if mesh.triangles[t]
+            .iter()
+            .all(|&v| close(mesh.vertices[v as usize][2], 0.0, TOL))
+        {
+            assert!(close(map.walls[t].unwrap(), 2.0, TOL));
+        }
+    }
+    // Its pieces: 5 mm under the rib (within a piece of its sides), 2 mm
+    // elsewhere.
+    let mut rib = 0.0;
+    for piece in &bottom {
+        let wall = piece.ray.unwrap().distance;
+        if close(wall, 5.0, TOL) {
+            rib += triangle_area(&piece.corners);
+            for corner in &piece.corners {
+                assert!(corner[0] > 13.5 && corner[0] < 26.5, "{piece:?}");
+            }
+        } else {
+            assert!(close(wall, 2.0, TOL), "{piece:?}");
+        }
+    }
+    assert!(rib > 240.0 && rib < 360.0, "{rib} mm² under the rib");
+    assert!(close(map.thickest.unwrap().distance, 40.0, TOL));
+}

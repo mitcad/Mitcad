@@ -54,6 +54,7 @@ use mitcad_model_drawing::def::{
     StandardView, Subject, ViewBreak, ViewDirection, ViewKind, ViewStyle, section_plane,
 };
 use mitcad_model_drawing::internal::Shading;
+use mitcad_model_drawing::shade::{self, Gradient};
 use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet};
 use mitcad_model_drawing::template::SheetTemplate;
 use mitcad_model_drawing::{
@@ -1187,8 +1188,12 @@ fn drawing_explode<K: Kernel>(
     Ok(Some(view.name.clone()))
 }
 
+/// A body's display colours: its own, and its faces' own by their index
+/// (`Document::body_display_colors`, mitcad#2660).
+type BodyColors = ([f64; 3], BTreeMap<usize, [f64; 3]>);
+
 /// The polygons of a shading inside a detail's circle.
-fn shading_inside_circle(shading: &[(Vec<P2>, f64)], center: P2, radius: f64) -> Shading {
+fn shading_inside_circle(shading: &[(Vec<P2>, Gradient)], center: P2, radius: f64) -> Shading {
     clip::polygons_inside_circle(shading, center, radius)
 }
 
@@ -2566,8 +2571,9 @@ trait DrawingsLocal<K: Kernel> {
     fn keyed(&self, shown: &[Shown]) -> Vec<(BodyUid, u128, Transform)>;
 
     /// A shaded view's faces: the bodies' triangles seen along the view,
-    /// the farthest first, each grey by how squarely it faces the eye; a
-    /// section's without what its plane takes away.
+    /// the farthest first, each in its body's (or face's) display colour
+    /// lit by how squarely the surface faces the eye at its corners
+    /// (mitcad#2660); a section's without what its plane takes away.
     fn shaded(&self, shown: &[Shown], spec: &ViewSpec) -> Result<Arc<Shading>, String>;
 
     /// The scale of ISO 5455 at which a base view fits its sheet
@@ -3420,25 +3426,52 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
     }
 
     fn shaded(&self, shown: &[Shown], spec: &ViewSpec) -> Result<Arc<Shading>, String> {
-        let key = view_key("drawing-shade-v1", &self.keyed(shown), spec);
+        // Each body's display colours (mitcad#2660), so that a new
+        // appearance shades the view anew; a Flat Pattern's blank has faces
+        // of its own, so its body's colour only.
+        let colors: Vec<BodyColors> = shown
+            .iter()
+            .map(|s| {
+                let (base, faces) = self.body_display_colors(s.body);
+                (base, if s.flat { BTreeMap::new() } else { faces })
+            })
+            .collect();
+        let mut fp = Fingerprint::new("drawing-shade-v2");
+        fp.u128(view_key("drawing-shade-v2", &self.keyed(shown), spec));
+        for (base, faces) in &colors {
+            for v in base {
+                fp.f64(*v);
+            }
+            fp.u64(faces.len() as u64);
+            for (face, color) in faces {
+                fp.u64(*face as u64);
+                for v in color {
+                    fp.f64(*v);
+                }
+            }
+        }
+        let key = fp.finish();
         if let Some(shading) = self.drawing_cache().shading(key) {
             return Ok(shading);
         }
         if cache_only() {
             return Err(NOT_CACHED.to_owned());
         }
+        // The faces with the surface's normals at their corners, each face
+        // its own corners: a curved face's light runs on smoothly across
+        // its triangles, an edge between faces stays sharp (mitcad#2660).
         let tolerance = MeshTolerance {
             deviation: 0.1,
-            angle: 0.35,
+            angle: 0.2,
             face_triangles: 0,
             max_edge: 0.0,
         };
         let eye = spec.toward_eye;
-        let mut faces: Vec<(f64, Vec<P2>, f64)> = Vec::new();
-        for s in shown {
+        let mut faces: Vec<(f64, Vec<P2>, Gradient)> = Vec::new();
+        for (s, (base, own)) in shown.iter().zip(&colors) {
             // A Flat Pattern's developed solid (mitcad#2280).
             let shape = self.shown_shape(s)?;
-            let mesh = match self.kernel().triangle_mesh(&shape, &tolerance) {
+            let mesh = match self.kernel().face_meshes(&shape, &tolerance) {
                 Ok(mesh) => mesh,
                 Err(mitcad_model::kernel::KernelError::Unsupported(_)) => continue,
                 Err(e) => return Err(format!("{}: {e}", s.name)),
@@ -3450,11 +3483,30 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 .collect();
             // A mirroring placement turns the triangles' winding over.
             let m = &s.transform.linear;
-            let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+            let det = s.transform.determinant();
             let outward = if det < 0.0 { -1.0 } else { 1.0 };
-            for t in &mesh.triangles {
+            // The normals turned by the placement's inverse transpose, up
+            // to a positive factor: the cofactors.
+            let cofactors = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])];
+            let facing: Vec<f64> = mesh
+                .normals
+                .iter()
+                .map(|n| {
+                    let turned = cofactors.map(|c| dot(c, *n) * outward);
+                    let length = dot(turned, turned).sqrt();
+                    if length < 1e-12 {
+                        0.0
+                    } else {
+                        (dot(turned, eye) / length).clamp(0.0, 1.0)
+                    }
+                })
+                .collect();
+            // Each triangle's face, for its colour.
+            let mut face_of = Vec::with_capacity(mesh.triangles.len());
+            for (face, count) in mesh.face_triangles.iter().enumerate() {
+                face_of.extend(std::iter::repeat_n(face, *count as usize));
+            }
+            for (k, t) in mesh.triangles.iter().enumerate() {
                 let [a, b, c] = t.map(|i| points[i as usize]);
                 let n = mitcad_vec3::cross(
                     [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
@@ -3465,8 +3517,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 if length < 1e-12 {
                     continue;
                 }
-                let facing = dot(n, eye) / length;
-                if facing <= 0.0 {
+                // Faces turned away are hidden; the triangle's own facing
+                // stands in for a corner without a normal.
+                let facing_flat = dot(n, eye) / length;
+                if facing_flat <= 0.0 {
                     continue;
                 }
                 let middle = [
@@ -3488,10 +3542,16 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         continue;
                     }
                 }
+                let projected = [spec.project(a), spec.project(b), spec.project(c)];
+                let color = face_of
+                    .get(k)
+                    .and_then(|face| own.get(face))
+                    .unwrap_or(base);
+                let corners = t.map(|i| facing.get(i as usize).copied().unwrap_or(facing_flat));
                 faces.push((
                     dot(middle, eye),
-                    vec![spec.project(a), spec.project(b), spec.project(c)],
-                    0.5 + 0.45 * facing,
+                    projected.to_vec(),
+                    shade::triangle(projected, corners, *color),
                 ));
             }
         }
@@ -3680,7 +3740,10 @@ pub(super) fn group_json(group: &Group) -> Value {
                 closed,
             } => json!({"polyline": points, "closed": closed, "pen": pen_name(*pen)}),
             Item::Fill { points } => json!({ "fill": points }),
-            Item::Shade { points, grey } => json!({"shade": points, "grey": grey}),
+            // Its gradient (mitcad#2660): `colors[0]` at `from`, `colors[1]`
+            // at `to`, sRGB 0 to 1.
+            Item::Shade { points, paint } => json!({"shade": points, "from": paint.from,
+                        "to": paint.to, "colors": paint.colors}),
             // A title block's image (mitcad#1625): the file as
             // base64, stretched over its box.
             Item::Image {

@@ -13,6 +13,7 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QResizeEvent>
 #include <QSizePolicy>
@@ -56,6 +57,17 @@ public:
       watched->installEventFilter(this);
     }
   }
+  // `clicked` called when the row (its name, its value or the gap between
+  // them) is clicked with the left button (mitcad#2638), the pointing hand
+  // over it.
+  void watchClick(std::function<void()> clicked) {
+    m_clicked = std::move(clicked);
+    for (QWidget* watched : {static_cast<QWidget*>(this), static_cast<QWidget*>(m_name),
+                             static_cast<QWidget*>(m_value)}) {
+      watched->setCursor(Qt::PointingHandCursor);
+      watched->installEventFilter(this); // once: Qt moves a repeated one to the front
+    }
+  }
   QSize sizeHint() const override { return {m_nameWidth + kGap + m_value->sizeHint().width(), lineHeight()}; }
   QSize minimumSizeHint() const override {
     return {std::max(m_name->sizeHint().width(), kIndent + m_value->sizeHint().width()), lineHeight()};
@@ -81,6 +93,12 @@ protected:
       // A move from its name to its value leaves only the name.
       if (watched == this) {
         setHovered(false);
+      }
+      break;
+    case QEvent::MouseButtonRelease:
+      if (m_clicked && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+        m_clicked();
+        return true;
       }
       break;
     default:
@@ -119,6 +137,7 @@ private:
   QLabel* m_value;
   int m_nameWidth = 0;
   std::function<void(bool)> m_hovered;
+  std::function<void()> m_clicked;
   bool m_on = false;
 };
 
@@ -289,8 +308,26 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
       row.name->setToolTip(value.tip);
       row.text->setToolTip(value.tip);
     }
+    // A legend's class (mitcad#2638): a square of its color before the
+    // name, the name as it is.
+    if (value.swatch.isValid()) {
+      row.name->setTextFormat(Qt::RichText);
+      row.name->setText(QStringLiteral("<span style='color:%1'>&#9632;</span> %2")
+                            .arg(value.swatch.name(), value.name.toHtmlEscaped()));
+    }
     row.line = new ValueLine(row.name, row.text, column->parentWidget());
     column->addWidget(row.line);
+    // A row with a link shows what it points at when clicked (mitcad#2638).
+    if (!value.link.isEmpty() && m_rowClicked) {
+      const QString clickedKey = row.key;
+      const QString link = value.link;
+      row.line->watchClick([this, clickedKey, link] {
+        qDebug().noquote() << QStringLiteral("Panel %1 result %2 clicked: %3").arg(m_command, clickedKey, link);
+        if (m_rowClicked) {
+          m_rowClicked(link);
+        }
+      });
+    }
     // A row with places paints them while the pointer is over it
     // (mitcad#1979).
     if (!value.places.isEmpty() && m_rowHovered) {

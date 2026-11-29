@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A plate standing on a plate, a fillet weld's bead in each corner. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2.5 15.5 H21.5 V20.5 H2.5 Z" fill="#c9ddf6"/>
+  <path d="M10 3.5 H14 V15.5 H10 Z" fill="#9cc0ec"/>
+  <path d="M10 11 V15.5 H5.5 Z M14 11 V15.5 H18.5 Z" fill="#e07b1a" stroke="#e07b1a"/>
+</svg>

@@ -369,6 +369,12 @@ struct RendererOptions {
   std::string testDenoisingFailure;
   bool testNativePassComparison = false;
   bool cpuDenoisingFallback = false; // Retries ignore GPU overrides and test failures.
+  // Test-only (mitcad#2686, the worker's MITCAD_RENDER_TEST_THREAD_EXCEPTION):
+  // the renderer's first progress callback on Cycles' session thread throws
+  // an exception that escapes that thread, as Cycles' own std::bad_alloc did
+  // when a device's working memory could not be allocated: "bad_alloc"
+  // throws std::bad_alloc, other text a std::runtime_error with it.
+  std::string testThreadException;
 };
 
 // The devices of this build of Cycles on this machine, the CPU first;

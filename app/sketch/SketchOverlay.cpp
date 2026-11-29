@@ -2108,6 +2108,31 @@ void SketchOverlay::paintCurvatureComb(QPainter& painter) const {
   painter.restore();
 }
 
+void SketchOverlay::paintSplineHandles(QPainter& painter) const {
+  const std::vector<SketchController::HandleTip> tips = m_c.splineHandleTips();
+  if (tips.empty()) {
+    return;
+  }
+  // Manipulators take the handles' role (docs/ui-conventions.md): a line
+  // from the fit point to each tip, solid with a filled grip where the
+  // point has a tangent of its own, dashed with a hollow one where it is
+  // automatic.
+  const QColor color = sketchRole(ColorRole::Handle, m_c.viewer().backgroundDark());
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  for (const SketchController::HandleTip& tip : tips) {
+    const QPointF at = m_c.toScreen(tip.at);
+    const QPointF to = m_c.toScreen(tip.tip);
+    painter.setPen(QPen(color, 1.2, tip.own ? Qt::SolidLine : Qt::DashLine));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawLine(at, to);
+    painter.setPen(QPen(color, 1.5));
+    painter.setBrush(tip.own ? QBrush(color) : QBrush(m_c.viewer().sketchHaloColor()));
+    painter.drawEllipse(to, 3.5, 3.5);
+  }
+  painter.restore();
+}
+
 void SketchOverlay::paint(QPainter& painter) {
   if (!m_c.isActive()) {
     return;
@@ -2162,6 +2187,8 @@ void SketchOverlay::paint(QPainter& painter) {
   HighlightSummary summary;
   paintHighlightLayers(painter, highlightLayers(idleHighlights(), &summary));
   logHighlightSummary(summary);
+  // The selected fit point splines' tangent handles over them (mitcad#2627).
+  paintSplineHandles(painter);
 
   const QString hover = m_c.hoverAnnotation();
   // A refused edit's blocking constraints and dimensions (mitcad#1566).

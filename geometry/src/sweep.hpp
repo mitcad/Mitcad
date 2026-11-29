@@ -210,4 +210,17 @@ ShapePtr curved_start_side(const std::string& feature, const SweepFace& face, co
                            const gp_Dir& normal, const gp_Dir& scan, const ExtrudeSide& side,
                            const gp_Dir& along, double from, const NameList& near, const NameList& far);
 
+// The planar face's edges whose 3D curve is an offset curve in its plane
+// (OCCT's wire offset gives a B-spline's or an ellipse's offset edge an
+// exact Geom_OffsetCurve) given the exact 2D offset curve that matches it
+// on the face's surface (mitcad#2594). A face without stored 2D curves (a
+// band made on a new plane, or a copy of one moved by
+// BRepBuilderAPI_Transform, which keeps no 2D curves on a plane) has them
+// projected from the 3D offset curves, only approximately, beyond the
+// edges' tolerance: the band, or the prism of it, was refused
+// (InvalidCurveOnSurface, a face that cannot be oriented) or its volume
+// wrong. Edges in another location, or whose curve is no offset curve,
+// keep theirs. Returns how many edges it set.
+int exact_offset_pcurves(const TopoDS_Face& face);
+
 } // namespace mitcad::geometry::detail

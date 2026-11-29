@@ -475,6 +475,12 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/edge_continuity.cpp
   include/mitcad/geometry/edge_continuity.hpp)
+# Midsurface: the mid-surface of a thin-walled solid, its walls found as
+# pairs of opposite faces and their mid-surfaces trimmed where they meet
+# (mitcad#2643).
+target_sources(mitcad_geometry PRIVATE
+  src/midsurface.cpp
+  include/mitcad/geometry/midsurface.hpp)
 target_include_directories(mitcad_geometry PUBLIC include)
 # Volumes and areas come from the analysis library's integrals, so that
 # every reported volume agrees (query.cpp, brep_import.cpp).

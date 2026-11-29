@@ -30,6 +30,7 @@ fn mixed(edit: &mut SketchEdit<'_>) -> (EntityUid, EntityUid, EntityUid, Vec<Ent
     let spline = edit.add_curve(EntityKind::FittedSpline {
         points: vec![b, c, e],
         closed: false,
+        tangents: Vec::new(),
     });
     let (_, results) = edit
         .offset(&[line, spline], &ValueInput::Number(2.0))

@@ -269,6 +269,9 @@ struct ComponentOut<'a> {
     // What a part converted to features was listed as (mitcad#1815).
     #[serde(skip_serializing_if = "Option::is_none")]
     listed: Option<&'a serde_json::Value>,
+    // The referenced file an importer did not find (mitcad#2658).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    missing_file: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -476,6 +479,7 @@ pub(super) fn save_with(
                 policy: c.policy,
                 build: c.build.as_ref(),
                 listed: c.listed.as_ref(),
+                missing_file: c.missing_file.as_deref(),
             })
             .collect(),
         occurrences: assembly
@@ -907,6 +911,8 @@ struct ComponentIn {
     build: Option<crate::build::BuildRecord>,
     #[serde(default)]
     listed: Option<serde_json::Value>,
+    #[serde(default)]
+    missing_file: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1239,6 +1245,7 @@ fn assembly_in(
             policy: c.policy,
             build: c.build,
             listed: c.listed,
+            missing_file: c.missing_file,
             in_place: false,
         });
     }

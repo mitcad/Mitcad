@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Weld (mitcad#2644) for tools/ui-scripts/weld.mitcad-ui: a tee of two plates, the wall Box1 (F1, F1.b0) 10 thick from x = 0, 200 across (y from -100) and 100 high (200000 mm3), and the stem Box2 (F2, F2.b0) 80 long to x = 0, 10 thick (y from -5 to 5) and 100 high (80000 mm3), its end face against the wall."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, -100], "length": 10, "width": 200, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-80, -5], "length": 80, "width": 10, "height": 100, "operation": "new_body"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F1.b0", "volume": 200000}},
+  {"expect": {"body": "F2.b0", "volume": 80000}}
+]

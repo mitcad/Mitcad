@@ -1,0 +1,41 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Offset Face on a drafted ribbed boss (mitcad#2631, GitHub mitcad/Mitcad#767), on the reported design (opened with --open, never committed; tools/cli/offset-face-boss-ribs-reported-test.cmake). Extrude1 (F2, Body1) is a box 70.08 x 62.52 mm, 10 high, tapered 2 degrees; Shell1 (F3) hollows it 2 mm inside, open at its top; Boss1 (F4) stands on the floor at (35.81, 31.69): 6 mm across at the floor, 10 high, drafted 2 degrees, a hole 2.6 mm across at its top down to the floor, drafted 1 degree, and three ribs 0.9 thick at the floor (the default: 0.3 of the radius) and 7 high (3 below the boss's top), drafted 1 degree, at 21, 141 and 261 degrees: the first and third up to the box's walls, the second 3 mm long; Lip1 (F6) runs round the rim outside. The boss's wall is F4:side(c1), the hole's F4:side(c2)."},
+  {"expect": {"bodies": 1, "body": "F2.b0", "has_face": "F4:side(c1)"}},
+
+  {"comment": "The report: the boss's wall 0.6 mm out of the material, Tangent Chain on (OffsetFace1, F9, the file's next feature number), previewed, then committed. A rib's side is a plane parallel to the boss's axis; the offset of the boss's cone cuts it in one curve over both sides of the axis, in two pieces where the side crosses the half-plane of the cone's seam, and the geometry kernel kept the piece on the far side of the boss: the rib's side and top were trimmed across the boss and the body rebuilt around the wall did not close up (in 0.75.0: the faces cannot be moved). With OCCT port patch 2631 the piece near the rib is kept: one body, the boss wider, its hole and ribs kept."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "offset_face", "body": "F2.b0", "faces": ["F4:side(c1)"],
+    "distance": 0.6, "tangent_chain": true}}},
+  {"cmd": "add_feature", "def": {"type": "offset_face", "body": "F2.b0", "faces": ["F4:side(c1)"],
+    "distance": 0.6, "tangent_chain": true}},
+  {"expect": {"feature": "F9", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F2.b0", "has_face": "F4:side(c1)", "keep": "outward"}},
+  {"expect": {"body": "F2.b0", "has_face": "F4:side(c2)"}},
+
+  {"comment": "The control: 0.6 mm into the material, which worked before."},
+  {"cmd": "edit_feature", "uid": "F9", "def": {"type": "offset_face", "body": "F2.b0", "faces": ["F4:side(c1)"],
+    "distance": -0.6, "tangent_chain": true}},
+  {"expect": {"feature": "F9", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F2.b0", "has_face": "F4:side(c1)", "keep": "inward"}},
+  {"expect": {"body": "F2.b0", "has_face": "F4:side(c2)"}},
+
+  {"comment": "The same body built without the offset: Boss1 with its wall where the offset put it. A cone moved d along its normal keeps its draft and gains d / cos(draft) in radius at every height, so the boss 6 + 1.2 / cos(2 deg) across; the ribs kept as they were (0.9 thick at the floor, the short one still ending 6 mm from the axis), the hole as it was. The wall ribs end at the boss's wall, the short rib's inner end and the hole lie inside the boss as before: the offset's body, the boss wider, the hole of its size and draft and all three ribs joined to it, has this body's volume."},
+  {"cmd": "delete_feature", "uid": "F9"},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "boss", "body": "F2.b0",
+    "face": "F3:offset(F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}))", "point": [35.81, 31.69, 2.0],
+    "diameter": "6 mm + 1.2 mm / cos(2 deg)", "height": 10, "hole_diameter": 2.6, "draft_angle": "2 deg",
+    "ribs": 3, "rib_thickness": 0.9, "rib_length": "3 mm - 0.6 mm / cos(2 deg)", "rib_offset": 3,
+    "rib_angle": "21 deg", "rib_draft_angle": "1 deg", "hole_draft_angle": "1 deg",
+    "rib_ends": [{"end": "wall"}, {"end": "length"}, {"end": "wall"}]}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F2.b0", "volume_kept": "outward", "tolerance": 1e-5}},
+
+  {"comment": "And narrower by the same rule for the inward control (the short rib 6 mm from the axis again)."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "boss", "body": "F2.b0",
+    "face": "F3:offset(F2:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}))", "point": [35.81, 31.69, 2.0],
+    "diameter": "6 mm - 1.2 mm / cos(2 deg)", "height": 10, "hole_diameter": 2.6, "draft_angle": "2 deg",
+    "ribs": 3, "rib_thickness": 0.9, "rib_length": "3 mm + 0.6 mm / cos(2 deg)", "rib_offset": 3,
+    "rib_angle": "21 deg", "rib_draft_angle": "1 deg", "hole_draft_angle": "1 deg",
+    "rib_ends": [{"end": "wall"}, {"end": "length"}, {"end": "wall"}]}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F2.b0", "volume_kept": "inward", "tolerance": 1e-5}}
+]

@@ -73,6 +73,7 @@
 #include "view/SpaceMouseWheelGuard.hpp"
 #include "view/Navigation.hpp"
 #include "view/OrbitWrap.hpp"
+#include "view/MiddleHomeClick.hpp"
 
 class OpenGl_Context;
 class QNativeGestureEvent;
@@ -1901,6 +1902,13 @@ private:
   // Rebuilds the grid's lines when the zoom changes their step or the view
   // nears their edge (or always with `force`).
   void updateGrid(bool force = false);
+  // The hidden-edge styles' dash period for the camera now
+  // (view/AnchoredDashes.hpp, mitcad#2661): kept while the zoom stays near
+  // its step; logged when it changes.
+  double hiddenDashPeriodNow();
+  // Lays the hidden edges' dashes again where the period changed (a zoom);
+  // a pan or an orbit keeps them, as they are on the edges.
+  void updateHiddenEdgeDashes();
   void remove(const occ::handle<AIS_Shape>& object);
   void activatePicking(const occ::handle<AIS_Shape>& object);
   void activateAllPicking();
@@ -2358,6 +2366,11 @@ private:
   QPointF m_panRemainder;
   bool m_pointerMoving = false; // in UpdateMousePosition: a drag zoom's step
   bool m_f4Press = false;
+  // A middle-button double-click shows the home view (mitcad#2663,
+  // view/MiddleHomeClick.hpp); passHeldMiddlePress gives the view the held
+  // press when it turns out to be a drag.
+  MiddleHomeClick m_middleHome;
+  void passHeldMiddlePress(Qt::KeyboardModifiers keys);
   // An orbit goes on past the edge of the screen, on the screen it began.
   OrbitWrap m_orbitWrap;
   QPointer<QScreen> m_orbitScreen;
@@ -2410,6 +2423,12 @@ private:
   std::vector<float> m_deviationPlaces;
   std::vector<float> m_deviationDistances;
   bool deviationToolTip(const QPoint& at, const QPoint& global);
+  // Thickness Analysis' colored pieces (9 numbers each) and their walls
+  // (mitcad#2639), for the hover's words (thicknessToolTip,
+  // view/PrintOverlay.cpp).
+  std::vector<float> m_thicknessPieces;
+  std::vector<float> m_thicknessWalls;
+  bool thicknessToolTip(const QPoint& at, const QPoint& global);
   // Surface quality analyses (mitcad#2517, view/PrintOverlay.cpp): a
   // Curvature Map's colored triangles, an Isocurve Analysis' curves and an
   // Environment Map's mirrored faces, those in a layer of their own (made
@@ -2476,6 +2495,9 @@ private:
   gp_Ax3 m_gridPlane;
   Graphic3d_ZLayerId m_gridLayer = Graphic3d_ZLayerId_UNKNOWN;
   int m_gridRebuilds = 0; // updateGrid's rebuilds so far (a 3D mouse motion's log counts them)
+  // The hidden edges' dash period in model units (hiddenDashPeriodNow); 0
+  // before the first.
+  double m_hiddenDashPeriod = 0.0;
   std::optional<CameraState> m_home;
   // The step of a camera change under way (runViewOperation), which a
   // failure names: set by fitCamera too, hence mutable.

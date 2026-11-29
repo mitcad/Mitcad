@@ -10,3 +10,11 @@
 # where the source says "degree(s)"; it is no language to choose.
 fi 0
 en 0
+it 0
+ja 0
+zh_CN 0
+uk 0
+pt_BR 0
+es 0
+de 0
+fr 0

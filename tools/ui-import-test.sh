@@ -28,7 +28,8 @@
 #   - An .iam assembly through File > Open (mitcad#60, stage 4): the test
 #     project of test_exchange --write-iam (a sub-assembly, parts found
 #     relative to the assembly and by name, a missing one, a suppressed
-#     occurrence) imported in the import process, its report shown.
+#     occurrence) imported in the import process, the missing one left
+#     missing in the Missing Files dialog (mitcad#2658), its report shown.
 #   - An IFC building model through File > Open (mitcad#273): the IFC
 #     reader's test building (mitcad-cli import-ifc --write-test), every
 #     product accounted for in the report. With MITCAD_IFC_CORPUS (never
@@ -72,6 +73,7 @@
 # check-all sources: core/import core/f3d core/freecad core/ipt core/zip core/dxf core/tests tools/cli core/usdz
 # check-all sources: core/ffi/src/brep_import.rs core/ffi/src/f3d_import.rs core/ffi/src/fcstd_import.rs
 # check-all sources: core/ffi/src/ipt_import.rs core/ffi/src/ipt_history.rs core/ffi/src/iam_import.rs
+# check-all sources: app/files/MissingFilesDialog.cpp app/files/IamMissingFiles.cpp
 # check-all sources: core/ifc core/ffi/src/ifc_import.rs
 # check-all sources: core/solidcraft core/ffi/src/solidcraft_import.rs
 # check-all sources: core/dwg core/ffi/src/dwg_import.rs
@@ -463,6 +465,13 @@ ui_expect_new "Import Assembly dialog opened: top.iam, parts with their design h
   "asked how the parts come in, with their history by default (mitcad#507)"
 ui_focus_dialog '^Import Assembly$'
 ui_step "import (Enter)"                   ui_key Return
+# Its missing part asked for (mitcad#2658), imported without it.
+ui_expect_new "Missing Files dialog opened: top.iam, 1 missing: missing.ipt" \
+  "the Missing Files dialog lists the missing part" 120
+ui_focus_dialog '^Missing Files$'
+ui_step "import without it (Enter)"        ui_key Return
+ui_expect_new "Missing Files: import of top.iam: 0 chosen, 0 found by search, 0 skipped, 1 missing" \
+  "the part left missing"
 ui_expect_new "Import of top.iam started" "the import runs in its own process"
 ui_expect_new "Import report: top.iam: 7 occurrences placed, 1 suppressed, 3 part files imported, 1 missing, 0 failed" \
   "the occurrences placed, the parts imported, the missing one reported" 120

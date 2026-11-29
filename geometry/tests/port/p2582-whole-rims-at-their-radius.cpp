@@ -25,6 +25,16 @@
 // 0.02 wide left), and the annulus's bottom outer rim with both top ones
 // rounded with 5 (no rounding met on both its faces).
 //
+// mitcad#2666, the same patch: a whole rim between a cylinder and a sphere
+// about its axis rounded with the cylinder's radius, the ball's centre on
+// the axis and its contact on the sphere the sphere's point on the axis (a
+// boss of radius 5 under a spherical cap of radius 10 through its rim, the
+// rim rounded with 5). OCCT failed it (the walk cannot start at the cap's
+// pole) and MitCad built it 0.1 % smaller with a sliver of the cap left. Now
+// the ball's sphere, the cap gone: on the boss, with its rim in two arcs,
+// with the cap's sphere turned off the axis, under a dish cut into the top
+// and at a bore's spherical bottom (a concave rim).
+//
 // A rounding of radius r of a convex rim of radius R between a plane and a
 // cylinder takes 2 pi (A (R - r) + r^3 / 6) away
 // (Pappus), A = r^2 (1 - pi / 4) the section's area, (R - r) + r^3 / (6 A)
@@ -36,6 +46,7 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -44,6 +55,7 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <Geom_Circle.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopoDS_Face.hxx>
@@ -368,6 +380,131 @@ void test_near_and_part_roundings_unchanged() {
   }
 }
 
+// mitcad#2666: a sphere of radius 10 about (0, 0, z) along `axis`.
+TopoDS_Shape sphere_at(double z, const gp_Dir& axis) {
+  return BRepPrimAPI_MakeSphere(gp_Ax2(gp_Pnt(0, 0, z), axis), 10.0).Shape();
+}
+
+TopoDS_Shape common_of(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+  BRepAlgoAPI_Common common(a, b);
+  CHECK(common.IsDone());
+  return common.IsDone() ? common.Shape() : TopoDS_Shape();
+}
+
+// A boss of radius 5, 12 high (`in_two_arcs`: its rims two half arcs each)
+// under a spherical cap of radius 10 through its rim at z = 10 (the
+// sphere's centre at 10 - sqrt 75, its own axis `axis`).
+TopoDS_Shape capped_boss(bool in_two_arcs, const gp_Dir& axis) {
+  TopoDS_Shape boss = BRepPrimAPI_MakeCylinder(5.0, 12.0).Shape();
+  if (in_two_arcs) {
+    const occ::handle<Geom_Circle> circle = new Geom_Circle(gp_Ax2(gp_Pnt(0, 0, 0), gp::DZ()), 5.0);
+    BRepBuilderAPI_MakeWire wire;
+    wire.Add(BRepBuilderAPI_MakeEdge(circle, 0.0, kPi).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(circle, kPi, 2.0 * kPi).Edge());
+    const TopoDS_Face disc = BRepBuilderAPI_MakeFace(wire.Wire(), true).Face();
+    boss = BRepPrimAPI_MakePrism(disc, gp_Vec(0, 0, 12)).Shape();
+  }
+  return common_of(boss, sphere_at(10.0 - std::sqrt(75.0), axis));
+}
+
+// The rounding of the rim at height z with 5: one valid solid of `volume`,
+// `faces` faces, its only spherical face the hemisphere of the ball about
+// (0, 0, centre) (the sphere's face closed to the ball's pole, gone).
+void check_ball_on_the_axis(const char* what, const TopoDS_Shape& body, double z, std::size_t rims_expected,
+                            double volume, int faces, double centre) {
+  const std::vector<TopoDS_Edge> rim = rims(body, z, 5.0);
+  CHECK(rim.size() == rims_expected);
+  const TopoDS_Shape shape = port::rounded(body, rim, 5.0);
+  CHECK(port::valid(shape));
+  if (shape.IsNull()) {
+    std::fprintf(stderr, "%s: no result\n", what);
+    return;
+  }
+  CHECK_NEAR_TOL(port::volume_of(shape), volume, 1e-8);
+  CHECK(port::count_of(shape, TopAbs_SOLID) == 1);
+  CHECK(port::count_of(shape, TopAbs_FACE) == faces);
+  CHECK(spheres_on(shape, gp_Pnt(0, 0, centre), 5.0, 50.0 * kPi));
+}
+
+// The capped boss's rim rounded with 5: the ball's centre at
+// 10 - sqrt 75 + 5, the cylinder below it and the hemisphere above; the
+// cap gone. The same with the rim in two arcs (two faces of the boss) and
+// with the cap's sphere turned 60 degrees about x (the contact an inner
+// point of the cap, not its pole).
+void test_capped_boss_rim_closed_to_the_pole() {
+  const double s75 = std::sqrt(75.0);
+  const double volume = 25.0 * kPi * (15.0 - s75) + 250.0 / 3.0 * kPi;
+  const gp_Dir tilted(0.0, -std::sin(kPi / 3.0), std::cos(kPi / 3.0));
+  check_ball_on_the_axis("capped", capped_boss(false, gp::DZ()), 10.0, 1, volume, 3, 15.0 - s75);
+  check_ball_on_the_axis("capped in two arcs", capped_boss(true, gp::DZ()), 10.0, 2, volume, 5, 15.0 - s75);
+  check_ball_on_the_axis("capped, tilted sphere", capped_boss(false, tilted), 10.0, 1, volume, 3, 15.0 - s75);
+}
+
+// Then the capped boss's bottom rim with 5 (the plane's sphere): two
+// hemispheres about (0, 0, 5) and (0, 0, 15 - sqrt 75) and the cylinder
+// between their centres.
+void test_capped_boss_both_rims() {
+  const double s75 = std::sqrt(75.0);
+  const TopoDS_Shape body = capped_boss(false, gp::DZ());
+  const TopoDS_Shape top = port::rounded(body, rims(body, 10.0, 5.0), 5.0);
+  CHECK(!top.IsNull());
+  if (top.IsNull()) {
+    return;
+  }
+  const std::vector<TopoDS_Edge> bottom = rims(top, 0.0, 5.0);
+  CHECK(bottom.size() == 1);
+  const TopoDS_Shape shape = port::rounded(top, bottom, 5.0);
+  CHECK(port::valid(shape));
+  if (shape.IsNull()) {
+    return;
+  }
+  CHECK_NEAR_TOL(port::volume_of(shape), 25.0 * kPi * (10.0 - s75) + 500.0 / 3.0 * kPi, 1e-8);
+  const Kinds kinds = kinds_of(shape);
+  CHECK(kinds.sphere == 2 && kinds.cylinder == 1 && kinds.plane == 0 && kinds.other == 0);
+}
+
+// A dish of radius 10 cut into the top of a boss of radius 5, 10 high (its
+// lowest point on the axis at sqrt 75): the rim rounded with 5, the ball
+// outside the dish's sphere, its centre at sqrt 75 - 5. A blind bore of
+// radius 5 in a block 20 x 20 x 10 with a spherical bottom of radius 10
+// (the sphere's centre at 5 + sqrt 75, the bottom's rim at z = 5): the
+// bottom rim, a concave one, rounded with 5, the ball inside the bottom's
+// sphere, its centre at sqrt 75.
+void test_dish_and_bore_bottom() {
+  const double s75 = std::sqrt(75.0);
+  {
+    BRepAlgoAPI_Cut cut(BRepPrimAPI_MakeCylinder(5.0, 10.0).Shape(), sphere_at(10.0 + s75, gp::DZ()));
+    CHECK(cut.IsDone());
+    if (cut.IsDone()) {
+      check_ball_on_the_axis("dish", cut.Shape(), 10.0, 1, 25.0 * kPi * (s75 - 5.0) + 250.0 / 3.0 * kPi, 3,
+                             s75 - 5.0);
+    }
+  }
+  {
+    const TopoDS_Shape tool =
+        common_of(BRepPrimAPI_MakeCylinder(5.0, 20.0).Shape(), sphere_at(5.0 + s75, gp::DZ()));
+    BRepAlgoAPI_Cut cut(BRepPrimAPI_MakeBox(gp_Pnt(-10, -10, 0), 20.0, 20.0, 10.0).Shape(), tool);
+    CHECK(cut.IsDone());
+    if (cut.IsDone()) {
+      check_ball_on_the_axis("bore", cut.Shape(), 5.0, 1,
+                             4000.0 - 25.0 * kPi * (10.0 - s75) - 250.0 / 3.0 * kPi, 8, s75);
+    }
+  }
+}
+
+// The boundary: the capped boss's rim rounded with 4.99 is walked as before
+// (a disc of the cap left at its pole), valid and fuller than at 5.
+void test_capped_boss_near_unchanged() {
+  const double s75 = std::sqrt(75.0);
+  const TopoDS_Shape body = capped_boss(false, gp::DZ());
+  const TopoDS_Shape shape = port::rounded(body, rims(body, 10.0, 5.0), 4.99);
+  CHECK(port::valid(shape));
+  if (!shape.IsNull()) {
+    CHECK(port::volume_of(shape) > 25.0 * kPi * (15.0 - s75) + 250.0 / 3.0 * kPi);
+    CHECK(port::count_of(shape, TopAbs_FACE) == 4);
+  }
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("2582", test_cylinder_rim_closed_to_a_pole);
@@ -377,3 +514,7 @@ MITCAD_PORT_TEST("2582", test_boss_on_a_plate);
 MITCAD_PORT_TEST("2582", test_annulus_four_rims_a_torus);
 MITCAD_PORT_TEST("2582", test_annulus_rounding_ridden_on_both_sides);
 MITCAD_PORT_TEST("2582", test_near_and_part_roundings_unchanged);
+MITCAD_PORT_TEST("2582", test_capped_boss_rim_closed_to_the_pole);
+MITCAD_PORT_TEST("2582", test_capped_boss_both_rims);
+MITCAD_PORT_TEST("2582", test_dish_and_bore_bottom);
+MITCAD_PORT_TEST("2582", test_capped_boss_near_unchanged);

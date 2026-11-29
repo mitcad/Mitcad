@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #803's design (mitcad#2699; opened with --open, never committed; tools/cli/three-lobes-reported-test.cmake; see three_lobes_reported_fillet.json). At the marker after CircularPattern1 (F4), Shell1 removes the flat end (the three lobes' ends, one plane), 2 mm inside, Sharp, Tangent Chain on. The three domes meet in a point on the pattern's axis; moved 2 mm in, their spheres (radius 9 about centres 9.352797 from the axis) have no point in common, so the inside of the wall has no sharp corner to meet in there: the shell fails saying so, and that Rounded rounds that corner. With Rounded the wall is built (geometry.shell_three_lobes)."},
+  {"cmd": "set_marker", "position": 4},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F2:end(r{c1})", "F4:inst1(F2:end(r{c1}))", "F4:inst2(F2:end(r{c1}))"],
+    "inside": 2, "outside": 0, "tangent_chain": true, "rounded": false}},
+  {"expect": {"feature": "F6", "status": "error", "error_contains": "inside walls that do not meet there"}},
+  {"expect": {"feature": "F6", "status": "error", "error_contains": "Rounded shell type"}},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "shell", "body": "F2.b0",
+    "faces": ["F2:end(r{c1})", "F4:inst1(F2:end(r{c1}))", "F4:inst2(F2:end(r{c1}))"],
+    "inside": 2, "outside": 0, "tangent_chain": true, "rounded": true}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F2.b0", "volume": 8785.087774, "tolerance": 1e-6}}
+]

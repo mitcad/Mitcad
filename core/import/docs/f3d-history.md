@@ -73,6 +73,22 @@ Matching rules:
   bytes of the item tail and its health object are those of a healthy
   item. An operation that changed a body (a feature that computed with a
   warning) is replayed as any other.
+  The file still built such an extrusion's tool, and a later mirror of it
+  mirrors that tool (mitcad#2711, `unchanged.rs`). Where one of its
+  definitions tried is an earlier extrusion's but for some of that one's
+  regions (the same sketch, operation, extent, start and direction: a
+  cut of regions an earlier cut of the same sketch up to the same face
+  removed), the earlier extrusion's tool holds its tool. A mirror whose
+  object is such an item, and did not come in, mirrors that earlier
+  extrusion instead of failing for want of it ("a patterned feature was
+  not imported"): its tool mirrored as it is (Identical) first, then with
+  the compute option read, inferred guesses the history checks (`its
+  object changed nothing in the file: …`). Rebuilt at the mirrored place
+  (Adjust), an extrusion up to a face on the original's side runs through
+  the body between them. The tool mirrored is the earlier extrusion's
+  whole tool: its regions the item does not name are mirrored too, so the
+  history's check decides whether that is the file's state. Patterns of
+  such an item stay as before.
 - An item that names the operation an item before it already names (both
   have its result number), so that the history holds no operation of its
   own, and which none of its definitions reproduces, failed in the file

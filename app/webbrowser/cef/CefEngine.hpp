@@ -22,9 +22,15 @@ class CefView;
 
 namespace cef {
 
-// Starts CEF once (later calls answer as the first did); false with the
-// reason.
-bool startEngine(const QString& componentFolder, const QString& profileFolder, QString* error);
+// What CEF is started for (mitcad#2679): for Component from Web it may draw
+// WebGL in software (SwiftShader, `enable-unsafe-swiftshader`) where the GPU
+// cannot; for a tutorial it never does, for the rest of the run.
+enum class EngineUse { ComponentBrowser, Tutorial };
+
+// Starts CEF once (later calls answer as the first did), its helpers
+// sandboxed where the system allows it (BrowserSandbox.hpp, mitcad#2679);
+// false with the reason.
+bool startEngine(const QString& componentFolder, const QString& profileFolder, EngineUse use, QString* error);
 bool engineRunning();
 // MitCad's request context: its own cache and cookies in the profile.
 CefRefPtr<CefRequestContext> requestContext();
@@ -53,6 +59,12 @@ void notePageMessage(const QString& pageUrl, bool error, const QString& message,
 bool noteScriptMessage(const QString& message);
 // The GPU path failed this run: WebGL in software from the next start.
 bool gpuFailed();
+// A page found WebGL off in a run whose CEF was started for a tutorial (no
+// software WebGL this run, mitcad#2679).
+bool softwareWebglMissing();
+// The module's answer to kTutorialPageIsolationSymbol (TutorialPageRules.hpp):
+// the sandbox's state, and whether CEF runs with WebGL in software.
+int isolation();
 
 } // namespace cef
 } // namespace mitcad

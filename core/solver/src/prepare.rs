@@ -299,7 +299,18 @@ pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) 
     // Tangent formulations, and fitted spline ends controlled by tangents.
     let mut tangent_plans: Vec<Option<TanPlan>> = Vec::new();
     let mut controlled: HashSet<(usize, usize)> = HashSet::new();
+    // The spline ends of those that are smooth joins (mitcad#2627): they
+    // hold the curvature too, so a fit point's own tangent there gives way
+    // entirely, where a tangency keeps its length.
+    let mut smooth: HashSet<(usize, usize)> = HashSet::new();
     for (i, c) in sys.constraints.iter().enumerate() {
+        let joins_smoothly = matches!(
+            c,
+            Some(ConstraintRec {
+                def: Constraint::Smooth(..) | Constraint::SmoothAt { .. },
+                ..
+            })
+        );
         let plan = match c {
             Some(ConstraintRec {
                 def: Constraint::Tangent(a, b),
@@ -330,6 +341,12 @@ pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) 
             if let Some(oe) = other_end {
                 controlled.insert((*other, *oe));
             }
+            if joins_smoothly {
+                smooth.insert((*spline, *end));
+                if let Some(oe) = other_end {
+                    smooth.insert((*other, *oe));
+                }
+            }
         }
         tangent_plans.push(plan);
         debug_assert_eq!(tangent_plans.len(), i + 1);
@@ -347,7 +364,7 @@ pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) 
         b.owner = Owner::Entity(i);
         b.key = (0, r.seq);
         b.n = 0;
-        entity_equations(&mut b, &r.data, i, &controlled);
+        entity_equations(&mut b, &r.data, i, &controlled, &smooth);
     }
     for (i, r) in sys.live_constraints() {
         b.owner = Owner::Constraint(i);
@@ -389,6 +406,7 @@ fn entity_equations(
     data: &EntityData,
     idx: usize,
     controlled: &HashSet<(usize, usize)>,
+    smooth: &HashSet<(usize, usize)>,
 ) {
     match data {
         EntityData::Arc { c, s, e } => {
@@ -426,6 +444,7 @@ fn entity_equations(
             ctrl,
             params,
             ends,
+            targets,
         } => {
             // The fit points at the parameters (a closed spline's last
             // parameter is its first point's again).
@@ -442,21 +461,73 @@ fn entity_equations(
                         what: what(v, x),
                     });
                 };
+            // A fit point's own tangent (mitcad#2627), by parameter index.
+            let target = |j: usize| targets.get(j).copied().flatten();
             for j in 1..k {
                 for axis in 0..2 {
                     let p = fit[j];
                     support_eq(b, params[j], &|v, x| SplineEq::Coord { p: x.p(v, p), axis });
                 }
-            }
-            let (lo, hi) = basis.domain();
-            for (end, t) in [(0, lo), (1, hi)] {
-                if ends[end] == SplineEnd::Natural && !controlled.contains(&(idx, end)) {
-                    for axis in 0..2 {
-                        support_eq(b, t, &|_, _| SplineEq::Second { axis });
+                if let Some(d) = target(j) {
+                    for (axis, &value) in d.iter().enumerate() {
+                        support_eq(b, params[j], &|_, _| SplineEq::First { axis, value });
                     }
                 }
             }
-            if ends[0] == SplineEnd::Periodic {
+            let (lo, hi) = basis.domain();
+            let periodic = ends[0] == SplineEnd::Periodic;
+            for (end, t) in [(0, lo), (1, hi)] {
+                let taken = controlled.contains(&(idx, end));
+                match target(if end == 0 { 0 } else { k }) {
+                    // A closed spline's first point: below.
+                    Some(_) if periodic => {}
+                    Some(d) if !taken => {
+                        for (axis, &value) in d.iter().enumerate() {
+                            support_eq(b, t, &|_, _| SplineEq::First { axis, value });
+                        }
+                    }
+                    // A tangency takes the direction; the tangent's length
+                    // stays. A smooth join takes both.
+                    Some(d) if !smooth.contains(&(idx, end)) => {
+                        support_eq(b, t, &|_, _| SplineEq::Speed {
+                            value: d[0].hypot(d[1]),
+                        });
+                    }
+                    Some(_) => {}
+                    None => {
+                        if ends[end] == SplineEnd::Natural && !taken {
+                            for axis in 0..2 {
+                                support_eq(b, t, &|_, _| SplineEq::Second { axis });
+                            }
+                        }
+                    }
+                }
+            }
+            if periodic && let Some(d) = target(0) {
+                // A closed spline whose first point has its own tangent: it
+                // at both ends, or where a tangency takes the direction,
+                // the same first derivative at both ends and its length.
+                if controlled.contains(&(idx, 0)) {
+                    for axis in 0..2 {
+                        b.push(ValueSrc::Zero, |v, x| EqKind::Spline {
+                            basis: basis.clone(),
+                            first: 0,
+                            ctrl: ctrl.iter().map(|&p| x.p(v, p)).collect(),
+                            t: TParam::Const(lo),
+                            what: SplineEq::Periodic { order: 1, axis },
+                        });
+                    }
+                    support_eq(b, lo, &|_, _| SplineEq::Speed {
+                        value: d[0].hypot(d[1]),
+                    });
+                } else {
+                    for t in [lo, hi] {
+                        for (axis, &value) in d.iter().enumerate() {
+                            support_eq(b, t, &|_, _| SplineEq::First { axis, value });
+                        }
+                    }
+                }
+            } else if periodic {
                 // A closed spline (mitcad#783): the same first and second
                 // derivatives at both ends, over all control points (the
                 // supports of both ends). A tangent at the closing point

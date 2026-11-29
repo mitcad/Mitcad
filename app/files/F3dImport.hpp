@@ -65,8 +65,10 @@ public:
   // keeps, mitcad#379) instead of asking for the documents it refers to.
   void setOptions(const QJsonObject& options);
   // Whether start() asks the import's choices (File > Open and Import):
-  // an .iam assembly's Parts with their design history (mitcad#507). Not
-  // asked (--open, MCP), the choice remembered last is taken.
+  // an .iam assembly's Parts with their design history (mitcad#507), and
+  // its Missing Files (mitcad#2658). Not asked (--open, MCP), the choice
+  // remembered last is taken and missing files stay missing (the
+  // remembered search folders are searched either way).
   void setAskChoices(bool ask) { m_ask = ask; }
   // The options the import ran with (the documents chosen, ...).
   const QJsonObject& options() const { return m_options; }
@@ -104,7 +106,7 @@ signals:
 
 private:
   // What the worker process does now.
-  enum class Phase { None, ListingReferences, ListingLinks, Importing };
+  enum class Phase { None, ListingReferences, ListingLinks, ListingFiles, Importing };
 
   // The documents the design refers to (its components of other
   // documents, mitcad#196) listed by the worker (mitcad#922); those whose
@@ -125,6 +127,13 @@ private:
   // the links' file names.
   void listLinks();
   void linksListed(const QJsonObject& listed);
+  // An .iam assembly's referenced files (mitcad#2658) listed by the worker
+  // (import_iam's `list_files`) with the folders and files chosen so far;
+  // iamFilesListed shows the Missing Files dialog for those not found and
+  // not asked yet, then lists again when a sub-assembly was found (its own
+  // files), else starts the import with what was chosen.
+  void listIamFiles();
+  void iamFilesListed(const QJsonObject& listed);
   // The import itself in the worker (m_options).
   void startImport();
   // Runs the worker with these arguments, the progress dialog shown.
@@ -164,6 +173,9 @@ private:
   QJsonArray m_skipped;
   QStringList m_asked;
   QString m_folder;
+  // An .iam assembly's missing files (mitcad#2658): the saved paths the
+  // Missing Files dialog asked about (not asked again when listed again).
+  QStringList m_iamAsked;
   QTimer* m_listWatch = nullptr;
   bool m_listTimedOut = false;
   ImportProgress* m_dialog = nullptr;

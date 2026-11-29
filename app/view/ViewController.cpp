@@ -76,6 +76,7 @@
 #include "../framework/Ribbon.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../files/IamMissingFiles.hpp"
 #include "../files/NewDesignSave.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/BoostButton.hpp"
@@ -354,9 +355,11 @@ const PreferencePage kPreferencePages[] = {
     {"suppliers", QT_TRANSLATE_NOOP("View", "Suppliers"),
      "supplier suppliers shop shops region country product link links part number filter buy"},
     // Joints whose picks lie under another component than the active one
-    // (mitcad#1856).
+    // (mitcad#1856). The folders searched for an assembly's missing files
+    // (mitcad#2658).
     {"assembly", QT_TRANSLATE_NOOP("View", "Assembly"),
-     "assembly joint joints rigid_group constraint component active holds picks ask"},
+     "assembly joint joints rigid_group constraint component active holds picks ask "
+     "missing files search folders iam import locate"},
 };
 
 // The pages whose list takes the page's height: the folder lists
@@ -2129,6 +2132,58 @@ void ViewController::showPreferences(const QString& page, const QString& query) 
     connect(jointComponent, &QComboBox::currentIndexChanged, host, saving(applyJointComponent));
   } else {
     connect(dialog.get(), &QDialog::accepted, jointComponent, applyJointComponent);
+  }
+  // The folders the Missing Files dialog of an .iam import searched
+  // (mitcad#2658), which the next imports search first: listed, the one
+  // searched last first; Remove takes the selected ones off the list. Saved
+  // when the dialog is accepted, at once in the Settings window.
+  auto* missingFolders = new QListWidget;
+  missingFolders->setObjectName(QStringLiteral("missingFileFolders"));
+  missingFolders->setAccessibleName(tr("Folders searched for missing files"));
+  missingFolders->setToolTip(tr("Folders where an assembly's missing files were found, searched first next time"));
+  missingFolders->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  missingFolders->setMinimumHeight(72);
+  for (const QString& folder : iamSearchFolders(QSettings())) {
+    missingFolders->addItem(QDir::toNativeSeparators(folder));
+  }
+  auto* removeMissingFolders = new QPushButton(tr("Remove"));
+  removeMissingFolders->setObjectName(QStringLiteral("missingFileFoldersRemove"));
+  removeMissingFolders->setToolTip(tr("Removes the selected folders from the list; the files stay"));
+  removeMissingFolders->setAutoDefault(false);
+  removeMissingFolders->setEnabled(false);
+  connect(missingFolders, &QListWidget::itemSelectionChanged, removeMissingFolders,
+          [missingFolders, removeMissingFolders] {
+            removeMissingFolders->setEnabled(!missingFolders->selectedItems().isEmpty());
+          });
+  auto* missingFoldersBox = new QVBoxLayout;
+  missingFoldersBox->addWidget(missingFolders);
+  auto* missingFoldersRow = new QHBoxLayout;
+  missingFoldersRow->addWidget(removeMissingFolders);
+  missingFoldersRow->addStretch(1);
+  missingFoldersBox->addLayout(missingFoldersRow);
+  assemblyForm->addRow(tr("Folders searched for missing files:"), missingFoldersBox);
+  const auto applyMissingFolders = [missingFolders] {
+    QStringList folders;
+    for (int i = 0; i < missingFolders->count(); ++i) {
+      folders << QDir::fromNativeSeparators(missingFolders->item(i)->text());
+    }
+    QSettings settings;
+    if (folders == iamSearchFolders(settings)) {
+      return;
+    }
+    saveIamSearchFolders(settings, folders);
+    qDebug().noquote() << QStringLiteral("Preferences: folders searched for missing files %1")
+                              .arg(folders.isEmpty() ? QStringLiteral("none") : folders.join(QStringLiteral(", ")));
+  };
+  if (window != nullptr) {
+    connect(removeMissingFolders, &QPushButton::clicked, host, [missingFolders, apply = saving(applyMissingFolders)] {
+      qDeleteAll(missingFolders->selectedItems());
+      apply();
+    });
+  } else {
+    connect(removeMissingFolders, &QPushButton::clicked, missingFolders,
+            [missingFolders] { qDeleteAll(missingFolders->selectedItems()); });
+    connect(dialog.get(), &QDialog::accepted, missingFolders, applyMissingFolders);
   }
   groups.insert(QStringLiteral("assembly"), assemblyBox);
 
@@ -4163,6 +4218,8 @@ void ViewController::showShortcutOverview() {
                                         {tr("Left drag to the right"), tr("Select what lies inside")},
                                         {tr("Left drag to the left"), tr("Select what the window crosses")},
                                         {tr("Right click"), tr("The commands that fit the selection")},
+                                        // mitcad#2663: as Home does.
+                                        {tr("Middle double-click"), tr("Home view (in every scheme)")},
                                         {tr("Trackpad: pinch"), tr("Zoom (in every scheme)")},
                                         {tr("Trackpad: two-finger rotation"), tr("Roll the view (in every scheme)")},
                                         {tr("Trackpad: two-finger double tap"), tr("Fit (in every scheme)")},

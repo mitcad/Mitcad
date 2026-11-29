@@ -475,6 +475,10 @@ struct VariantHead {
     /// its panel shows their dots after a warm open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     piece_choices: Vec<crate::features::split_body::PieceChoice>,
+    /// A Midsurface's patches with their walls' thicknesses (mitcad#2643),
+    /// so that the `midsurface_patches` query answers after a warm open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    midsurface: Vec<crate::kernel::MidsurfacePatch>,
 }
 
 /// A stored result: its head and its shapes, zlib-compressed.
@@ -545,6 +549,9 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::Flex(_) => false,
         // Coordinate systems (mitcad#1775): a datum, as construction planes.
         FeatureDef::CoordinateSystem(_) => false,
+        // Welds (mitcad#2644): their runs, and a cosmetic bead's curves, are
+        // made again.
+        FeatureDef::Weld(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -985,6 +992,7 @@ impl ResultStore {
                 inputs: output.inputs.clone(),
                 machined: output.machined.clone(),
                 piece_choices: output.piece_choices.clone(),
+                midsurface: output.midsurface.clone(),
             },
             shapes,
         };
@@ -1335,6 +1343,7 @@ fn restore<K: Kernel>(
         inputs: head.inputs.clone(),
         machined: head.machined.clone(),
         piece_choices: head.piece_choices.clone(),
+        midsurface: head.midsurface.clone(),
         // Not stored: an Intersection Curve is not storable.
         curve: None,
         // Not stored: a 3D sketch is not storable (mitcad#1521).

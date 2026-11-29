@@ -402,6 +402,11 @@ struct InputDef {
   QString wholeOpeningCheck;
   int min = 1;
   int max = 1;
+  // Selection: its `max` while the panel edits a feature, when not -1
+  // (mitcad#2670: Axis Through Cylinder/Cone/Torus takes several faces
+  // for new axes, one axis each, and one face in an axis's edit).
+  int editMax = -1;
+  int maxWhen(bool editing) const { return editing && editMax >= 0 ? editMax : max; }
   QColor color; // highlight colour; the palette's next when invalid
   // The order of the picks matters (loft sections): the panel lists them
   // with buttons that move them.
@@ -1290,6 +1295,12 @@ struct Built {
   // The error only says what the command waits for next (mitcad#1713: a
   // route's first clicks): the panel shows it as a hint, not as a failure.
   bool asks = false;
+  // Further definitions OK adds after `def`, a new feature each, all of
+  // them one undo step with `def` (mitcad#2670: an axis through each
+  // picked round face). The preview shows `def`. When one is refused, the
+  // whole batch is taken back and the panel stays open with its picks.
+  // Not for an edit.
+  QVector<QJsonObject> more{};
 
   static Built of(const QJsonObject& definition) { return {definition, QString(), QString(), QString(), QString()}; }
   static Built failure(const QString& message, const QString& input = QString()) {
@@ -1372,12 +1383,19 @@ struct Inspection {
   // (DocumentHost::hoverNoticePlaces; mitcad#1979: a distance's segment,
   // {"kind": "segment", "from": [x, y, z], "to": [x, y, z]}); none: the
   // row paints nothing.
+  // A row may also have a `swatch`, a small square of that color before its
+  // name (a legend's class, Accessibility Analysis, mitcad#2638), and a
+  // `link` its click activates as a link of the result's text is
+  // (CommandPresenter::Actions::resultLinkActivated: "point:x,y,z" shows
+  // that point, "box:x0,y0,z0,x1,y1,z1" that box).
   struct Value {
     QString name;
     QString value;
     bool main = false;
     QString tip;
     QJsonArray places;
+    QColor swatch;
+    QString link;
   };
   struct Group {
     QString title;
@@ -1579,6 +1597,14 @@ struct CommandDef {
   // Apply beside OK and Cancel, not while editing (an edit's OK closes
   // it) nor in the asynchronous frontend.
   std::function<void(const CommandState& applied, CommandState& next, const CommandContext&)> applyNext;
+  // Shift + click on OK starts the next one (mitcad#2670, GitHub
+  // mitcad/Mitcad#726: the construction commands of several picks): OK
+  // as a plain click does, and once the feature is added the same command
+  // opens again as Repeat opens it, from the settings the OK left, its
+  // picks empty. A new feature's only, not an edit's; Enter and a plain
+  // click end the command as before. Cancel in the next one keeps what
+  // the first added.
+  bool okAgain = false;
   // The check input that suppresses the feature (mitcad#2293: Constraint's
   // Suppress): OK and Apply add the feature and set its suppression
   // (`suppress_feature`) in the same undo step; an edit starts from the

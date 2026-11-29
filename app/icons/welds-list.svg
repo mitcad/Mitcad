@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A list of the welds, a fillet weld's bead on each row. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="4" y="2.5" width="16" height="19" rx="1.5" fill="#c9ddf6"/>
+  <path d="M7 9 V5.5 L10.5 9 Z M7 14 V10.5 L10.5 14 Z M7 19 V15.5 L10.5 19 Z" fill="#e07b1a" stroke="#e07b1a"/>
+  <path d="M12.5 8 H17 M12.5 13 H17 M12.5 18 H17" stroke="#7aa6dc" stroke-width="1.5"/>
+</svg>

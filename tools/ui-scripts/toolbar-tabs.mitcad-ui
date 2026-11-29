@@ -10,6 +10,9 @@
 #   3. Customize Toolbar… of SOLID: Sweep's check box ticked gives it a
 #      button in Create;
 #   4. Reset Toolbar from Loft's row menu in Create: Sweep's button goes.
+#   5. Sketch: an empty Insert group still opens its menu. Hiding Insert
+#      leaves its commands in search, and showing it brings its chosen
+#      button back in place. Reset Toolbar restores the default group.
 expect-ever 'View area' 30
 wait-idle
 expect-ever '^Ribbon tab SURFACE at ' 30
@@ -66,4 +69,101 @@ focus-main
 wait-log '^Toolbar reset: SOLID$'
 wait-log '^Ribbon group SOLID/CREATE buttons: sketch.create, solid.extrude, solid.revolve, solid.hole$'
 wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+
+# 5. An explicit change to the Insert group's visibility.
+mark
+command sketch.create
+wait-log '^Datum xy at '
+click-logged '^Datum xy at '
+wait-log 'Sketch started on xy'
+wait-idle
+expect-ever '^Ribbon SKETCH/INSERT at ' 30
+
+# Clear the only default button. The caption and its menu still work.
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeGroup_SKETCH/INSERT' checked true
+expect-widget-property customize_sketch.insert_dxf checked true
+focus-widget customize_sketch.insert_dxf
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: sketch.insert_dxf off$'
+wait-idle
+click-logged '^Ribbon SKETCH/INSERT at '
+wait-log '^Ribbon menu SKETCH/INSERT: .*Insert DXF.*Insert SVG.*Insert Points'
+key Escape
+focus-main
+
+# Set a button and hide the group in the same edit.
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+focus-widget customize_sketch.insert_svg
+key space
+focus-widget 'customizeGroup_SKETCH/INSERT'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: group SKETCH/INSERT off, sketch.insert_svg on$'
+wait-log '^Ribbon groups of SKETCH: CREATE, MODIFY, CONSTRAINTS, INSPECT, SELECT, FINISH SKETCH$'
+wait-idle
+expect-no-log '^Ribbon SKETCH/INSERT at '
+
+command tools.search
+focus-widget commandSearchInput
+type 'insert dxf'
+expect-command-search 'insert dxf' sketch.insert_dxf
+key Escape
+focus-main
+command tools.search
+focus-widget commandSearchInput
+type 'insert svg'
+expect-command-search 'insert svg' sketch.insert_svg
+key Escape
+focus-main
+command tools.search
+focus-widget commandSearchInput
+type 'insert points'
+expect-command-search 'insert points' sketch.insert_points
+key Escape
+focus-main
+
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeGroup_SKETCH/INSERT' checked false
+expect-widget-property customize_sketch.insert_dxf checked false
+expect-widget-property customize_sketch.insert_svg checked true
+focus-widget 'customizeGroup_SKETCH/INSERT'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: group SKETCH/INSERT on$'
+wait-log '^Ribbon groups of SKETCH: CREATE, MODIFY, CONSTRAINTS, INSPECT, INSERT, SELECT, FINISH SKETCH$'
+wait-log '^Ribbon group SKETCH/INSERT buttons: sketch.insert_svg$'
+wait-idle
+
+# Restore the default buttons, then hide Insert so visibility is the only
+# remaining change. The tab's Reset Toolbar must still be available.
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+focus-widget customize_sketch.insert_dxf
+key space
+focus-widget customize_sketch.insert_svg
+key space
+focus-widget 'customizeGroup_SKETCH/INSERT'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: group SKETCH/INSERT off, sketch.insert_dxf on, sketch.insert_svg off$'
+wait-idle
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Reset Toolbar'
+wait-log '^Toolbar reset: SKETCH$'
+wait-log '^Ribbon groups of SKETCH: CREATE, MODIFY, CONSTRAINTS, INSPECT, INSERT, SELECT, FINISH SKETCH$'
+wait-log '^Ribbon group SKETCH/INSERT buttons: sketch.insert_dxf$'
 wait-idle

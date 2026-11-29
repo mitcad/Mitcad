@@ -32,11 +32,15 @@ pub struct FeatureInputs {
     /// the faces named, each once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edges: Vec<Vec<[f64; 3]>>,
+    /// A Weld's joint edges, welds and totals (mitcad#2644): what the Welds
+    /// panel, the lists and drawings read of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weld: Option<super::weld::WeldRuns>,
 }
 
 impl FeatureInputs {
     pub fn is_empty(&self) -> bool {
-        self.edges.is_empty()
+        self.edges.is_empty() && self.weld.is_none()
     }
 }
 
@@ -66,6 +70,9 @@ pub(crate) fn picked_edges<'a, K: Kernel>(
             INPUT_LINE_ANGLE,
         )
         .ok()?;
-    let inputs = FeatureInputs { edges: lines };
+    let inputs = FeatureInputs {
+        edges: lines,
+        ..FeatureInputs::default()
+    };
     (!inputs.is_empty()).then_some(inputs)
 }

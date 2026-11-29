@@ -326,6 +326,20 @@
             <numerusform>The best fit did not settle in %n rounds: its result may still improve.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>OK adds %n axis(es), one through each face.</source>
+        <translation>
+            <numerusform>OK adds %n axis, one through each face.</numerusform>
+            <numerusform>OK adds %n axes, one through each face.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 mm² in %n region(s)</source>
+        <translation>
+            <numerusform>%1 mm² in %n region</numerusform>
+            <numerusform>%1 mm² in %n regions</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -1005,6 +1019,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>%n Flat Patterns nested on %1.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n of its files were not found.</source>
+        <translation>
+            <numerusform>%n of its files was not found.</numerusform>
+            <numerusform>%n of its files were not found.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
@@ -1273,6 +1294,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
 </context>
 <context>
     <name>mitcad::build::BuildListsDialog</name>
+    <message numerus="yes">
+        <source>%n weld(s): %1 mm long, %2 kg of filler</source>
+        <translation>
+            <numerusform>%n weld: %1 mm long, %2 kg of filler</numerusform>
+            <numerusform>%n welds: %1 mm long, %2 kg of filler</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%n Flat Pattern(s) added to %1</source>
         <translation>

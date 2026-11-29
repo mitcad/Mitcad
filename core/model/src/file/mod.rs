@@ -158,8 +158,13 @@
 //! `direction`, `occurrence`, `stripes`, `width`; `curvature` with
 //! `bodies`, `faces`, `kind`, `limit`; `isocurve` with `bodies`, `faces`,
 //! `count`, `curvature`, `limit`; `environment` with `bodies`, `faces`,
-//! `image`, mitcad#2517; `interference` with `bodies`, none for every body,
-//! always `"visible": false`, mitcad#2664).
+//! `image`, mitcad#2517; `accessibility` with `bodies`, `method`,
+//! `direction`, `plane`, `occurrence`, `flip`, `tool_radius`, `obstacles`
+//! (picks: `body`, `occurrence`), mitcad#2638; `interference` with
+//! `bodies`, none for every body, always `"visible": false`, mitcad#2664;
+//! a body as its uid or as `{"body", "occurrence"}`, mitcad#2685;
+//! `thickness` with `bodies`, `minimum`, `maximum`, `rules`, `scale`,
+//! mitcad#2639).
 //!
 //! Motion studies and contact sets (mitcad#454), when there are any:
 //! `motion_studies` (`name`, `steps`, `keys`: `joint`, `motion`, `points`

@@ -153,6 +153,42 @@ impl DocState {
         }
     }
 
+    /// The library source of another document's derived part (mitcad#2676),
+    /// brought into this one: a source this design already has with the
+    /// same library record, design and `build` is used, else the source is
+    /// added under the next free id. Its id here; a source the other
+    /// document lacks keeps its id (the part fails here as it does there).
+    /// Before, Insert Component as a copy of a design whose components are
+    /// derived parts (a frame's profiles) left their sources behind: the
+    /// parts failed and the design could not be opened again once saved.
+    fn bring_library_source(
+        &mut self,
+        source: &DocState,
+        id: crate::build::SourceId,
+    ) -> crate::build::SourceId {
+        let Some(wanted) = source.library_sources.get(id) else {
+            return id;
+        };
+        let same = self.library_sources.iter().find(|s| {
+            s.library == wanted.library
+                && s.name == wanted.name
+                && s.standard == wanted.standard
+                && s.design == wanted.design
+                && s.build == wanted.build
+                && s.supplier == wanted.supplier
+                && s.part_number == wanted.part_number
+                && s.supplier_url == wanted.supplier_url
+        });
+        if let Some(same) = same {
+            return same.id;
+        }
+        let mut added = wanted.clone();
+        added.id = self.library_sources.next_id();
+        let new = added.id;
+        self.library_sources.0.push(added);
+        new
+    }
+
     /// Adds a feature with resolved values at the marker: checked, and a
     /// new-component operation makes its component, placed in the
     /// feature's own. Returns the component it made.
@@ -273,7 +309,21 @@ impl DocState {
         for f in &features {
             uids.insert(f.uid, self.new_uid());
         }
-        let params = self.copy_parameters(source, &features, &uids, same_document, overrides)?;
+        // The occurrences copied: those placed in a copied component.
+        let copied_occurrences: BTreeSet<OccurrenceUid> = a
+            .occurrences
+            .iter()
+            .filter(|o| inside.contains(&o.parent) && copy_occurrence(o))
+            .map(|o| o.uid)
+            .collect();
+        let params = self.copy_parameters(
+            source,
+            &features,
+            &uids,
+            &copied_occurrences,
+            same_document,
+            overrides,
+        )?;
 
         let mut components: BTreeMap<ComponentUid, ComponentUid> = BTreeMap::new();
         components.insert(from, into);
@@ -297,6 +347,9 @@ impl DocState {
                 copy.policy = a.policy(*c);
                 // A part converted to features keeps its listing (mitcad#1815).
                 copy.listed = a.component(*c).and_then(|d| d.listed.clone());
+                // The empty component of a missing file stays one
+                // (mitcad#2658).
+                copy.missing_file = a.component(*c).and_then(|d| d.missing_file.clone());
             }
         }
         let mut occurrences: HashMap<OccurrenceUid, OccurrenceUid> = HashMap::new();
@@ -345,6 +398,10 @@ impl DocState {
             // Their independent copies precede consumers in this component.
             let component = components.get(&f.component).copied().unwrap_or(into);
             let mut def = copy_def(&f.def, &params.ids, &uids)?;
+            // Another document's derived part brings its source (mitcad#2676).
+            if !same_document && let FeatureDef::DerivedPart(part) = &mut def {
+                part.source = self.bring_library_source(source, part.source);
+            }
             let references = CopyReferences {
                 source: a,
                 destination: &self.assembly,
@@ -435,6 +492,14 @@ impl DocState {
             if let Some(copied) = uids.get(uid) {
                 self.bindings
                     .suppressed_when
+                    .insert(*copied, params.expression(expression));
+            }
+        }
+        // An occurrence shown by a condition keeps it (mitcad#2695).
+        for (uid, expression) in &source.bindings.occurrence_visible_when {
+            if let Some(copied) = occurrences.get(uid) {
+                self.bindings
+                    .occurrence_visible_when
                     .insert(*copied, params.expression(expression));
             }
         }
@@ -655,6 +720,7 @@ impl DocState {
         source: &DocState,
         features: &[&FeatureEntry],
         uids: &HashMap<FeatureUid, FeatureUid>,
+        occurrences: &BTreeSet<OccurrenceUid>,
         same_document: bool,
         overrides: &HashMap<ParamId, ParamId>,
     ) -> Result<CopiedParameters, ModelError> {
@@ -677,6 +743,15 @@ impl DocState {
                     .suppressed_when
                     .iter()
                     .filter(|(uid, _)| uids.contains_key(uid))
+                    .map(|(_, expression)| expression),
+            )
+            // The copied occurrences' visibility conditions (mitcad#2695).
+            .chain(
+                source
+                    .bindings
+                    .occurrence_visible_when
+                    .iter()
+                    .filter(|(uid, _)| occurrences.contains(uid))
                     .map(|(_, expression)| expression),
             )
             .filter_map(|text| crate::expr::Expr::parse(text).ok())

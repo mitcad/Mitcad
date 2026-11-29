@@ -266,6 +266,15 @@ mod curvature_comb;
 // Gear Drive: a planetary set, a gear train, a rack and pinion or a bevel
 // pair as placed components with joints and motion links (mitcad#2608).
 mod gear_drives;
+// Accessibility Analysis: the faces a tool reaches from a direction or a
+// plane (mitcad#2638).
+mod accessibility;
+// Midsurface: a Midsurface's patches with their walls' thicknesses, the
+// midsurface_patches query (mitcad#2643).
+mod midsurface;
+// Welds in the 3D model: the welds query of the Welds panel and the
+// lists (mitcad#2644).
+mod welds;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -329,6 +338,8 @@ pub mod prelude {
     pub(crate) use super::print::DraftOps;
     // Minimum Radius (mitcad#2518).
     pub(crate) use super::print::MinRadiusOps;
+    // Thickness Analysis (mitcad#2639).
+    pub(crate) use super::print::ThicknessOps;
     pub(crate) use super::print_profiles::PrintProfilesCrateOps;
     pub(crate) use super::print_profiles::PrintProfilesOps;
     pub(crate) use super::properties::PropertiesCrateOps;
@@ -385,6 +396,8 @@ pub mod prelude {
     pub(crate) use super::drawing_welds::DrawingWeldsOps;
     // Surface quality analyses (mitcad#2517).
     pub(crate) use super::surface_quality::SurfaceOps;
+    // Accessibility Analysis (mitcad#2638).
+    pub(crate) use super::accessibility::AccessibilityOps;
 }
 
 use std::fmt;
@@ -1165,6 +1178,10 @@ named_enum! {
             /// views applying the BOM Structures (mitcad#1985).
             #[serde(default)]
             view: Option<String>,
+            /// The design's welds as `welds` beside the rows, as the
+            /// `welds` query lists them (mitcad#2644).
+            #[serde(default)]
+            welds: bool,
         },
         // A row of assembly constraints before it is added: its references' kinds,
         // the types they fit and what they measure (mitcad#148).
@@ -1634,6 +1651,18 @@ named_enum! {
         // component is (mitcad#2608, `gear_drives.rs`).
         "gear_drive_values" => GearDriveValues(Box<gear_drives::ValuesQuery>),
         "gear_drive" => GearDrive(gear_drives::DriveQuery),
+        // Accessibility Analysis: the faces a tool reaches from a direction
+        // or a plane (mitcad#2638, `accessibility.rs`).
+        "accessibility_analysis" => AccessibilityAnalysis(Box<accessibility::AccessibilityQuery>),
+        // Thickness Analysis: the walls of every face on a colour scale,
+        // under a minimum and over a maximum (mitcad#2639, `print.rs`).
+        "thickness_analysis" => ThicknessAnalysis(print::ThicknessAnalysisQuery),
+        // A Midsurface's patches with their walls' thicknesses
+        // (mitcad#2643, `midsurface.rs`).
+        "midsurface_patches" => MidsurfacePatches(midsurface::PatchesQuery),
+        // The design's welds with their lengths and masses (mitcad#2644,
+        // `welds.rs`).
+        "welds" => Welds,
     }
 }
 
@@ -2174,30 +2203,35 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 kind,
                 bom_structure,
                 view,
-            } => libraries::filter_parts_list(
-                match view.as_deref().map(str::trim) {
-                    None | Some("") | Some("list") => {
-                        self.bom_list_with(&properties, group_identical)
-                    }
-                    Some("structured") => self.bom_view_with(
-                        &properties,
-                        mitcad_model::BomView::Structured,
-                        group_identical,
-                    ),
-                    Some("parts") => self.bom_view_with(
-                        &properties,
-                        mitcad_model::BomView::Parts,
-                        group_identical,
-                    ),
-                    Some(other) => {
-                        return Err(ApiError(format!(
-                            "there is no view {other}; the views are list, structured and parts"
-                        )));
-                    }
-                },
-                &kind,
-                &bom_structure,
-            )?,
+                welds,
+            } => welds::with_welds(
+                self,
+                welds,
+                libraries::filter_parts_list(
+                    match view.as_deref().map(str::trim) {
+                        None | Some("") | Some("list") => {
+                            self.bom_list_with(&properties, group_identical)
+                        }
+                        Some("structured") => self.bom_view_with(
+                            &properties,
+                            mitcad_model::BomView::Structured,
+                            group_identical,
+                        ),
+                        Some("parts") => self.bom_view_with(
+                            &properties,
+                            mitcad_model::BomView::Parts,
+                            group_identical,
+                        ),
+                        Some(other) => {
+                            return Err(ApiError(format!(
+                                "there is no view {other}; the views are list, structured and parts"
+                            )));
+                        }
+                    },
+                    &kind,
+                    &bom_structure,
+                )?,
+            ),
             // Assembly constraints (mitcad#148).
             Query::ConstraintRow(query) => self.constraint_row_json(&query)?,
             // Move Features into a Component (mitcad#171).
@@ -2536,6 +2570,14 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Gear Drive (mitcad#2608).
             Query::GearDriveValues(query) => gear_drives::values_query(&query),
             Query::GearDrive(query) => gear_drives::drive_query(self, &query)?,
+            // Accessibility Analysis (mitcad#2638).
+            Query::AccessibilityAnalysis(query) => self.accessibility_analysis_json(&query)?,
+            // Thickness Analysis (mitcad#2639).
+            Query::ThicknessAnalysis(query) => self.thickness_analysis_json(&query)?,
+            // Midsurface (mitcad#2643).
+            Query::MidsurfacePatches(query) => midsurface::patches_json(self, &query)?,
+            // Welds (mitcad#2644).
+            Query::Welds => welds::welds_json(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);

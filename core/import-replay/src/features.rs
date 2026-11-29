@@ -891,6 +891,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             "origin": frame.origin, "x_axis": frame.x_axis, "y_axis": frame.y_axis}});
         let plane_name = name.map(|n| format!("{n} plane"));
         let uid = self.add(&def, plane_name.as_deref())?;
+        // Hidden (mitcad#2704): the file has no such plane, the sketch lies
+        // on a face or a plane it does not show (a copy of a sketch on
+        // another component's origin plane, the gears of a reported
+        // package). Shown by default, these planes filled the view.
+        match self.doc.set_feature_visible(uid, false) {
+            Ok(()) => self.report.light_bulbs.carrier_planes += 1,
+            Err(_) => self
+                .report
+                .warnings
+                .push("a plane made to carry a sketch could not be hidden".to_owned()),
+        }
         let f = match self.doc.datum(uid) {
             Some(Datum::Plane(p)) => p.frame(),
             _ => *frame,

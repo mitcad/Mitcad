@@ -9,7 +9,8 @@
 //! counterbore (`⌴ Ø11 ↧ 6.8`) or countersink (`⌵ Ø12 × 90°`). It is worked
 //! out whenever the annotations are asked for, so it follows the hole's
 //! size, depth and thread. A round face of a thread feature gives the
-//! thread; any other round face or edge its diameter.
+//! thread; a face of a shaft spline its designation (mitcad#2646); any
+//! other round face or edge its diameter.
 
 use mitcad_vec3::{add_scaled, dot, sub, unit};
 
@@ -298,6 +299,44 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
                 Some(length) => format!("{words} ↧ {}", units.length(length)),
                 None => words,
             }]);
+        }
+        // A face of a shaft spline (mitcad#2646): its designation, an
+        // internal spline's when its tips are a hole's (concave) faces.
+        for face in &faces {
+            let Some(entry) = self.feature(face.feature) else {
+                continue;
+            };
+            let FeatureDef::ShaftSpline(def) = &entry.def else {
+                continue;
+            };
+            if self.status(entry.uid) != Some(&FeatureStatus::Ok) {
+                return Err(format!("{} is not built", entry.name));
+            }
+            let mate = def
+                .mate
+                .and_then(|uid| self.feature(uid))
+                .and_then(|m| match &m.def {
+                    FeatureDef::ShaftSpline(mate) => Some(mate),
+                    _ => None,
+                });
+            // Tooth 1's tip: on the major circle outside, the minor one
+            // inside a bore.
+            let internal = pick
+                .body
+                .and_then(|body| self.body_shape(body))
+                .and_then(|shape| {
+                    let tip: FaceName = format!("{}:tip(1)", entry.uid).parse().ok()?;
+                    self.kernel().face_cylinder(shape, &tip).ok()
+                })
+                .map_or(def.mate.is_some(), |c| c.internal);
+            if let Some(words) = mitcad_model::features::shaft_spline::callout(
+                def,
+                mate,
+                &|id| self.param_value(id),
+                internal,
+            ) {
+                return Ok(vec![words]);
+            }
         }
         // Any other round face or edge: its diameter.
         let radius = picks

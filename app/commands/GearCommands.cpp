@@ -771,6 +771,8 @@ void registerGearCommands(CommandRegistry& registry, const CommandContext& conte
   // Gear Pair (mitcad#656, DriveCommands.cpp) beside it in the menu: both
   // gears of a ratio between two axes.
   registry.add(cmd::gearPairCommand(context, host));
+  // Shaft Spline (mitcad#2646, ShaftSplineCommands.cpp) after them.
+  registry.add(cmd::shaftSplineCommand(context));
 }
 
 } // namespace mitcad

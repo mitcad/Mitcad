@@ -75,7 +75,12 @@ public:
 
   // The render device the next start asks for (mitcad#50): "auto", "cpu"
   // or a device's id; the worker gets it as its first command.
-  void setDevice(const QString& device) { m_device = device; }
+  // A new choice (the rendered view switched on) may restart on the CPU
+  // once again (mitcad#2686, restartsOnCpu).
+  void setDevice(const QString& device) {
+    m_device = device;
+    m_cpuRestarted = false;
+  }
   // The device the worker renders on (its "ready", then any "device").
   QString deviceLabel() const { return m_deviceLabel; }
 
@@ -143,6 +148,7 @@ private:
   QString m_program; // the worker started last
   bool m_picked = false; // it is the one picked in Preferences
   bool m_restartPending = false; // the shipped worker starts after a picked one failed
+  bool m_cpuRestarted = false; // the automatic choice started again on the CPU (mitcad#2686)
 };
 
 } // namespace mitcad::render

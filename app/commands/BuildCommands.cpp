@@ -851,7 +851,7 @@ QString noPartsText(const Shared& shared, const QString& role) {
   const QString problem = shared.catalog.problem(role);
   QString text = QObject::tr("No %1 components: add MitCad's component library in Tools › Libraries and fetch it "
                              "(or Update in Insert from Library).")
-                     .arg(role);
+                     .arg(titleOf(role));
   if (!problem.isEmpty()) {
     text += QLatin1Char(' ') + problem;
   }
@@ -8768,6 +8768,25 @@ CommandDef listCommand(const CommandContext& context, QWidget* window, std::func
   return def;
 }
 
+// The Welds list (mitcad#2644): the design's welds with their lengths and
+// masses, the lists' window on its Welds tab.
+CommandDef weldsListCommand(const CommandContext& context, QWidget* window, std::function<QString()> design) {
+  CommandDef def;
+  def.id = QStringLiteral("build.welds");
+  def.name = QObject::tr("Welds");
+  def.icon = QStringLiteral("welds-list");
+  def.tooltip = QObject::tr("The design's welds with their lengths and masses, as CSV or PDF");
+  def.keywords = {QStringLiteral("weld"), QStringLiteral("weldment"), QStringLiteral("mass"), QStringLiteral("csv"),
+                  QStringLiteral("pdf"), QStringLiteral("build")};
+  def.kind = CommandDef::Kind::Action;
+  def.run = [&context, window, design] {
+    build::BuildListsDialog dialog(context, design(), build::BuildListsDialog::Page::Welds, window);
+    prepareModal(&dialog);
+    execDialog(&dialog);
+  };
+  return def;
+}
+
 } // namespace
 
 void registerBuildCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
@@ -8802,6 +8821,9 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   registry.add(listCommand(context, window, designName, false));
   // CONNECT: Wood Joint, a woodworking joint between two parts (mitcad#2604).
   registry.add(cmd::woodJointCommand(context));
+  // CONNECT: Weld, and OUTPUT: the Welds list (mitcad#2644).
+  registry.add(cmd::weldCommand(context));
+  registry.add(weldsListCommand(context, window, designName));
 }
 
 } // namespace mitcad

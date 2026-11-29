@@ -551,6 +551,8 @@ public:
   void updateLink(const QString& component) override;
   // Choose Linked Parts… (mitcad#2130, files/MainWindowLinks.cpp).
   void chooseLinkedParts(const QString& component) override;
+  // Locate Missing File… (mitcad#2658, files/MainWindowLinks.cpp).
+  void locateMissingFile(const QString& component) override;
   // Edit in Place (mitcad#2321, files/MainWindowEditInPlace.cpp): the
   // linked design of `component` edited inside this design, in its own
   // document (its tab's, lent while the mode lasts, or read without a tab);
@@ -798,6 +800,17 @@ private:
   // panel from the settings of its last OK, the selections empty
   // (mitcad#1686).
   void repeatCommand(const QString& id);
+  // Repeat in a sketch (mitcad#2659, MainWindowContextMenu.cpp): a feature
+  // command's start is remembered as the model's last command, or, for a
+  // sketch command, as the sketch's (rememberSketchCommand: a new panel of
+  // the SKETCH tab, no edit); a sketch tool's start is remembered by
+  // markSketchTool and the 3D sketch's in trigger. The sketch's context
+  // menu offers the sketch's last command while it is available and no 3D
+  // sketch tool runs (repeatableSketchCommand), first, as Repeat <name>.
+  void rememberStartedCommand(const CommandDef& def, bool fresh);
+  void rememberSketchCommand(const QString& id);
+  const CommandDef* repeatableSketchCommand() const;
+  void addSketchRepeat(QMenu& menu, QStringList& entries);
 
   // Model access. command() runs a model command as a job (MainWindowJobs.cpp)
   // and throws rust::Error when the model rejects it, ComputationCancelled
@@ -2019,6 +2032,12 @@ private:
   void withTutorialComponent(const std::function<bool(const BrowserComponentInfo&)>& then);
   bool showTutorialPane(const BrowserComponentInfo& component, const QString& folder, const QString& page,
                         const QString& title);
+  // Whether the installed tutorial in `folder` may open in the component's
+  // browser (mitcad#2679, tutorialrules::tutorialOpening): one from another
+  // source than MitCad's own only with the browser's sandbox and without
+  // WebGL in software; false after telling the user why. Logged once per
+  // tutorial and call.
+  bool tutorialMayOpen(const BrowserComponentInfo& component, const QString& folder);
   void ensureTutorialPane();
   bool tutorialOpen() const;
   void closeTutorialPane();
@@ -2785,6 +2804,7 @@ private:
   bool& m_commandInSketch = m_documentSession->state().commandInSketch;
   QPointer<CommandSession>& m_session = m_documentSession->state().activeCommand;
   QString& m_lastCommand = m_documentSession->state().lastCommand;
+  QString& m_lastSketchCommand = m_documentSession->state().lastSketchCommand; // mitcad#2659
   QHash<QString, PanelSettings>& m_repeatSettings = m_documentSession->state().repeatSettings;
   // The command Repeat starts now (repeatCommand): its panel starts from
   // m_repeatSettings (mitcad#1686).

@@ -1,0 +1,510 @@
+# SPDX-License-Identifier: MIT
+# Each kind of sketch curve clicked in Extrude (mitcad#2594) on
+# extrude-thin-curve-types.json (each curve alone in a sketch of its own;
+# Extrude takes the rectangle of Sketch17 by itself when it starts).
+#   Open curves (a line, a half circle, an arch by its control points, a
+#   spline through points, a quarter ellipse, a conic, an equation curve,
+#   an offset curve, a construction line, a projected line, a spline and
+#   a line joined end to end), twice each:
+#   - with Type left as Extrude: the click sets Type to Thin Extrude and
+#     takes the curve alone; 10 mm typed, the wall previews;
+#   - with Type set to Thin Extrude first: the click takes the curve alone
+#     (the rectangle's profile held before is left out), and the wall
+#     previews.
+#   Closed curves (a circle, an ellipse, a slot's line and end arc, a
+#   triangle's side): with Type Extrude a click on the curve takes the area
+#   it bounds, or says in words to click inside the area or to set Thin
+#   Extrude (the circle's and the slot line's click says so); with Thin
+#   Extrude the click takes the curve alone and the wall previews.
+# Each round ends with Escape (no body is added). Each part starts with a
+# line `# --- <what>`.
+# Run by tools/ui-extrude-thin-curve-types-test.sh (Linux),
+# tools/ui-windows-extrude-thin-curve-types-test.ps1 (Windows) and
+# tools/ui-macos-extrude-thin-curve-types-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# --- circle (Sketch2 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Extrude Profiles: .*not taken: Extrude takes the areas that closed curves bound' 30
+wait-idle
+expect-choice-text type '^Extrude$'
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Extrude Profiles: sketch curve taken alone \(1 other picks left out\)$' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- ellipse (Sketch3 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Extrude Profiles: (.*not taken: Extrude takes the areas that closed curves bound|2 profiles \[.*profile r\{c1\} of F3\])' 30
+wait-idle
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- slot line and end arc (Sketch4 c1 and c2)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F4/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c1 at '
+wait-log '^Extrude Profiles: (.*not taken: Extrude takes the areas that closed curves bound|2 profiles \[.* of F4\])' 30
+wait-idle
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F4' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c2 at '
+wait-log '^Extrude Profiles: .*sketch curve c2 of F4' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- triangle side (Sketch5 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F5' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- line (Sketch6 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F6/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F6\]' 30
+wait-idle
+expect-choice-text type '^Thin Extrude$'
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F6' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- half circle (Sketch7 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F7/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F7\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F7' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- arch by its control points (Sketch8 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F8/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F8/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F8\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F8/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F8' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- spline through points (Sketch9 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F9/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F9/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F9\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F9/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F9' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- quarter ellipse (Sketch10 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F10/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F10/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F10\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F10/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F10' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- conic (Sketch11 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F11/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F11/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F11\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F11/c1 at '
+wait-log '^Extrude Profiles: .*sketch curve c1 of F11' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- equation curve (Sketch12 c9)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F12/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F12/c9 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c9 of F12\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F12/c9 at '
+wait-log '^Extrude Profiles: .*sketch curve c9 of F12' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- offset curve (Sketch13 c5)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F13/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F13/c5 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c5 of F13\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 30
+wait-idle
+mark
+click-logged '^Sketch entity F13/c5 at '
+wait-log '^Extrude Profiles: .*sketch curve c5 of F13' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- construction line (Sketch14 c1)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F14/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F14/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F14\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- projected line (Sketch16)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F16/c[0-9]+ at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F16/c[0-9]+ at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c[0-9]+ of F16\]' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# --- spline and line joined (Sketch15 c1 and c5)
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Sketch entity F15/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F15/c1 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
+wait-log '^Extrude Profiles: 1 sketch curve \[sketch curve c1 of F15\]' 30
+wait-idle
+mark
+click-logged '^Sketch entity F15/c5 at '
+wait-log '^Extrude Profiles: 2 sketch curves' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+expect-never 'Preview Extrude: failed'
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed'

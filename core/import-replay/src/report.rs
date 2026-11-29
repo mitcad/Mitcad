@@ -538,6 +538,10 @@ pub struct LightBulbReport {
     /// own import (mitcad#2449: the copies showed the sketches a document
     /// hides).
     pub copies_differ: usize,
+    /// Fixed planes the import made to carry sketches whose face or plane
+    /// it did not find (a copy of a sketch in another component), hidden
+    /// as they were made: the file has no such plane (mitcad#2704).
+    pub carrier_planes: usize,
 }
 
 /// How the file's joints, as-built joints, joint origins and ground items
@@ -571,6 +575,9 @@ pub struct JointReport {
     pub skipped: usize,
     /// Rigid groups that came in as rigid groups (mitcad#81).
     pub rigid_groups: usize,
+    /// Ground items that free their occurrence again (unground items,
+    /// mitcad#2706).
+    pub ungrounded: usize,
 }
 
 impl JointReport {
@@ -901,13 +908,20 @@ impl DesignReport {
                 b.copied, b.copies_differ
             );
         }
+        if b.carrier_planes > 0 {
+            let _ = writeln!(
+                out,
+                "  planes made to carry sketches: {}, hidden",
+                b.carrier_planes
+            );
+        }
         let j = &self.joints;
         if j.any() {
             let _ = writeln!(
                 out,
                 "  joints: {} as joints ({} sides on fixed frames, {} on components of other \
                  documents), {} kept as as-built joints, {} as-built joints, {} joint origins, {} \
-                 grounded, {} captured positions, {} rigid groups, {} left out",
+                 grounded, {} freed again, {} captured positions, {} rigid groups, {} left out",
                 j.joints,
                 j.fixed_sides,
                 j.inserted_sides,
@@ -915,6 +929,7 @@ impl DesignReport {
                 j.as_built,
                 j.origins,
                 j.grounded,
+                j.ungrounded,
                 j.positions,
                 j.rigid_groups,
                 j.skipped

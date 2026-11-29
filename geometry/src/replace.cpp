@@ -865,12 +865,10 @@ ShapePtr moved_by(const Shape& shape, const gp_Trsf& motion) {
 
 } // namespace
 
-ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, const gp_Trsf& motion,
-                            const std::string& feature) {
+FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces) {
   if (faces.empty()) {
     throw std::invalid_argument("there are no faces to move");
   }
-  const std::string first = primary_name(body, faces.front());
 
   // The body without the faces: the faces around extended over where they
   // were (a boss's plate with its top whole, a pocket filled). Where they
@@ -918,23 +916,35 @@ ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, co
   if (!adds && !removes) {
     throw NotAFeature("the moved faces bound no region of the body");
   }
+  FeatureRegion region;
+  region.base = base;
+  region.added = adds ? added : nullptr;
+  region.removed = removes ? removed : nullptr;
+  region.none = none;
+  return region;
+}
+
+ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const ShapePtr& added,
+                        const ShapePtr& removed, const std::vector<int>& faces, int first_face,
+                        const std::string& feature) {
+  const std::string first = primary_name(body, first_face);
 
   // The feature moved and joined to the body again (or cut from it): the
   // faces around are trimmed where they meet it.
   const char* joined = "the moved faces could not be joined to the rest of the body at their new place";
   const char* lost = "the moved faces would no longer meet the rest of the body: nothing would hold them "
                      "at their new place";
-  ShapePtr result = base;
-  if (adds) {
-    result = apply(BRepAlgoAPI_Fuse(), *result, {moved_by(*added, motion)}, joined);
+  ShapePtr result = region.base;
+  if (added) {
+    result = apply(BRepAlgoAPI_Fuse(), *result, {added}, joined);
     if (solid_count(result->occt()) > std::max(1, solid_count(body.occt()))) {
       throw std::runtime_error(lost);
     }
   }
-  if (removes) {
+  if (removed) {
     const double before = std::abs(volume_of(result->occt()));
-    result = apply(BRepAlgoAPI_Cut(), *result, {moved_by(*removed, motion)}, joined);
-    if (!(before - std::abs(volume_of(result->occt())) > none)) {
+    result = apply(BRepAlgoAPI_Cut(), *result, {removed}, joined);
+    if (!(before - std::abs(volume_of(result->occt())) > region.none)) {
       throw std::runtime_error(lost);
     }
   }
@@ -969,6 +979,14 @@ ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, co
   }
   require_valid(result->occt(), "moving the faces");
   return result;
+}
+
+ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, const gp_Trsf& motion,
+                            const std::string& feature) {
+  const FeatureRegion region = feature_region(body, faces);
+  return feature_joined(body, region, region.added ? moved_by(*region.added, motion) : nullptr,
+                        region.removed ? moved_by(*region.removed, motion) : nullptr, faces, faces.front(),
+                        feature);
 }
 
 } // namespace mitcad::geometry::detail

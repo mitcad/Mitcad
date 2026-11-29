@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# The remembered search folder (mitcad#2658), run 3 of the missing files
+# test, after run 2 searched moved/: File > Import of top.iam again into the
+# empty design searches the remembered folder, finds missing.ipt there, and
+# the Missing Files dialog has nothing to ask.
+# Run by tools/ui-iam-missing-files-test.sh (Linux),
+# tools/ui-windows-iam-missing-files-test.ps1 (Windows) and
+# tools/ui-macos-iam-missing-files-test.sh (macOS), with MITCAD_TEST_WORK
+# the folder of iam/ and moved/ (forward slashes). ASCII only.
+expect-ever 'View area' 600
+wait-idle 600
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/iam/top.iam"
+sleep 300
+key Return
+wait-log '^Import Assembly dialog opened: top\.iam, ' 60
+focus-dialog '^Import Assembly$' 20
+key Return
+wait-log '^Import of top\.iam: 1 remembered search folders$' 30
+wait-log '^Missing Files: none to ask in top\.iam \(5 files listed\)$' 120
+wait-log '^Import report verdict: top\.iam: ' 300
+expect-log '^Import report part: missing\.ipt: '
+expect-no-log '^Missing Files dialog opened'
+expect-no-log '^Import report verdict: top\.iam: error: '
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

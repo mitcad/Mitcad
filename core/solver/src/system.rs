@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::prepare::Prepared;
 use crate::scalar::{V2, wrap_angle};
-use crate::spline::{SplineBasis, clamped_uniform_knots, interpolate};
+use crate::spline::{SplineBasis, clamped_uniform_knots, interpolate_with};
 use crate::types::*;
 
 /// Kind of a scalar unknown; decides its weight and how it is kept in range.
@@ -69,6 +69,10 @@ pub(crate) enum EntityData {
         ctrl: Vec<usize>,
         params: Vec<f64>,
         ends: [SplineEnd; 2],
+        /// The derivative `C'(t)` a fit point's own tangent holds, by the
+        /// index of its parameter in `params` (mitcad#2627); empty or none
+        /// for automatic tangents.
+        targets: Vec<Option<[f64; 2]>>,
     },
 }
 
@@ -429,6 +433,25 @@ impl System {
         fit_points: &[PointId],
         ends: [SplineEnd; 2],
     ) -> Result<EntityId, Error> {
+        self.add_fitted_spline_with_tangents(fit_points, ends, &[])
+    }
+
+    /// [`System::add_fitted_spline`] with fit points of their own tangent
+    /// (mitcad#2627): `tangents[j]` is fit point `j`'s tangent `dC/ds` in
+    /// the chord length `s` (a length of one keeps about the speed of an
+    /// automatic tangent), none or left out for an automatic one. The curve
+    /// keeps that tangent at the point, also as the fit points move (the
+    /// chord length is taken when the spline is added); an inner one makes
+    /// the curve C1 there, its two sides aligned. At an end that a tangent
+    /// or smooth constraint takes, the constraint keeps the direction: a
+    /// tangency keeps the tangent's length, a smooth join (which holds the
+    /// curvature too) nothing of it.
+    pub fn add_fitted_spline_with_tangents(
+        &mut self,
+        fit_points: &[PointId],
+        ends: [SplineEnd; 2],
+        tangents: &[Option<[f64; 2]>],
+    ) -> Result<EntityId, Error> {
         let closed = match ends {
             [SplineEnd::Periodic, SplineEnd::Periodic] => true,
             [SplineEnd::Periodic, _] | [_, SplineEnd::Periodic] => {
@@ -454,7 +477,14 @@ impl System {
         } else {
             "fit points: at least two, consecutive points distinct"
         };
-        let Some(it) = interpolate(&coords, closed) else {
+        if tangents
+            .iter()
+            .flatten()
+            .any(|d| d.iter().any(|v| !v.is_finite()))
+        {
+            return Err(Error::InvalidValue("a fit point's tangent must be finite"));
+        }
+        let Some(it) = interpolate_with(&coords, closed, tangents) else {
             return Err(Error::InvalidValue(what));
         };
         let mut ctrl = vec![fit[0]];
@@ -468,6 +498,7 @@ impl System {
             ctrl,
             params: it.params,
             ends,
+            targets: it.targets,
         }))
     }
 
@@ -502,6 +533,7 @@ impl System {
             ctrl,
             params,
             ends,
+            targets: Vec::new(),
         }))
     }
 

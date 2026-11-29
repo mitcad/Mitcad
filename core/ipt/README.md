@@ -527,6 +527,33 @@ and without the timeline. After a hang, the item that first ran the
 process low on memory takes the file's bodies at once in the next try,
 as the items whose definitions gave no state do.
 
+### Light bulbs
+
+The browser's light bulb of a sketch, work plane, work axis or work point
+is the header flag `0x00004000` (`design::SHOWN`, mitcad#2649): set while
+the browser shows it. Every sketch a feature uses also has `0x00400000`.
+On the private corpus's 900 parts *(seen)*:
+
+| Records | With `0x00004000` |
+|---|---|
+| Sketches under a feature (its label's children) | 1 of 2,702 |
+| Planes, axes and the centre point of the origin | 1 of 6,300 |
+| Sketches at the top of the browser that no feature uses | 55 of 64 |
+| Sketches at the top that a feature uses (`0x00400000`) | 2 of 46 |
+| Work planes, work axes, work points at the top | 39 of 122, 3 of 40, 1 of 27 |
+
+So the file's defaults (the origin and used sketches hidden, other
+sketches and new work features shown) and the user's changes to them
+(a used sketch shown, an unused one or a work plane hidden) agree with
+it. The design gives it to the import as the sketch's and work plane's
+`props.isLightBulbOn`, as the `.f3d` decoder does; the import keeps the
+light bulbs that differ from MitCad's default and counts them in its
+report (`light bulbs: …`). Work axes and points are not timeline items
+(they come in only as the inputs of the features that use them), so their
+flag is not used. An assembly's own overrides of its parts' light bulbs
+(and its object visibility settings) are not decoded: the `.iam` import's
+components copy the parts' designs with the parts' own light bulbs.
+
 ### Sketches
 
 `sketch`. A sketch (`114d8790…`): the header, i32, u32, the list (kind
@@ -1813,7 +1840,10 @@ to 2023, sub-assemblies nested up to seven deep):
   front and back, mitcad#211; topological names, mitcad#242: an item's
   reference and table entry, an edge by its two faces and by its own tag
   in a state, the attribute classes in both spellings, a flange tag's
-  numbers) read into the dump IR, and replayed by the
+  numbers; the light bulbs of a used sketch, of a shown and a hidden
+  unused sketch and of a hidden and a shown work plane, mitcad#2649, also
+  in a copy of the replayed part in an assembly's component) read into
+  the dump IR, and replayed by the
   import on the model's mock kernel (`core/model-tests/imports`,
   `ipt_design_tests.rs`, ctest `core.model.imports`); the
   assemblies written by `testassembly` (files, occurrences, keys, flags,

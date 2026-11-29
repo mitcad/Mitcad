@@ -888,7 +888,10 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
       lock->setChecked(locked);
     }
   };
-  spaceMouseHooks.acceptsInput = [this] { return isActiveWindow(); };
+  // Also while Preferences' 3D Mouse tab waits for a button in the active
+  // window (mitcad#2678), so that the driver routes, which ask this, pass
+  // its presses on to the tab.
+  spaceMouseHooks.acceptsInput = [this] { return isActiveWindow() || spaceMouseButtonsCaptured(); };
   // The wheel ignored while the cap is deflected (mitcad#1981).
   spaceMouseHooks.deflected = [this](bool deflected) { m_viewer->spaceMouseInput(deflected); };
 #if defined(Q_OS_WIN)
@@ -3387,6 +3390,7 @@ void MainWindow::trigger(const QString& id) {
     m_messages->commandStarted();
     setSelection({});
     m_sketch3d->startTool(tool);
+    rememberSketchCommand(id); // the sketch's Repeat (mitcad#2659)
     return;
   }
   // Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply
@@ -3443,6 +3447,11 @@ void MainWindow::markSketchTool(const QString& toolName) {
   // The command whose run started the tool; none for a tool started
   // otherwise (an edit's double-click, Paste).
   const QString active = toolName.isEmpty() ? QString() : m_startingSketchTool;
+  // Started by its command: the sketch's Repeat (mitcad#2659); also when
+  // the same tool starts again.
+  if (!active.isEmpty()) {
+    rememberSketchCommand(active);
+  }
   if (active == m_checkedSketchTool) {
     return;
   }
@@ -3527,7 +3536,7 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
 #ifdef MITCAD_MACOS_NATIVE_UI
   if (m_nativeWindow) {
     m_session = session;
-    m_lastCommand = def.id;
+    rememberStartedCommand(def, editUid.isEmpty() && analysis.isEmpty()); // mitcad#2659
     connect(session, &CommandSession::finished, this, &MainWindow::onCommandFinished);
     connect(session, &CommandSession::previewShown, this, &MainWindow::flexSessionPreviewShown);
     session->startAsync(preselection, [this, guarded = QPointer<CommandSession>(session), sketchLeft,
@@ -3588,7 +3597,8 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   const QString holderNotice = holderForPreselection(*session);
   showStartingSketches(*session);
   m_session = session;
-  m_lastCommand = def.id;
+  // The model's last command, or the sketch's (mitcad#2659).
+  rememberStartedCommand(def, editUid.isEmpty() && analysis.isEmpty());
   // Measure keeps an explode view shown (mitcad#2328): its bodies placed
   // again now that the session is the window's, whatever its start showed.
   if (def.keepsExplode && explodeDisplayed()) {
@@ -3755,10 +3765,14 @@ void MainWindow::editAnalysis(const QString& name) {
                           : type == QStringLiteral("min_radius") ? QStringLiteral("inspect.min_radius")
                           // mitcad#2519
                           : type == QStringLiteral("minimum_distance") ? QStringLiteral("inspect.minimum_distance")
+                          // mitcad#2638
+                          : type == QStringLiteral("accessibility") ? QStringLiteral("inspect.accessibility_analysis")
                           // The surface quality analyses (mitcad#2517).
                           : isSurfaceAnalysis(type) ? surfaceAnalysisCommand(type)
                           // An interference check, run again (mitcad#2664).
                           : type == QStringLiteral("interference") ? QStringLiteral("inspect.interference")
+                          // mitcad#2639
+                          : type == QStringLiteral("thickness") ? QStringLiteral("inspect.thickness_analysis")
                                                             : QString();
   const CommandDef* def = command.isEmpty() ? nullptr : m_registry->find(command);
   if (analysis.isEmpty() || def == nullptr) {
@@ -3846,6 +3860,9 @@ void MainWindow::onCommandFinished(bool committed) {
 #endif
   CommandSession* session = m_session;
   m_session = nullptr;
+  // A Shift + click on OK that added its feature: the same command again
+  // once this one has closed (mitcad#2670).
+  const QString again = committed && session != nullptr && session->startsAgain() ? session->def().id : QString();
   // A guide step waiting for this command's OK is done (mitcad#2012).
   if (m_guide != nullptr && session != nullptr) {
     m_guide->commandFinished(session->def().id, committed);
@@ -3895,6 +3912,19 @@ void MainWindow::onCommandFinished(bool committed) {
   m_placementNote.clear();
   if (m_commandFinished) {
     std::exchange(m_commandFinished, nullptr)(committed);
+  }
+  if (!again.isEmpty()) {
+    // As Repeat opens it (mitcad#1686): the settings of the OK just done,
+    // its picks empty; after the click that ended this one has returned,
+    // and once the model is idle (an asynchronous commit's end).
+    TestSync::singleShot(0, this, [this, again] {
+      if (m_session) {
+        return; // another command started meanwhile
+      }
+      const CommandDef* def = m_registry->find(again);
+      qDebug().noquote() << QStringLiteral("%1 again (Shift+click on OK)").arg(def != nullptr ? def->name : again);
+      repeatCommand(again);
+    });
   }
 }
 
@@ -7877,7 +7907,9 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
       next.append(item);
       setSelection(next);
     }
-    const bool sketchItems = std::any_of(m_selection.begin(), m_selection.end(),
+    // Repeat <the sketch's last command> first (mitcad#2659).
+    addSketchRepeat(menu, entries);
+    const bool sketchItems =std::any_of(m_selection.begin(), m_selection.end(),
                                          [](const SelectionItem& s) { return isSketchKind(s.kind); });
     if (sketchItems) {
       add(m_registry->action(QStringLiteral("sketch.delete")));

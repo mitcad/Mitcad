@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Move/Copy of a component picked inside a sub-assembly (mitcad#2302): the
-// component the move works in (a component placed deeper than the active
-// one moves in its own parent), picks that need different components,
-// and the occurrence whose placement is the move's frame (the parent's on
-// the picked path, not the parent component's first occurrence).
+// Owner and frame resolution for Move/Copy of placed components
+// (mitcad#2302, mitcad#2724), including picks with different owners.
 #include "UnitTests.hpp"
 #include "commands/MoveTarget.hpp"
 
@@ -110,6 +107,46 @@ void targetTests() {
   CHECK(target.component == active && !target.mixed);
 }
 
+void ancestorTargetTests() {
+  const QJsonArray occurrences = tree();
+  // Like an imported component picked while it is active: its occurrence
+  // belongs to Root.
+  MoveTarget target = moveTargetOf({QStringLiteral("O1")}, QStringLiteral("C1"), occurrences);
+  CHECK(target.component == QStringLiteral("C0"));
+  CHECK(target.parentPath.isEmpty());
+  CHECK(!target.mixed);
+
+  // The active Logo (C4) can be picked through either Common. Keep the
+  // picked parent frame and the parent's occurrence in the definition.
+  const QString logo = QStringLiteral("O1/O2/O5/O4");
+  target = moveTargetOf({logo}, QStringLiteral("C4"), occurrences);
+  CHECK(target.component == QStringLiteral("C3"));
+  CHECK(target.parentPath == QStringLiteral("O1/O2/O5"));
+  CHECK(frameOccurrenceOf({logo}, target.component, occurrences) == target.parentPath);
+  CHECK(parentOccurrenceToWrite({logo}, target.component, occurrences) == target.parentPath);
+  CHECK(!target.mixed);
+
+  // Pick an ancestor's occurrence. Its parent owns the move.
+  target = moveTargetOf({QStringLiteral("O1/O2")}, QStringLiteral("C4"), occurrences);
+  CHECK(target.component == QStringLiteral("C1"));
+  CHECK(target.parentPath == QStringLiteral("O1"));
+
+  // A sibling under a known ancestor has the same owner as the active
+  // component's occurrence. A child of the active one has another owner.
+  target = moveTargetOf({QStringLiteral("O1/O2"), QStringLiteral("O1/O6")}, QStringLiteral("C2"), occurrences);
+  CHECK(target.component == QStringLiteral("C1") && !target.mixed);
+  target = moveTargetOf({QStringLiteral("O1/O2"), QStringLiteral("O1/O2/O5")}, QStringLiteral("C2"), occurrences);
+  CHECK(target.component == QStringLiteral("C1") && target.mixed);
+
+  // A missing picked occurrence must not route through its real parent.
+  target = moveTargetOf({QStringLiteral("O9")}, QStringLiteral("C1"), occurrences);
+  CHECK(target.component == QStringLiteral("C1"));
+  target = moveTargetOf({QStringLiteral("O1/O9")}, QStringLiteral("C2"), occurrences);
+  CHECK(target.component == QStringLiteral("C2") && target.parentPath.isEmpty());
+  target = moveTargetOf({QStringLiteral("O1/O2/O9/O4")}, QStringLiteral("C1"), occurrences);
+  CHECK(target.component == QStringLiteral("C1") && target.parentPath.isEmpty());
+}
+
 void frameTests() {
   const QJsonArray occurrences = tree();
   // The parent's occurrence on the picked path, the second Common here, not
@@ -177,6 +214,7 @@ int moveTargetTests() {
   failures = 0;
   treeTests();
   targetTests();
+  ancestorTargetTests();
   frameTests();
   writtenPathTests();
   return failures;

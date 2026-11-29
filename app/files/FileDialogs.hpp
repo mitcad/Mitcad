@@ -165,9 +165,21 @@ struct MeshInsertChoice {
 std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& file);
 
 // Insert Component: linked, the whole design or chosen parts of it
-// (mitcad#2130), or a copy.
+// (mitcad#2130), or a copy. A design with components and configuration
+// rows (`rows`, the `link_parts` query's, in order) linked whole is linked
+// in one of its rows (mitcad#2695): the Configuration row chooser under
+// Whole design, `defaultRow` (else the first row) chosen first, is enabled
+// for Linked > Whole design only. No rows: no chooser.
 enum class InsertLink { Whole, ChooseParts, Copy };
-std::optional<InsertLink> askLinked(QWidget* parent, const QString& file);
+struct InsertLinkChoice {
+  InsertLink how = InsertLink::Whole;
+  // The row chosen (`insert_component`'s `config`); empty: none offered,
+  // or not linked whole.
+  QString row;
+};
+std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
+                                          const QStringList& rows = QStringList(),
+                                          const QString& defaultRow = QString());
 
 // Choose Parts… and Choose Linked Parts… (mitcad#2130): the occurrences of
 // a design and the bodies of its root, as the `link_parts` query answers

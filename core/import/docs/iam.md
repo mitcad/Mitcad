@@ -10,7 +10,8 @@ the `.ipt` import above, in a document of its own: its bodies become a
 base feature of a component, or with `--history` its replayed design is
 copied into one (`Document::add_component_copy`). Entry points: `mitcad-cli
 import-iam assembly.iam [--save out.mitcad] [--report report.json]
-[--search folder]... [--history [--no-verify] [--no-fallback]
+[--search folder]... [--file saved=file]... [--list-files]
+[--locate saved=file]... [--history [--no-verify] [--no-fallback]
 [--no-compare] [--time-limit S]] [--json]` (`import-ipt` takes an `.iam`
 too), the `import_iam` command
 ([commands.md](../../model-api/src/commands.md#iam-import)) and File › Open
@@ -20,11 +21,27 @@ or Import in the application (the import process, as for parts).
   `--history` its features as the `.ipt` import replays them), and each
   occurrence is an occurrence of its component;
   sub-assemblies are components with their own occurrences.
-- Referenced files are found as saved, relative to the assembly as it was
-  saved, by the saved path's tail, or by name in the search folders; a
-  part found so is checked to be the referenced document by the version
-  id both files store. Files that are not found are empty components,
-  placed, and reported.
+- Referenced files are taken from a file chosen for them (`files`, by
+  the saved path or its file name, mitcad#2658), else found as saved,
+  relative to the assembly as it was saved, by the saved path's tail, by
+  name in the assembly's folder tree, or by name in the `search_paths`
+  folders in order; a part found so is checked to be the referenced
+  document by the version id both files store (among several of one
+  name, the one that is the document wins in whichever folder). Files
+  that are not found are empty components, placed, marked with the
+  saved path (the components query's `missing_file`), and reported. The
+  report says how each file was found (`found_by`: `saved`, `relative`,
+  `tail`, `folder_tree`, `chosen`, `searched` with its `search_path`,
+  `missing`); a chosen file of another name and a chosen file that is
+  not there are warnings.
+- `list_files` lists the referenced files and how each is found without
+  importing anything (the application's Missing Files dialog asks for
+  those missing before the import; sub-assemblies found are followed).
+  `locate_missing_file` fills an empty component of a missing file later
+  from a file chosen then (Locate Missing File…), as the import would
+  have filled it, one undo step.
+- The `.ipt` import reads no other file: a derived part comes in as the
+  bodies its file stores, so nothing of it can be missing.
 - A part without bodies says why (mitcad#1913): its file holds none, or
   its result lists bodies the import did not find. An assembly converted
   from another format (a building model) keeps the conversion's

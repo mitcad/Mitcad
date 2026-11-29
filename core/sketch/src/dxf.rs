@@ -306,6 +306,7 @@ fn spline_kind(
         return Ok(EntityKind::FittedSpline {
             points,
             closed: false,
+            tangents: Vec::new(),
         });
     }
     Err("a spline without a valid control polygon or fit points".to_owned())

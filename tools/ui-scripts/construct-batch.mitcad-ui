@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: MIT
+# Construction features in batches (mitcad#2670, GitHub mitcad/Mitcad#726)
+# through the real UI, on construct-batch.json (two separate cylinders on
+# XY: F1 of diameter 20 about the origin, its side F1:side0; F2 of diameter
+# 10 about (40, 0), its side F2:side0):
+#   1. Axis Through Cylinder/Cone/Torus with both sides picked and Flip on:
+#      the panel takes two faces, OK adds an axis through each (Axis1 about
+#      the origin, Axis2 about (40, 0), both turned the same way) as one
+#      undo step, and one Undo takes both back.
+#   2. One face still makes one axis; its edit keeps one face: a pick of
+#      the other side replaces it.
+#   3. Axis Through Two Planes: OK's tooltip tells of Shift-click; a Shift
+#      + click on the disabled OK does nothing; XY and XZ, then a Shift +
+#      click on OK adds the axis along X and opens the command again with
+#      its picks empty (OK disabled), one undo step.
+#   4. In the run it opened: XY and YZ, a secondary click on OK does
+#      nothing, Enter adds the axis along Y and ends the command.
+#   5. Another Shift + click on OK, then Cancel in the run it opened: the
+#      axis added by the Shift + click stays.
+# Run by tools/ui-construct-batch-test.sh in the Docked and the Floating
+# layout.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 10995.57429
+command view.fit
+wait-idle 30
+capture-undo-depth start
+capture-model-number features_before '{"query":"document"}' marker
+
+# 1. Two round faces: an axis through each, one undo step.
+mark
+command construct.axis_cylinder
+wait-log '^Command Axis Through Cylinder/Cone/Torus started' 30
+wait-idle
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Axis Through Cylinder/Cone/Torus Face: 1 face' 20
+wait-log '^Preview Axis Through Cylinder/Cone/Torus: ok' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:side0 at '
+wait-log '^Axis Through Cylinder/Cone/Torus Face: 2 faces' 20
+# (The preview stays the first face's: no new preview is computed.)
+wait-idle 30
+mark
+click-logged '^Panel Axis Through Cylinder/Cone/Torus input flip at '
+wait-log '^Axis Through Cylinder/Cone/Torus: Flip = on'
+wait-log '^Preview Axis Through Cylinder/Cone/Torus: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added axis Axis1: origin [(]0, 0, [-0-9.e]+[)], direction [(]0, 0, -?1[)]$' 30
+wait-log '^Added axis Axis2: origin [(]40, 0, [-0-9.e]+[)], direction [(]0, 0, -?1[)]$' 30
+wait-log '^Axis Through Cylinder/Cone/Torus: 2 features added as one undo step$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number first_z '{"query":"datum","uid":"F3"}' direction.2
+capture-model-number second_z '{"query":"datum","uid":"F4"}' direction.2
+expect-near ${second_z} ${first_z} 0 0.000001
+mark
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+capture-model-number features_undone '{"query":"document"}' marker
+expect-near ${features_undone} ${features_before} 0 0.1
+
+# 2. One face: one axis, whose edit keeps one face.
+mark
+command construct.axis_cylinder
+wait-log '^Command Axis Through Cylinder/Cone/Torus started' 30
+wait-idle
+click-pick 'face F2[.]b0/F2:side0 at '
+wait-log '^Axis Through Cylinder/Cone/Torus Face: 1 face' 20
+wait-log '^Preview Axis Through Cylinder/Cone/Torus: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added axis Axis[0-9]+: origin [(]40, 0, [-0-9.e]+[)], direction [(]0, 0, -?1[)]$' 30
+wait-idle 30
+expect-no-log 'features added as one undo step'
+expect-undo-depth ${start} 1
+mark
+dblclick-logged '^Timeline Axis[0-9]+ at '
+wait-log ' with Axis Through Cylinder/Cone/Torus$' 30
+wait-idle 30
+mark
+click-pick 'face F1[.]b0/F1:side0 at '
+wait-log '^Axis Through Cylinder/Cone/Torus Face: 1 face' 20
+wait-idle 30
+expect-no-log '^Axis Through Cylinder/Cone/Torus Face: 2 faces'
+mark
+key Escape
+wait-log '^Command Axis Through Cylinder/Cone/Torus cancelled' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 3. Axis Through Two Planes: Shift + click on OK, the next one opened.
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-idle
+capture-undo-depth planes
+mark
+command construct.axis_two_planes
+wait-log '^Command Axis Through Two Planes started' 30
+wait-log '^Panel Axis Through Two Planes OK at ' 30
+wait-idle
+expect-widget-property commandOk toolTip "Create the feature (Enter; Shift-click: create it and start another)"
+expect-widget-property commandOk enabled false
+click-logged '^Panel Axis Through Two Planes OK at ' shift
+wait-idle
+expect-no-log 'OK Shift-clicked|^Added axis'
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Axis Through Two Planes Plane 1: 1 ' 20
+wait-idle
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Axis Through Two Planes Plane 2: 1 ' 20
+wait-log '^Preview Axis Through Two Planes: ok' 30
+wait-idle 30
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Axis Through Two Planes OK at ' shift
+wait-log '^Panel Axis Through Two Planes OK Shift-clicked$' 20
+wait-log '^Added axis Axis[0-9]+: origin [(][-0-9.e]+, 0, 0[)], direction [(]-?1, 0, 0[)]$' 30
+wait-log '^Axis Through Two Planes again [(]Shift[+]click on OK[)]$' 30
+wait-log '^Command Axis Through Two Planes started' 30
+wait-idle 30
+expect-undo-depth ${planes} 1
+expect-widget-property commandOk enabled false
+
+# 4. The next one: a secondary click on OK does nothing, Enter ends it.
+mark
+click-logged '^Browser Root/Origin/XY at '
+wait-log '^Axis Through Two Planes Plane 1: 1 ' 20
+wait-idle
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Axis Through Two Planes Plane 2: 1 ' 20
+wait-log '^Preview Axis Through Two Planes: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Axis Through Two Planes OK at ' right
+wait-idle 30
+expect-no-log '^Added axis|OK Shift-clicked|^Command Axis Through Two Planes cancelled'
+mark
+key Return
+wait-log '^Added axis Axis[0-9]+: origin [(]0, [-0-9.e]+, 0[)], direction [(]0, -?1, 0[)]$' 30
+wait-idle 30
+expect-no-log ' again [(]Shift[+]click on OK[)]|^Command Axis Through Two Planes started'
+expect-undo-depth ${planes} 2
+
+# 5. Shift + click on OK, then Cancel in the next one: the first stays.
+mark
+command construct.axis_two_planes
+wait-log '^Command Axis Through Two Planes started' 30
+wait-idle
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Axis Through Two Planes Plane 1: 1 ' 20
+wait-idle
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Axis Through Two Planes Plane 2: 1 ' 20
+wait-log '^Preview Axis Through Two Planes: ok' 30
+wait-idle 30
+mark
+click-logged '^Panel Axis Through Two Planes OK at ' shift
+wait-log '^Added axis Axis[0-9]+: origin [(]0, 0, [-0-9.e]+[)], direction [(]0, 0, -?1[)]$' 30
+wait-log '^Axis Through Two Planes again [(]Shift[+]click on OK[)]$' 30
+wait-log '^Command Axis Through Two Planes started' 30
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Axis Through Two Planes cancelled' 30
+wait-idle 30
+expect-undo-depth ${planes} 3
+expect-never 'Recompute failed|TestDriver: FAIL'

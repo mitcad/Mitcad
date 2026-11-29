@@ -376,6 +376,14 @@ public:
   // OK: adds or edits the feature; false (with the panel showing why) when
   // it cannot, or when its computation was cancelled.
   bool commit();
+  // Shift + click on OK (CommandDef::okAgain, mitcad#2670): commit, and
+  // once the new feature is added startsAgain() tells the host to open
+  // the same command again; a plain commit for an edit or a command
+  // without okAgain. False as commit.
+  bool commitAgain();
+  // The finished commit was commitAgain's: the host opens the command
+  // again, as Repeat does (its settings, its picks empty).
+  bool startsAgain() const { return m_startsAgain; }
   // Apply (CommandDef::applyNext, mitcad#2293): adds the feature as OK
   // does and keeps the panel open for the next one; false as commit, and
   // for a command without Apply, an edit or the asynchronous frontend.
@@ -847,6 +855,15 @@ private:
   // The commit under way is Apply's (applyAndContinue): it continues
   // instead of closing; OK and a click that confirms clear it.
   bool m_continueAfterCommit = false;
+  // The commit under way is commitAgain's (mitcad#2670): cleared by a
+  // plain OK, a refusal, a failed commit and Cancel; m_startsAgain is set
+  // when it finished with the feature added.
+  bool m_okAgain = false;
+  bool m_startsAgain = false;
+  // A batch's further features (Built::more, mitcad#2670) added after the
+  // first, which was added at undo depth `depth`: one undo step with it,
+  // or, when one is refused, the batch taken back (false).
+  bool addFurther(const Built& built, int depth);
   // Whether a choice with a Tab cycle is shown (the filter is installed
   // only for such commands) and steps it, or the active selection with
   // InputDef::tabPicks picks its next item (mitcad#857); false when there

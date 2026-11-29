@@ -16,6 +16,10 @@
 //! - **draft**: the triangles whose normals are within the minimum draft
 //!   angle of square to the pull direction, either way
 //!   ([`print_analysis::drafts`]'s under class, mitcad#2166).
+//! - **thickness_analysis** (mitcad#2639): every face on Thickness
+//!   Analysis' colour scale, from `print_analysis::thickness_map` (the walls
+//!   `thickness_analysis` keeps), the walls over the maximum and the thin
+//!   pieces in their own colours.
 //! - **failed**: every triangle of the bodies the failed features read
 //!   (else the bodies of the features they name), as the failures left
 //!   them: a failed feature changes nothing, so they show what it did not
@@ -29,6 +33,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use mitcad_preview::overlay::{Overlay, OverlayKind, OverlayMesh, color_text};
+// Thickness Analysis' colours (mitcad#2639).
+use mitcad_preview::overlay::{THICK_COLOR, THICKNESS_BANDS, THICKNESS_SCALE, thickness_color};
 use mitcad_vec3::{Vec3, cross, norm, scale, sub, unit};
 use serde_json::{Value, json};
 
@@ -37,10 +43,12 @@ use crate::FeatureStatus;
 use crate::document::{
     Document, InstanceView, ModelError, check_minimum_wall, check_overhang_angle,
 };
+// Thickness Analysis (mitcad#2639).
+use crate::document::{ThicknessAnalysis, ThicknessScale, check_thickness_limits};
 use crate::exchange::{MeshTolerance, Refinement, TriangleMesh};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
-use crate::print_analysis::{self, Bed, drafts};
+use crate::print_analysis::{self, Bed, ThicknessMap, drafts};
 use crate::recompute::Read;
 use crate::transform::Transform;
 
@@ -148,6 +156,9 @@ impl<K: Kernel> Document<K> {
                 self.draft_overlay(overlay, *pull, *angle, bodies, drawn, warnings)?
             }
             OverlayKind::Failed => self.failed_overlay(overlay, bodies, drawn, warnings)?,
+            // mitcad#2639
+            OverlayKind::ThicknessAnalysis { minimum, maximum } => self
+                .thickness_analysis_overlay(overlay, *minimum, *maximum, bodies, drawn, warnings)?,
         };
         summary["type"] = json!(overlay.name());
         summary["color"] = json!(color_text(overlay.color));
@@ -565,6 +576,174 @@ impl<K: Kernel> Document<K> {
             "bodies": shown,
             "not_drawn": hidden,
             "errors": results,
+        });
+        Ok((meshes, summary))
+    }
+
+    /// Thickness Analysis' colours (mitcad#2639): every face on the scale
+    /// from the thinnest wall found to the thickest, in
+    /// [`THICKNESS_BANDS`] bands, the walls over the maximum in
+    /// [`THICK_COLOR`] and the thin pieces in the overlay's colour over
+    /// them; the limits left out are the Plastic Rules', as
+    /// `thickness_analysis` has them, and the walls are the ones that query
+    /// keeps (`PrintCache::map`).
+    fn thickness_analysis_overlay(
+        &self,
+        overlay: &Overlay,
+        minimum: Option<f64>,
+        maximum: Option<f64>,
+        bodies: &[BodyUid],
+        drawn: &[&InstanceView],
+        warnings: &mut Vec<String>,
+    ) -> Result<Drawn, ModelError> {
+        check_thickness_limits(minimum, maximum).map_err(ModelError::Invalid)?;
+        let def = ThicknessAnalysis {
+            bodies: bodies.to_vec(),
+            minimum,
+            maximum,
+            rules: true,
+            scale: ThicknessScale::Found,
+        };
+        let limits = self.thickness_limits(&def);
+        check_minimum_wall(limits.minimum).map_err(ModelError::Invalid)?;
+        let tolerance = print_tolerance();
+        let settings = json!({"minimum": limits.minimum});
+        let monitor = self.monitor().cloned();
+        let cancelled = move || monitor.as_ref().is_some_and(|m| m.is_cancelled());
+        let mut results = Vec::new();
+        // Each body with its walls, where Print Analysis analyses it.
+        let mut maps: Vec<(BodyUid, Analysed, Arc<ThicknessMap>, TriangleMesh)> = Vec::new();
+        for &uid in bodies {
+            self.overlay_stop()?;
+            let Some(body) = self.analysed_or_noted(uid, &tolerance, &mut results, warnings) else {
+                continue;
+            };
+            let printed = print_analysis::placed(&body.mesh, &body.placement);
+            let key = print_analysis::result_key(
+                print_analysis::THICKNESS_MAP_TAG,
+                uid,
+                body.version,
+                &body.placement,
+                &tolerance,
+                &settings,
+            );
+            let map = match self.print_cache().map(key) {
+                Some(map) => map,
+                None => {
+                    let map = print_analysis::thickness_map(&printed, limits.minimum, &cancelled)
+                        .map_err(|_| ModelError::Cancelled)?;
+                    let map = Arc::new(map);
+                    self.print_cache().keep_map(key, Arc::clone(&map));
+                    map
+                }
+            };
+            maps.push((uid, body, map, printed));
+        }
+        // The scale's ends: the thinnest and the thickest wall of them all.
+        let walls = || {
+            maps.iter()
+                .flat_map(|(_, _, map, _)| map.pieces.iter().filter_map(|p| p.ray))
+                .map(|ray| ray.distance)
+        };
+        let low = walls().fold(f64::INFINITY, f64::min);
+        let high = walls().fold(f64::NEG_INFINITY, f64::max);
+        let band_of = |wall: f64| -> usize {
+            let share = if high > low {
+                (wall - low) / (high - low)
+            } else {
+                0.0
+            };
+            ((share * THICKNESS_BANDS as f64) as usize).min(THICKNESS_BANDS - 1)
+        };
+        let over = |wall: f64| limits.maximum.is_some_and(|m| wall > m + 1e-6);
+        let mut meshes = Vec::new();
+        let (mut thin_area, mut thick_area) = (0.0, 0.0);
+        let (mut thin_regions, mut thick_regions) = (0, 0);
+        for (uid, body, map, printed) in &maps {
+            let found = &map.thickness;
+            let thick = limits
+                .maximum
+                .map(|m| print_analysis::thick_walls(printed, map, m));
+            thin_area += found.thin_area();
+            thin_regions += found.regions;
+            thick_area += thick.map_or(0.0, |t| t.area);
+            thick_regions += thick.map_or(0, |t| t.regions);
+            results.push(json!({
+                "body": uid,
+                "name": body.name,
+                "thinnest": found.thinnest,
+                "thinnest_at": found.at,
+                "thickest": map.thickest.map(|r| r.distance),
+                "thickest_at": map.thickest.map(|r| r.from),
+                "thin_area": found.thin_area(),
+                "thin_regions": found.regions,
+                "thick_area": thick.map_or(0.0, |t| t.area),
+                "thick_regions": thick.map_or(0, |t| t.regions),
+                "pieces": map.pieces.len(),
+            }));
+            // Each colour's pieces where each placement drawn puts them.
+            let mut bands: Vec<Vec<[Vec3; 3]>> = vec![Vec::new(); THICKNESS_BANDS + 1];
+            let mut thin = Vec::new();
+            let back = inverse(&body.placement);
+            for t in placements(drawn, *uid) {
+                let moved = |p: &[Vec3; 3]| -> Option<[Vec3; 3]> {
+                    if t == body.placement {
+                        Some(*p)
+                    } else {
+                        let to = t.after(back.as_ref()?);
+                        Some(p.map(|c| to.apply_point(c)))
+                    }
+                };
+                for piece in &map.pieces {
+                    let Some(ray) = piece.ray else { continue };
+                    let band = if over(ray.distance) {
+                        THICKNESS_BANDS
+                    } else {
+                        band_of(ray.distance)
+                    };
+                    bands[band].extend(moved(&piece.corners));
+                }
+                for piece in &found.pieces {
+                    thin.extend(moved(piece));
+                }
+            }
+            for (band, triangles) in bands.into_iter().enumerate() {
+                if triangles.is_empty() {
+                    continue;
+                }
+                let color = if band == THICKNESS_BANDS {
+                    THICK_COLOR
+                } else {
+                    thickness_color((band as f64 + 0.5) / THICKNESS_BANDS as f64)
+                };
+                meshes.push(OverlayMesh {
+                    triangles,
+                    color,
+                    lift: DRAFT_LIFT + body.deviation,
+                });
+            }
+            meshes.push(OverlayMesh {
+                triangles: thin,
+                color: overlay.color,
+                lift: THIN_LIFT + body.deviation,
+            });
+        }
+        let ends = |v: f64| if v.is_finite() { json!(v) } else { Value::Null };
+        let scale: Vec<String> = THICKNESS_SCALE.iter().map(|c| color_text(*c)).collect();
+        let summary = json!({
+            "minimum": limits.minimum,
+            "minimum_from": limits.minimum_from.name(),
+            "maximum": limits.maximum,
+            "maximum_from": limits.maximum_from.name(),
+            "low": ends(low),
+            "high": ends(high),
+            "scale": scale,
+            "thick_color": color_text(THICK_COLOR),
+            "bodies": results,
+            "thin_area": thin_area,
+            "thin_regions": thin_regions,
+            "thick_area": thick_area,
+            "thick_regions": thick_regions,
         });
         Ok((meshes, summary))
     }

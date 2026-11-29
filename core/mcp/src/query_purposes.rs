@@ -792,6 +792,22 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "gear_drive",
         "Gives the gear drive a component belongs to: its definition, what it made and its values.",
     ),
+    (
+        "accessibility_analysis",
+        "Analyzes which faces of bodies a tool reaches from a direction or a plane, with the rest of the design in the way and an optional tool radius, and gives each face as accessible, partly accessible or not accessible with the areas.",
+    ),
+    (
+        "thickness_analysis",
+        "Gives the wall thickness behind every face of bodies, as colored pieces for the view, the thinnest and the thickest wall, and the walls under a minimum and over a maximum.",
+    ),
+    (
+        "midsurface_patches",
+        "Gives a Midsurface's patches: their faces, the wall's faces on either side and the wall's thickness (mean, least and greatest).",
+    ),
+    (
+        "welds",
+        "Lists the design's welds with their kind, parts, size, side and process, their joint edges and welds, and their total length, filler volume and mass, with the totals of the welds that are built.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

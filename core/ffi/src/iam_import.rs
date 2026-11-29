@@ -22,14 +22,20 @@
 //!   translation report (`mitcad_ipt::translation`); what it says of such
 //!   a part (that no bodies were read from the source file) is in the
 //!   report and in the warnings, one per thing said.
-//! - Referenced files are found where the assembly saved them, else
+//! - Referenced files are taken from a file chosen for them (`files`,
+//!   mitcad#2658), else found where the assembly saved them, else
 //!   relative to the assembly as they were when it was saved, else by the
 //!   saved path's tail under the assembly's folders, else by name in the
-//!   search folders (the assembly's folder tree and those given); a part
-//!   found so is checked to be the document the assembly refers to (its
-//!   own list names the version id the occurrence stores). A file not
+//!   assembly's folder tree, then in the `search_paths` folders in order;
+//!   a part found so is checked to be the document the assembly refers to
+//!   (its own list names the version id the occurrence stores). A file not
 //!   found is an empty component, so the structure and the placements
-//!   stay; the report names it.
+//!   stay, marked with the saved path; the report names it.
+//! - Missing files (mitcad#2658): `list_files` lists the referenced files
+//!   and how each is found, importing nothing (the application asks for
+//!   the missing ones first); `locate_missing_file` fills the empty
+//!   component of a missing file later from a file chosen then, as one
+//!   undo step.
 //! - Each placement is checked against the transform the file displays
 //!   the occurrence with (the graphics segment, where the file keeps it),
 //!   and each placed part's bodies against the range box the file stores
@@ -98,9 +104,21 @@ struct Options {
     /// `hang_limit`).
     #[serde(default)]
     hang_limit: Option<f64>,
-    /// More folders searched for referenced files by name.
+    /// More folders searched by name, with their subfolders, for the
+    /// referenced files that are not where the assembly saved them: after
+    /// the assembly's own folder tree, in order (mitcad#2658; `search` is
+    /// the older name).
+    #[serde(default, alias = "search")]
+    search_paths: Vec<String>,
+    /// Files chosen for referenced files (mitcad#2658): the saved path as
+    /// the assembly stores it (either separator, any case), or its file
+    /// name alone, to the file to use. A chosen file may have another name.
     #[serde(default)]
-    search: Vec<String>,
+    files: BTreeMap<String, String>,
+    /// Only list the referenced files and how each is found (the Missing
+    /// Files dialog asks before the import): nothing is imported.
+    #[serde(default)]
+    list_files: bool,
 }
 
 /// How deep sub-assemblies are followed.
@@ -108,6 +126,9 @@ const MAX_DEPTH: usize = 32;
 
 /// The most files indexed in the search folders.
 const MAX_INDEXED: usize = 500_000;
+
+/// The most occurrences the listing names for one file.
+const MAX_LISTED: usize = 50;
 
 /// Bodies lie within a range box when they reach out of it by at most this
 /// share of the box's diagonal, at least [`MIN_TOLERANCE`] mm.
@@ -186,7 +207,12 @@ enum Found {
     AsSaved,
     Relative,
     Tail,
+    /// By name in the assembly's folder tree.
     Name,
+    /// A file chosen for it (`files`, mitcad#2658).
+    Chosen,
+    /// By name in a folder of `search_paths` (mitcad#2658).
+    Searched,
     Missing,
 }
 
@@ -197,9 +223,43 @@ impl Found {
             Found::Relative => "relative to the assembly",
             Found::Tail => "by the saved path's tail",
             Found::Name => "by name",
+            Found::Chosen => "as chosen",
+            Found::Searched => "in a searched folder",
             Found::Missing => "missing",
         }
     }
+
+    /// The report's `found_by` (mitcad#2658): where the saved path led
+    /// (`saved`, `relative`, `tail`), the assembly's folder tree, a chosen
+    /// file, a searched folder, or missing.
+    fn key(self) -> &'static str {
+        match self {
+            Found::AsSaved => "saved",
+            Found::Relative => "relative",
+            Found::Tail => "tail",
+            Found::Name => "folder_tree",
+            Found::Chosen => "chosen",
+            Found::Searched => "searched",
+            Found::Missing => "missing",
+        }
+    }
+}
+
+/// Where [`Import::resolve`] found a referenced file.
+struct Resolved {
+    path: Option<PathBuf>,
+    found: Found,
+    /// The search folder it was found in (`Found::Searched`).
+    folder: Option<PathBuf>,
+}
+
+/// Whether `key` (of `files`) names the saved path `saved`: the whole
+/// path in any case with either separator, or its file name alone.
+fn names_saved(key: &str, saved: &str) -> bool {
+    let plain = |s: &str| s.replace('\\', "/").to_lowercase();
+    let key = plain(key.trim());
+    !key.is_empty()
+        && (key == plain(saved) || (!key.contains('/') && key == plain(saved_name(saved))))
 }
 
 /// A referenced file of the import, once per resolved path (or per saved
@@ -208,6 +268,11 @@ struct File {
     saved: String,
     path: Option<PathBuf>,
     found: Found,
+    /// The search folder it was found in (mitcad#2658).
+    folder: Option<PathBuf>,
+    /// The occurrences that use it, by their path names (the listing's,
+    /// mitcad#2658; at most [`MAX_LISTED`]).
+    used_by: Vec<String>,
     assembly: bool,
     /// The component made for it (None: not made, e.g. failed).
     component: Option<ComponentUid>,
@@ -242,9 +307,14 @@ type PartShape = <OcctKernel as Kernel>::Shape;
 struct Import<'a> {
     doc: &'a mut Document,
     options: &'a Options,
+    /// The folders searched by name, in order: the assembly's folder tree
+    /// first, then `search_paths`.
     roots: Vec<PathBuf>,
-    /// Files in the search folders by lower-case name.
-    index: Option<HashMap<String, Vec<PathBuf>>>,
+    /// Files in each search folder by lower-case name (built once, when a
+    /// file is looked for by name).
+    index: Option<Vec<HashMap<String, Vec<PathBuf>>>>,
+    /// The chosen files (`files`) that do not exist, warned of once.
+    unusable: std::collections::HashSet<String>,
     files: Vec<File>,
     /// Files by resolved path (canonical) or saved path when missing.
     by_key: HashMap<String, usize>,
@@ -295,7 +365,47 @@ impl Checks {
     }
 }
 
-impl Import<'_> {
+impl<'a> Import<'a> {
+    /// An import run into `doc` of the assembly at `top`: its folder tree
+    /// searched by name first, then `search_paths` (mitcad#2658).
+    fn new(
+        doc: &'a mut Document,
+        options: &'a Options,
+        top: &Path,
+        warnings: Vec<String>,
+        started: std::time::Instant,
+    ) -> Self {
+        let here = top.parent().map(Path::to_path_buf).unwrap_or_default();
+        let mut roots = vec![here];
+        roots.extend(
+            options
+                .search_paths
+                .iter()
+                .filter(|p| !p.trim().is_empty())
+                .map(PathBuf::from),
+        );
+        Import {
+            doc,
+            options,
+            roots,
+            index: None,
+            unusable: std::collections::HashSet::new(),
+            files: Vec::new(),
+            by_key: HashMap::new(),
+            stack: Vec::new(),
+            warnings,
+            counts: BTreeMap::new(),
+            boxes: Checks::default(),
+            centers: Checks::default(),
+            display: Checks::default(),
+            stale: Checks::default(),
+            list: Vec::new(),
+            parts_found: 0,
+            parts_started: 0,
+            started,
+        }
+    }
+
     fn count(&mut self, what: &'static str) {
         *self.counts.entry(what).or_default() += 1;
     }
@@ -350,8 +460,10 @@ impl Import<'_> {
     /// Resolves the files the assembly at `path` refers to as `place`
     /// will (the same occurrences, each sub-assembly once), before any part
     /// is imported, so that the parts can be counted for the progress
-    /// (mitcad#507). Says nothing: `place` warns of what it cannot read.
-    fn survey(&mut self, path: &Path, depth: usize, visited: &mut Vec<PathBuf>) {
+    /// (mitcad#507), and lists for each file the occurrences that use it
+    /// (`prefix`: the occurrence path's names; mitcad#2658). Says nothing:
+    /// `place` warns of what it cannot read.
+    fn survey(&mut self, path: &Path, depth: usize, visited: &mut Vec<PathBuf>, prefix: &str) {
         if depth > MAX_DEPTH || visited.iter().any(|p| p == path) {
             return;
         }
@@ -369,11 +481,15 @@ impl Import<'_> {
             let Some(reference) = o.reference.and_then(|id| assembly.reference(id)) else {
                 continue;
             };
+            let name = format!("{prefix}{}", o.name(Some(reference)));
             let index = self.file(path, &assembly, reference, o);
+            if self.files[index].used_by.len() < MAX_LISTED {
+                self.files[index].used_by.push(name.clone());
+            }
             if self.files[index].assembly
                 && let Some(sub) = self.files[index].path.clone()
             {
-                self.survey(&sub, depth + 1, visited);
+                self.survey(&sub, depth + 1, visited, &format!("{name}/"));
             }
         }
     }
@@ -578,6 +694,12 @@ impl Import<'_> {
                     .0
                     .add_component(Some(&stem), parent, transform)
                     .map_err(|e| e.to_string())?;
+                // Marked, so that Locate Missing File can fill it later
+                // (mitcad#2658).
+                self.doc
+                    .0
+                    .set_component_missing_file(made.0, Some(&self.files[index].saved))
+                    .map_err(|e| e.to_string())?;
                 self.files[index].component = Some(made.0);
                 made
             }
@@ -733,6 +855,26 @@ impl Import<'_> {
         parent: ComponentUid,
         transform: Transform,
     ) -> Result<(ComponentUid, OccurrenceUid), String> {
+        let made = self
+            .doc
+            .0
+            .add_component(Some(stem), parent, transform)
+            .map_err(|e| e.to_string())?;
+        self.fill_bodies(part, stem, summary, made.0)?;
+        Ok(made)
+    }
+
+    /// A part's stored bodies (imported into `part`) and its properties
+    /// into `component`, an empty component of the document: one base
+    /// feature, the shapes shared ([`Import::bodies_into`], and Locate
+    /// Missing File, mitcad#2658).
+    fn fill_bodies(
+        &mut self,
+        part: &Document,
+        stem: &str,
+        summary: &Value,
+        component: ComponentUid,
+    ) -> Result<(), String> {
         let bodies: Vec<mitcad_model::ImportBody<_>> = part
             .0
             .bodies()
@@ -750,11 +892,6 @@ impl Import<'_> {
             .iter()
             .map(|b| part.0.body_attributes(b.uid).visible)
             .collect();
-        let made = self
-            .doc
-            .0
-            .add_component(Some(stem), parent, transform)
-            .map_err(|e| e.to_string())?;
         // The part's properties (its root's) on its component (mitcad#496).
         let root = mitcad_model::properties::PropertyOwner::Component(ComponentUid::ROOT);
         let properties: Vec<_> = part
@@ -765,7 +902,7 @@ impl Import<'_> {
             .flat_map(|set| {
                 set.properties.iter().map(move |p| {
                     (
-                        mitcad_model::properties::PropertyOwner::Component(made.0),
+                        mitcad_model::properties::PropertyOwner::Component(component),
                         set.name.clone(),
                         p.clone(),
                     )
@@ -776,7 +913,7 @@ impl Import<'_> {
             .0
             .import_properties(&format!("Import {stem}"), properties);
         if bodies.is_empty() {
-            return Ok(made);
+            return Ok(());
         }
         let added = self
             .doc
@@ -785,7 +922,7 @@ impl Import<'_> {
                 &format!("Import {stem}"),
                 vec![mitcad_model::BaseInput {
                     source: Some(stem.to_owned()),
-                    component: Some(made.0),
+                    component: Some(component),
                     ..mitcad_model::BaseInput::new(bodies)
                 }],
             )
@@ -804,7 +941,7 @@ impl Import<'_> {
                 let _ = self.doc.0.set_body_visible(body.uid, false);
             }
         }
-        Ok(made)
+        Ok(())
     }
 
     /// Imports a part into a document of its own: the document and the
@@ -910,7 +1047,11 @@ impl Import<'_> {
         reference: &Reference,
         o: &Occurrence,
     ) -> usize {
-        let (path, found) = self.resolve(assembly_path, assembly, reference, o);
+        let Resolved {
+            path,
+            found,
+            folder,
+        } = self.resolve(assembly_path, assembly, reference, o);
         let path = path.map(|p| normalized(&p));
         let key = match &path {
             Some(p) => p
@@ -929,10 +1070,23 @@ impl Import<'_> {
                 .map(|f| f.lists_document(&id)),
             _ => None,
         };
+        // A chosen file of another name is said (mitcad#2658).
+        if found == Found::Chosen
+            && let Some(p) = &path
+            && !file_name(p).eq_ignore_ascii_case(saved_name(&reference.path))
+        {
+            self.warnings.push(format!(
+                "{}: the file chosen for it has another name: {}",
+                saved_name(&reference.path),
+                file_name(p)
+            ));
+        }
         self.files.push(File {
             saved: reference.path.clone(),
             path,
             found,
+            folder,
+            used_by: Vec::new(),
             assembly: reference.is_assembly(),
             component: None,
             status: String::new(),
@@ -947,19 +1101,50 @@ impl Import<'_> {
         self.files.len() - 1
     }
 
-    /// Finds a referenced file (see the module docs).
+    /// The file chosen for a referenced file (`files`, mitcad#2658), when
+    /// it exists; one that does not is warned of once and not used.
+    fn chosen(&mut self, reference: &Reference) -> Option<PathBuf> {
+        let (key, chosen) = self
+            .options
+            .files
+            .iter()
+            .find(|(key, _)| names_saved(key, &reference.path))?;
+        let path = PathBuf::from(chosen);
+        if path.is_file() {
+            return Some(path);
+        }
+        if self.unusable.insert(key.clone()) {
+            self.warnings.push(format!(
+                "{}: the file chosen for it is not there: {chosen}",
+                saved_name(&reference.path)
+            ));
+        }
+        None
+    }
+
+    /// Finds a referenced file (see the module docs): a file chosen for it
+    /// first (mitcad#2658), then where the saved path leads, then by name in
+    /// the assembly's folder tree and the search folders.
     fn resolve(
         &mut self,
         assembly_path: &Path,
         assembly: &Assembly,
         reference: &Reference,
         o: &Occurrence,
-    ) -> (Option<PathBuf>, Found) {
+    ) -> Resolved {
+        let at = |path: PathBuf, found: Found| Resolved {
+            path: Some(path),
+            found,
+            folder: None,
+        };
+        if let Some(chosen) = self.chosen(reference) {
+            return at(chosen, Found::Chosen);
+        }
         let saved = parts(&reference.path);
         let here = assembly_path.parent().unwrap_or(Path::new("."));
         let exists = |p: &Path| p.is_file();
         if exists(Path::new(&reference.path)) {
-            return (Some(PathBuf::from(&reference.path)), Found::AsSaved);
+            return at(PathBuf::from(&reference.path), Found::AsSaved);
         }
         // Relative to the assembly as saved.
         if let Some(own) = &assembly.saved_path {
@@ -979,7 +1164,7 @@ impl Import<'_> {
                     p.push(s);
                 }
                 if exists(&p) {
-                    return (Some(p), Found::Relative);
+                    return at(p, Found::Relative);
                 }
             }
         }
@@ -989,94 +1174,118 @@ impl Import<'_> {
             for base in here.ancestors().take(8) {
                 let p = tail.iter().fold(base.to_path_buf(), |p, s| p.join(s));
                 if exists(&p) {
-                    return (Some(p), Found::Tail);
+                    return at(p, Found::Tail);
                 }
             }
         }
-        // By name in the search folders.
+        // By name in the assembly's folder tree, then in the search folders
+        // in order (mitcad#2658): the file that is the referenced document,
+        // in whichever folder, else the first folder's, the one whose path
+        // ends most like the saved one.
         let name = reference.file_name().to_lowercase();
-        let candidates = self.index().get(&name).cloned().unwrap_or_default();
-        let best = match candidates.as_slice() {
-            [] => None,
-            [one] => Some(one.clone()),
-            many => {
-                // The one that is the referenced document, else the one
-                // whose path ends most like the saved one.
-                let identical = o.document.and_then(|id| {
-                    many.iter()
+        let candidates: Vec<(usize, Vec<PathBuf>)> = self
+            .index()
+            .iter()
+            .enumerate()
+            .filter_map(|(root, index)| index.get(&name).map(|c| (root, c.clone())))
+            .collect();
+        let count: usize = candidates.iter().map(|(_, c)| c.len()).sum();
+        let identical = if count > 1 {
+            o.document.and_then(|id| {
+                candidates.iter().find_map(|(root, list)| {
+                    list.iter()
                         .find(|p| mitcad_ipt::IptFile::open(p).is_ok_and(|f| f.lists_document(&id)))
-                        .cloned()
-                });
-                identical.or_else(|| {
-                    many.iter()
-                        .max_by_key(|p| {
-                            let theirs: Vec<String> = p
-                                .iter()
-                                .rev()
-                                .map(|c| c.to_string_lossy().to_lowercase())
-                                .collect();
-                            saved
-                                .iter()
-                                .rev()
-                                .zip(&theirs)
-                                .take_while(|(a, b)| a.to_lowercase() == **b)
-                                .count()
-                        })
-                        .cloned()
+                        .map(|p| (*root, p.clone()))
                 })
-            }
+            })
+        } else {
+            None
         };
+        let best = identical.or_else(|| {
+            candidates.first().and_then(|(root, list)| {
+                list.iter()
+                    .max_by_key(|p| {
+                        let theirs: Vec<String> = p
+                            .iter()
+                            .rev()
+                            .map(|c| c.to_string_lossy().to_lowercase())
+                            .collect();
+                        saved
+                            .iter()
+                            .rev()
+                            .zip(&theirs)
+                            .take_while(|(a, b)| a.to_lowercase() == **b)
+                            .count()
+                    })
+                    .map(|p| (*root, p.clone()))
+            })
+        });
         match best {
-            Some(p) => (Some(p), Found::Name),
-            None => (None, Found::Missing),
+            Some((0, p)) => at(p, Found::Name),
+            Some((root, p)) => Resolved {
+                path: Some(p),
+                found: Found::Searched,
+                folder: self.roots.get(root).cloned(),
+            },
+            None => Resolved {
+                path: None,
+                found: Found::Missing,
+                folder: None,
+            },
         }
     }
 
-    /// The search folders' files by lower-case name (built once).
-    fn index(&mut self) -> &HashMap<String, Vec<PathBuf>> {
+    /// The files of each search folder ([`Import::roots`]) by lower-case
+    /// name (built once). A folder that an earlier one's tree holds is that
+    /// one's.
+    fn index(&mut self) -> &[HashMap<String, Vec<PathBuf>>] {
         if self.index.is_none() {
-            let mut index: HashMap<String, Vec<PathBuf>> = HashMap::new();
-            let mut todo: Vec<PathBuf> = self.roots.clone();
+            let mut indexes = Vec::new();
             let mut seen = 0usize;
             let mut visited = std::collections::HashSet::new();
-            while let Some(dir) = todo.pop() {
-                let Ok(canonical) = dir.canonicalize() else {
-                    continue;
-                };
-                if !visited.insert(canonical) {
-                    continue;
-                }
-                let Ok(entries) = std::fs::read_dir(&dir) else {
-                    continue;
-                };
-                for entry in entries.flatten() {
-                    seen += 1;
-                    if seen > MAX_INDEXED {
-                        break;
-                    }
-                    let path = entry.path();
-                    let name = file_name(&path);
-                    if name.starts_with('.') {
+            for root in &self.roots {
+                let mut index: HashMap<String, Vec<PathBuf>> = HashMap::new();
+                let mut todo: Vec<PathBuf> = vec![root.clone()];
+                while let Some(dir) = todo.pop() {
+                    let Ok(canonical) = dir.canonicalize() else {
+                        continue;
+                    };
+                    if !visited.insert(canonical) {
                         continue;
                     }
-                    match entry.file_type() {
-                        Ok(t) if t.is_dir() => todo.push(path),
-                        Ok(_) => {
-                            let lower = name.to_lowercase();
-                            if lower.ends_with(".ipt") || lower.ends_with(".iam") {
-                                index.entry(lower).or_default().push(path);
-                            }
+                    let Ok(entries) = std::fs::read_dir(&dir) else {
+                        continue;
+                    };
+                    for entry in entries.flatten() {
+                        seen += 1;
+                        if seen > MAX_INDEXED {
+                            break;
                         }
-                        Err(_) => {}
+                        let path = entry.path();
+                        let name = file_name(&path);
+                        if name.starts_with('.') {
+                            continue;
+                        }
+                        match entry.file_type() {
+                            Ok(t) if t.is_dir() => todo.push(path),
+                            Ok(_) => {
+                                let lower = name.to_lowercase();
+                                if lower.ends_with(".ipt") || lower.ends_with(".iam") {
+                                    index.entry(lower).or_default().push(path);
+                                }
+                            }
+                            Err(_) => {}
+                        }
                     }
                 }
+                for list in index.values_mut() {
+                    list.sort();
+                }
+                indexes.push(index);
             }
-            for list in index.values_mut() {
-                list.sort();
-            }
-            self.index = Some(index);
+            self.index = Some(indexes);
         }
-        self.index.as_ref().expect("built")
+        self.index.as_deref().expect("built")
     }
 
     /// The checks of a placed occurrence against the file: its placement in
@@ -1277,30 +1486,9 @@ impl Document {
             &label,
             crate::ipt_import::part_properties(&info, ComponentUid::ROOT),
         );
-        let here = top.parent().map(Path::to_path_buf).unwrap_or_default();
-        let mut roots = vec![here];
-        roots.extend(options.search.iter().map(PathBuf::from));
-        let mut import = Import {
-            doc: self,
-            options,
-            roots,
-            index: None,
-            files: Vec::new(),
-            by_key: HashMap::new(),
-            stack: Vec::new(),
-            warnings,
-            counts: BTreeMap::new(),
-            boxes: Checks::default(),
-            centers: Checks::default(),
-            display: Checks::default(),
-            stale: Checks::default(),
-            list: Vec::new(),
-            parts_found: 0,
-            parts_started: 0,
-            started,
-        };
+        let mut import = Import::new(self, options, &top, warnings, started);
         // The files resolved first, so that the parts are counted.
-        import.survey(&top, 0, &mut Vec::new());
+        import.survey(&top, 0, &mut Vec::new(), "");
         import.parts_found = import
             .files
             .iter()
@@ -1393,6 +1581,10 @@ impl Document {
                     "saved": f.saved,
                     "path": f.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                     "found": f.found.text(),
+                    // How it was found, and the search folder it was found
+                    // in (mitcad#2658).
+                    "found_by": f.found.key(),
+                    "search_path": f.folder.as_ref().map(|p| p.to_string_lossy().into_owned()),
                     "kind": if f.assembly { "assembly" } else { "part" },
                     "status": f.status,
                     "identity": f.identity,
@@ -1480,12 +1672,257 @@ impl Document {
         let json = if json.trim().is_empty() { "{}" } else { json };
         let options: Options = serde_json::from_str(json)
             .map_err(|e| ApiError(format!("invalid import options: {e}")))?;
+        if options.list_files {
+            let listing = self.iam_files_listing(path, &options)?;
+            return Ok(if options.text {
+                listing_text(&listing)
+            } else {
+                serde_json::to_string_pretty(&listing).expect("the listing serializes")
+            });
+        }
         let report = self.without_job(|document| document.import_iam_report(path, &options))?;
         Ok(if options.text {
             summary(&report)
         } else {
             serde_json::to_string_pretty(&report).expect("the report serializes")
         })
+    }
+
+    /// The referenced files of the assembly at `path` and how each is
+    /// found, nothing imported (`list_files`, mitcad#2658): the Missing
+    /// Files dialog's rows. Sub-assemblies that are found are followed; the
+    /// files of one that is missing are not known yet.
+    fn iam_files_listing(&mut self, path: &str, options: &Options) -> Result<Value, ApiError> {
+        let top = PathBuf::from(path);
+        let name = file_name(&top);
+        let file = mitcad_ipt::IptFile::open(&top).map_err(|e| ApiError(format!("{name}: {e}")))?;
+        if !file.is_assembly() {
+            return Err(ApiError(format!("{name}: not an assembly file")));
+        }
+        let mut import = Import::new(self, options, &top, Vec::new(), std::time::Instant::now());
+        import.survey(&top, 0, &mut Vec::new(), "");
+        let Import {
+            files, warnings, ..
+        } = import;
+        let values: Vec<Value> = files
+            .iter()
+            .map(|f| {
+                json!({
+                    "saved": f.saved,
+                    "name": saved_name(&f.saved),
+                    "kind": if f.assembly { "assembly" } else { "part" },
+                    "found": f.found.text(),
+                    "found_by": f.found.key(),
+                    "path": f.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                    "search_path": f.folder.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                    "identity": f.identity,
+                    "occurrences": f.used_by,
+                })
+            })
+            .collect();
+        Ok(json!({
+            "file": name,
+            "format": "iam",
+            "files": values,
+            "missing": files.iter().filter(|f| f.found == Found::Missing).count(),
+            "warnings": warnings,
+        }))
+    }
+
+    /// `{"cmd": "locate_missing_file", "component": "C3", "path": ...}`
+    /// (mitcad#2658): the empty component an `.iam` import made for a file
+    /// it did not find filled from the file chosen now, as the import
+    /// would have filled it (`history` and the part options as for
+    /// `import_iam`); `saved` (the missing file's saved path or name) may
+    /// name the component instead.
+    pub(crate) fn locate_missing_file_command(
+        &mut self,
+        mut command: Value,
+    ) -> Result<Value, ApiError> {
+        let Some(map) = command.as_object_mut() else {
+            return Err(ApiError("locate_missing_file needs an object".to_owned()));
+        };
+        map.remove("cmd");
+        let path = map
+            .remove("path")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .ok_or_else(|| ApiError("locate_missing_file needs a \"path\"".to_owned()))?;
+        let component = map.remove("component");
+        let saved = map.remove("saved");
+        let options: Options = serde_json::from_value(command)
+            .map_err(|e| ApiError(format!("invalid import options: {e}")))?;
+        let component = match (component, saved) {
+            (Some(c), _) => serde_json::from_value::<ComponentUid>(c)
+                .map_err(|e| ApiError(format!("invalid component: {e}")))?,
+            (None, Some(Value::String(saved))) => self
+                .0
+                .assembly()
+                .components
+                .iter()
+                .find(|c| {
+                    c.missing_file
+                        .as_deref()
+                        .is_some_and(|m| names_saved(&saved, m))
+                })
+                .map(|c| c.uid)
+                .ok_or_else(|| {
+                    ApiError("no component of the design stands for that missing file".to_owned())
+                })?,
+            _ => {
+                return Err(ApiError(
+                    "locate_missing_file needs a \"component\"".to_owned(),
+                ));
+            }
+        };
+        self.without_job(|document| document.locate_missing_file(component, &path, &options))
+    }
+
+    /// See [`Document::locate_missing_file_command`]: one undo step; what
+    /// it did is taken back when it fails part way.
+    fn locate_missing_file(
+        &mut self,
+        component: ComponentUid,
+        path: &str,
+        options: &Options,
+    ) -> Result<Value, ApiError> {
+        let a = self.0.assembly();
+        let Some(def) = a.component(component) else {
+            return Err(ApiError(format!("component {component} does not exist")));
+        };
+        let Some(saved) = def.missing_file.clone() else {
+            return Err(ApiError(
+                "the component does not stand for a missing file".to_owned(),
+            ));
+        };
+        let name = def.name.clone();
+        if self.0.features().any(|f| f.component == component)
+            || a.children(component).next().is_some()
+        {
+            return Err(ApiError(
+                "the component is not empty any more, so the file cannot fill it".to_owned(),
+            ));
+        }
+        let file = PathBuf::from(path);
+        if !file.is_file() {
+            return Err(ApiError("the chosen file is not there".to_owned()));
+        }
+        let assembly = mitcad_ipt::IptFile::open(&file)
+            .map_err(|e| ApiError(format!("the chosen file cannot be read: {e}")))?
+            .is_assembly();
+        let wants_assembly = saved_name(&saved).to_lowercase().ends_with(".iam");
+        if assembly != wants_assembly {
+            return Err(ApiError(
+                if wants_assembly {
+                    "the missing file is an assembly, but the chosen file is a part"
+                } else {
+                    "the missing file is a part, but the chosen file is an assembly"
+                }
+                .to_owned(),
+            ));
+        }
+        crate::kernel::exchange::ffi::catch_occt_crashes();
+        let depth = self.0.undo_depth();
+        let filled = self.fill_missing(component, &saved, &file, assembly, options);
+        if filled.is_err() {
+            while self.0.undo_depth() > depth && self.0.undo().is_some() {}
+            return filled;
+        }
+        self.0
+            .merge_undo(depth, &format!("Locate Missing File {name}"));
+        filled
+    }
+
+    /// Fills the empty component of a missing file from `file` (a part's
+    /// bodies or replayed design, an assembly's occurrences) and clears its
+    /// mark; what was done, as JSON.
+    fn fill_missing(
+        &mut self,
+        component: ComponentUid,
+        saved: &str,
+        file: &Path,
+        assembly: bool,
+        options: &Options,
+    ) -> Result<Value, ApiError> {
+        let name = self.0.assembly().name(component).to_owned();
+        let stem = file
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut import = Import::new(self, options, file, Vec::new(), std::time::Instant::now());
+        import.files.push(File {
+            saved: saved.to_owned(),
+            path: Some(file.to_path_buf()),
+            found: Found::Chosen,
+            folder: None,
+            used_by: Vec::new(),
+            assembly,
+            component: Some(component),
+            status: "imported".to_owned(),
+            identity: None,
+            occurrences: 0,
+            part: None,
+            bounds: None,
+            shapes: None,
+            pending: None,
+        });
+        let part = if assembly {
+            import.place(file, component, &format!("{name}/"), 1, None);
+            None
+        } else {
+            import.parts_found = 1;
+            let (part, summary) = import.part(file).map_err(ApiError)?;
+            if summary["outcome"] == "replayed" {
+                import
+                    .doc
+                    .0
+                    .fill_component_copy(&part.0, component, None)
+                    .map_err(|e| ApiError(e.to_string()))?;
+            } else {
+                import
+                    .fill_bodies(&part, &stem, &summary, component)
+                    .map_err(ApiError)?;
+            }
+            Some(summary)
+        };
+        import
+            .doc
+            .0
+            .set_component_missing_file(component, None)
+            .map_err(|e| ApiError(e.to_string()))?;
+        let Import {
+            files,
+            warnings,
+            counts,
+            ..
+        } = import;
+        let renamed = !file_name(file).eq_ignore_ascii_case(saved_name(saved));
+        let others: Vec<Value> = files
+            .iter()
+            .skip(1)
+            .map(|f| {
+                json!({
+                    "saved": f.saved,
+                    "path": f.path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                    "found_by": f.found.key(),
+                    "kind": if f.assembly { "assembly" } else { "part" },
+                    "status": f.status,
+                })
+            })
+            .collect();
+        Ok(json!({
+            "component": component.to_string(),
+            "name": name,
+            "saved": saved,
+            "file": file.to_string_lossy(),
+            "kind": if assembly { "assembly" } else { "part" },
+            // A chosen file of another name is said (as the import says it).
+            "renamed": renamed,
+            "part": part,
+            "occurrences": counts,
+            "files": others,
+            "missing": files.iter().filter(|f| f.found == Found::Missing).count(),
+            "warnings": warnings,
+        }))
     }
 
     /// `{"cmd": "import_iam", "path": ..., ...}` (also `import_ipt` with an
@@ -1502,6 +1939,9 @@ impl Document {
         }
         let options: Options = serde_json::from_value(command)
             .map_err(|e| ApiError(format!("invalid import options: {e}")))?;
+        if options.list_files {
+            return self.iam_files_listing(&path, &options);
+        }
         let report = self.without_job(|document| document.import_iam_report(&path, &options))?;
         Ok(json!({
             "file": report["file"],
@@ -1556,6 +1996,39 @@ fn hangs(report: &Value) -> Vec<String> {
         .filter(|w| w.contains("the geometry kernel did not return"))
         .map(str::to_owned)
         .collect()
+}
+
+/// The listing of `list_files` as text (mitcad#2658): a line per file, how
+/// it is found and the occurrences that use it.
+fn listing_text(listing: &Value) -> String {
+    let mut text = format!(
+        "Files of assembly {}: {} missing\n",
+        listing["file"].as_str().unwrap_or_default(),
+        listing["missing"].as_u64().unwrap_or(0)
+    );
+    for f in listing["files"].as_array().into_iter().flatten() {
+        let used: Vec<&str> = f["occurrences"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        text += &format!(
+            "  {} {}: {}{} (used by {})\n",
+            f["kind"].as_str().unwrap_or_default(),
+            f["saved"].as_str().unwrap_or_default(),
+            f["found"].as_str().unwrap_or_default(),
+            f["path"]
+                .as_str()
+                .map(|p| format!(", {p}"))
+                .unwrap_or_default(),
+            used.join(", ")
+        );
+    }
+    for w in listing["warnings"].as_array().into_iter().flatten() {
+        text += &format!("  warning: {}\n", w.as_str().unwrap_or_default());
+    }
+    text
 }
 
 /// The import report as text.
