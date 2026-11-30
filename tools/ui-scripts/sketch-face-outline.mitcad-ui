@@ -83,7 +83,7 @@ wait-log '^Undo: Drag in Sketch2'
 wait-idle
 mark
 key ctrl+z
-wait-log '^Undo: Convert to Sketch Geometry in Sketch2'
+wait-log '^Undo: Convert to Unlinked Sketch Geometry in Sketch2'
 wait-log '^Sketch Sketch2: 1 linked projection\(s\)'
 wait-idle
 expect-undo-depth ${start} 1
@@ -158,7 +158,7 @@ wait-idle
 expect-undo-depth ${freeing} 1
 mark
 key ctrl+z
-wait-log '^Undo: Convert to Sketch Geometry in Sketch[0-9]+'
+wait-log '^Undo: Convert to Unlinked Sketch Geometry in Sketch[0-9]+'
 wait-idle
 expect-undo-depth ${freeing} 0
 mark

@@ -458,18 +458,80 @@ void ListLineLayout::invalidate() {
 
 ReadableFieldBox::ReadableFieldBox(QWidget* parent) : QWidget(parent) {}
 
-void ReadableFieldBox::setReadable(QLineEdit* edit, const QString& text, QFormLayout* form) {
+void ReadableFieldBox::setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest) {
+  if (m_textChanged) {
+    disconnect(m_textChanged);
+    m_textChanged = QMetaObject::Connection();
+  }
   m_edit = edit;
   m_text = text;
+  m_widest = widest;
   m_form = form;
+  if (m_edit != nullptr && !m_widest.isEmpty()) {
+    // A typed or shown value wider than the sample (mitcad#2759).
+    m_textChanged = connect(m_edit, &QLineEdit::textChanged, this, [this] { followText(); });
+  }
+  m_measured = readableText();
   updateGeometry();
+}
+
+QString ReadableFieldBox::widestText() const {
+  if (m_edit == nullptr || m_widest.isEmpty()) {
+    return m_widest;
+  }
+  // In a font whose digits differ in width (a proportional one, the ISO
+  // lettering font, hinted to whole pixels) -1234.56 mm can be wider than
+  // -0000.000 mm: each digit of the widest text is measured as the font's
+  // widest digit, so that a value with no more digits always fits within it
+  // (mitcad#2835).
+  const QFontMetrics metrics = m_edit->fontMetrics();
+  QChar widestDigit = QLatin1Char('0');
+  int digitWidth = metrics.horizontalAdvance(widestDigit);
+  for (char digit = '1'; digit <= '9'; ++digit) {
+    const int width = metrics.horizontalAdvance(QLatin1Char(digit));
+    if (width > digitWidth) {
+      digitWidth = width;
+      widestDigit = QLatin1Char(digit);
+    }
+  }
+  QString text = m_widest;
+  for (QChar& c : text) {
+    if (c >= QLatin1Char('0') && c <= QLatin1Char('9')) {
+      c = widestDigit;
+    }
+  }
+  return text;
+}
+
+QString ReadableFieldBox::readableText() const {
+  if (m_edit == nullptr || m_widest.isEmpty()) {
+    return m_text;
+  }
+  const QFontMetrics metrics = m_edit->fontMetrics();
+  const QString own = m_edit->text();
+  const int width = metrics.horizontalAdvance(own);
+  if (width <= metrics.horizontalAdvance(m_text)) {
+    return m_text;
+  }
+  const QString widest = widestText();
+  return width <= metrics.horizontalAdvance(widest) ? own : widest;
+}
+
+void ReadableFieldBox::followText() {
+  // Only a text wider than the sample changes the minimum: an ordinary
+  // value typed lays nothing out again.
+  const QString measured = readableText();
+  if (measured != m_measured) {
+    m_measured = measured;
+    updateGeometry();
+  }
 }
 
 int ReadableFieldBox::readableWidth() const {
   if (m_edit == nullptr || m_edit->isHidden() || m_text.isEmpty()) {
     return 0;
   }
-  return ListLineLayout::readableWidth(m_edit, m_text);
+  return ListLineLayout::readableWidth(m_edit, readableText());
 }
 
 int ReadableFieldBox::formSpacing() const {

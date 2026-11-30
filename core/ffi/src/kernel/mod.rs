@@ -952,6 +952,19 @@ impl Kernel for OcctKernel {
             .map_err(failed)
     }
 
+    fn edge_vertices(
+        &self,
+        shape: &Self::Shape,
+        edge: &EdgeName,
+    ) -> Result<[(usize, [f64; 3]); 2], KernelError> {
+        let vertices =
+            datum::ffi::datum_edge_vertices(occt(shape)?, &edge.to_string()).map_err(failed)?;
+        Ok([
+            (vertices.first.index, vertices.first.point),
+            (vertices.last.index, vertices.last.point),
+        ])
+    }
+
     fn path_point(
         &self,
         shape: &Self::Shape,

@@ -22,6 +22,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The release fingerprints' digests (mitcad#1822).
 sha2 = "0.10.9"
+# The time scale of a slower machine (mitcad#2683).
+mitcad-test-time = { path = "../../core/test-time" }
 
 # wait4 (each test's CPU time and peak memory), statvfs, kill.
 [target.'cfg(unix)'.dependencies]

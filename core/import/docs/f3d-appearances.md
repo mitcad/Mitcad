@@ -132,7 +132,12 @@ below). Copies of a
 sketch imported into another component take its light bulb too
 (mitcad#1802; before they followed the default). The report
 counts sketches and construction features, those with unknown light bulb
-and those kept (`light_bulbs`).
+and those kept (`light_bulbs`), and of those whose light bulb the file
+tells, how many are shown after the import against how many the file
+shows, per kind, and how many differ from the file (`sketches_shown` /
+`sketches_shown_in_file`, `construction_shown` /
+`construction_shown_in_file`, `differ_from_file`; the line `light bulbs
+shown / in the file shown: …`, mitcad#2709).
 
 Occurrences: the file keeps one object (class `2BB3BB69`,
 `classes::HIDDEN_OCCURRENCE`) per occurrence path whose light bulb is off
@@ -199,7 +204,8 @@ filled), and each document of `references` carries its own import's
 and how long its import took (`seconds`): the design's own items do not
 list them. Tests: `core.model.assembly` (`copy_light_bulbs_tests.rs`),
 `core.import` (`the_copies_of_a_document_show_its_sketches_as_its_import_does`)
-and `cli.f3d_reported_package` on the reported package.
+and, on the reported package, the diagnosis script
+`tools/cli/f3d-reported-package-test.py` (run by hand, mitcad#2738).
 
 ### Light bulbs of sketch classes 15 to 17 (mitcad#2449)
 

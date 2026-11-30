@@ -23,6 +23,16 @@
 //! measured from. `mate` names an external spline feature: the internal
 //! spline takes its standard, sizes and angle, and mates with it.
 //!
+//! The mate may be another component's spline (mitcad#2708): `mate_link`
+//! says where both components are seen ([`OccurrenceLink`], as a seat's
+//! `link`). Its sizes are its definition's; its angle is its tooth 1's
+//! direction, which every spline keeps in its result as the frame
+//! [`MOUNT`] (the origin where the spline starts on its axis, x through
+//! tooth 1, z along the axis), moved into the bore's component by the
+//! placements at this point of the timeline and measured there about the
+//! bore's axis, so that the spaces lie on the shaft's teeth where the two
+//! are assembled.
+//!
 //! The body keeps its id; the tool's faces are named after the outline's
 //! segments (`F7:flank_a(3)`), the sweep's ends `start` and `end`.
 
@@ -31,7 +41,7 @@ pub mod profile;
 
 use serde::{Deserialize, Serialize};
 
-use mitcad_vec3::{add, cross, scale};
+use mitcad_vec3::{add, cross, dot, scale};
 
 use super::base::apply_tool;
 use super::face_refs::{add_faces, check_faces, kernel_error};
@@ -45,11 +55,12 @@ use super::{
 use crate::datum::{DatumPlane, Vec3};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BooleanOp, GearStep, GearSweepSpec, Kernel};
+use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
 use crate::recompute::Read;
 use crate::topo::FaceName;
-use crate::transform::{PrimitiveShape, PrimitiveSpec};
+use crate::transform::{PrimitiveShape, PrimitiveSpec, Transform};
 use mitcad_model_base::segments::NamedSegment;
 pub use profile::{
     InvoluteSpline, Iso14Size, SplineFit, SplineRoot, SplineStandard, StraightSpline, Teeth,
@@ -87,6 +98,10 @@ pub struct ShaftSplineDef<P = ParamId> {
     /// standard, sizes and angle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mate: Option<FeatureUid>,
+    /// The mate is another component's spline, seen where this link says
+    /// (`{"source": "O1", "target": "O2"}`, mitcad#2708).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mate_link: Option<OccurrenceLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard: Option<SplineStandard>,
     /// ISO 4156, DIN 5480.
@@ -135,6 +150,7 @@ impl<P> ShaftSplineDef<P> {
             near: copy,
             flip: copy,
             mate: copy,
+            mate_link: clone,
             standard: copy,
             module: option,
             teeth: option,
@@ -174,6 +190,11 @@ impl<P> ShaftSplineDef<P> {
     fn check_fields(&self) -> Result<(), String> {
         if self.near.is_some_and(|p| p.iter().any(|v| !v.is_finite())) {
             return Err("the picked point must be finite".to_owned());
+        }
+        if self.mate_link.is_some() && self.mate.is_none() {
+            return Err(
+                "the mate's occurrence is given without a mate: pick the shaft's spline".to_owned(),
+            );
         }
         if self.mate.is_some() {
             let given = self.size_fields();
@@ -460,37 +481,100 @@ impl Values {
     }
 }
 
+/// The name of the frame a spline's result keeps (see the module's
+/// documentation): on its axis where it starts, x through tooth 1 (an
+/// internal spline's space 1), z along the axis.
+pub const MOUNT: &str = "spline";
+
+/// The external spline a mating spline takes its sizes from.
+struct Mate {
+    /// Its definition with its values.
+    def: ShaftSplineDef<f64>,
+    /// Another component's spline: its frame ([`MOUNT`]) in this
+    /// feature's component's coordinates.
+    frame: Option<Transform>,
+}
+
 /// The external spline a mating spline takes its sizes from, with its
-/// values.
+/// values; through `link` another component's, with its frame.
 fn mate_def<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     uid: FeatureUid,
-) -> Result<ShaftSplineDef<f64>, String> {
+    link: Option<&OccurrenceLink>,
+) -> Result<Mate, String> {
     let entry = ctx
         .env
         .features
         .iter()
         .find(|f| f.uid == uid)
         .cloned()
-        .ok_or("the mate no longer exists")?;
+        .ok_or("the shaft's spline it mates with no longer exists")?;
     let FeatureDef::ShaftSpline(def) = &entry.def else {
         return Err("the mate is not a shaft spline".to_owned());
     };
     if def.mate.is_some() {
         return Err("the mate is itself a mating spline: pick the shaft's spline".to_owned());
     }
-    if entry.component != ctx.component() {
-        return Err("the mate is in another component: a mating spline takes its sizes from a spline of its own component".to_owned());
+    let result = ctx.env.result_of(uid);
+    let output = result.and_then(|r| r.output.clone());
+    ctx.reads
+        .push(Read::Output(uid, output.as_ref().map(|o| o.version)));
+    let frame = match link {
+        None if entry.component != ctx.component() => {
+            return Err(
+                "the mate is in another component: pick the shaft's spline in its occurrence"
+                    .to_owned(),
+            );
+        }
+        None => None,
+        Some(link) => {
+            let (component, transform) = ctx.linked(link).map_err(|e| {
+                crate::notice::said(
+                    "the occurrence of the shaft's spline it mates with is no longer in the design",
+                    format!("the mate's occurrence: {e}"),
+                )
+            })?;
+            if entry.component != component {
+                return Err(
+                    "the mate is not in the component its occurrence places: pick the shaft's spline again"
+                        .to_owned(),
+                );
+            }
+            let made = result.is_some_and(|r| r.status.is_ok());
+            let own = output
+                .as_ref()
+                .and_then(|o| o.mounts.as_ref())
+                .and_then(|m| m.get(MOUNT).copied())
+                .filter(|_| made)
+                .ok_or(
+                    "the shaft's spline it mates with is not made at this point of the timeline",
+                )?;
+            Some(transform.after(&own))
+        }
+    };
+    let def = def.map_params(&mut |_, id| ctx.param(*id))?;
+    Ok(Mate { def, frame })
+}
+
+/// The angle about `axis_up` from `x_axis` (both in the plane square to
+/// it) of a direction, seen along that plane; None when the direction runs
+/// along the axis.
+fn angle_about(axis_up: Vec3, x_axis: Vec3, direction: Vec3) -> Option<f64> {
+    let y_axis = cross(axis_up, x_axis);
+    let (x, y) = (dot(direction, x_axis), dot(direction, y_axis));
+    (x.hypot(y) > 1.0e-9).then(|| y.atan2(x))
+}
+
+/// A spline's frame ([`MOUNT`]): at `origin` on the axis, x through tooth 1
+/// at `angle` about `axis_up` from `x_axis`, z along `axis`.
+fn spline_frame(origin: Vec3, axis: Vec3, axis_up: Vec3, x_axis: Vec3, angle: f64) -> Transform {
+    let (s, c) = angle.sin_cos();
+    let x = add(scale(x_axis, c), scale(cross(axis_up, x_axis), s));
+    let y = cross(axis, x);
+    Transform {
+        linear: std::array::from_fn(|r| [x[r], y[r], axis[r]]),
+        translation: origin,
     }
-    let version = ctx
-        .env
-        .history
-        .iter()
-        .find(|r| r.uid == uid)
-        .and_then(|r| r.output.as_ref())
-        .map(|o| o.version);
-    ctx.reads.push(Read::Output(uid, version));
-    def.map_params(&mut |_, id| ctx.param(*id))
 }
 
 /// The axis pointing the way whose first clearly non-zero coordinate is
@@ -585,11 +669,14 @@ impl FeatureInfo for ShaftSplineDef {
 impl<K: Kernel> Evaluate<K> for ShaftSplineDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let own: ShaftSplineDef<f64> = self.map_params(&mut |_, id| ctx.param(*id))?;
-        let sizes = match self.mate {
-            Some(uid) => mate_def(ctx, uid)?,
-            None => own.clone(),
+        let (sizes, mate_frame) = match self.mate {
+            Some(uid) => {
+                let mate = mate_def(ctx, uid, self.mate_link.as_ref())?;
+                (mate.def, mate.frame)
+            }
+            None => (own.clone(), None),
         };
-        let values = Values::new(&own, &sizes)?;
+        let mut values = Values::new(&own, &sizes)?;
         let seat = Seat {
             shaft: GeomRef::Face {
                 body: self.body,
@@ -621,6 +708,14 @@ impl<K: Kernel> Evaluate<K> for ShaftSplineDef {
         let x_axis = DatumPlane::from_normal(frame.origin, axis_up, None)
             .frame()
             .x_axis;
+        if let Some(mate) = mate_frame {
+            // Another component's shaft: its tooth 1 where the two are
+            // assembled, measured about this bore's axis.
+            let tooth = std::array::from_fn(|r| mate.linear[r][0]);
+            values.angle = angle_about(axis_up, x_axis, tooth).ok_or(
+                "the shaft's spline lies across the bore where the two are assembled: place the hub on the shaft",
+            )?;
+        }
         let sketch = SketchFrame {
             origin: frame.origin,
             x_axis,
@@ -711,11 +806,18 @@ impl<K: Kernel> Evaluate<K> for ShaftSplineDef {
         }
         let body = ctx.surface_body(self.body)?;
         let changes = apply_tool(ctx, BooleanOp::Cut, &[(self.body, body)], &tool, "spline")?;
-        Ok(FeatureOutput {
+        let mut output = FeatureOutput {
             changes,
             tool: Some(tool),
             ..FeatureOutput::default()
-        })
+        };
+        // Tooth 1's frame, which a mating spline of another component
+        // reads (mitcad#2708).
+        output.mounts.insert(
+            MOUNT.to_owned(),
+            spline_frame(frame.origin, frame.axis, axis_up, x_axis, values.angle),
+        );
+        Ok(output)
     }
 }
 
@@ -805,6 +907,40 @@ mod tests {
                 .unwrap_err()
                 .contains("standard")
         );
+        // Another component's mate (mitcad#2708): the link only with a
+        // mate.
+        assert!(
+            with(serde_json::json!({"mate": "F3", "mate_link": {"source": "O1"}}))
+                .check_fields()
+                .is_ok()
+        );
+        assert!(
+            with(serde_json::json!({"standard": "iso_14", "size": "6x23x26",
+                                    "mate_link": {"source": "O1"}}))
+            .check_fields()
+            .unwrap_err()
+            .contains("without a mate")
+        );
+    }
+
+    #[test]
+    fn tooth_1_is_measured_about_the_axis() {
+        let up = [0.0, 0.0, 1.0];
+        let x = [1.0, 0.0, 0.0];
+        let a = angle_about(up, x, [0.0, 2.0, 0.0]).unwrap();
+        assert!((a - std::f64::consts::FRAC_PI_2).abs() < 1e-15);
+        // A tilt along the axis does not count; a direction along it has
+        // no angle.
+        let b = angle_about(up, x, [-1.0, 0.0, 5.0]).unwrap();
+        assert!((b - std::f64::consts::PI).abs() < 1e-15);
+        assert_eq!(angle_about(up, x, [0.0, 0.0, -1.0]), None);
+        // The frame keeps tooth 1 as its x axis, the spline's axis as z,
+        // whichever way the axis runs.
+        let frame = spline_frame([0.0, 0.0, 40.0], [0.0, 0.0, -1.0], up, x, a);
+        let column = |c: usize| -> [f64; 3] { std::array::from_fn(|r| frame.linear[r][c]) };
+        assert!((column(0)[1] - 1.0).abs() < 1e-15 && column(0)[0].abs() < 1e-15);
+        assert_eq!(column(2), [0.0, 0.0, -1.0]);
+        assert!((angle_about(up, x, column(0)).unwrap() - a).abs() < 1e-15);
     }
 
     #[test]

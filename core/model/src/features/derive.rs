@@ -106,10 +106,7 @@ impl<K: Kernel> Evaluate<K> for DeriveDef {
                 }
                 None => (ctx.body(*body)?, Transform::IDENTITY),
             };
-            let instance = Instance {
-                feature: ctx.uid,
-                index: 1,
-            };
+            let instance = Instance::new(ctx.uid, 1);
             let copy = ctx
                 .kernel
                 .transform_shape(&shape, &transform, Some(instance))

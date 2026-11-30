@@ -524,8 +524,8 @@ pub struct ClosedBlock {
 
 /// Why a selection or an edit cannot go into a block, in words.
 fn projected_refusal() -> String {
-    "projected or intersected geometry cannot go into a block: convert it to sketch geometry \
-     first"
+    "projected or intersected geometry cannot go into a block: use Convert to Unlinked Sketch \
+     Geometry first"
         .to_owned()
 }
 

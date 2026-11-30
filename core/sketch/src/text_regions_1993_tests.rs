@@ -48,6 +48,7 @@ fn output(curves: &[RegionCurve]) -> SketchOutput {
         texts: Default::default(),
         moved: Default::default(),
         follow: Default::default(),
+        offset_point_aliases: Default::default(),
         own: Default::default(),
         retrimmed: None,
         developed: None,

@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#2775: two tangent arcs meet at p1. A coincidence on the upper arc is close to that join. A third curve beside them leaves little room for the symbols across zoom levels. The horizontal construction line has a 3 mm dimension."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [3, 0]},
+      {"id": "p2", "type": "point", "at": [-12, 0]},
+      {"id": "p3", "type": "point", "at": [0.99038105676658, -7.5]},
+      {"id": "c4", "type": "arc", "center": "p2", "start": "p3", "end": "p1"},
+      {"id": "p5", "type": "point", "at": [18, 0]},
+      {"id": "p6", "type": "point", "at": [5.00961894323342, 7.5]},
+      {"id": "c7", "type": "arc", "center": "p5", "start": "p6", "end": "p1"},
+      {"id": "p8", "type": "point", "at": [3.018761733421824, 0.75]},
+      {"id": "p9", "type": "point", "at": [0, 0]},
+      {"id": "c10", "type": "line", "start": "p9", "end": "p1", "construction": true},
+      {"id": "p11", "type": "point", "at": [4.6, -34]},
+      {"id": "p12", "type": "point", "at": [4.6, 34]},
+      {"id": "c13", "type": "line", "start": "p11", "end": "p12", "construction": true}],
+    "constraints": [
+      {"id": "k14", "type": "tangent", "a": "c4", "b": "c7", "at": "p1"},
+      {"id": "k15", "type": "coincident", "point": "p8", "entity": "c7"}],
+    "dimensions": [
+      {"id": "k16", "type": "horizontal_distance", "a": "p9", "b": "p1", "value": 3, "text": [1.5, -2.5]}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

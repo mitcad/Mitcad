@@ -7,8 +7,9 @@
 // texts, of the symbol rows placed before it and of every curve, its own
 // included, so that a symbol never covers a curve and takes the clicks
 // meant for it (a parallel's second symbol beside the other line of two
-// close parallel lines covered the first line's middle). When neither side
-// is clear within a few symbols' width, only the texts move it, as before.
+// close parallel lines covered the first line's middle). In dense sketches
+// there may be no room near the anchor. The row then still clears dimension
+// texts and every earlier row.
 // View pixels throughout. Plain Qt Core: the app's unit tests take this
 // file alone.
 
@@ -20,11 +21,14 @@
 
 namespace mitcad::sketch {
 
+constexpr double kGlyphSize = 15.0;
+// Separation along a unit row direction for axis-aligned square symbols.
+double glyphRowStep(const QPointF& along);
+
 // How far (view pixels) a symbol keeps from a curve: a click on a curve's
 // line, or this near it, reaches the curve and not a symbol beside it.
 constexpr double kGlyphCurveClearance = 3.0;
-// How far a row moves at most to clear the curves and the other rows;
-// farther it would no longer read as beside its own point or curve.
+// How far to look for a place clear of every curve and the other rows.
 constexpr double kGlyphMoveLimit = 45.0;
 
 // A curve as the rows keep clear of it: a polyline (or a single point) and
@@ -46,8 +50,8 @@ double rectDistance(const QRectF& rect, const std::vector<QPointF>& outline);
 // How far `row` moves along `direction` (a unit vector) until it is clear
 // of `boxes` (each left behind with a pixel to spare) and keeps
 // kGlyphCurveClearance from each of `curves`; none when that takes more
-// than `limit`. Each box moves it once at most (as many moves as there are
-// boxes); a curve a pixel at a time.
+// than `limit`. Boxes are handled in order along the sweep and curves
+// are checked one pixel at a time up to the finite limit.
 std::optional<double> clearDistance(const QRectF& row, const QPointF& direction, const std::vector<QRectF>& boxes,
                                     const std::vector<GlyphCurve>& curves, double limit);
 
@@ -55,9 +59,9 @@ std::optional<double> clearDistance(const QRectF& row, const QPointF& direction,
 // `normal` (a unit vector; up when null): none while it is clear; else to
 // the nearer side clear of `texts`, `rows` (the rows placed before it) and
 // `curves` (every curve, its own included), within kGlyphMoveLimit. When
-// neither side is, clear of the texts alone, to the nearer side that does
-// not put it over `own` (its point or curve; the original side when both
-// would).
+// neither side is, always clear of the texts and rows and preferably clear
+// of `own` (its point or curve). A move along the row can keep it close to
+// its anchor when both normal directions are crowded.
 QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vector<QRectF>& texts,
                        const std::vector<QRectF>& rows, const std::vector<GlyphCurve>& curves,
                        const std::vector<QPointF>& own);

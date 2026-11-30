@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "parallel_runs.hpp"
+#include "test_time_scale.hpp"
 
 #ifdef __linux__
 #include <sys/prctl.h>
@@ -235,7 +236,8 @@ int self_test(const std::string& self) {
   const auto start = std::chrono::steady_clock::now();
   mitcad::runs::run_all(commands, settings,
                         [&](std::size_t, const mitcad::runs::Outcome& outcome) { outcomes.push_back(outcome); });
-  CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 20.0);
+  const double all_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  CHECK(mitcad::test_time::within(all_seconds, 20.0, "the five runs"));
   CHECK(outcomes.size() == 5);
   if (outcomes.size() == 5) {
     std::string text;

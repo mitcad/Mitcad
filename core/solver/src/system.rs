@@ -1003,6 +1003,18 @@ pub(crate) fn constraint_points(c: &Constraint) -> Vec<PointId> {
         // Points on offsets of curves (mitcad#2278).
         PointOnOffset { point, .. } => vec![point],
         PointOnOffsetCorner { point, corner, .. } => vec![point, corner],
+        // Radial rows of sketch circular patterns (mitcad#2693).
+        MovedOut {
+            center,
+            a,
+            b,
+            ref middle,
+            ..
+        } => [center, a, b]
+            .into_iter()
+            .chain(middle.iter().copied())
+            .collect(),
+        TurnedVector { a0, a, b0, b, .. } => vec![a0, a, b0, b],
         _ => Vec::new(),
     }
 }
@@ -1075,9 +1087,36 @@ impl System {
                     return Err(Error::InvalidValue("the move must be finite"));
                 }
             }
-            Rotated { angle, .. } | TurnedDirection { angle, .. } => {
+            Rotated { angle, .. } | TurnedDirection { angle, .. } | TurnedVector { angle, .. } => {
                 if !angle.is_finite() {
                     return Err(Error::InvalidValue("the angle must be finite"));
+                }
+            }
+            // Radial rows of sketch circular patterns (mitcad#2693).
+            MovedOut {
+                center,
+                angle,
+                distance,
+                middle,
+                ..
+            } => {
+                if !(angle.is_finite() && distance.is_finite()) {
+                    return Err(Error::InvalidValue(
+                        "the angle and the distance must be finite",
+                    ));
+                }
+                if middle.is_empty() {
+                    return Err(Error::InvalidValue("a move outward needs points"));
+                }
+                let mut sum = V2::new(0.0, 0.0);
+                for p in &middle {
+                    sum = sum.add(self.xy(p.index()));
+                }
+                let mean = sum.mulf(1.0 / middle.len() as f64);
+                if mean.sub(self.xy(center.index())).norm() <= 1e-9 {
+                    return Err(Error::InvalidValue(
+                        "the middle of the points is at the centre: no direction outward",
+                    ));
                 }
             }
             EqualSize(a, b) => {

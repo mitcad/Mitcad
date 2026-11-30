@@ -843,7 +843,11 @@ mod tests {
             let e = result.unwrap_err();
             assert!(e.message.contains("can hold"), "{e}");
         }
-        assert!(best.as_millis() < 10, "{best:?}");
+        mitcad_test_time::assert_within(
+            "the walk, the best of three",
+            best,
+            std::time::Duration::from_millis(10),
+        );
         assert!(most < 1 << 20, "{most} bytes");
 
         // A container of objects without bytes: refused by its count.

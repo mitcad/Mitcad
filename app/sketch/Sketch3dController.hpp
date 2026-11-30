@@ -9,7 +9,9 @@
 // Z axes, independent of the camera), a control-point spline's control
 // polygon and a fit-point spline's end tangent handles, the `In plane`
 // badges of the relations and dimensions kept in the sketch plane (one per
-// shape, beside it, mitcad#1592), the points On Sketch Plane keeps, and
+// shape, beside it, mitcad#1592), the points On Sketch Plane keeps, each
+// saved dimension's label with its value beside what it measures and the
+// guide of the axis button under the pointer (mitcad#2662), and
 // what is under the pointer (a reference curve with its source). Every
 // badge keeps inside the part of the view no panel covers. Camera orbit,
 // pan and zoom stay the view's: the overlay takes no mouse input.
@@ -194,6 +196,14 @@ public:
   // palette hover: <id>: <places>" ("none" when it ends).
   void setPaletteHover(const QString& id);
   const QString& paletteHover() const { return m_paletteHover; }
+  // The axis relation (Align X, Y, Z of the sketch, Align Design X, Y, Z)
+  // whose palette button is under the pointer (mitcad#2662): the view
+  // draws its direction through each selected line's middle (an arc's or
+  // circle's center) in that axis' color, named "Sketch X" or "Design
+  // X", until it is cleared (none). Logged "3D sketch axis guide:
+  // align_design_x" ("none"); where it is drawn is in logPlaces.
+  void setAxisGuide(std::optional<Relation3> relation);
+  std::optional<Relation3> axisGuide() const { return m_axisGuide; }
   // The overlay drawn again; the places of the points, curves, frame and
   // badges logged when they moved (also where the view never paints:
   // Windows session 0).
@@ -313,6 +323,14 @@ public:
   // changes the plane, Up switches to Normal." (translated); empty when
   // they have no keys.
   QString placementKeysHint() const;
+  // What Esc does next and how it leaves the tool, for the hint line
+  // (translated; mitcad#2721): in the order cancel() steps back (a pick,
+  // a chain or the points placed), then the tool ends and clicks select
+  // the sketch's geometry again. A field's own Esc comes first, said
+  // whenever the tool shows fields (the hint does not change with the
+  // keyboard focus, so that the fields below it do not move as one is
+  // clicked).
+  QString escHint() const;
   bool keepAxis() const { return m_keepAxis; }
   void setKeepAxis(bool keep);
   bool keepPlane() const { return m_keepPlane; }
@@ -600,6 +618,7 @@ private:
   QString m_hoverText;
   QString m_paletteHover;        // the palette's row under the pointer
   QJsonArray m_paletteHoverPlaces; // what the view paints for it
+  std::optional<Relation3> m_axisGuide; // an axis button under the pointer (mitcad#2662)
   QJsonArray m_snapPlaces;         // the snap's source the view paints (mitcad#1653)
   QString m_loggedStatus;
   QString m_loggedPlaces;

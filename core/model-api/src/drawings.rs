@@ -17,7 +17,7 @@
 //! commands turn them into the view's coordinates through its place,
 //! scale and breaks, so the application keeps no geometry of its own.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -327,6 +327,9 @@ pub(super) struct EditViewCommand {
     /// A Flat Pattern view's bend notes on or off (mitcad#2280).
     #[serde(default)]
     bend_notes: Option<bool>,
+    /// Hidden on the sheet, or shown again (mitcad#2620).
+    #[serde(default)]
+    hidden: Option<bool>,
 }
 
 named_enum! {
@@ -1439,7 +1442,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.center_marks.is_some()
                     || c.retrieved_dimensions.is_some()
                     || c.model_annotations.is_some()
-                    || c.explode.is_some();
+                    || c.explode.is_some()
+                    || c.hidden.is_some();
                 if other {
                     return Err(ApiError(
                         "a cut sheet's part is moved and turned only (place, move, rotation)"
@@ -1942,6 +1946,19 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if !trails.is_empty() {
                     projection = Arc::new(with_trails(&projection, &spec, &trails));
                 }
+                // Cosmetic weld beads' outlines (mitcad#2745), hidden where
+                // the parts hide them, before a detail's circle or a break
+                // cuts the lines.
+                let beads = super::drawing_weld_beads::placed_beads(self, &folded);
+                if !beads.is_empty() {
+                    projection = Arc::new(super::drawing_weld_beads::with_beads(
+                        self,
+                        &projection,
+                        &spec,
+                        &folded,
+                        &beads,
+                    ));
+                }
                 // A Flat Pattern's bend lines and their notes (mitcad#2280),
                 // cut by a detail's circle and breaks as its edges are.
                 let bend_notes = matches!(
@@ -2129,10 +2146,31 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 .iter()
                 .flat_map(|(id, gone)| gone.iter().map(move |g| format!("view {id}: {g}"))),
         );
-        // The sections' lines and the details' circles.
+        // The views drawn: a hidden one (mitcad#2620) is worked out, so
+        // that the views from it follow it, but not drawn; `drawn_at`
+        // maps an index into `evaluated.views` to its index among those
+        // drawn.
+        let mut drawn_at: Vec<Option<usize>> = vec![None; evaluated.views.len()];
+        {
+            let hidden_index: BTreeSet<usize> = sheet
+                .views
+                .iter()
+                .filter(|v| v.hidden)
+                .filter_map(|v| evaluated.index_of.get(&v.id).copied())
+                .collect();
+            let mut next = 0;
+            for (i, at) in drawn_at.iter_mut().enumerate() {
+                if !hidden_index.contains(&i) {
+                    *at = Some(next);
+                    next += 1;
+                }
+            }
+        }
+        // The sections' lines and the details' circles: each drawn on its
+        // parent while both are shown.
         let mut sections = Vec::new();
         let mut details = Vec::new();
-        for view in &sheet.views {
+        for view in sheet.views.iter().filter(|v| !v.hidden) {
             match &view.kind {
                 ViewKind::Section {
                     parent,
@@ -2149,8 +2187,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         bound: None,
                     };
                     let on = match parent {
-                        Some(p) => evaluated.index_of.get(p).copied(),
-                        None => compose::edge_on_view(&evaluated.views, &plane),
+                        Some(p) => evaluated.index_of.get(p).and_then(|i| drawn_at[*i]),
+                        // The first view drawn that sees it edge on.
+                        None => evaluated.views.iter().enumerate().find_map(|(i, v)| {
+                            compose::edge_on_view(std::slice::from_ref(v), &plane).and(drawn_at[i])
+                        }),
                     };
                     if let Some(on) = on {
                         sections.push(SectionMark {
@@ -2175,9 +2216,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     radius,
                     letter,
                 } => {
-                    if let Some(on) = evaluated.index_of.get(parent) {
+                    if let Some(on) = evaluated.index_of.get(parent).and_then(|i| drawn_at[*i]) {
                         details.push(DetailMark {
-                            on: *on,
+                            on,
                             center: *center,
                             radius: *radius,
                             letter: letter.clone(),
@@ -2290,8 +2331,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         }
         phases.mark("title");
         let title_fields = super::drawing_templates::title_fields(&info);
+        // The views drawn, with the holes they tag.
+        let drawn_views = evaluated
+            .views
+            .iter()
+            .zip(&drawn_at)
+            .filter(|(_, at)| at.is_some())
+            .map(|(v, _)| v.clone())
+            .collect();
         let content = SheetContent {
-            views: evaluated.views.clone(),
+            views: drawn_views,
             sections,
             details,
             holes,
@@ -2340,6 +2389,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         "name": s.name,
                         "size": s.size.name(),
                         "views": s.views.len(),
+                        // What the sheet holds, for the Drawings card's
+                        // rows under it (mitcad#2620): whether its frame
+                        // and its title block are drawn, and its views
+                        // with their annotations.
+                        "frame": s.template.as_ref().is_none_or(|t| t.show_frame),
+                        "title_block": s.template.as_ref().is_none_or(|t| t.show_title_block),
+                        "contents": s.views.iter().map(|v| sheet_view_row(s, v)).collect::<Vec<_>>(),
                     })).collect(),
                 };
                 json!({
@@ -2420,19 +2476,29 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     if let Some(views) = value["views"].as_array_mut() {
                         for view in views {
                             let id = view["id"].as_u64().unwrap_or(0) as u32;
+                            // A hidden view (mitcad#2620) has no box on
+                            // the sheet: nothing of it is drawn or picked.
+                            let hidden = sheet.view(id).is_some_and(|v| v.hidden);
                             if let Some(e) = evaluated.errors.get(&id) {
                                 // A view that cannot be drawn keeps a box
                                 // at its place, to be picked and deleted.
                                 view["error"] = json!(e);
                                 view["broken"] = json!(true);
-                                let p = sheet.view(id).map_or([0.0, 0.0], |v| v.place);
-                                let h = BROKEN_BOX / 2.0;
-                                view["box"] = json!([[p[0] - h, p[1] - h], [p[0] + h, p[1] + h]]);
+                                if !hidden {
+                                    let p = sheet.view(id).map_or([0.0, 0.0], |v| v.place);
+                                    let h = BROKEN_BOX / 2.0;
+                                    view["box"] =
+                                        json!([[p[0] - h, p[1] - h], [p[0] + h, p[1] + h]]);
+                                }
                             }
                             // What of its chosen bodies is gone
                             // (mitcad#1293).
                             if let Some(gone) = evaluated.missing.get(&id) {
                                 view["warnings"] = json!(gone);
+                            }
+                            if hidden {
+                                view["box"] = Value::Null;
+                                continue;
                             }
                             if let Some(i) = evaluated.index_of.get(&id) {
                                 let b = evaluated.views[*i].sheet_box();
@@ -2854,6 +2920,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             sketch: Vec::new(),
             lines: Vec::new(),
             explode: drawing_explode(self, c.explode.as_deref(), old.component)?,
+            hidden: false,
         });
         changed.check().map_err(ApiError)?;
         phases.mark("define");
@@ -3153,6 +3220,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             if let Some(on) = c.model_annotations {
                 view.model_annotations = on;
             }
+            // Hidden on the sheet, or shown again (mitcad#2620).
+            if let Some(hidden) = c.hidden {
+                view.hidden = hidden;
+            }
             // Its explode view (mitcad#2113), or assembled again.
             if let Some(explode) = explode {
                 view.explode = explode;
@@ -3324,7 +3395,23 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             sheet.views[i].scale = Some(s);
             align(sheet);
         }
-        let label = if moved
+        // Hidden or shown again, nothing else changed (mitcad#2620).
+        let only_hidden = c.hidden.is_some() && {
+            let mut back = changed.clone();
+            let was = old.sheets[si].view(id).is_some_and(|v| v.hidden);
+            if let Some(v) = back.sheets[si].views.iter_mut().find(|v| v.id == id) {
+                v.hidden = was;
+            }
+            back == old
+        };
+        let label = if only_hidden {
+            let verb = if c.hidden == Some(true) {
+                "Hide"
+            } else {
+                "Show"
+            };
+            format!("{verb} view {id} of {}", old.name)
+        } else if moved
             && c.scale.is_none()
             && c.style.is_none()
             && c.label.is_none()
@@ -3364,6 +3451,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 let mut a = a.clone();
                 a.place = b.place;
                 a.label_offset = b.label_offset;
+                // Hidden or shown again: its projection is as it was.
+                a.hidden = b.hidden;
                 a == *b
             });
         if !moved_only {
@@ -3614,6 +3703,26 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
 }
 
 /// A view's definition and what follows from it, for the `drawing` query.
+/// A view as the `drawings` query lists it under its sheet (mitcad#2620):
+/// its id, type, parent, letter, label and whether it is hidden, with its
+/// annotations (`annotation`, `type`, `hidden`) in the order they were
+/// added. Worked out from the definition alone: nothing is projected.
+fn sheet_view_row(sheet: &DrawingSheet, view: &DrawingView) -> Value {
+    json!({
+        "view": view.id,
+        "type": view.kind.key(),
+        "parent": view.kind.parent(),
+        "letter": view.kind.letter(),
+        "label": sheet.label(view.id),
+        "hidden": view.hidden,
+        "annotations": view
+            .annotations
+            .iter()
+            .map(|a| json!({"annotation": a.id, "type": a.kind.key(), "hidden": a.hidden}))
+            .collect::<Vec<_>>(),
+    })
+}
+
 fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
     let mut value = json!({
         "id": view.id,
@@ -3653,6 +3762,8 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         // The explode view it shows, its base view's (mitcad#2113); null:
         // assembled.
         "explode": sheet.explode(view.id),
+        // Hidden on the sheet (mitcad#2620): listed, not drawn.
+        "hidden": view.hidden,
     });
     match &view.kind {
         ViewKind::Base { direction } => {

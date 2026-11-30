@@ -11,6 +11,7 @@
 #include <map>
 #include <new>
 #include <optional>
+#include <set>
 #include <string>
 #include <stdexcept>
 #include <utility>
@@ -3297,6 +3298,34 @@ ShapePtr fused(const std::vector<ShapePtr>& parts, const char* what, bool merge,
 }
 
 ShapePtr finished(const Shape& shape, const char* what) {
+  // No name held by two faces (finish() would number nothing), no open
+  // edge names or merge mark (the namer's shape has none): the shape as it
+  // is, checked, without working out its edge and vertex names again
+  // (mitcad#2719: a third of an extrusion's preview of detailed profiles).
+  if (!shape.has_open_edge_names() && !shape.unified()) {
+    std::set<std::string> held;
+    bool shared = false;
+    for (int i = 0; i < shape.face_count() && !shared; ++i) {
+      for (const std::string& name : shape.face_names(i)) {
+        if (!held.insert(name).second) {
+          shared = true;
+          break;
+        }
+      }
+    }
+    if (!shared) {
+      require_valid(shape.occt(), what);
+      std::vector<Shape::NamedFace> faces;
+      for (int i = 0; i < shape.face_count(); ++i) {
+        if (!shape.face_names(i).empty()) {
+          faces.push_back({shape.face(i), shape.face_names(i)});
+        }
+      }
+      auto same = std::make_shared<Shape>(shape.occt(), faces, shape.derived_names());
+      same->set_checked_valid(true);
+      return same;
+    }
+  }
   FaceNamer namer(shape.occt());
   for (int i = 0; i < shape.face_count(); ++i) {
     for (const std::string& name : shape.face_names(i)) {

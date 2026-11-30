@@ -7,7 +7,7 @@
 # preferences show the full language choice and its wrapped note.
 expect-ever '^Language: xx [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels '[Štárt ··]' '[Šólíd ··]' '[Šúrfáçé ··]' '[Šhéét Pártš ···]' '[Búíld ··]' '[3D Príñt ··]' '[Lášér ··]' '[ÇÑÇ ··]' '[Máñágé ··]'
+expect-ribbon-labels '[Štárt ··]' '[Šólíd ··]' '[Šúrfáçé ··]' '[Šhéét Pártš ···]' '[Åššémblý ··]' '[Búíld ··]' '[3D Príñt ··]' '[Lášér ··]' '[ÇÑÇ ··]' '[Máñágé ··]'
 command tools.search
 focus-widget commandSearchInput
 type fit

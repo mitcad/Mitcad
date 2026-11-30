@@ -3,7 +3,7 @@
 # command name, and the language's name in the preferences.
 expect-ever '^Language: it [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Inizio Solido Superficie Lastre Costruisci 'Stampa 3D' Laser CNC Gestisci
+expect-ribbon-labels Inizio Solido Superficie Lastre Assieme Costruisci 'Stampa 3D' Laser CNC Gestisci
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error un.operazione non esiste$' 10

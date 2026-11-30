@@ -157,6 +157,34 @@ QString number(double value, double millimetres) {
   return QString::number(std::abs(v) < 5e-7 ? 0.0 : v, 'f', 2);
 }
 
+// The axis an alignment keeps, in words (mitcad#2662): "the sketch's X
+// axis" for `align` and `normal_align`; for `align_along` and
+// `normal_along` the design's axis it is along (either way), else "a
+// direction" (a rotated plane's axis). Empty for another item.
+QString alignmentWords(const Sketch3dModel& model, const Sketch3dItem& item) {
+  if (item.dimension) {
+    return QString();
+  }
+  static const char* const names[] = {"X", "Y", "Z"};
+  if (item.type == QStringLiteral("align") || item.type == QStringLiteral("normal_align")) {
+    const QString axis = item.json.value(QStringLiteral("axis")).toString().toUpper();
+    return axis.isEmpty() ? QString() : Text::tr("the sketch's %1 axis").arg(axis);
+  }
+  if (item.type != QStringLiteral("align_along") && item.type != QStringLiteral("normal_along")) {
+    return QString();
+  }
+  const QJsonArray d = item.json.value(QStringLiteral("direction")).toArray();
+  if (d.size() >= 3) {
+    const Xyz direction{d.at(0).toDouble(), d.at(1).toDouble(), d.at(2).toDouble()};
+    for (std::size_t i = 0; i < 3; ++i) {
+      if (std::abs(std::abs(dot(direction, model.designAxes[i])) - 1.0) <= 1e-6) {
+        return Text::tr("the design's %1 axis").arg(QString::fromLatin1(names[i]));
+      }
+    }
+  }
+  return Text::tr("a direction");
+}
+
 } // namespace
 
 std::vector<Relation3> allRelations() {
@@ -165,7 +193,8 @@ std::vector<Relation3> allRelations() {
           Relation3::AlignY,     Relation3::AlignZ,       Relation3::OnSketchPlane, Relation3::ReleaseFromPlane,
           Relation3::ReleasePlane, Relation3::Detach,      Relation3::Parallel,    Relation3::Perpendicular,
           Relation3::Angle,        Relation3::Symmetric,   Relation3::Concentric,  Relation3::SameCenter,
-          Relation3::Curvature,    Relation3::OnPlane};
+          Relation3::Curvature,    Relation3::OnPlane,     Relation3::DesignX,     Relation3::DesignY,
+          Relation3::DesignZ};
 }
 
 std::vector<Dimension3> allDimensions() {
@@ -222,6 +251,12 @@ QString relationName(Relation3 relation) {
     return Text::tr("Curvature");
   case Relation3::OnPlane:
     return Text::tr("On Plane");
+  case Relation3::DesignX:
+    return Text::tr("Align Design X");
+  case Relation3::DesignY:
+    return Text::tr("Align Design Y");
+  case Relation3::DesignZ:
+    return Text::tr("Align Design Z");
   }
   return QString();
 }
@@ -272,8 +307,57 @@ QString relationKey(Relation3 relation) {
     return QStringLiteral("curvature");
   case Relation3::OnPlane:
     return QStringLiteral("on_plane");
+  case Relation3::DesignX:
+    return QStringLiteral("align_design_x");
+  case Relation3::DesignY:
+    return QStringLiteral("align_design_y");
+  case Relation3::DesignZ:
+    return QStringLiteral("align_design_z");
   }
   return QString();
+}
+
+bool isAxisRelation(Relation3 relation) { return relationAxis(relation) >= 0; }
+
+bool isDesignAxis(Relation3 relation) {
+  return relation == Relation3::DesignX || relation == Relation3::DesignY || relation == Relation3::DesignZ;
+}
+
+int relationAxis(Relation3 relation) {
+  switch (relation) {
+  case Relation3::AlignX:
+  case Relation3::DesignX:
+    return 0;
+  case Relation3::AlignY:
+  case Relation3::DesignY:
+    return 1;
+  case Relation3::AlignZ:
+  case Relation3::DesignZ:
+    return 2;
+  default:
+    return -1;
+  }
+}
+
+std::optional<Xyz> axisDirection(const Sketch3dModel& model, Relation3 relation) {
+  const int axis = relationAxis(relation);
+  if (axis < 0) {
+    return std::nullopt;
+  }
+  if (!isDesignAxis(relation)) {
+    Xyz own{0.0, 0.0, 0.0};
+    own[static_cast<std::size_t>(axis)] = 1.0;
+    return own;
+  }
+  return unit(model.designAxes[static_cast<std::size_t>(axis)]);
+}
+
+QString axisFrameWords(Relation3 relation) {
+  const QString axis = relationAxis(relation) == 0   ? QStringLiteral("X")
+                       : relationAxis(relation) == 1 ? QStringLiteral("Y")
+                                                     : QStringLiteral("Z");
+  return isDesignAxis(relation) ? Text::tr("the design's %1 axis").arg(axis)
+                                : Text::tr("the sketch's %1 axis").arg(axis);
 }
 
 QString dimensionName(Dimension3 dimension) {
@@ -443,12 +527,27 @@ EditCommand relationCommand(const Sketch3dModel& model, const QString& sketch, R
   }
   case Relation3::AlignX:
   case Relation3::AlignY:
-  case Relation3::AlignZ: {
-    const int axis = relation == Relation3::AlignX ? 0 : relation == Relation3::AlignY ? 1 : 2;
+  case Relation3::AlignZ:
+  case Relation3::DesignX:
+  case Relation3::DesignY:
+  case Relation3::DesignZ: {
+    const std::optional<Xyz> direction = axisDirection(model, relation);
+    if (!direction) {
+      return refused(Text::tr("The design's axis is not known in this sketch."));
+    }
+    // A design axis that is one of the sketch's own (either way) is that
+    // axis' `align`; another is stored as its direction (mitcad#2662).
+    int axis = -1;
+    for (int k = 0; k < 3; ++k) {
+      if (std::abs(std::abs((*direction)[static_cast<std::size_t>(k)]) - 1.0) <= 1e-9) {
+        axis = k;
+      }
+    }
+    const Xyz along = axis >= 0 ? axisVector(static_cast<Axis3>(axis)) : *direction;
     EditCommand out;
     for (const Sketch3dCurve* curve : curves) {
       const QJsonObject geometry = curve->json.value(QStringLiteral("geometry")).toObject();
-      double along = 0.0;
+      double sense = 0.0;
       QJsonObject constraint;
       if (isLine(curve)) {
         const Sketch3dPoint* a = model.point(curve->json.value(QStringLiteral("start")).toString());
@@ -456,17 +555,28 @@ EditCommand relationCommand(const Sketch3dModel& model, const QString& sketch, R
         if (a == nullptr || b == nullptr) {
           continue;
         }
-        along = b->at[static_cast<std::size_t>(axis)] - a->at[static_cast<std::size_t>(axis)];
-        constraint = {{QStringLiteral("type"), QStringLiteral("align")}, {QStringLiteral("line"), curve->id}};
+        sense = dot(sub(b->at, a->at), along);
+        constraint = {{QStringLiteral("type"), QString::fromLatin1(axis >= 0 ? "align" : "align_along")},
+                      {QStringLiteral("line"), curve->id}};
       } else if (isRound(curve) && !curve->planeBound) {
         const QJsonArray n = geometry.value(QStringLiteral("normal")).toArray();
-        along = n.size() >= 3 ? n.at(axis).toDouble() : 0.0;
-        constraint = {{QStringLiteral("type"), QStringLiteral("normal_align")}, {QStringLiteral("curve"), curve->id}};
+        sense = n.size() >= 3 ? dot(Xyz{n.at(0).toDouble(), n.at(1).toDouble(), n.at(2).toDouble()}, along) : 0.0;
+        constraint = {{QStringLiteral("type"), QString::fromLatin1(axis >= 0 ? "normal_align" : "normal_along")},
+                      {QStringLiteral("curve"), curve->id}};
       } else {
         continue;
       }
-      constraint.insert(QStringLiteral("axis"), axisName(axis));
-      constraint.insert(QStringLiteral("sense"), along < 0.0 ? QStringLiteral("negative") : QStringLiteral("positive"));
+      const bool normalAlong = constraint.value(QStringLiteral("type")).toString() == QStringLiteral("normal_along");
+      if (axis >= 0) {
+        constraint.insert(QStringLiteral("axis"), axisName(axis));
+      } else {
+        constraint.insert(QStringLiteral("direction"), xyzJson(along));
+      }
+      // A normal along a direction holds it either way: it has no sense.
+      if (!normalAlong) {
+        constraint.insert(QStringLiteral("sense"),
+                          sense < 0.0 ? QStringLiteral("negative") : QStringLiteral("positive"));
+      }
       out.commands.append(constraintCommand(sketch, constraint));
     }
     if (out.commands.isEmpty()) {
@@ -941,6 +1051,10 @@ QString itemWords(const Sketch3dModel& model, const Sketch3dItem& item, const QS
     const QString on = entityNames(model, item.entities);
     text = on.isEmpty() ? name : Text::tr("%1 on %2").arg(name, on);
   }
+  // Which frame's axis an alignment keeps (mitcad#2662).
+  if (const QString along = alignmentWords(model, item); !along.isEmpty()) {
+    text = Text::tr("%1, along %2").arg(text, along);
+  }
   QStringList state;
   if (item.dimension) {
     const QJsonValue measured = item.json.value(QStringLiteral("measured"));
@@ -986,6 +1100,92 @@ QString itemValueText(const Sketch3dItem& item, double millimetres) {
 
 QString itemParameter(const Sketch3dItem& item) {
   return item.dimension && !item.driven ? item.json.value(QStringLiteral("value")).toString() : QString();
+}
+
+std::vector<AxisGuide> axisGuides(const Sketch3dModel& model, Relation3 relation, const EditSelection& selection) {
+  std::vector<AxisGuide> out;
+  const std::optional<Xyz> direction = axisDirection(model, relation);
+  if (!direction) {
+    return out;
+  }
+  for (const Sketch3dCurve* curve : curvesOf(model, selection)) {
+    AxisGuide guide;
+    guide.curve = curve->id;
+    guide.along = *direction;
+    if (isLine(curve)) {
+      const Sketch3dPoint* a = model.point(curve->json.value(QStringLiteral("start")).toString());
+      const Sketch3dPoint* b = model.point(curve->json.value(QStringLiteral("end")).toString());
+      if (a == nullptr || b == nullptr) {
+        continue;
+      }
+      guide.through = scaled(add(a->at, b->at), 0.5);
+    } else if (isRound(curve) && !curve->planeBound) {
+      const Sketch3dPoint* center = model.point(curve->json.value(QStringLiteral("center")).toString());
+      if (center == nullptr) {
+        continue;
+      }
+      guide.through = center->at;
+    } else {
+      continue; // an alignment does not take it
+    }
+    out.push_back(guide);
+  }
+  return out;
+}
+
+std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QString& unit, double millimetres) {
+  std::vector<DimensionLabel> out;
+  const auto pointAt = [&model](const QString& id) -> std::optional<Xyz> {
+    const Sketch3dPoint* p = model.point(id);
+    return p != nullptr ? std::optional<Xyz>(p->at) : std::nullopt;
+  };
+  for (const Sketch3dItem& item : model.items) {
+    if (!item.dimension) {
+      continue;
+    }
+    const QJsonValue measured = item.json.value(QStringLiteral("measured"));
+    if (!measured.isDouble()) {
+      continue; // not solved: the palette shows no value either
+    }
+    // Where it is: the middle of its points and of its curves' middles.
+    Xyz sum{0.0, 0.0, 0.0};
+    int count = 0;
+    for (const QString& entity : item.entities) {
+      if (const Sketch3dPoint* point = model.point(entity)) {
+        sum = add(sum, point->at);
+        ++count;
+      } else if (const Sketch3dCurve* curve = model.curve(entity)) {
+        const QJsonObject geometry = curve->json.value(QStringLiteral("geometry")).toObject();
+        const std::vector<Xyz> samples = curveSamples(*curve, geometry, pointAt);
+        if (samples.size() == 2) {
+          sum = add(sum, scaled(add(samples.front(), samples.back()), 0.5));
+          ++count;
+        } else if (!samples.empty()) {
+          sum = add(sum, samples.at(samples.size() / 2));
+          ++count;
+        }
+      }
+    }
+    if (count == 0) {
+      continue;
+    }
+    QString name = entityName(model, item.id);
+    if (item.type == QStringLiteral("offset")) {
+      name = Text::tr("%1, Delta %2").arg(name, item.json.value(QStringLiteral("axis")).toString().toUpper());
+    }
+    QString value = isAngle(item) ? Text::tr("%1°").arg(degrees(measured.toDouble()))
+                                  : Text::tr("%1 %2").arg(number(measured.toDouble(), millimetres), unit);
+    if (item.driven) {
+      value = Text::tr("(%1)").arg(value);
+    }
+    DimensionLabel label;
+    label.id = item.id;
+    label.text = Text::tr("%1: %2").arg(name, value);
+    label.at = scaled(sum, 1.0 / count);
+    label.driven = item.driven;
+    out.push_back(label);
+  }
+  return out;
 }
 
 QString referenceText(const Sketch3dReference& reference) {

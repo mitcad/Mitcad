@@ -17,8 +17,8 @@
 //!   them exists in the target design, else the value. A text that follows
 //!   a text parameter (mitcad#664) keeps it the same way.
 //! - Projected and intersected geometry becomes ordinary geometry: free,
-//!   not reference geometry and following nothing (as Convert to Sketch
-//!   Geometry makes it, mitcad#257). Patterns and offsets are pasted as the
+//!   not reference geometry and following nothing (as Convert to Unlinked
+//!   Sketch Geometry makes it, mitcad#257). Patterns and offsets are pasted as the
 //!   geometry they made.
 //! - [`SketchEdit::paste`] adds a fragment moved by an offset, with new ids;
 //!   the base point ([`Fragment::base`]) is the first selected item's first

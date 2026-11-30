@@ -3,7 +3,9 @@
 // (mitcad#1594): clear of the curves, so that a symbol never covers a curve
 // and takes its clicks. Two close parallel lines (a parallel's second
 // symbol beside the lower line covered the upper one), a line through a
-// row, a dimension's text over it, and no side clear near it.
+// row, a dimension's text over it, and no side clear near it. Crowded
+// and diagonal rows must keep their individual symbols separate
+// (mitcad#2775).
 #include "UnitTests.hpp"
 #include "sketch/GlyphRows.hpp"
 
@@ -38,6 +40,8 @@ constexpr double kBeside = 14.0;
 QRectF symbolAt(const QPointF& center) {
   return QRectF(center.x() - kSize / 2, center.y() - kSize / 2, kSize, kSize);
 }
+
+QRectF pickBounds(const QRectF& symbol) { return symbol.adjusted(-1.0, -1.0, 1.0, 1.0); }
 
 std::vector<QPointF> line(const QPointF& a, const QPointF& b) { return {a, b}; }
 
@@ -140,6 +144,39 @@ void blockedTests() {
   CHECK(same(up.y(), -19.5));
 }
 
+void crowdedRowsTest() {
+  const QPointF normal(0.0, -1.0);
+  const QRectF row = symbolAt(QPointF(12.0, -12.0));
+  const std::vector<QRectF> texts{QRectF(-6.0, -85.0, 36.0, 18.0)};
+  std::vector<QRectF> placed;
+  for (double y : {-60.0, -44.0, -28.0, -12.0, 4.0, 20.0, 36.0}) {
+    placed.push_back(symbolAt(QPointF(12.0, y)));
+  }
+  CHECK(!clearDistance(row, normal, placed, {}, kGlyphMoveLimit).has_value());
+  CHECK(!clearDistance(row, -normal, placed, {}, kGlyphMoveLimit).has_value());
+
+  const std::vector<QPointF> own{QPointF(0.0, 0.0)};
+  for (int i = 0; i < 3; ++i) {
+    const QRectF at = row.translated(glyphRowOffset(row, normal, texts, placed, {}, own));
+    CHECK(!at.intersects(texts.front()));
+    for (const QRectF& previous : placed) {
+      CHECK(!pickBounds(at).intersects(pickBounds(previous)));
+    }
+    CHECK(!rectTouches(at, own));
+    placed.push_back(at);
+  }
+}
+
+void slantedRowTest() {
+  const double diagonal = std::sqrt(0.5);
+  for (const QPointF& along : {QPointF(1.0, 0.0), QPointF(0.0, 1.0), QPointF(diagonal, diagonal),
+                               QPointF(diagonal, -diagonal), QPointF(0.8, 0.6)}) {
+    const QRectF first = symbolAt(QPointF());
+    const QRectF second = symbolAt(along * glyphRowStep(along));
+    CHECK(!pickBounds(first).intersects(pickBounds(second)));
+  }
+}
+
 } // namespace
 
 int sketchGlyphRowsTests() {
@@ -149,6 +186,8 @@ int sketchGlyphRowsTests() {
   throughTests();
   textTests();
   blockedTests();
+  crowdedRowsTest();
+  slantedRowTest();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchGlyphRowsTests);

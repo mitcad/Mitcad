@@ -645,6 +645,45 @@ double json_number(const std::string& text, const std::string& key, std::size_t 
   return at == std::string::npos ? -1.0 : std::atof(text.c_str() + at + key.size() + 3);
 }
 
+// The chosen assembly's file can open while its definitions cannot. Its
+// placeholder survives the refusal and accepts a valid assembly on retry.
+void test_iam_placement_and_locate(const fs::path& dir) {
+  const fs::path project = dir / "iam-placements";
+  mitcad::bridge::ipt_write_test_assembly(project.string());
+
+  auto copies_only = mitcad::new_document();
+  const std::string copies_report(
+      copies_only->import_iam((project / "copies-only.iam").string(), R"({"history":true,"text":true})"));
+  CHECK(contains(copies_report, "0 replayed, 0 as their stored bodies, 1 as transformed body copies"));
+  CHECK(contains(copies_report, "transformed body copies: the placements mirror or scale the part"));
+  CHECK(!contains(copies_report, "hidden by the file"));
+
+  for (const char* assembly : {"copies-first.iam", "mirrored.iam"}) {
+    auto mixed = mitcad::new_document();
+    const std::string mixed_report(
+        mixed->import_iam((project / assembly).string(), R"({"history":true,"text":true})"));
+    CHECK(contains(mixed_report, "parts with their design history: 1 replayed"));
+    CHECK(contains(mixed_report, "replayed: 2 items"));
+    CHECK(!contains(mixed_report, "as transformed body copies"));
+    CHECK(contains(mixed_report, "1 hidden by the file"));
+  }
+
+  auto located = mitcad::new_document();
+  located->import_iam((project / "locate.iam").string(), "{}");
+  const std::string before(located->to_json());
+  CHECK(contains(before, "absent.iam"));
+  const std::string locate = R"({"cmd":"locate_missing_file","saved":"absent.iam","path":)";
+  CHECK(throws_with([&] { located->command(locate + json_path(project / "broken.iam") + "}"); },
+                    "the chosen assembly's occurrences cannot be read"));
+  CHECK(std::string(located->to_json()) == before);
+  const std::string filled = run(*located, locate + json_path(project / "sub" / "sub.iam") + "}");
+  CHECK(contains(filled, R"("kind":"assembly")"));
+  CHECK(contains(filled, R"("placed":2)"));
+  CHECK(!contains(std::string(located->to_json()), "absent.iam"));
+  run(*located, R"({"cmd":"undo"})");
+  CHECK(contains(std::string(located->to_json()), "absent.iam"));
+}
+
 // 3MF for slicers (mitcad#13): the block and a cylinder as the parts of one
 // object; each body's mesh closed by the kernel and within the
 // refinement's deviation (times the area) of the body's volume.
@@ -865,6 +904,35 @@ std::vector<ReadMesh> read_3mf_meshes(const fs::path& path) {
     meshes.push_back(std::move(mesh));
   }
   return meshes;
+}
+
+void test_3mf_color_round_trip(const fs::path& dir) {
+  auto design = mitcad::new_document();
+  run(*design, R"({"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[0,0],
+                  "length":10,"width":10,"height":10,"operation":"new_body"}})");
+  run(*design, R"({"cmd":"create_appearance","id":"red","name":"Red","base_color":[1,0,0]})");
+  run(*design, R"({"cmd":"create_appearance","id":"blue","name":"Blue","base_color":[0,0,1]})");
+  run(*design, R"({"cmd":"set_face_appearance","uid":"F1.b0","faces":["F1:top"],"appearance":"red"})");
+  run(*design, R"({"cmd":"set_face_appearance","uid":"F1.b0","faces":["F1:bottom"],"appearance":"blue"})");
+
+  const fs::path file = dir / "colored.3mf";
+  run(*design, R"({"cmd":"export","path":)" + json_path(file) + "}");
+  auto imported = mitcad::new_document();
+  run(*imported, R"({"cmd":"import_file","path":)" + json_path(file) + "}");
+  const std::string report(imported->query(R"({"query":"bodies","properties":true})"));
+  CHECK(contains(report, R"("kind":"mesh")"));
+  const auto faces = json_strings(report, "face");
+  CHECK((faces == std::vector<std::string>{"F1:import(1)", "F1:import(2)"}));
+  const std::string saved(imported->to_json());
+  CHECK(contains(saved, "Imported color 255 0 0"));
+  CHECK(contains(saved, "Imported color 0 0 255"));
+
+  auto reopened = mitcad::load_document(saved);
+  run(*reopened, R"({"cmd":"recompute"})");
+  CHECK(json_strings(std::string(reopened->query(R"({"query":"bodies"})")), "face") == faces);
+  const fs::path exported = dir / "colored-reexport.3mf";
+  const std::string result = run(*reopened, R"({"cmd":"export","path":)" + json_path(exported) + "}");
+  CHECK(near(json_number(result, "volume"), 1000.0));
 }
 
 // Whether a mesh is closed: each edge used by two triangles, once in each
@@ -1415,10 +1483,12 @@ int main(int argc, char** argv) {
     test_base_features_from_shapes(dir);
     test_sketch_export(dir);
     test_3mf_export(dir);
+    test_3mf_color_round_trip(dir);
     test_usdz_export(dir);
     test_mesh_on_bed(dir);
     test_untriangulated_face_named(dir);
     test_ipt_import(dir);
+    test_iam_placement_and_locate(dir);
     test_rvt_import(dir);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "test_exchange: %s\n", e.what());

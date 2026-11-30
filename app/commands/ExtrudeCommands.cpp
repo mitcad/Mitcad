@@ -23,6 +23,14 @@
 #include "ExtrudeDragProxy.hpp"
 #include "ProfilePicks.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kExtrudeCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Full"),
+    QT_TRANSLATE_NOOP("Choice", "Angle"),
+    QT_TRANSLATE_NOOP("Choice", "To Object"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -1202,9 +1210,9 @@ CommandDef revolveCommand(const CommandContext& context) {
                    (item.kind == SelectKind::Face && isAxial(item));
           }),
       choiceInput(QStringLiteral("type"), QObject::tr("Extent"),
-                  {{QStringLiteral("full"), QObject::tr("Full")},
-                   {QStringLiteral("angle"), QObject::tr("Angle")},
-                   {QStringLiteral("to_object"), QObject::tr("To Object")}},
+                  {{QStringLiteral("full"), QStringLiteral("Full")},
+                   {QStringLiteral("angle"), QStringLiteral("Angle")},
+                   {QStringLiteral("to_object"), QStringLiteral("To Object")}},
                   QStringLiteral("full")),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withVisible(partial),

@@ -1034,10 +1034,12 @@ cache keeps what each import waits for and refuses the reference that
 would close the circle as one that refers back to a design being
 imported, as a document on the import's own stack is refused. The
 resulting design is the serial one: the test
-`cli.f3d_reported_package` imports the package with four threads and
-again with one and compares the designs (components, occurrences and
-their placements, features with their ids, names and light bulbs) and
-every document's outcome.
+`cli.import_f3d_references_threads` imports a synthetic package with four
+threads and again with one and compares the designs with `mitcad-cli diff`
+(components, occurrences and their placements, features with their ids,
+names and light bulbs); on the reported package the diagnosis script
+`tools/cli/f3d-reported-package-test.py --compare-serial` (run by hand,
+mitcad#2738) does the same and compares every document's outcome.
 
 On the package, in one run of the test (Linux, release build, a loaded
 machine): 325 s with four threads, 508 s with one (the serial import of

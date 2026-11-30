@@ -31,7 +31,7 @@ click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-expect-parameter-cell width 2 '^40 mm$' visible
+expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
 expect-dialog-gone '^Parameters$'
@@ -46,7 +46,7 @@ click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-expect-parameter-cell width 2 '^40 mm$' visible
+expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
 expect-dialog-gone '^Parameters$'
@@ -64,7 +64,7 @@ click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-expect-parameter-cell width 2 '^40 mm$' visible
+expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
 expect-dialog-gone '^Parameters$'
@@ -86,7 +86,7 @@ click-logged '^Navigation bar Edit Parameters at '
 wait-log '^Navigation bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-expect-parameter-cell width 2 '^40 mm$' visible
+expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
 wait-log '^Parameters closed: back to Sketch1$'
@@ -109,7 +109,7 @@ click-logged '^Drawing Edit Parameters at '
 wait-log '^Drawing bar: Edit Parameters$'
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-expect-parameter-cell width 2 '^40 mm$' visible
+expect-parameter-cell width 2 '^40$' visible
 button '^OK$'
 focus-main
 expect-dialog-gone '^Parameters$'

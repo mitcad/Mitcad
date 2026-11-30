@@ -3,7 +3,8 @@
 // "Shaft Spline"): Solid › Create › Machine Elements. A spline cut into a
 // shaft's cylindrical side or a bore's wall by its Standard (ISO 4156 and
 // DIN 5480 involute, ISO 14 straight-sided) and size, or in a bore by Mate
-// With, which takes the sizes of a shaft's spline. Picking the face fills
+// With, which takes the sizes of a shaft's spline (another component's
+// through the occurrence it was picked in, mitcad#2708). Picking the face fills
 // Teeth (and DIN 5480's Reference Diameter) from its diameter while they
 // are still the panel's own; values left at 0 are left out, so that the
 // model's defaults apply.
@@ -160,7 +161,7 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
           .withPlaces()
           .withOnPick(facePicked, false),
       selectionInput(QStringLiteral("mate"), QObject::tr("Mate With"), SelectKind::Face, 0, 1)
-          .withTooltip(QObject::tr("A face of a shaft's spline whose sizes the bore's spline takes"))
+          .withTooltip(QObject::tr("A face of a shaft's spline, in this component or another, whose sizes the bore's spline takes"))
           .withoutMeshes(),
       choiceInput(QStringLiteral("standard"), QObject::tr("Standard"), kStandards, kIso4156).withVisible(unmated),
       // The sizes are numbers, not words: options the panel shows as they
@@ -203,7 +204,7 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
   };
   def.enabled = [&context] { return hasBodies(context); };
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& context) {
     const SelectionItem& face = state.items(QStringLiteral("face")).first();
     const QJsonObject ref = face.reference().toObject();
     QJsonObject d{{QStringLiteral("type"), QStringLiteral("shaft_spline")},
@@ -231,6 +232,11 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Pick a face of the shaft's spline."), QStringLiteral("mate"));
       }
       d.insert(QStringLiteral("mate"), uid);
+      // Another component's spline, picked in its occurrence (mitcad#2708).
+      const QJsonObject link = occurrenceLinkOf(context, mate.first());
+      if (!link.isEmpty()) {
+        d.insert(QStringLiteral("mate_link"), link);
+      }
       return Built::of(d);
     }
     const QString standard = state.choice(QStringLiteral("standard"));
@@ -294,9 +300,14 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
       } catch (const std::exception&) {
         body = QJsonValue();
       }
-      const SelectionItem item =
+      SelectionItem item =
           itemOf(QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("face"), mate + QStringLiteral(":tip(1)")}},
                  context);
+      // In the occurrence its link names when it is another component's.
+      const QJsonObject link = feature.value(QStringLiteral("mate_link")).toObject();
+      if (link.contains(QStringLiteral("source"))) {
+        item.occurrence = link.value(QStringLiteral("source")).toString();
+      }
       if (item.isValid()) {
         state.setItems(QStringLiteral("mate"), {item});
       }

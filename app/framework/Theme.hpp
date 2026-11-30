@@ -221,6 +221,11 @@ enum class ColorRole {
   ThicknessMiddle,
   ThicknessHigh,
   ThicknessOver,
+  // The 1 px frame of a text field, a spin box and a text edit and the ring
+  // of a check box and a radio button under Qt's portable style
+  // (mitcad#2727, IconSizeStyle): at least 3:1 on the field's fill and the
+  // chrome's surfaces in both themes.
+  FieldBorder,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.
@@ -276,6 +281,11 @@ double contrastRatio(const QColor& a, const QColor& b);
 QColor errorColor(const QPalette& palette = QGuiApplication::palette());
 QColor warningColor(const QPalette& palette = QGuiApplication::palette());
 QColor accentColor(const QPalette& palette = QGuiApplication::palette());
+// Text on accentColor (mitcad#2727): the AccentText role (white on the light
+// theme's accent, near black on the dark theme's light one), not the
+// palette's HighlightedText, which the platform's palette keeps white; the
+// palette's under the 0.48 macOS presentation, whose accent is the system's.
+QColor accentTextColor(const QPalette& palette = QGuiApplication::palette());
 
 // The icons' action blue (mitcad#230): #5aa2ff on a dark palette, #1a6ee0
 // on a light one. The Docked chrome's one accent colour (mitcad#251), for

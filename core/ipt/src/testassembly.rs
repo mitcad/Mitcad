@@ -628,7 +628,33 @@ pub fn write_test_project(dir: &Path) -> std::io::Result<()> {
             LISTED_ID,
         ),
     )?;
-    Ok(())
+    write_placement_tests(dir)
+}
+
+/// Writes tests for the placed history of mirrored and scaled parts and
+/// locating an unreadable assembly. The broken file has an assembly's
+/// class id and a segment storage, but no definitions segment.
+fn write_placement_tests(dir: &Path) -> std::io::Result<()> {
+    let mut copies = mirrored_assembly();
+    copies.references.retain(|(id, _)| *id == 2);
+    copies.occurrences.retain(|item| item.reference == 2);
+    copies.occurrences.rotate_left(1);
+    copies.saved_path = r"C:\Elsewhere\Project\copies-first.iam".into();
+    std::fs::write(dir.join("copies-first.iam"), assembly_file(&copies))?;
+    copies.occurrences.pop();
+    copies.saved_path = r"C:\Elsewhere\Project\copies-only.iam".into();
+    std::fs::write(dir.join("copies-only.iam"), assembly_file(&copies))?;
+
+    let mut locate = top_assembly();
+    locate.saved_path = r"C:\Elsewhere\Project\locate.iam".into();
+    locate.references = vec![(3, r"C:\Elsewhere\Project\absent.iam".into())];
+    locate.occurrences.retain(|item| item.reference == 3);
+    std::fs::write(dir.join("locate.iam"), assembly_file(&locate))?;
+    let mut broken = Writer::new();
+    broken
+        .clsid("", guid_bytes(ASSEMBLY_CLSID).expect("class id"))
+        .stream("RSeStorage/Placeholder", &[0]);
+    std::fs::write(dir.join("broken.iam"), broken.finish())
 }
 
 /// The version id of the top assembly's part that is missing.

@@ -29,6 +29,8 @@ CamSimulateDialog::CamSimulateDialog(QWidget* parent) : QDialog(parent) {
   auto* layout = new QVBoxLayout(this);
   m_label = new QLabel;
   m_label->setObjectName(QStringLiteral("camSimulatePlace"));
+  m_label->setTextFormat(Qt::PlainText);
+  m_label->setWordWrap(true);
   layout->addWidget(m_label);
   auto* row = new QHBoxLayout;
   m_play = new QPushButton(tr("Play"));

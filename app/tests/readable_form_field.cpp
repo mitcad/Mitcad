@@ -16,6 +16,13 @@
 //   - The same with a larger font, with a long label, and with the mark
 //     hidden again (the field's minimum follows its buttons).
 //   - Wide: every row beside its label, the fields in one column.
+//   - Turn Roughing's Feed per Revolution at 0.3 mm and Limit from Z at
+//     -780 mm (mitcad#2759, GitHub mitcad/Mitcad#835): whole beside their
+//     labels with the caret anywhere; a signed value wider than the
+//     ordinary one (-1234.56 mm) under its label and whole, beside again
+//     when narrower; every such value of one digit repeated counted as
+//     itself (the widest value measured with the font's widest digit,
+//     mitcad#2835); a formula counted as the widest value; wide, beside.
 // On Qt's offscreen platform.
 #include "UnitTests.hpp"
 
@@ -28,6 +35,7 @@
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFont>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -258,11 +266,178 @@ void readableTests() {
   host.hide();
 }
 
+// The field's own text whole wherever the caret stands (mitcad#2759): at
+// its start, in its middle and at its end the text is not scrolled, and the
+// caret stays before the field's first button.
+void checkShownWhole(const QString& where, const Row& row) {
+  const QString value = row.edit->text();
+  const int length = static_cast<int>(value.size());
+  const int advance = row.edit->fontMetrics().horizontalAdvance(value);
+  const int start = caretX(row.edit, 0);
+  const int middle = caretX(row.edit, length / 2);
+  const int end = caretX(row.edit, length);
+  CHECK(end - start >= advance - 1 && middle >= start && middle <= end,
+        QStringLiteral("%1: %2 scrolls \"%3\" (caret %4, %5, %6, the text %7 wide)")
+            .arg(where, row.label->text(), value)
+            .arg(start)
+            .arg(middle)
+            .arg(end)
+            .arg(advance));
+  CHECK(end < firstButton(row.edit), QStringLiteral("%1: %2's caret after \"%3\" at %4, its first button at %5")
+                                         .arg(where, row.label->text(), value)
+                                         .arg(end)
+                                         .arg(firstButton(row.edit)));
+}
+
+// Turn Roughing's rows in the Floating card (mitcad#2759, GitHub
+// mitcad/Mitcad#835): Feed per Revolution at 0.3 mm and Limit from Z at
+// -780 mm, each with its step buttons and fx, in a form that wraps long
+// rows.
+//   - Both values are no wider than the ordinary value (000.00 mm) the
+//     shared rule keeps whole (mitcad#2688): at a width where each field
+//     has just that beside the longer label, both stay beside their labels
+//     and show whole with the caret anywhere, and while the other field has
+//     the keyboard.
+//   - A signed value wider than that (-1234.56 mm) counts instead: the
+//     limit goes under its label and shows whole; back at -780 mm it is
+//     beside its label again.
+//   - A text longer than the widest value (a formula) counts as the widest
+//     value: under its label, its minimum within the card.
+//   - Wide (the Docked panel dragged wider): both beside their labels with
+//     the wide value too.
+const QString kWidest = QStringLiteral("-0000.000 mm");
+
+void signedLimitTests() {
+  QWidget host;
+  auto* layout = new QFormLayout(&host);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+  layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+  layout->setHorizontalSpacing(kSpacing);
+  layout->setVerticalSpacing(8);
+  std::vector<Row> rows = {makeRow(*layout, QStringLiteral("Feed per Revolution"), QStringLiteral("0.3 mm"), false),
+                           makeRow(*layout, QStringLiteral("Limit from Z"), QStringLiteral("-780 mm"), false)};
+  for (const Row& row : rows) {
+    row.box->setReadable(row.edit, kSample, layout, kWidest);
+  }
+  const Row& feed = rows[0];
+  const Row& limit = rows[1];
+  host.resize(800, 600);
+  host.show();
+  QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+
+  // The reported values measure as the ordinary value: the shared rule
+  // already keeps them whole.
+  for (const Row& row : rows) {
+    CHECK(row.box->readableText() == kSample,
+          QStringLiteral("%1 at \"%2\" measured as \"%3\"").arg(row.label->text(), row.edit->text(), row.box->readableText()));
+  }
+
+  // Just the ordinary value's room beside the longer label.
+  const int labels = std::max(feed.label->sizeHint().width(), limit.label->sizeHint().width());
+  const int sampleRoom = std::max(ListLineLayout::readableWidth(feed.edit, kSample),
+                                  ListLineLayout::readableWidth(limit.edit, kSample));
+  const int narrow = labels + kSpacing + sampleRoom + 2;
+  const QString wide = QStringLiteral("-1234.56 mm");
+  const int wideRoom = ListLineLayout::readableWidth(limit.edit, wide);
+  CHECK(wideRoom > sampleRoom + 2, QStringLiteral("%1 needs %2, the sample %3").arg(wide).arg(wideRoom).arg(sampleRoom));
+  CHECK(narrow >= wideRoom + kSpacing,
+        QStringLiteral("narrow %1, %2 needs %3 under its label").arg(narrow).arg(wide).arg(wideRoom));
+  settle(host, narrow);
+  {
+    const QString where = QStringLiteral("0.3 mm and -780 mm at %1").arg(narrow);
+    checkRows(where, rows);
+    feed.edit->setText(QStringLiteral("0.3 mm"));
+    limit.edit->setText(QStringLiteral("-780 mm"));
+    settle(host, narrow);
+    for (const Row& row : rows) {
+      CHECK(sideBySide(row), QStringLiteral("%1: %2's field at %3, its label at %4")
+                                 .arg(where, row.label->text(), rectText(row.box), rectText(row.label)));
+      checkShownWhole(where, row);
+    }
+    // The keyboard in one field, then in the other.
+    feed.edit->setFocus();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    checkShownWhole(where + QStringLiteral(", the feed focused"), limit);
+    limit.edit->setFocus();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    checkShownWhole(where + QStringLiteral(", the limit focused"), feed);
+    checkShownWhole(where + QStringLiteral(", the limit focused"), limit);
+  }
+
+  // A signed value wider than the ordinary one: under the label, whole.
+  limit.edit->setText(wide);
+  settle(host, narrow);
+  {
+    const QString where = QStringLiteral("%1 at %2").arg(wide).arg(narrow);
+    CHECK(limit.box->readableText() == wide, QStringLiteral("%1: measured as \"%2\"").arg(where, limit.box->readableText()));
+    CHECK(limit.edit->width() >= wideRoom,
+          QStringLiteral("%1: the limit's field %2 wide, readable at %3").arg(where).arg(limit.edit->width()).arg(wideRoom));
+    CHECK(under(limit), QStringLiteral("%1: the limit's field at %2, its label at %3")
+                            .arg(where, rectText(limit.box), rectText(limit.label)));
+    CHECK(sideBySide(feed), QStringLiteral("%1: the feed's field at %2").arg(where, rectText(feed.box)));
+    checkShownWhole(where, limit);
+    checkShownWhole(where, feed);
+  }
+
+  // Every signed value of four digits and two decimals counts as itself,
+  // whichever digits it has: the widest text is measured with the font's
+  // widest digit (mitcad#2835: in a font whose digits differ in width,
+  // -1234.56 mm measured wider than -0000.000 mm).
+  {
+    const QFontMetrics metrics = limit.edit->fontMetrics();
+    const QString widest = limit.box->widestText();
+    CHECK(widest.size() == kWidest.size() && metrics.horizontalAdvance(widest) >= metrics.horizontalAdvance(kWidest),
+          QStringLiteral("the widest text \"%1\" for \"%2\"").arg(widest, kWidest));
+    for (char digit = '0'; digit <= '9'; ++digit) {
+      const QString value = QStringLiteral("-%1.%2 mm").arg(QString(4, QLatin1Char(digit)), QString(2, QLatin1Char(digit)));
+      limit.edit->setText(value);
+      CHECK(limit.box->readableText() == value || limit.box->readableText() == kSample,
+            QStringLiteral("%1: measured as \"%2\"").arg(value, limit.box->readableText()));
+    }
+    limit.edit->setText(wide);
+    settle(host, narrow);
+  }
+
+  // Back to -780 mm: beside its label again.
+  limit.edit->setText(QStringLiteral("-780 mm"));
+  settle(host, narrow);
+  CHECK(limit.box->readableText() == kSample, QStringLiteral("-780 mm again: measured as \"%1\"").arg(limit.box->readableText()));
+  CHECK(sideBySide(limit), QStringLiteral("-780 mm again: the limit's field at %1, its label at %2")
+                               .arg(rectText(limit.box), rectText(limit.label)));
+  checkShownWhole(QStringLiteral("-780 mm again"), limit);
+
+  // A formula longer than the widest value counts as the widest value.
+  limit.edit->setText(QStringLiteral("part_length - 2 * clearance - 12.5 mm"));
+  settle(host, narrow);
+  {
+    const QString where = QStringLiteral("a formula at %1").arg(narrow);
+    CHECK(limit.box->readableText() == limit.box->widestText(),
+          QStringLiteral("%1: measured as \"%2\"").arg(where, limit.box->readableText()));
+    CHECK(under(limit), QStringLiteral("%1: the limit's field at %2").arg(where, rectText(limit.box)));
+    CHECK(limit.box->minimumSizeHint().width() <= narrow,
+          QStringLiteral("%1: the limit needs %2").arg(where).arg(limit.box->minimumSizeHint().width()));
+    CHECK(host.minimumSizeHint().width() <= narrow,
+          QStringLiteral("%1: the form needs %2").arg(where).arg(host.minimumSizeHint().width()));
+  }
+
+  // Wide: both beside their labels with the wide value too.
+  limit.edit->setText(wide);
+  settle(host, 800);
+  for (const Row& row : rows) {
+    CHECK(sideBySide(row) && row.box->x() == feed.box->x(),
+          QStringLiteral("wide: %1's field at %2").arg(row.label->text(), rectText(row.box)));
+    checkShownWhole(QStringLiteral("wide"), row);
+  }
+  host.hide();
+}
+
 } // namespace
 
 int readableFormFieldTests() {
   failures = 0;
   readableTests();
+  signedLimitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(readableFormFieldTests);

@@ -83,8 +83,8 @@ mod sketch_order_1492_tests;
 mod sketch_svg_doctype_1721_tests;
 // The work steps that made a sketch's items (mitcad#1750).
 mod sketch_steps_1750_tests;
-// Trim, Convert to Sketch Geometry and deleting the offset free an offset's
-// curves from their source (mitcad#1755).
+// Trim, Convert to Unlinked Sketch Geometry and deleting the offset free an
+// offset's curves from their source (mitcad#1755).
 mod sketch_offset_free_1755_tests;
 // A partly implied constraint kept, arcs touching their lines, line distances
 // between lines that are not parallel, arcs that keep their side, and
@@ -175,3 +175,6 @@ mod sketch_dimension_text_rotate_2586_tests;
 // Tangent handles of planar fit point splines: own tangents set while
 // placing points and by dragging handles (mitcad#2627).
 mod sketch_spline_tangents_2627_tests;
+// The sketch Circular Pattern's Flip, Symmetric and radial rows
+// (mitcad#2693).
+mod sketch_circular_pattern_2693_tests;

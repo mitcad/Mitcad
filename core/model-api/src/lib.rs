@@ -275,6 +275,8 @@ mod midsurface;
 // Welds in the 3D model: the welds query of the Welds panel and the
 // lists (mitcad#2644).
 mod welds;
+// Cosmetic weld beads drawn on drawing views (mitcad#2745).
+mod drawing_weld_beads;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1487,9 +1489,14 @@ named_enum! {
         // G-code, the design's machines, the dialects and the machine
         // library's files.
         "cam_setups" => CamSetups,
+        // The work a setup would have with the fields given (the setup
+        // panel's work zero while it is open).
+        "cam_setup_work" => CamSetupWork(cam::SetupWorkQuery),
         "cam_operations" => CamOperations(cam::OperationsQuery),
         "cam_toolpaths" => CamToolpaths(cam::ToolpathsQuery),
         "cam_post" => CamPost(cam::PostQuery),
+        // The contour a points profile's rows make, for its panel.
+        "cam_points_path" => CamPointsPath(cam::PointsPathQuery),
         "cam_machines" => CamMachines,
         "cam_dialects" => CamDialects,
         "cam_library" => CamLibrary(cam::LibraryQuery),
@@ -1663,6 +1670,9 @@ named_enum! {
         // The design's welds with their lengths and masses (mitcad#2644,
         // `welds.rs`).
         "welds" => Welds,
+        // The Bottom a milling Contour or Drill resolves with Bottom empty,
+        // before it is added or changed (mitcad#2792, `cam.rs`).
+        "cam_auto_bottom" => CamAutoBottom(cam::AutoBottomQuery),
     }
 }
 
@@ -1882,6 +1892,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                     "angle": context.default_angle_unit.symbol(),
                                 });
                             }
+                            // The Expression and Value cells of the
+                            // parameters table (mitcad#2672): no unit the
+                            // Unit column says already.
+                            value["shown_expression"] = json!(p.shown_expression());
+                            value["number_text"] = json!(p.formatted_number(DEFAULT_DECIMALS));
                             limits::add_fields(&mut value, p, intrinsic.get(&p.id()));
                             // Configurations (mitcad#797): an option, and the
                             // rules that use it.
@@ -2460,9 +2475,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::Gravity => gravity::gravity_json(self),
             // CAM (mitcad#1013).
             Query::CamSetups => self.cam_setups_json(),
+            Query::CamSetupWork(query) => cam::setup_work(self, query)?,
             Query::CamOperations(query) => cam::operations(self, &query)?,
             Query::CamToolpaths(query) => cam::toolpaths(self, &query)?,
             Query::CamPost(query) => cam::post(self, &query)?,
+            Query::CamPointsPath(query) => cam::points_path(self, &query)?,
             Query::CamMachines => self.cam_machines_json(),
             Query::CamDialects => cam::dialects(),
             Query::CamLibrary(query) => cam::library_json(self, &query),
@@ -2578,6 +2595,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::MidsurfacePatches(query) => midsurface::patches_json(self, &query)?,
             // Welds (mitcad#2644).
             Query::Welds => welds::welds_json(self),
+            // A CAM operation's Auto Bottom (mitcad#2792).
+            Query::CamAutoBottom(query) => cam::auto_bottom(self, query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -4016,8 +4035,9 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
 /// A hash of a profile region's geometry and sketch frame (the `profiles`
 /// query's `hash`): the same while the face built from them would be. The
 /// numbers are hashed by their bits (P9: formatting them through `Debug`
-/// took 90-100 ms for the 594 profiles of a large corpus design).
-fn profile_hash(frame: &SketchFrame, region: &ProfileRegion) -> String {
+/// took 90-100 ms for the 594 profiles of a large corpus design). Public
+/// for the app's cache of profile faces (mitcad#2719).
+pub fn profile_hash(frame: &SketchFrame, region: &ProfileRegion) -> String {
     use mitcad_model::profile::SegmentGeometry as G;
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};

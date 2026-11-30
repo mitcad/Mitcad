@@ -202,8 +202,9 @@ public:
   virtual void openMotionStudy(const QString& name) = 0;
   virtual void editContactSet(const QString& name) = 0;
 
-  // Isolate: only these bodies and components are shown (none: all).
-  virtual void setIsolation(const Selection& items) = 0;
+  // Isolate: only these bodies and components are shown (none: all). The
+  // Browser changes it as a light bulb (runVisibilityCommands' set_isolation,
+  // mitcad#2769), also during a command.
   virtual const Selection& isolation() const = 0;
   // The origin planes, axes and point (the root's Origin folder).
   virtual void setOriginShown(bool shown) = 0;
@@ -341,6 +342,9 @@ public:
   // command (cam_setup_edit's `visible`), as a body's.
   virtual void editCamSetup(int /*setup*/) {}
   virtual void editCamOperation(int /*operation*/) {}
+  // A lathe setup's points profile in Points Profile (its Browser row,
+  // mitcad#2767).
+  virtual void editCamPointsProfile(int /*setup*/, int /*profile*/) {}
   virtual void runCamAction(const QString& /*action*/, int /*setup*/) {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
 

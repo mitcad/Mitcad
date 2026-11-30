@@ -19,7 +19,8 @@ path = "src/bin/mitcad-release.rs"
 [dependencies]
 # Verification and, for the release tool, signing; the default features
 # (precomputed tables, zeroized secret keys) without random key generation.
-ed25519-dalek = "2.2.0"
+# 3.x for curve25519-dalek >= 5.1 (RUSTSEC-2026-0620, mitcad#2798).
+ed25519-dalek = "3.0.0"
 semver = "1.0.28"
 serde.workspace = true
 # raw_value: the manifest's signature covers its exact bytes in the file.

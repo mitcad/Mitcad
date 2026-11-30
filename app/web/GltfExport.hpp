@@ -13,6 +13,8 @@
 #include <QStringList>
 #include <QtGlobal>
 
+#include <functional>
+
 namespace mitcad {
 
 class CommandContext;
@@ -32,10 +34,13 @@ struct GltfOptions {
   // Only these bodies (uids), every placement of each; empty: every
   // visible body.
   QStringList bodies;
+  // Text glTF: confirm all existing outputs together before writing.
+  std::function<bool(const QStringList&)> confirmOverwrite;
 };
 
 struct GltfResult {
   bool ok = false;
+  bool cancelled = false;
   QString error;
   // The files written: the file itself first, then those beside it.
   QStringList files;

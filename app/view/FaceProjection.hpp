@@ -4,7 +4,8 @@
 // Perspective with Orthographic Faces (mitcad#2473): a camera projection
 // that is perspective, except while the camera looks exactly along one of
 // the six face directions (Top, Bottom, Front, Back, Left, Right); then it
-// is orthographic. OcctViewer applies it to the view's camera before each
+// is orthographic. The view is also orthographic throughout a 2D sketch
+// edit. OcctViewer applies the rule to the view's camera before each
 // frame, to a camera animation's end (and turns its start perspective when
 // the animation turns the view), and to the cameras it reports; the unit
 // tests (tests/face_projection.cpp) check the rule and the height kept on
@@ -95,11 +96,10 @@ inline bool setProjectionKeepingHeight(Graphic3d_Camera& camera, bool orthograph
   return changed;
 }
 
-// Perspective with Orthographic Faces on a mono `camera`: orthographic
-// while it looks along a face direction, perspective otherwise, the height
-// at the target kept. True when the projection changed.
-inline bool followFaceProjection(Graphic3d_Camera& camera) {
-  return setProjectionKeepingHeight(camera, looksAlongFace(camera.Direction()));
+// Apply the hybrid mode to a mono camera with its height preserved.
+// Return true when the projection changes.
+inline bool followFaceProjection(Graphic3d_Camera& camera, bool editingSketch2d = false) {
+  return setProjectionKeepingHeight(camera, editingSketch2d || looksAlongFace(camera.Direction()));
 }
 
 } // namespace mitcad

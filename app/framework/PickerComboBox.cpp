@@ -56,8 +56,23 @@ void MiddleElideComboBox::paintEvent(QPaintEvent*) {
   painter.drawComplexControl(QStyle::CC_ComboBox, option);
   const QRect field = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this);
   const int icon = option.currentIcon.isNull() ? 0 : option.iconSize.width() + 4;
-  option.currentText = fontMetrics().elidedText(shownText(), Qt::ElideMiddle, std::max(0, field.width() - icon));
+  option.currentText = fontMetrics().elidedText(shownText(), m_elide, std::max(0, field.width() - icon));
   painter.drawControl(QStyle::CE_ComboBoxLabel, option);
+  if (!m_logPrefix.isEmpty() && option.currentText != m_loggedText) {
+    m_loggedText = option.currentText;
+    qDebug().noquote() << QStringLiteral("%1: %2").arg(m_logPrefix, m_loggedText);
+  }
+}
+
+void MiddleElideComboBox::setElideMode(Qt::TextElideMode mode) {
+  m_elide = mode;
+  update();
+}
+
+void MiddleElideComboBox::setShownLog(const QString& prefix) {
+  m_logPrefix = prefix;
+  m_loggedText.clear();
+  update();
 }
 
 PickerComboBox::PickerComboBox(const QString& label, QWidget* parent) : MiddleElideComboBox(parent), m_label(label) {}

@@ -506,6 +506,7 @@ fn projections_keep_following_across_conversions() {
         None,
         None,
         false,
+        false,
     )
     .unwrap();
     let end = planar_point_at(&doc, later, [60.0, 0.0]);

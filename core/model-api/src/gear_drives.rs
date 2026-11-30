@@ -1387,20 +1387,21 @@ fn compound_train<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(),
     Ok(())
 }
 
-/// A rack along the x axis from the drive's origin, its teeth towards y,
-/// the pinion meshing with the middle of its teeth. The rack slides along
-/// its length by the pinion's pitch radius per radian.
+/// The pinion about the drive's z axis (on the axis a placement picked),
+/// the rack meshing with it below it (towards -y), along the x axis, its
+/// teeth towards the pinion and centred on it. The rack slides along its
+/// length by the pinion's pitch radius per radian.
 fn rack_pinion<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiError> {
     let zp = d.pinion_teeth.unwrap_or(0.0);
     // A rack and its pinion of the same hand.
-    let mut rack = gear_def(d, "rack", d.rack_teeth(), false);
-    rack["plane"] = json!("xy");
-    rack["height"] = json!(d.rack_height());
-    let rack = b.member(rack, "Rack")?;
     let mut pinion = gear_def(d, d.external_kind(), zp, false);
-    pinion["mesh_with"] = json!({"gear": rack.feature.to_string(), "position": 0.0});
+    pinion["plane"] = json!("xy");
     put_bore(&mut pinion, d.bore);
     let pinion = b.member(pinion, "Pinion")?;
+    let mut rack = gear_def(d, "rack", d.rack_teeth(), false);
+    rack["height"] = json!(d.rack_height());
+    rack["mesh_with"] = json!({"gear": pinion.feature.to_string(), "angle": -PI / 2.0});
+    let rack = b.member(rack, "Rack")?;
     let rack_frame = gear_frame(b.doc, rack.feature)?;
     let pinion_frame = gear_frame(b.doc, pinion.feature)?;
     let rack_joint = b.joint("Rack Joint", "slider", &rack, None, at(&rack_frame))?;

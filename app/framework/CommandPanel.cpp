@@ -21,6 +21,7 @@
 #include <QFocusEvent>
 #include <QFont>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHash>
 #include <QFrame>
 #include <QHeaderView>
@@ -96,6 +97,22 @@ QString readableValueText(ValueKind kind) {
     return QStringLiteral("000.00");
   }
   return QStringLiteral("000.00 mm");
+}
+
+// The widest value a form's value field holds that its minimum follows
+// (mitcad#2759, GitHub mitcad/Mitcad#835): a signed value with four digits
+// and three decimals and the unit, as a lathe's limit of -1234.56 mm or
+// -780.125 mm. A wider text (a formula) counts as this one.
+QString widestValueText(ValueKind kind) {
+  switch (kind) {
+  case ValueKind::Length:
+    return QStringLiteral("-0000.000 mm");
+  case ValueKind::Angle:
+    return QStringLiteral("-0000.000") + QChar(0x00B0);
+  case ValueKind::Unitless:
+    return QStringLiteral("-0000.000");
+  }
+  return QStringLiteral("-0000.000 mm");
 }
 
 // A field the user types text in, which a new message does not scroll out
@@ -1333,8 +1350,9 @@ void CommandPanel::applyControlStyles() {
     return;
   }
   const QColor accent = accentColor(palette());
-  // White on the accent colour, as the title bar's prominent button has it.
-  const QColor accentText = palette().color(QPalette::HighlightedText);
+  // The text on the accent (AccentText, mitcad#2727): near black on the
+  // dark theme's light accent, where the palette's white read 2.6:1.
+  const QColor accentText = accentTextColor(palette());
   m_result->setFrameShape(QFrame::NoFrame);
   m_result->setMargin(10);
   m_result->setStyleSheet(QStringLiteral(
@@ -1570,9 +1588,23 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       suggest.steps = true;
       suggest.stepLimit.minimum = input.stepMinimum;
       suggest.stepLimit.above = input.stepAboveMinimum;
+      // A grid's cell (InputDef::gridRows) has no step buttons: Up and Down
+      // are the keys of a table there.
+      const Row* owner = list.isEmpty() ? nullptr : m_byKey.value(list);
+      const bool gridCell = owner != nullptr && owner->input->gridRows;
+      suggest.steps = suggest.steps && !gridCell;
       ParameterField::attach(row.edit, suggest);
+      if (gridCell) {
+        compactGridCell(row.edit);
+        field = row.edit;
+        break;
+      }
     } else {
       row.edit->installEventFilter(this); // Tab to the next field (mitcad#1181)
+      const Row* owner = list.isEmpty() ? nullptr : m_byKey.value(list);
+      if (owner != nullptr && owner->input->gridRows) {
+        compactGridCell(row.edit);
+      }
     }
     if (input.type == InputDef::Type::Value && input.markFor) {
       // A mark in the field (mitcad#980: a Hole field that no longer follows
@@ -1767,6 +1799,16 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       row.combo = new PickerComboBox(input.label);
     } else if (input.choiceIcon) {
       row.combo = new MiddleElideComboBox;
+    } else if (input.choiceShownLength > 0) {
+      // Room for the chosen label's start beside its picture, a longer one
+      // cut at its end (mitcad#2758: a font's family beside its sample and
+      // File…); its minimum makes the form put it under its label where it
+      // does not fit beside it.
+      auto* combo = new MiddleElideComboBox;
+      combo->setMinimumContentsLength(input.choiceShownLength);
+      combo->setElideMode(Qt::ElideRight);
+      combo->setShownLog(QStringLiteral("Panel %1 input %2 closed field").arg(m_def.name, key));
+      row.combo = combo;
     } else {
       row.combo = new QComboBox;
     }
@@ -1950,8 +1992,10 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     // Countersink Diameter, beside step buttons, fx and the size's mark,
     // showed two characters beside the widest label at the default width):
     // the form puts the field under its label where beside it that would
-    // be cut.
-    container->setReadable(row.edit, readableValueText(input.valueKind), form);
+    // be cut. A value it holds that is wider, such as a signed limit of
+    // -1234.56 mm, counts up to the widest value (mitcad#2759, GitHub
+    // mitcad/Mitcad#835: Turn Roughing's limits).
+    container->setReadable(row.edit, readableValueText(input.valueKind), form, widestValueText(input.valueKind));
   }
 
   if (input.type == InputDef::Type::List || input.type == InputDef::Type::CutTargets ||
@@ -2026,6 +2070,16 @@ void CommandPanel::rebuildList(Row& list, const CommandState& state) {
     }
   }
   const InputDef& input = *list.input;
+  if (input.gridRows) {
+    rebuildGrid(list, state, count);
+    list.built = count;
+    applyControlStyles();
+    setActiveSelection(m_active);
+    if (!first) {
+      scheduleLogLayout();
+    }
+    return;
+  }
   // Rows of values only (positions) are lines of a table; others are forms.
   const bool table = std::all_of(input.children.begin(), input.children.end(), [](const InputDef& child) {
     return child.type == InputDef::Type::Value || child.type == InputDef::Type::Text;
@@ -2102,6 +2156,64 @@ void CommandPanel::rebuildList(Row& list, const CommandState& state) {
     // Where the new rows are, for UI tests.
     scheduleLogLayout();
   }
+}
+
+void CommandPanel::compactGridCell(QLineEdit* edit) {
+  // No fx (the parameters are still offered as a name is typed, and by the
+  // right-click menu): the cells share the panel's width.
+  for (QAction* action : edit->actions()) {
+    if (action->objectName() == QStringLiteral("parameterFx")) {
+      action->setVisible(false);
+    }
+  }
+  // Its worked-out value, once the session has it (refreshRowNotes).
+  edit->setPlaceholderText(QString());
+  edit->setMinimumWidth(edit->fontMetrics().horizontalAdvance(QStringLiteral("-123.45")) + 10);
+  edit->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+}
+
+void CommandPanel::rebuildGrid(Row& list, const CommandState& state, int count) {
+  const InputDef& input = *list.input;
+  auto* frame = new QFrame;
+  frame->setFrameShape(QFrame::NoFrame);
+  auto* grid = new QGridLayout(frame);
+  grid->setContentsMargins(0, 0, 0, 0);
+  grid->setHorizontalSpacing(2);
+  grid->setVerticalSpacing(1);
+  const QString secondary = themeColor(ColorRole::TextSecondary).name();
+  // The headings: the children's labels over their columns.
+  const int columns = static_cast<int>(input.children.size());
+  for (int c = 0; c < columns; ++c) {
+    const InputDef& child = input.children[static_cast<std::size_t>(c)];
+    auto* heading = new QLabel(QStringLiteral("<span style='color:%1'>%2</span>")
+                                   .arg(secondary, child.label.toHtmlEscaped()));
+    heading->setToolTip(child.tooltip);
+    heading->setObjectName(QStringLiteral("heading_%1.%2").arg(list.key, child.id));
+    grid->addWidget(heading, 0, c + 1);
+    grid->setColumnStretch(c + 1, 1);
+  }
+  const QString key = list.key;
+  for (int i = 0; i < count; ++i) {
+    auto* number = new QLabel(QStringLiteral("<span style='color:%1'>%2</span>").arg(secondary).arg(i + 1));
+    number->setToolTip(input.rowLabel.arg(i + 1));
+    grid->addWidget(number, i + 1, 0, Qt::AlignRight | Qt::AlignTop);
+    for (int c = 0; c < columns; ++c) {
+      const InputDef& child = input.children[static_cast<std::size_t>(c)];
+      Row* cell = createRow(child, CommandState::rowKey(list.key, i, child.id), nullptr, state, list.key, i);
+      // The heading names the column: no label beside each field.
+      delete cell->label;
+      cell->label = nullptr;
+      grid->addWidget(cell->field, i + 1, c + 1, Qt::AlignTop);
+    }
+    QToolButton* remove = smallButton(QStringLiteral("✕"), tr("Remove this row"));
+    remove->setObjectName(QStringLiteral("remove_%1.%2").arg(list.key).arg(i));
+    remove->setEnabled(count > input.minRows);
+    connect(remove, &QToolButton::clicked, this, [this, key, i] { emit rowRemoved(key, i); });
+    grid->addWidget(remove, i + 1, columns + 1, Qt::AlignTop);
+    list.removes.push_back(remove);
+  }
+  list.rowsLayout->addWidget(frame);
+  list.frames.push_back(frame);
 }
 
 void CommandPanel::refresh(const CommandState& state) {
@@ -2540,6 +2652,11 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
             row.combo->setItemData(row.combo->count() - 1, icon.tooltip, Qt::ToolTipRole);
           } else if (image.isNull()) {
             row.combo->addItem(label, value);
+          } else if (input.choiceImageMask) {
+            // A mask in the text's colour, as the theme is when drawn
+            // (mitcad#2758: a font's sample).
+            row.combo->addItem(maskIcon(image), label, value);
+            ++pictures;
           } else {
             row.combo->addItem(QIcon(QPixmap::fromImage(image)), label, value);
             ++pictures;
@@ -2574,6 +2691,11 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       }
     }
     row.combo->setCurrentIndex(qMax(0, row.combo->findData(scope.choice(id))));
+    if (input.choiceShownLength > 0 && !input.choicePicker && input.tooltip.isEmpty()) {
+      // The chosen label whole, also where the closed field cuts it
+      // (mitcad#2758).
+      row.combo->setToolTip(row.combo->currentText());
+    }
     if (auto* picker = dynamic_cast<PickerComboBox*>(row.combo); picker != nullptr && input.choicePicker) {
       // The picker's rows now (mitcad#1108); the closed field shows the
       // chosen one's short label, its whole label the tooltip.
@@ -3507,6 +3629,62 @@ bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
       qDebug().noquote() << QStringLiteral("Panel %1: Ctrl+Enter in a text box is OK").arg(m_def.name);
       // After the key, not inside the box's own event: OK may end the panel.
       QTimer::singleShot(0, this, [this] { emit accepted(); });
+      return true;
+    }
+  }
+  if ((event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) && watched->isWidgetType()) {
+    // A grid's field (InputDef::gridRows): a table's keys, not the panel's
+    // OK. Up and Down go to the row above or below in the same column,
+    // Enter to the row below, adding a row at the last one (a point typed
+    // after another); in an empty last row Enter is OK. A parameter list
+    // open in the field keeps its keys.
+    const Row* cell = nullptr;
+    for (const auto& row : m_rows) {
+      if (row->edit == watched && !row->list.isEmpty()) {
+        cell = row.get();
+        break;
+      }
+    }
+    const Row* owner = cell != nullptr ? m_byKey.value(cell->list) : nullptr;
+    const auto* key = static_cast<const QKeyEvent*>(event);
+    const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+    const bool up = key->key() == Qt::Key_Up;
+    // Enter in an empty last row is the panel's OK: the points typed, the
+    // table done.
+    bool emptyLast = owner != nullptr && cell->index + 1 == owner->built;
+    if (emptyLast) {
+      for (const InputDef& child : owner->input->children) {
+        const Row* other = m_byKey.value(CommandState::rowKey(cell->list, cell->index, child.id));
+        emptyLast = emptyLast && (other == nullptr || other->edit == nullptr || other->edit->text().trimmed().isEmpty());
+      }
+    }
+    if (owner != nullptr && owner->input->gridRows && (enter || up || key->key() == Qt::Key_Down) &&
+        !(enter && emptyLast) &&
+        (key->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier)) == Qt::NoModifier) {
+      if (event->type() == QEvent::ShortcutOverride) {
+        event->accept();
+        return true;
+      }
+      const QString list = cell->list;
+      // Up and Down keep the column; Enter starts the next row at its
+      // first field (X, Z, the next point).
+      const QString column = enter && !owner->input->children.empty() ? owner->input->children.front().id
+                                                                      : cell->input->id;
+      const int to = cell->index + (up ? -1 : 1);
+      const auto focusCell = [this, list, column, to] {
+        const Row* target = m_byKey.value(CommandState::rowKey(list, to, column));
+        if (target != nullptr && target->edit != nullptr) {
+          target->edit->setFocus(Qt::TabFocusReason);
+          target->edit->selectAll();
+        }
+      };
+      if (to >= 0 && to < owner->built) {
+        focusCell();
+      } else if (enter && to == owner->built) {
+        emit rowAdded(list);
+        // The new row's fields once the panel has built them.
+        QTimer::singleShot(0, this, focusCell);
+      }
       return true;
     }
   }

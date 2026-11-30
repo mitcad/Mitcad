@@ -88,8 +88,9 @@ bool MainWindow::showLinkedRefusal(const QString& message) {
 
 void MainWindow::showLinkedNotice(const QString& component, const QString& path) {
   qInfo().noquote() << QStringLiteral("Edit of linked %1 refused; Open Linked Design offered (%2)").arg(component, path);
+  const QString file = linkedFilePath(m_filePath, path);
   showActionStatus(tr("%1 is linked from %2").arg(component, fileName(path)), NoticeLevel::Information,
-                   tr("Open Linked Design"), [this, path] { openLinkedFile(path); });
+                   tr("Open Linked Design"), [this, target = file.isEmpty() ? path : file] { openLinkedFile(target); });
 }
 
 void MainWindow::openLinkedDesign(const QString& component) {
@@ -316,17 +317,19 @@ void MainWindow::checkLinkedFiles(const QString& file) {
     const QStringList uids = components.value(linked);
     qInfo().noquote() << QStringLiteral("Linked file changed: %1 (%2); Update offered")
                              .arg(name, uids.join(QStringLiteral(", ")));
-    showActionStatus(text, NoticeLevel::Information, tr("Update"), [this, uids, name, folder] {
+    showActionStatus(text, NoticeLevel::Information, tr("Update"), [this, uids, name] {
       if (uids.size() == 1) {
         updateLink(uids.first());
         return;
       }
       // Several components link the file: one undo step for them all.
+      // Save As may have changed the links' base since this notice.
+      const QString base = QFileInfo(m_filePath).absolutePath();
       QJsonArray commands;
       for (const QString& uid : uids) {
         commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("update_link")},
                                     {QStringLiteral("component"), uid},
-                                    {QStringLiteral("base"), folder}});
+                                    {QStringLiteral("base"), base}});
       }
       if (runNamedModelCommands(commands, tr("Update Link %1").arg(name))) {
         qInfo().noquote() << QStringLiteral("Update Link %1: %2 components").arg(name).arg(uids.size());

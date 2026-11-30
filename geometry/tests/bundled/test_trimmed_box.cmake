@@ -3,6 +3,6 @@
 # synthetic faces of known extent, and a rounded bend's corner plate on a
 # case of MITCAD_GEOMETRY_CASES against a fine triangulation (mitcad#2020).
 target_sources(test_geometry_surfaces PRIVATE tests/test_trimmed_box.cpp)
-target_link_libraries(test_geometry_surfaces PRIVATE TKMesh)
+target_link_libraries(test_geometry_surfaces PRIVATE TKMesh mitcad_geometry_analysis)
 add_test(NAME geometry.trimmed_box COMMAND test_geometry_surfaces trimmed_box)
 set_tests_properties(geometry.trimmed_box PROPERTIES TIMEOUT 300)

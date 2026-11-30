@@ -24,6 +24,7 @@
 #include "framework/Icons.hpp"
 #include "framework/Cursors.hpp"
 #include "framework/GlassCard.hpp"
+#include "framework/PreviewHold.hpp"
 #include "framework/Theme.hpp"
 #include "platform/MacChrome.hpp"
 #include "framework/Diagnostics.hpp"
@@ -307,6 +308,27 @@ constexpr Aspect_VKeyFlags kCtrlShift = Aspect_VKeyFlags_CTRL | Aspect_VKeyFlags
 // drag does.
 constexpr Aspect_VKeyFlags kScrollPan = Aspect_VKeyFlags_META | Aspect_VKeyFlags_SHIFT;
 constexpr Aspect_VKeyFlags kScrollOrbit = Aspect_VKeyFlags_META | Aspect_VKeyFlags_CTRL;
+// A pointer move with every button up and the keys of a Pointer move row
+// held (mitcad#2784) goes to the view the same way, with keys of its own
+// for each action.
+constexpr Aspect_VKeyFlags kMovePan = Aspect_VKeyFlags_META | Aspect_VKeyFlags_SHIFT | Aspect_VKeyFlags_CTRL;
+constexpr Aspect_VKeyFlags kMoveOrbit = Aspect_VKeyFlags_META | Aspect_VKeyFlags_CTRL | Aspect_VKeyFlags_ALT;
+constexpr Aspect_VKeyFlags kMoveZoom = Aspect_VKeyFlags_META | Aspect_VKeyFlags_SHIFT | Aspect_VKeyFlags_ALT;
+
+Aspect_VKeyFlags pointerMoveFlags(NavigationAction action) {
+  return action == NavigationAction::Orbit ? kMoveOrbit : action == NavigationAction::Zoom ? kMoveZoom : kMovePan;
+}
+
+// An action as the log names it.
+QString navigationActionName(NavigationAction action) {
+  switch (action) {
+  case NavigationAction::Orbit: return QStringLiteral("orbit");
+  case NavigationAction::Pan: return QStringLiteral("pan");
+  case NavigationAction::Zoom: return QStringLiteral("zoom");
+  case NavigationAction::None: break;
+  }
+  return QStringLiteral("none");
+}
 // A scroll that pauses this long ends its drag (ms).
 constexpr int kScrollEndMilliseconds = 150;
 // A trackpad orbit's drag follows its scroll with this time constant (ms):
@@ -429,6 +451,31 @@ double turnDistance(double distance, const gp_Pnt& centre) {
 void keepEyeOffCentre(Graphic3d_Camera& camera) {
   if (camera.IsOrthographic() && isFinite(camera.Center().XYZ()) && !turnsAt(camera.Distance(), camera.Center())) {
     camera.SetDistance(turnDistance(camera.Distance(), camera.Center()));
+  }
+}
+
+// Turns `camera` to look along `direction` with `up` upwards, about its
+// centre. OCCT turns the camera only for an eye away from the centre: a
+// camera whose centre or distance is no number, or whose eye reached its
+// centre, would keep its old direction, and an up along that direction
+// makes no view (mitcad#773). Such a camera turns about the origin from a
+// distance of its own, and the up direction is made square to the new
+// direction. With `keepHeight` (a turn onto a face that keeps the zoom,
+// mitcad#2684) it shows the height it showed at the target before, also
+// where the distance changed.
+void aimCamera(Graphic3d_Camera& camera, const gp_Dir& direction, const gp_Dir& up, bool keepHeight) {
+  const double height = camera.ViewDimensions().Y();
+  gp_Pnt center = camera.Center();
+  if (!isFinite(center.XYZ())) {
+    center = gp_Pnt(0.0, 0.0, 0.0);
+  }
+  const double distance = turnDistance(camera.Distance(), center);
+  camera.SetEyeAndCenter(center.Translated(gp_Vec(direction) * -distance), center);
+  camera.SetUp(upAcross(direction, up.XYZ()));
+  camera.OrthogonalizeUp();
+  if (keepHeight && std::isfinite(height) && height > 0.0 &&
+      std::abs(camera.ViewDimensions().Y() - height) > 1e-12 * height) {
+    setVisibleHeight(camera, height);
   }
 }
 // The share of the view's height the origin planes' box takes when the view
@@ -1882,6 +1929,17 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   renderedImage.SetClearDepth(false);
   m_viewer->InsertLayerBefore(m_renderedImageLayer, renderedImage, Graphic3d_ZLayerId_Default);
   m_renderedQuad = new RenderedImageQuad();
+  // The CAM setups' work zeros (mitcad#2762, setCamWorkZeros): after the
+  // topmost layer, with a depth of their own, so that the bodies, the
+  // uncut stock and Simulate's stock and toolpaths (topmost) never hide
+  // them. Immediate, as the topmost layer is (OCCT draws the immediate
+  // layers after the others). It holds nothing that can be picked: the
+  // picking groups before it stay as they are.
+  Graphic3d_ZLayerSettings camWorkZeros;
+  camWorkZeros.SetName("CAM work zeros");
+  camWorkZeros.SetImmediate(true);
+  camWorkZeros.SetClearDepth(true);
+  m_viewer->InsertLayerAfter(m_camWorkZeroLayer, camWorkZeros, Graphic3d_ZLayerId_Topmost);
 
   m_context = makePickContext(m_viewer);
   // The active component first in picks (mitcad#420): its items before
@@ -1975,6 +2033,23 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
         return item && (item->kind == SelectKind::Face || item->kind == SelectKind::Body ||
                         item->kind == SelectKind::Plane);
       });
+  // In sketch mode the edited sketch's curves and points before the other
+  // items of the model under the cursor, also nearer ones (mitcad#2729: a
+  // curve of the face's outline under a boss's top edge in the top view);
+  // not while an input puts sketches behind the bodies or takes profiles.
+  mitcad::setPickSketchFirst(
+      m_context,
+      [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
+        const SelectionItem* item = editedSketchPickItem(owner);
+        return item != nullptr && (item->kind == SelectKind::SketchCurve || item->kind == SelectKind::SketchPoint) &&
+               item->owner == m_throughSketch;
+      },
+      [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
+        const SelectionItem* item = editedSketchPickItem(owner);
+        return item != nullptr &&
+               !((item->kind == SelectKind::SketchCurve || item->kind == SelectKind::SketchPoint) &&
+                 item->owner == m_throughSketch);
+      });
   mitcad::setPickSources(m_context, [this](const occ::handle<SelectMgr_EntityOwner>& owner)
       -> const SelectMgr_SelectableObject* {
     const auto* selectable = owner->Selectable().get();
@@ -2033,6 +2108,11 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_orientationCube->SetViewAnimation(ViewAnimation());
   m_orientationCube->SetFixedAnimationLoop(false);
   m_orientationCube->SetAutoStartAnimation(true);
+  // A click's turn framed as the view's own turns are (mitcad#2684): into
+  // the free area, or at the view's zoom on a face with Keep zoom on face
+  // views.
+  setViewCubeFit(*m_orientationCube,
+                 [this](const occ::handle<Graphic3d_Camera>& end, bool face) { return fitCubeTurn(end, face); });
   // In the upper right corner, with its labels in capitals.
   m_orientationCube->SetTransformPersistence(cubePersistence(1.0, cubeOffset(), QMargins()));
   m_cubeBaseSize = viewCubeSize(*m_orientationCube); // the nominal size, not the face's (mitcad#1620)
@@ -5371,6 +5451,16 @@ void OcctViewer::applyDeferredShiftRelease() {
 
 bool OcctViewer::eventFilter(QObject* watched, QEvent* event) {
   const QEvent::Type type = event->type();
+  if (m_pointerMove && (type == QEvent::KeyPress || type == QEvent::KeyRelease)) {
+    // A pointer move gesture's keys changed (mitcad#2784): it ends where it
+    // got to, and the next move begins the gesture of the keys held then.
+    const auto* key = static_cast<const QKeyEvent*>(event);
+    const int code = key->key();
+    if (!key->isAutoRepeat() && (code == Qt::Key_Shift || code == Qt::Key_Control || code == Qt::Key_Alt ||
+                                 code == Qt::Key_AltGr || code == Qt::Key_Meta)) {
+      endPointerMove();
+    }
+  }
   if (headlessUiTest() && watched == parentWidget() &&
       (type == QEvent::Resize || type == QEvent::Show || type == QEvent::LayoutRequest)) {
     // The parent's layout places the hidden view after this event.
@@ -5583,6 +5673,14 @@ bool wholeShapeOwner(const occ::handle<SelectMgr_EntityOwner>& owner) {
 }
 
 } // namespace
+
+const SelectionItem* OcctViewer::editedSketchPickItem(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+  if (m_throughSketch.isEmpty() || m_sketchesBehind || m_profilesFirst || owner.IsNull()) {
+    return nullptr;
+  }
+  const auto info = m_pickInfo.find(dynamic_cast<const AIS_InteractiveObject*>(owner->Selectable().get()));
+  return info != m_pickInfo.end() ? &info->second.item : nullptr;
+}
 
 std::optional<SelectionItem>
 OcctViewer::itemFor(const occ::handle<SelectMgr_EntityOwner>& owner) const {
@@ -6526,6 +6624,17 @@ void OcctViewer::OnSelectionChanged(const occ::handle<AIS_InteractiveContext>& c
     qDebug().noquote() << QStringLiteral("Pick priority: profile %1/%2 before a nearer face")
                               .arg(items.first().owner, items.first().name);
   }
+  // A click in sketch mode that took the edited sketch's curve or point
+  // before a nearer item (mitcad#2729: a boss's top edge over a curve of
+  // the face's outline).
+  if (!m_windowPick && items.size() == 1 &&
+      (items.first().kind == SelectKind::SketchCurve || items.first().kind == SelectKind::SketchPoint) &&
+      mitcad::pickSketchFirst(m_context)) {
+    qDebug().noquote() << QStringLiteral("Pick priority: sketch %1 %2/%3 before a nearer item")
+                              .arg(items.first().kind == SelectKind::SketchCurve ? QStringLiteral("curve")
+                                                                                 : QStringLiteral("point"),
+                                   items.first().owner, items.first().name);
+  }
   m_context->MainSelector()->AllowOverlapDetection(false);
   m_windowSelecting = false; // what follows is a hover or a click again
   m_clickPickedNothing = !m_windowPick && items.isEmpty();
@@ -6565,6 +6674,9 @@ void OcctViewer::lookAtSketchPlane(bool saveCamera, const TopoDS_Shape& face) {
   if (saveCamera || m_savedCamera.IsNull()) {
     m_savedCamera = new Graphic3d_Camera();
     m_savedCamera->Copy(m_view->Camera());
+  }
+  if (saveCamera) {
+    m_editingSketch2d = true;
   }
   // A fit moves the camera's centre off what the middle of the free area
   // shows (fitToFreeArea), and a turn about that centre took the sketch's
@@ -6638,6 +6750,7 @@ void OcctViewer::lookAtSketchPlane(bool saveCamera, const TopoDS_Shape& face) {
     camera->SetEyeAndCenter(centre.Translated(gp_Vec(normal) * distance), centre);
     camera->SetUp(m_sketchPlane.YDirection());
     camera->OrthogonalizeUp();
+    followFaces(*camera);
     const gp_Vec move = freeAreaShift(camera);
     camera->SetEyeAndCenter(camera->Eye().Translated(move), camera->Center().Translated(move));
   });
@@ -6660,19 +6773,37 @@ void OcctViewer::lookAtSketchPlane(bool saveCamera, const TopoDS_Shape& face) {
                             .arg(at.y(), 0, 'f', 2)
                             .arg(free.x(), 0, 'f', 2)
                             .arg(free.y(), 0, 'f', 2);
+  cameraMoved();
   sceneChanged();
 }
 
+void OcctViewer::useModelCameraProjection() {
+  if (m_editingSketch2d) {
+    m_editingSketch2d = false;
+    followFacesInView();
+  }
+}
+
 void OcctViewer::restoreCamera() {
+  m_editingSketch2d = false;
+  endViewAnimation();
   if (!m_savedCamera.IsNull()) {
+    const CameraProjection projection = cameraProjection();
     // In the view's aspect now, with the height the saved view showed: the
     // window may have been resized in the sketch (mitcad#1996).
     mitcad::copyCameraKeepingAspect(*m_view->Camera(), m_savedCamera);
     m_savedCamera.Nullify();
     // Anaglyph 3D switched in the sketch stays as it is (mitcad#1449).
-    keepProjection(*m_view->Camera());
+    Graphic3d_Camera& camera = *m_view->Camera();
+    keepProjection(camera);
+    // A projection chosen while editing also applies to the restored view.
+    if (!m_anaglyph && !m_orthographicFaces &&
+        camera.IsOrthographic() != (projection == CameraProjection::Orthographic)) {
+      mitcad::setProjectionKeepingHeight(camera, projection == CameraProjection::Orthographic);
+    }
     logRestoredCamera();
   }
+  cameraMoved();
   sceneChanged();
 }
 
@@ -7161,7 +7292,7 @@ void OcctViewer::setFieldOfView(double degrees) {
   requestFrame();
 }
 
-void OcctViewer::lookAlong(const gp_Dir& normal, const gp_Dir& up) { turnTo(normal.Reversed(), up); }
+void OcctViewer::lookAlong(const gp_Dir& normal, const gp_Dir& up) { turnToFace(normal.Reversed(), up); }
 
 void OcctViewer::lookHome() { goHome(); }
 
@@ -7271,7 +7402,10 @@ QRectF OcctViewer::freeArea() const {
 }
 
 void OcctViewer::fitToFreeArea(const occ::handle<Graphic3d_Camera>& camera) const {
-  if (m_covered.empty() || width() <= 0 || height() <= 0) {
+  // The rows at the top (the Floating layout's toolbar) count alone too: a
+  // fit with no card at a side or the bottom put the model under them
+  // (mitcad#2684, GitHub mitcad/Mitcad#794).
+  if ((m_covered.empty() && m_topCardsBottom <= 0) || width() <= 0 || height() <= 0) {
     return;
   }
   fitToArea(camera, freeArea());
@@ -7349,10 +7483,16 @@ void OcctViewer::moveCamera(const occ::handle<Graphic3d_Camera>& end) {
 }
 
 void OcctViewer::turnTo(const gp_Dir& direction, const gp_Dir& up) {
-  runViewOperation(QStringLiteral("turn"), [this, &direction, &up] { turnCameraTo(direction, up); });
+  runViewOperation(QStringLiteral("turn"), [this, &direction, &up] { turnCameraTo(direction, up, false); });
 }
 
-void OcctViewer::turnCameraTo(const gp_Dir& direction, const gp_Dir& up) {
+void OcctViewer::turnToFace(const gp_Dir& direction, const gp_Dir& up) {
+  const bool keepZoom = m_navigation.keepZoomOnFaces;
+  runViewOperation(QStringLiteral("turn"),
+                   [this, &direction, &up, keepZoom] { turnCameraTo(direction, up, keepZoom); });
+}
+
+void OcctViewer::turnCameraTo(const gp_Dir& direction, const gp_Dir& up, bool keepZoom) {
   if (!isFinite(direction.XYZ())) {
     qWarning().noquote() << "View turn left out: the direction is not finite";
     return;
@@ -7360,22 +7500,76 @@ void OcctViewer::turnCameraTo(const gp_Dir& direction, const gp_Dir& up) {
   m_viewStep = "the turned camera";
   occ::handle<Graphic3d_Camera> end = new Graphic3d_Camera();
   end->Copy(m_view->Camera());
-  // OCCT turns the camera only for an eye away from the centre: a camera
-  // whose centre or distance is no number, or whose eye reached its centre,
-  // would keep its old direction, and an up along that direction makes no
-  // view (mitcad#773). Such a camera turns about the origin from a distance
-  // of its own, and the up direction is made square to the new direction.
-  gp_Pnt center = end->Center();
-  if (!isFinite(center.XYZ())) {
-    center = gp_Pnt(0.0, 0.0, 0.0);
+  aimCamera(*end, direction, up, keepZoom);
+  if (keepZoom) {
+    // Keep zoom on face views (mitcad#2684): no fit; the projection
+    // Perspective with Orthographic Faces gives the end (moveCamera) keeps
+    // the height too.
+    qDebug().noquote() << QStringLiteral("View turn keeps the zoom");
+  } else {
+    fitCamera(end);
   }
-  const double distance = turnDistance(end->Distance(), center);
-  end->SetEyeAndCenter(center.Translated(gp_Vec(direction) * -distance), center);
-  end->SetUp(upAcross(direction, up.XYZ()));
-  end->OrthogonalizeUp();
-  fitCamera(end);
   m_viewStep = "the camera's move";
   moveCamera(end);
+}
+
+bool OcctViewer::fitCubeTurn(const occ::handle<Graphic3d_Camera>& end, bool face) const {
+  if (face && m_navigation.keepZoomOnFaces) {
+    // AIS_ViewCube turned its copy of the view's camera about the origin,
+    // which moves a perspective eye nearer or farther: the view's camera is
+    // turned about its own target instead, to the direction and up the
+    // cube chose.
+    const gp_Dir direction = end->Direction();
+    const gp_Dir up = end->Up();
+    end->Copy(m_view->Camera());
+    aimCamera(*end, direction, up, true);
+    qDebug().noquote() << QStringLiteral("View turn keeps the zoom");
+    return true;
+  }
+  // What AIS_ViewCube fits (AIS_ViewCube::viewFitAll): the selection's box
+  // when it fits the selection and there is one, else the shown objects'.
+  m_viewStep = "the cube turn's box";
+  Bnd_Box box;
+  if (m_orientationCube->ToFitSelected()) {
+    box = m_context->BoundingBoxOfSelection(m_view);
+  }
+  if (box.IsVoid()) {
+    box = m_view->View()->MinMaxValues();
+  }
+  if (box.IsVoid() || box.IsWhole()) {
+    return true; // nothing to fit: the camera stays as turned, as in AIS_ViewCube
+  }
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  if (!isFinite(gp_XYZ(x0, y0, z0)) || !isFinite(gp_XYZ(x1, y1, z1))) {
+    qWarning().noquote() << "View fit left out: the shown objects' box is not finite";
+    return true; // as fitCamera (mitcad#773)
+  }
+  // Fitted in the projection it ends in (as fitCamera), with AIS_ViewCube's
+  // margin, then into the part of the view the panels leave free: the
+  // Floating layout's toolbar rows and cards (mitcad#2684).
+  m_viewStep = "the cube turn's fit";
+  followFaces(*end);
+  if (!m_view->FitMinMax(end, box, 0.01, 10.0 * Precision::Confusion())) {
+    return true;
+  }
+  keepEyeOffCentre(*end);
+  m_viewStep = "the cube turn's fit to the free area";
+  fitToFreeArea(end);
+  return true;
+}
+
+QRectF OcctViewer::fittedScreenBox() const {
+  const Bnd_Box box = m_view->View()->MinMaxValues();
+  if (box.IsVoid() || box.IsWhole()) {
+    return {};
+  }
+  return screenBox(box);
 }
 
 void OcctViewer::goHome() {
@@ -8200,7 +8394,7 @@ CameraState OcctViewer::camera() const {
   // At rest, the projection Perspective with Orthographic Faces gives it
   // (mitcad#2473), also before the next frame has applied it.
   const occ::handle<AIS_AnimationCamera>& animation = ViewAnimation();
-  if (animation.IsNull() || animation->IsStopped()) {
+  if (m_editingSketch2d || animation.IsNull() || animation->IsStopped()) {
     followFaces(*current);
   }
   CameraState state;
@@ -8296,8 +8490,11 @@ void OcctViewer::setCameraProjection(CameraProjection projection) {
     // animation on its way goes on with its ends in the mode.
     followFacesInView();
   } else {
-    m_view->Camera()->SetProjectionType(perspective ? Graphic3d_Camera::Projection_Perspective
-                                                    : Graphic3d_Camera::Projection_Orthographic);
+    endViewAnimation();
+    Graphic3d_Camera& camera = *m_view->Camera();
+    if (camera.IsOrthographic() == perspective) {
+      mitcad::setProjectionKeepingHeight(camera, !perspective);
+    }
   }
   m_view->Invalidate();
   cameraMoved();
@@ -8328,12 +8525,12 @@ bool OcctViewer::followFaces(Graphic3d_Camera& camera) const {
   if (!m_orthographicFaces || m_anaglyph) {
     return false;
   }
-  // A 3D mouse motion runs in perspective (its Fly and Camera modes work
-  // as in Perspective); the rule applies again once it rests.
-  if (m_spaceMouseTiming.frames > 0) {
+  // Outside 2D sketch editing, the 3D mouse uses perspective for Fly
+  // and Camera motion. The face rule resumes once it rests.
+  if (!m_editingSketch2d && m_spaceMouseTiming.frames > 0) {
     return mitcad::setProjectionKeepingHeight(camera, false);
   }
-  return mitcad::followFaceProjection(camera);
+  return mitcad::followFaceProjection(camera, m_editingSketch2d);
 }
 
 void OcctViewer::followFacesInView() {
@@ -8345,20 +8542,21 @@ void OcctViewer::followFacesInView() {
     // The animation sets the view's camera from its ends in each frame
     // (Graphic3d_Camera::Interpolate starts from a copy of its start and
     // ends on a copy of its end): the end gets the mode's projection, and
-    // the start a perspective one when the animation turns the view, so
-    // that it runs in perspective and only a face it ends at is
-    // orthographic (a cube click from one face to another, or to a corner).
+    // both ends stay orthographic in the 2D editor. Outside it a turn
+    // starts in perspective and ends with the direction-based projection.
     const occ::handle<Graphic3d_Camera>& start = animation->CameraStart();
     const occ::handle<Graphic3d_Camera>& end = animation->CameraEnd();
     if (!start.IsNull() && !end.IsNull()) {
       followFaces(*end);
-      if (mitcad::alongSameFace(start->Direction(), end->Direction())) {
+      if (m_editingSketch2d || mitcad::alongSameFace(start->Direction(), end->Direction())) {
         followFaces(*start);
       } else {
         mitcad::setProjectionKeepingHeight(*start, false);
       }
     }
-    return;
+    if (!m_editingSketch2d) {
+      return;
+    }
   }
   if (followFaces(*m_view->Camera())) {
     m_view->Invalidate();
@@ -8580,7 +8778,7 @@ void OcctViewer::bindGestures() {
                                                                         : navigationBindings(m_navigation.scheme);
   for (const auto& binding : bindings) {
     if (!navigationBindingAllowed(binding) || binding.action == NavigationAction::None ||
-        binding.input == NavigationInput::TrackpadScroll) {
+        binding.input == NavigationInput::TrackpadScroll || binding.input == NavigationInput::PointerMove) {
       continue;
     }
     const Aspect_VKeyMouse button = binding.input == NavigationInput::LeftButton ? Aspect_VKeyMouse_LeftButton
@@ -8589,19 +8787,27 @@ void OcctViewer::bindGestures() {
     const auto flags = binding.f4 ? kF4Drag : toVKeyFlags(binding.modifiers);
     gestures.Bind(button | flags, gesture(binding.action));
   }
-  if (m_navigation.scheme == NavigationScheme::Trackpad ||
-      m_navigation.scheme == NavigationScheme::TrackpadShift ||
-      m_navigation.scheme == NavigationScheme::Custom) {
+  if (navigationScrollFollowsTable(m_navigation.scheme)) {
     gestures.Bind(Aspect_VKeyMouse_LeftButton | kScrollPan, AIS_MouseGesture_Pan);
     gestures.Bind(Aspect_VKeyMouse_LeftButton | kScrollOrbit, AIS_MouseGesture_RotateOrbit);
   }
+  // The pointer move gesture (mitcad#2784): whatever row began it, its
+  // drag pans, orbits or zooms up and down as a drag bound to that action.
+  gestures.Bind(Aspect_VKeyMouse_LeftButton | kMovePan, AIS_MouseGesture_Pan);
+  gestures.Bind(Aspect_VKeyMouse_LeftButton | kMoveOrbit, AIS_MouseGesture_RotateOrbit);
+  gestures.Bind(Aspect_VKeyMouse_LeftButton | kMoveZoom, AIS_MouseGesture_ZoomVertical);
 }
 
 void OcctViewer::setNavigation(const NavigationSettings& settings) {
   endScrollDrag(); // the gestures are bound anew
+  endPointerMove();
   cancelPointerInteraction();
   if (settings.orbitCenter != m_navigation.orbitCenter) {
     qDebug().noquote() << QStringLiteral("View orbit center: %1").arg(QLatin1String(orbitCenterId(settings.orbitCenter)));
+  }
+  if (settings.keepZoomOnFaces != m_navigation.keepZoomOnFaces) {
+    qDebug().noquote() << QStringLiteral("View face turns: %1")
+                              .arg(settings.keepZoomOnFaces ? QStringLiteral("keep the zoom") : QStringLiteral("fit"));
   }
   m_navigation = settings;
   m_navigation.customBindings = normalizedNavigationBindings(settings.customBindings, NavigationScheme::Custom);
@@ -10559,6 +10765,7 @@ void OcctViewer::updateCursor(bool log) {
 void OcctViewer::cancelPointerInteraction() {
   disarmPickList(); // a press cut off opens no pick list (mitcad#1703)
   endScrollDrag();
+  endPointerMove();
   ResetViewInput();
   // ResetViewInput leaves pending pointer deltas and selection requests.
   // Drop those too, while keeping deliberate Fit, orientation and zoom
@@ -10600,7 +10807,7 @@ void OcctViewer::cancelPointerInteraction() {
 }
 
 bool OcctViewer::pointerInteractionHeld() const {
-  return m_orbitKey || m_cubePress || m_f4Press || m_dragItem || m_scrollDragging || m_scrollRefused ||
+  return m_orbitKey || m_cubePress || m_f4Press || m_dragItem || m_scrollDragging || m_scrollRefused || m_pointerMove ||
          m_buttonKeys || m_navigationState.buttons() || PressedMouseButtons() != Aspect_VKeyMouse_NONE;
 }
 
@@ -10677,8 +10884,12 @@ bool OcctViewer::event(QEvent* event) {
     // release goes there too, so F4 counts as up, and the next left press
     // picks (mitcad#1573). A drag in progress goes on.
     m_orbitKey = false;
+    // A pointer move gesture ends (mitcad#2784): its keys' releases go
+    // elsewhere now.
+    endPointerMove();
   }
   if (event->type() == QEvent::Leave) {
+    endPointerMove(); // out of the view (mitcad#2784)
     emit pointerLeft(); // mitcad#1196
   }
   if (event->type() == QEvent::Leave && m_hoveredPoint) {
@@ -10739,6 +10950,9 @@ bool OcctViewer::ignoresClickWithoutGraphics(const QMouseEvent* event, const cha
 
 void OcctViewer::mousePressEvent(QMouseEvent* event) {
   QOpenGLWidget::mousePressEvent(event);
+  // A press ends a pointer move gesture where it got to (mitcad#2784): the
+  // press is a click or a drag of its own, Shift + click a pick.
+  endPointerMove();
   if (ignoresClickWithoutGraphics(event, "press")) {
     return;
   }
@@ -11094,6 +11308,10 @@ void OcctViewer::mouseMoveEvent(QMouseEvent* event) {
     orbitPosition(event);
     return;
   }
+  // Keys held with every button up may pan, orbit or zoom (mitcad#2784).
+  if (pointerMoveNavigation(event)) {
+    return;
+  }
   // AppKit menu tracking and other controls may receive a release that
   // never reaches this widget. OCCT does not reconcile buttons on motion;
   // discard the old gesture before hover motion can continue its orbit.
@@ -11268,9 +11486,10 @@ void OcctViewer::wheelEvent(QWheelEvent* event) {
   }
   QOpenGLWidget::wheelEvent(event);
   closePickList(QStringLiteral("view moved")); // its items move (mitcad#1703)
-  if ((m_navigation.scheme == NavigationScheme::Trackpad ||
-       m_navigation.scheme == NavigationScheme::TrackpadShift ||
-       m_navigation.scheme == NavigationScheme::Custom) && isTrackpadScroll(event)) {
+  // A scroll ends a pointer move gesture (mitcad#2784): it is its own
+  // drag, or a zoom about where the pointer is.
+  endPointerMove();
+  if (navigationScrollFollowsTable(m_navigation.scheme) && isTrackpadScroll(event)) {
     trackpadScroll(event);
     return;
   }
@@ -11477,6 +11696,98 @@ void OcctViewer::endScrollDrag() {
     m_scrollSteps = 0;
   }
   requestFrame();
+}
+
+// The pointer move gesture (mitcad#2784, GitHub mitcad/Mitcad#737): with
+// every pointer button up, the keys of a Pointer move row held (in the
+// Pointer move preset Shift pans, Alt orbits, Ctrl + Shift zooms; Option and
+// Command on macOS), a mouse or one finger on a trackpad moves the view.
+// The first move with the keys begins the gesture where the pointer is: the
+// left button pressed there with keys of the action's own (kMovePan,
+// kMoveOrbit, kMoveZoom), so that the view pans, orbits (about the orbit
+// center, by the orbit speed) or zooms up and down as a drag bound to the
+// action does, from that point, without a jump. Other keys end it where it
+// got to (the next move begins theirs), as do a press, a scroll, the pointer
+// leaving the view and the view losing the keyboard or its window. A move
+// without keys is the hover, as before.
+bool OcctViewer::pointerMoveNavigation(const QMouseEvent* event) {
+  if (event->buttons() != Qt::NoButton) {
+    endPointerMove(); // a press ended it already; a release it never got
+    return false;
+  }
+  const Qt::KeyboardModifiers keys =
+      event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier);
+  NavigationAction action = NavigationAction::None;
+  if (keys != Qt::NoModifier) {
+    action = navigationAction(m_navigation, NavigationInput::PointerMove, keys);
+  }
+  if (m_pointerMove && (m_pointerMove->action != action || m_pointerMove->keys != keys)) {
+    endPointerMove();
+  }
+  if (action == NavigationAction::None) {
+    return false;
+  }
+  const QPointF device = event->position() * devicePixelRatioF();
+  const Aspect_VKeyFlags flags = pointerMoveFlags(action);
+  if (!m_pointerMove) {
+    // Not while something else holds the view's buttons: a lost release is
+    // cleared by the hover's guards first (mouseMoveEvent).
+    if (!pointerMoveAllowed(event->position()) || PressedMouseButtons() != Aspect_VKeyMouse_NONE ||
+        m_navigationState.buttons() || m_dragItem || m_cubePress || m_scrollDragging) {
+      return false;
+    }
+    m_pointerMove = PointerMoveGesture{action, keys, device, 0};
+    resetOrbitWrap();
+    m_navigationState.setPointerMove(true);
+    updateNavigation();
+    m_pointerInputPending = true;
+    UpdateMouseButtons(devicePixel(device), Aspect_VKeyMouse_LeftButton, flags, false);
+    qDebug().noquote() << QStringLiteral("View pointer move: %1 started").arg(navigationActionName(action));
+    requestFrame();
+    return true;
+  }
+  m_pointerMove->point = device;
+  ++m_pointerMove->steps;
+  m_pointerInputPending = true;
+  bool moved = UpdateMousePosition(devicePixel(device), Aspect_VKeyMouse_LeftButton, flags, false);
+  // An orbit turns by the pointer's fractions of a pixel too.
+  moved = refineOrbit(device) || moved;
+  if (moved) {
+    requestFrame();
+  }
+  return true;
+}
+
+bool OcctViewer::pointerMoveAllowed(const QPointF& position) const {
+  if (m_view.IsNull() || m_view->Window().IsNull() || m_sketchInput || isCovered(position)) {
+    return false;
+  }
+  // The window the view is in is the active one (or a floating panel's of
+  // it, as deactivated() counts it), and the keys are not typing.
+  const QWidget* host = GlassCard::hostWindow(this);
+  const QWidget* active = QApplication::activeWindow();
+  if (active == nullptr || (active != host && GlassCard::keyboardHost(active) != host)) {
+    return false;
+  }
+  return !PreviewHold::editsText(QApplication::focusWidget());
+}
+
+void OcctViewer::endPointerMove() {
+  if (!m_pointerMove) {
+    return;
+  }
+  const PointerMoveGesture gesture = *m_pointerMove;
+  m_pointerMove.reset();
+  m_navigationState.setPointerMove(false); // ends with the next frame
+  m_pointerInputPending = true;
+  UpdateMouseButtons(devicePixel(gesture.point), Aspect_VKeyMouse_NONE, pointerMoveFlags(gesture.action), false);
+  qDebug().noquote() << QStringLiteral("View pointer move: %1 ended after %2 move(s)")
+                            .arg(navigationActionName(gesture.action))
+                            .arg(gesture.steps);
+  requestFrame();
+  if (!m_navigationTimer->isActive()) {
+    m_navigationTimer->start(kReleaseFrameMilliseconds);
+  }
 }
 
 void OcctViewer::stepScrollGlide() {

@@ -1046,6 +1046,35 @@ pub(crate) fn planar_binding(ids: &dyn PlanarIds, kind: &BindingKind) -> Result<
             ellipse: c(curve)?,
             value,
         },
+        // Radial rows of circular patterns (mitcad#2693).
+        BindingKind::MovedOut {
+            center,
+            a,
+            b,
+            angle,
+            distance,
+            ref middle,
+        } => S::MovedOut {
+            center: p(center)?,
+            a: p(a)?,
+            b: p(b)?,
+            angle,
+            distance,
+            middle: middle.iter().map(|u| p(*u)).collect::<Result<_, _>>()?,
+        },
+        BindingKind::TurnedVector {
+            a0,
+            a,
+            b0,
+            b,
+            angle,
+        } => S::TurnedVector {
+            a0: p(a0)?,
+            a: p(a)?,
+            b0: p(b0)?,
+            b: p(b)?,
+            angle,
+        },
     })
 }
 
@@ -1069,6 +1098,21 @@ pub(crate) fn binding_refs(kind: &BindingKind) -> Vec<Ref> {
         BindingKind::Distance { a, b, .. } => vec![Point(a), Point(b)],
         BindingKind::Radius { curve, .. } | BindingKind::MinorRadius { curve, .. } => {
             vec![Curve(curve)]
+        }
+        // Radial rows of circular patterns (mitcad#2693).
+        BindingKind::MovedOut {
+            center,
+            a,
+            b,
+            ref middle,
+            ..
+        } => [center, a, b]
+            .into_iter()
+            .chain(middle.iter().copied())
+            .map(Point)
+            .collect(),
+        BindingKind::TurnedVector { a0, a, b0, b, .. } => {
+            vec![Point(a0), Point(a), Point(b0), Point(b)]
         }
     }
 }

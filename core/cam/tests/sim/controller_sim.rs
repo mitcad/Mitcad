@@ -20,6 +20,9 @@
 //!   over its telnet port as a sender would, the operator's cycle start
 //!   sent when a tool change or a pause holds the program; the path is its
 //!   planner's blocks in steps, the final position its own status report.
+//!   A run fails when the simulator makes no progress for a minute (no
+//!   answer, no message, no new state, position or planner in its status
+//!   reports), however long the whole run takes on a loaded machine.
 //!   `MITCAD_SIM_DEBUG` set prints the exchange.
 //!
 //! Both simulators are GPL programs run as separate processes, never
@@ -1037,14 +1040,69 @@ mod grblhal_sim {
     const STEPS_PER_MM: f64 = 1000.0;
     /// How long a line may take before the stream asks for the status.
     const QUIET: Duration = Duration::from_millis(150);
-    /// How long the whole run may take.
-    const LIMIT: Duration = Duration::from_secs(120);
+    /// How long the controller may go without progress (see `Progress`)
+    /// before the run fails as a simulator that stopped answering. The
+    /// whole run has no limit of its own: on a loaded machine a long
+    /// program takes minutes and keeps progressing (mitcad#2773).
+    const STALL: Duration = Duration::from_secs(60);
+
+    /// When the controller last made progress: an answer or a message,
+    /// or a status report whose state, machine position or free planner
+    /// blocks differ from the last one. A controller that answers status
+    /// requests with the same report over and over makes none.
+    struct Progress {
+        at: Instant,
+        /// The last status report's state, position and planner.
+        status: String,
+    }
+
+    impl Progress {
+        fn new(now: Instant) -> Progress {
+            Progress {
+                at: now,
+                status: String::new(),
+            }
+        }
+
+        /// Notes a line from the controller, taken at `now`.
+        fn saw(&mut self, line: &str, now: Instant) {
+            if line.starts_with('<') {
+                let key = progress_key(line);
+                if key == self.status {
+                    return;
+                }
+                self.status = key;
+            }
+            self.at = now;
+        }
+
+        /// Whether the controller made no progress for `STALL` up to `now`.
+        fn stalled(&self, now: Instant) -> bool {
+            now.saturating_duration_since(self.at) >= STALL
+        }
+    }
+
+    /// The fields of a status report that show progress: the state, the
+    /// machine position and the free planner blocks. The others (feed and
+    /// speed, the work offset and overrides sent every few reports) may
+    /// change while nothing moves.
+    fn progress_key(status: &str) -> String {
+        let s = status.trim_start_matches('<').trim_end_matches('>');
+        let mut fields = s.split('|');
+        let mut key = fields.next().unwrap_or("").to_string();
+        for f in fields.filter(|f| f.starts_with("MPos:") || f.starts_with("Bf:")) {
+            key.push('|');
+            key.push_str(f);
+        }
+        key
+    }
 
     struct Sim {
         child: Child,
         stream: TcpStream,
         pending: String,
         started: Instant,
+        progress: Progress,
         /// The planner's blocks; 0 until known.
         capacity: u32,
         /// How often the stepper was started again (see `restart`).
@@ -1102,6 +1160,7 @@ mod grblhal_sim {
                 stream,
                 pending: String::new(),
                 started,
+                progress: Progress::new(started),
                 capacity: 0,
                 restarts: 0,
             };
@@ -1136,11 +1195,13 @@ mod grblhal_sim {
                     if std::env::var_os("MITCAD_SIM_DEBUG").is_some() {
                         eprintln!("{:.3} < {l}", self.started.elapsed().as_secs_f64());
                     }
+                    self.progress.saw(&l, Instant::now());
                     return Some(l);
                 }
                 assert!(
-                    self.started.elapsed() < LIMIT,
-                    "the grblHAL simulator took too long"
+                    !self.progress.stalled(Instant::now()),
+                    "the grblHAL simulator stopped answering: no progress for {} s",
+                    STALL.as_secs()
                 );
                 let mut buf = [0u8; 4096];
                 match self.stream.read(&mut buf) {
@@ -1339,7 +1400,17 @@ mod grblhal_sim {
             None
         };
         s.send(&[0x06]);
-        let ok = s.child.wait().expect("the grblHAL simulator ends");
+        // Its end is bounded too: within `STALL` of its last progress.
+        let ok = loop {
+            if let Some(status) = s.child.try_wait().expect("the grblHAL simulator ends") {
+                break status;
+            }
+            assert!(
+                !s.progress.stalled(Instant::now()),
+                "the grblHAL simulator does not end"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
         assert!(ok.success(), "the grblHAL simulator failed: {ok}");
         run.lines = lines;
         run.alarms = others
@@ -1433,5 +1504,64 @@ mod grblhal_sim {
             (0..3).all(|k| (end[k] - e[k]).abs() <= tol),
             "ends at {end:?}, expected {e:?}"
         );
+    }
+
+    // The time limit, without the simulator (mitcad#2773).
+
+    #[test]
+    fn a_slow_but_progressing_run_has_no_time_limit() {
+        let t0 = Instant::now();
+        let secs = |s: u64| t0 + Duration::from_secs(s);
+        let mut p = Progress::new(t0);
+        // Ten minutes, a line or a moving position every 40 s: far longer
+        // than the old whole-run limit of 120 s.
+        for i in 1..=15u64 {
+            let now = secs(40 * i);
+            assert!(!p.stalled(now), "stalled after {} s", 40 * i);
+            if i % 2 == 0 {
+                p.saw("ok", now);
+            } else {
+                p.saw(
+                    &format!("<Run|MPos:{i}.000,0.000,-1.000|Bf:30,1024|FS:500,10000>"),
+                    now,
+                );
+            }
+        }
+        assert!(!p.stalled(secs(600) + STALL - Duration::from_millis(1)));
+        assert!(p.stalled(secs(600) + STALL));
+    }
+
+    #[test]
+    fn a_simulator_that_stops_answering_fails_in_bounded_time() {
+        let t0 = Instant::now();
+        let secs = |s: u64| t0 + Duration::from_secs(s);
+        // Nothing at all from it.
+        assert!(Progress::new(t0).stalled(t0 + STALL));
+        // It answers status requests, always with the same state, position
+        // and planner; the fields that come and go are no progress.
+        let mut p = Progress::new(t0);
+        p.saw("ok", secs(1));
+        p.saw("<Idle|MPos:1.000,2.000,3.000|Bf:34,1024|FS:0,0>", secs(2));
+        for s in 3..200u64 {
+            let report = if s % 2 == 0 {
+                "<Idle|MPos:1.000,2.000,3.000|Bf:34,1024|FS:0,0>"
+            } else {
+                "<Idle|MPos:1.000,2.000,3.000|Bf:34,1024|FS:0,0|WCO:0.000,0.000,0.000|Ov:100,100,100>"
+            };
+            p.saw(report, secs(s));
+        }
+        assert!(!p.stalled(secs(2) + STALL - Duration::from_millis(1)));
+        assert!(p.stalled(secs(2) + STALL));
+        // A changed state, position or planner is progress again.
+        for report in [
+            "<Hold:0|MPos:1.000,2.000,3.000|Bf:34,1024|FS:0,0>",
+            "<Hold:0|MPos:1.000,2.000,3.001|Bf:34,1024|FS:0,0>",
+            "<Hold:0|MPos:1.000,2.000,3.001|Bf:33,1024|FS:0,0>",
+        ] {
+            let mut q = Progress::new(t0);
+            q.saw("<Idle|MPos:1.000,2.000,3.000|Bf:34,1024|FS:0,0>", t0);
+            q.saw(report, secs(10));
+            assert!(!q.stalled(t0 + STALL), "{report} is no progress");
+        }
     }
 }

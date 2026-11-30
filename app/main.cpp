@@ -215,7 +215,9 @@ int runApplication(int argc, char* argv[]) {
 #ifdef _WIN32
   // OCCT calls opengl32.dll directly, so Qt must use it too. Without a GPU
   // it can recognise (e.g. in a VM) Qt would switch to its own software
-  // renderer, opengl32sw.dll, whose contexts OCCT cannot use.
+  // renderer, opengl32sw.dll, whose contexts OCCT cannot use. Which GPU
+  // opengl32.dll draws on with two of them: the executable's exports in
+  // platform/windows/HighPerformanceGpu.cpp (mitcad#2743).
   QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
 #endif
   // A document viewport can move between top-level frames. Qt otherwise

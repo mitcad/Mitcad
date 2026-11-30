@@ -1333,6 +1333,8 @@ pub fn design_of_file(
             "CoilFeature" => Some(crate::features::coil(&cx, record, sketch, sketch_record)),
             "CombineFeature" => Some(crate::features::combine(&cx, record)),
             "ShellFeature" => Some(crate::features::shell(&cx, record)),
+            // Face drafts (mitcad#2789).
+            "DraftFeature" => Some(crate::draft::face_draft(&cx, record, &resolver)),
             "SweepFeature" => Some(crate::features::sweep(&cx, record, &child_sketches)),
             // Sheet metal (mitcad#211).
             "SheetMetalFaceFeature" => Some(crate::sheet::face(

@@ -554,10 +554,7 @@ pub(crate) fn repeat_dressup<K: Kernel>(
     let mut last_hit = 0;
     for element in elements {
         let mut instances: Vec<Instance> = steps.iter().map(|(_, i)| *i).collect();
-        instances.push(Instance {
-            feature: pattern,
-            index: element.index,
-        });
+        instances.push(element.instance(pattern));
         let mut names = CopyNames {
             pattern,
             copied,
@@ -734,14 +731,8 @@ mod tests {
             copied: &copied,
             dressups: &dressups,
             instances: vec![
-                Instance {
-                    feature: FeatureUid(7),
-                    index: 1,
-                },
-                Instance {
-                    feature: FeatureUid(9),
-                    index: 2,
-                },
+                Instance::new(FeatureUid(7), 1),
+                Instance::new(FeatureUid(9), 2),
             ],
             placed: HashMap::new(),
         };
@@ -770,10 +761,7 @@ mod tests {
             pattern: FeatureUid(6),
             copied: &copied,
             dressups: &dressups,
-            instances: vec![Instance {
-                feature: FeatureUid(6),
-                index: 1,
-            }],
+            instances: vec![Instance::new(FeatureUid(6), 1)],
             placed: HashMap::new(),
         };
         let two = |edges: Vec<EdgeName>| ChamferSetDef {

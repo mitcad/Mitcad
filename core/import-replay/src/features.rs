@@ -244,11 +244,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             Vec::new()
         };
         // Copies in place of the body under the sketch: its own edge.
-        if let Some(body) = plane
+        let plane_body = plane
             .get("body")
             .and_then(Value::as_str)
-            .and_then(|b| b.parse::<BodyUid>().ok())
-        {
+            .and_then(|b| b.parse::<BodyUid>().ok());
+        if let Some(body) = plane_body {
             linked::prefer_own_body(&mut choices, &sources, body);
         }
         let snapped = if parts.linked > 0 {
@@ -299,6 +299,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 &frame,
                 &sources,
                 &skip,
+                plane_body,
                 refs::geometric_tolerance(),
                 &mut |e| self.edge_curves(e, t),
             );
@@ -3619,6 +3620,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     true,
                     path.as_deref(),
                     None,
+                    false,
                 )
                 .ok()?;
         }

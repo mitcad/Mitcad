@@ -7,8 +7,9 @@
 #      one command in two groups.
 #   3. Revolve's button removed by its own right-click (Remove from
 #      Toolbar): gone from the toolbar, still in Create's menu.
-#   4. Inspect moved after Modify (its caption's right-click, Move Group
-#      Left twice: past Construct, then past Assemble).
+#   4. Inspect moved after Create (its caption's right-click, Move Group
+#      Left twice: past Construct, then past Modify; the Assemble group is
+#      on the Assembly tab since mitcad#2690).
 # The wrapper then starts the application again on the same settings with
 # command-layout-restart.mitcad-ui: the changes kept, Show on Toolbar and
 # Restore Default Layout.
@@ -97,21 +98,21 @@ wait-log '^Ribbon menu SOLID/CREATE: .*\bRevolve\b'
 key Escape
 wait-idle
 
-# 4. Move Group Left twice, from Inspect's caption: Inspect after Modify.
+# 4. Move Group Left twice, from Inspect's caption: Inspect after Create.
 mark
 context-menu-logged '^Ribbon SOLID/INSPECT at ' 'Move Group Left'
 wait-log '^Ribbon caption menu SOLID/INSPECT: Move Group Left [|] Move Group Right [|] - [|] Show on Toolbar'
-wait-log '^Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, ASSEMBLE, INSPECT, CONSTRUCT, '
+wait-log '^Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, INSPECT, CONSTRUCT, '
 wait-log '^Ribbon groups made again from the layout$'
-wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, INSPECT, CONSTRUCT, '
+wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, CONSTRUCT, '
 wait-log '^Ribbon SOLID/INSPECT at '
 wait-idle
 sleep 300
 mark
 context-menu-logged '^Ribbon SOLID/INSPECT at ' 'Move Group Left'
-wait-log '^Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, INSPECT, ASSEMBLE, CONSTRUCT, '
+wait-log '^Layout: moved the group SOLID/INSPECT: CREATE, INSPECT, MODIFY, CONSTRUCT, '
 wait-log '^Ribbon groups made again from the layout$'
-wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE, CONSTRUCT, '
+wait-log '^Ribbon groups of SOLID: CREATE, INSPECT, MODIFY, CONSTRUCT, '
 wait-log '^Ribbon SOLID/INSPECT at '
 wait-idle
 sleep 300

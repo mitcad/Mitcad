@@ -57,6 +57,7 @@ qt-choice input_setup 'Setup 1'
 expect-choice-text tool '^2: 6 mm flat end mill$'
 click-pick 'profile F3/'
 wait-log '^Contour Outlines: 1 profile'
+type-in '^Panel Contour input bottom at ' '-11 mm'
 key Return
 wait-log '^CAM operation added: Contour 1 to Setup 1$' 30
 

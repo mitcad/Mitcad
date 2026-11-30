@@ -242,13 +242,17 @@ fn components_filled_before_the_replay_take_the_joints_in_place() {
         },
     )]);
     let mut doc = Document::new(MockKernel::default());
-    let report = crate::import_design_with(
-        &mut doc,
-        &dump,
-        &mut NoGeometry,
-        &Options::default(),
-        Some(&sources),
-    );
+    let progress = Arc::new(crate::Progress::new());
+    let options = Options {
+        progress: Some(progress.clone()),
+        ..Options::default()
+    };
+    let report =
+        crate::import_design_with(&mut doc, &dump, &mut NoGeometry, &options, Some(&sources));
+    // The watchdog sees recompute progress as well as the import's own
+    // ticks, and the monitor is scoped to preparing the linked components.
+    assert!(progress.steps() > progress.step.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(doc.monitor().is_none());
     // The component is filled, and the pin inside it is where the design's
     // captured position puts it.
     let link = &report.components.link;
@@ -1465,4 +1469,124 @@ fn a_copy_placed_otherwise_than_its_paths_say_keeps_the_stored_test() {
         .filter(|p| p.index == crate::references::INSIDE_PLACEMENTS_INDEX)
         .collect();
     assert!(inside.is_empty(), "{inside:?}\n{}", report.text());
+}
+
+/// The sub-assembly with an as-built joint of its own: the pin inside the
+/// part's second occurrence joined to the part's first occurrence, as the
+/// file names the pin (by the GUID the part's occurrence carries).
+fn joined_sub_dump() -> Dump {
+    let mut v = serde_json::to_value(sub_dump()).unwrap();
+    v["timeline"]["items"] = json!([{
+        "index": 0, "name": "As-built1", "objectType": "AsBuiltJoint",
+        "_f3d": {"component": 1},
+        "detail": {
+            "occurrenceOne": {"kind": "occurrence", "_f3d": {
+                "path": [21, null],
+                "path_guids": ["c0ffee00-0000-4000-8000-0000000000a2",
+                               "C0FFEE00-0000-4000-8000-0000000000B1"],
+                "context_component": 1}},
+            "occurrenceTwo": {"kind": "occurrence", "_f3d": {
+                "path": [20], "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1"],
+                "context_component": 1}},
+            "geometry": null,
+            "jointMotion": {"_type": "RigidJointMotion",
+                            "_f3d": {"type_code": 11, "values": []}}
+        }
+    }]);
+    dump(v)
+}
+
+#[test]
+fn a_joint_into_an_occurrence_given_a_copy_names_the_copy() {
+    // mitcad#2705: the sub-assembly's own joint reaches into the part's
+    // second occurrence, which the assembly that places the sub-assembly
+    // gives a copy of the part (its positions arrange the pin inside each
+    // occurrence differently). Before, the copied joint kept the original
+    // part's pin after the copied level ("Pin:1 is placed in Part, not in
+    // Part (1)") and failed on recompute.
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let stored = HashMap::new();
+    let part_sources = HashMap::from([(
+        PART_URN.to_owned(),
+        Referenced {
+            document: &part,
+            occurrence_guids: &part_report.components.occurrence_guids,
+            occurrence_objects: &part_report.components.occurrence_objects,
+            name: "Part".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &NO_ENTITIES,
+            object_guids: None,
+        },
+    )]);
+    let mut sub = Document::new(MockKernel::default());
+    let sub_report = crate::import_design_with(
+        &mut sub,
+        &joined_sub_dump(),
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&part_sources),
+    );
+    assert_eq!(sub_report.joints.as_built, 1, "{}", sub_report.text());
+    let sources = HashMap::from([(
+        SUB_URN.to_owned(),
+        Referenced {
+            document: &sub,
+            occurrence_guids: &sub_report.components.occurrence_guids,
+            occurrence_objects: &sub_report.components.occurrence_objects,
+            name: "Sub".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &NO_ENTITIES,
+            object_guids: None,
+        },
+    )]);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &nested_dump(),
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    assert_eq!(report.components.copies, 1, "{}", report.text());
+    doc.recompute();
+    // The copied joint: its path into the pin goes through the part's
+    // occurrence into the pin of the component that occurrence places.
+    let joint = doc
+        .features()
+        .find(|f| matches!(f.def, FeatureDef::AsBuiltJoint(_)))
+        .expect("the sub-assembly's joint, copied");
+    let FeatureDef::AsBuiltJoint(def) = &joint.def else {
+        unreachable!()
+    };
+    let a = doc.assembly();
+    let inner: Vec<&Vec<OccurrenceUid>> = [&def.a.0, &def.b.0]
+        .into_iter()
+        .filter(|p| p.len() == 2)
+        .collect();
+    assert_eq!(inner.len(), 1, "{def:?}");
+    let (outer, pin) = (inner[0][0], inner[0][1]);
+    assert_eq!(
+        a.occurrence(pin).unwrap().parent,
+        a.occurrence(outer).unwrap().component,
+        "{} in {}",
+        a.occurrence_name(pin),
+        a.occurrence_name(outer)
+    );
+    // The part's two occurrences place two components (the one the joint
+    // goes through got a copy), and the joint recomputes.
+    let other: Vec<&Vec<OccurrenceUid>> = [&def.a.0, &def.b.0]
+        .into_iter()
+        .filter(|p| p.len() == 1)
+        .collect();
+    assert_eq!(other.len(), 1, "{def:?}");
+    assert_ne!(
+        a.occurrence(other[0][0]).unwrap().component,
+        a.occurrence(outer).unwrap().component
+    );
+    assert!(
+        doc.status(joint.uid).is_some_and(|s| s.error().is_none()),
+        "{:?}",
+        doc.status(joint.uid)
+    );
 }

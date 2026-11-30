@@ -109,6 +109,7 @@ namespace cam {
 struct ToolpathScene;
 struct StockMesh;
 struct UncutStock;
+struct WorkZero;
 }
 
 // The existing platform format for both viewport and global share context:
@@ -292,7 +293,7 @@ QString cubeProjectionId(CubeProjection projection);
 // The view camera's projection as View › Camera chooses it: orthographic,
 // perspective, or Perspective with Orthographic Faces (mitcad#2473),
 // perspective except while the camera looks exactly along one of the six
-// face directions, then orthographic (view/FaceProjection.hpp).
+// face directions or in a 2D sketch edit (view/FaceProjection.hpp).
 enum class CameraProjection { Orthographic, Perspective, PerspectiveOrthographicFaces };
 // Its id in the logs and the MCP: "orthographic", "perspective" or
 // "perspective with orthographic faces".
@@ -383,6 +384,11 @@ public:
   bool UpdateMousePosition(const NCollection_Vec2<int>& point, Aspect_VKeyMouse buttons,
                            Aspect_VKeyFlags modifiers, bool emulated) override;
   const NavigationSettings& navigation() const { return m_navigation; }
+  // The action of the pointer move gesture under way (mitcad#2784), None
+  // without one.
+  NavigationAction pointerMoveAction() const {
+    return m_pointerMove ? m_pointerMove->action : NavigationAction::None;
+  }
   // Whether a press of `button` with `keys` at `position` (widget pixels)
   // navigates the view by the active scheme: a binding of the button and
   // keys (the left one with F4 held in MiddlePanF4), or the orientation
@@ -486,6 +492,10 @@ public:
   // stock: …" (with ", under the cut stock" while set aside) when that
   // changes.
   void setCamUncutStock(const cam::UncutStock& stock);
+  // The setups' work zeros (cam::workZeroOf): X and Z arrows (X, Y and Z
+  // on a mill) at each, the same size on the screen at any zoom, over the
+  // bodies, never picked.
+  void setCamWorkZeros(const std::vector<cam::WorkZero>& zeros);
   // Show Build Volume (mitcad#640, view/BuildVolume.cpp): the design
   // printer's bed and printable height as lines, and the boxes of the bodies
   // that do not fit in the warning's colour for the view's background
@@ -643,6 +653,13 @@ public:
   // fitted, smoothly when the navigation settings say so (standard views,
   // the orientation cube's home).
   void turnTo(const gp_Dir& direction, const gp_Dir& up);
+  // turnTo straight onto a face (the six standard face views, Look At;
+  // mitcad#2684): fitted as turnTo, or, with Keep zoom on face views
+  // (NavigationSettings::keepZoomOnFaces), turned about the camera's target
+  // at the height the view shows there, without a fit; logs "View turn
+  // keeps the zoom" then. The orientation cube's faces follow the same
+  // choice (fitCubeTurn).
+  void turnToFace(const gp_Dir& direction, const gp_Dir& up);
   // The home view: the document's (setHome) or the default view, a few
   // degrees off the isometric one (view/DefaultView.hpp, mitcad#1698),
   // fitted.
@@ -714,6 +731,10 @@ public:
   // view in the Docked layout): a 3D sketch's badges keep inside it
   // (mitcad#1592).
   QRectF uncoveredArea() const { return freeArea(); }
+  // Where the box a fit frames (the shown objects', without the orientation
+  // cube) is on the view now: its corners' bounds, widget pixels; empty
+  // when nothing is shown (tests, mitcad#2684).
+  QRectF fittedScreenBox() const;
   // The value boxes of a command's handles (mitcad#656, widget pixels):
   // a click there edits a value, so they count as covered too.
   void setHandleBoxes(const std::vector<QRect>& boxes) { m_handleBoxes = boxes; }
@@ -932,7 +953,10 @@ public:
   // were. Other sketches shown are drawn as before (outside sketch mode,
   // setSketchesThroughBodies draws them all through). Logs "Sketch through
   // the bodies: <sketch> <n> curve(s), <m> point(s), dimmed, curves
-  // dashed" ("none") when it changes.
+  // dashed" ("none") when it changes. Its curves and points also come
+  // before the other items of the model in picks (editedSketchPickItem,
+  // mitcad#2729; logs "Pick priority: sketch curve <sketch>/<id> before a
+  // nearer item" when a click took one before a nearer item).
   void setSketchThrough(const QString& sketch);
   // Every shown sketch through the bodies outside sketch mode (mitcad#1931,
   // View › Sketches Through Bodies, a preference, on by default): while no
@@ -1200,7 +1224,8 @@ public:
   std::optional<gp_Pnt2d> sketchPlanePoint(const QPointF& position) const;
 
   // Turns to look at the sketch plane; restoreCamera() returns to the view
-  // saved when `saveCamera` was set. Entering a sketch (`saveCamera`) shows
+  // saved when `saveCamera` was set. Entering a 2D sketch (`saveCamera`)
+  // activates the 2D projection rule and shows
   // the sketch's origin in the middle of the free area while the view shows
   // nothing, or only sketches with the origin in the free area; else, and
   // for Look At, what that middle showed stays there, on the plane
@@ -1212,6 +1237,8 @@ public:
   // area centre at x,y" ("on the view's middle", "on the sketch's face"),
   // in window coordinates.
   void lookAtSketchPlane(bool saveCamera = true, const TopoDS_Shape& face = TopoDS_Shape());
+  // A 3D sketch uses the model projection without restoring a saved view.
+  void useModelCameraProjection();
   // Puts the saved view back in the view's aspect now, with the height it
   // showed (mitcad#1996: the window may have been resized in the sketch).
   void restoreCamera();
@@ -1327,8 +1354,8 @@ public:
   // keeps the height at the target (mitcad#1717).
   double fieldOfView() const;
   void setFieldOfView(double degrees);
-  // Looks at a plane from the side its normal points to, `up` upwards, and
-  // fits the view (Look At, named views; U3).
+  // Looks at a plane from the side its normal points to, `up` upwards
+  // (Look At; U3): turnToFace, fitted or at the view's zoom.
   void lookAlong(const gp_Dir& normal, const gp_Dir& up);
   // The arrow keys' turn (mitcad#1211, view/CameraTurn.hpp): the camera
   // round to the right by `right` degrees about the view's up (Z with a
@@ -1706,8 +1733,18 @@ private:
   // The model height the view shows at the target, mm (the camera's
   // ViewDimensions().Y(); OCCT's scale only in a view wider than tall).
   double visibleHeight() const;
-  // turnTo's work, which runViewOperation guards.
-  void turnCameraTo(const gp_Dir& direction, const gp_Dir& up);
+  // turnTo's and turnToFace's work, which runViewOperation guards: fitted,
+  // or at the height the view shows at the target (`keepZoom`).
+  void turnCameraTo(const gp_Dir& direction, const gp_Dir& up, bool keepZoom);
+  // Frames the end camera of a turn the orientation cube starts
+  // (setViewCubeFit, mitcad#2684): a face's with Keep zoom on face views
+  // turned about the view's target at the height it shows there, as
+  // turnToFace; any other fitted to what AIS_ViewCube fits (the selection's
+  // box when it fits the selection, else the shown objects') with its
+  // margin, in the projection Perspective with Orthographic Faces gives it,
+  // and into the part of the view the panels leave free (fitToFreeArea).
+  // True: the camera is framed.
+  bool fitCubeTurn(const occ::handle<Graphic3d_Camera>& end, bool face) const;
   // Runs a camera change that a button, a command or a slot starts
   // (mitcad#773): an exception out of a Qt slot ends the application, so a
   // failure (OCCT's or a standard one) is logged instead, "View operation
@@ -1913,6 +1950,12 @@ private:
   void activatePicking(const occ::handle<AIS_Shape>& object);
   void activateAllPicking();
   std::optional<SelectionItem> itemFor(const occ::handle<SelectMgr_EntityOwner>& owner) const;
+  // The model's item an owner belongs to while the edited sketch's curves
+  // and points come first in picks (sketch mode, mitcad#2729: not while an
+  // input puts sketches behind the bodies or takes profiles); otherwise, and
+  // for what is not the model's (the orientation cube), null. A body's
+  // face, edge or vertex gives the body's item.
+  const SelectionItem* editedSketchPickItem(const occ::handle<SelectMgr_EntityOwner>& owner) const;
   // The owner a hover at the device pixel would detect (MoveTo's choice:
   // the first under it that the context's filters take, nothing where the
   // topmost is filtered out with SelectMgr_PickingStrategy_OnlyTopmost),
@@ -1969,6 +2012,20 @@ private:
   void nativeGesture(QNativeGestureEvent* event);
   // Ends the drag that a scroll is passed to the view as (pan or orbit).
   void endScrollDrag();
+  // A pointer move with every button up and the keys of a Pointer move
+  // row held (mitcad#2784): a drag of the left button with keys no one
+  // presses, from where the keys' gesture began, as a trackpad scroll's.
+  // True when the move was the gesture's (it started, went on or changed
+  // its action); false when the view handles it as a hover.
+  bool pointerMoveNavigation(const QMouseEvent* event);
+  // Whether a pointer move gesture may start at `position` now: the view's
+  // window active, no text field taking the keyboard, no sketch tool
+  // taking the pointer, nothing covering the view there.
+  bool pointerMoveAllowed(const QPointF& position) const;
+  // Ends the pointer move gesture (its button up where it got to): its
+  // keys changed, a button was pressed, a scroll came, the pointer left
+  // the view or the view lost the keyboard.
+  void endPointerMove();
   // Moves a trackpad orbit's drag part of the way to where its scroll has
   // got to, by the time since the last step: called by each scroll event and
   // each frame, so that the orbit glides rather than turning a whole scroll
@@ -2358,6 +2415,15 @@ private:
   double m_scrollStepMin = 0.0;
   double m_scrollStepMax = 0.0;
   QTimer* m_scrollTimer = nullptr;
+  // The pointer move gesture under way (mitcad#2784): its action, the keys
+  // that began it and where it has got to (device pixels).
+  struct PointerMoveGesture {
+    NavigationAction action = NavigationAction::None;
+    Qt::KeyboardModifiers keys;
+    QPointF point;
+    int steps = 0;
+  };
+  std::optional<PointerMoveGesture> m_pointerMove;
 
   // Display settings (U5).
   VisualStyle m_visualStyle = VisualStyle::ShadedVisibleEdges;
@@ -2462,6 +2528,11 @@ private:
   QString m_loggedCamUncutStock = QStringLiteral("CAM uncut stock: none");
   void recolorCamUncutStock();
   void logCamUncutStock();
+  // The work zeros' arrows (setCamWorkZeros).
+  // In a layer of their own after the topmost one (mitcad#2762).
+  std::vector<occ::handle<AIS_InteractiveObject>> m_camWorkZeros;
+  QString m_loggedCamWorkZeros = QStringLiteral("CAM work zeros: none");
+  Graphic3d_ZLayerId m_camWorkZeroLayer = Graphic3d_ZLayerId_UNKNOWN;
   // The build volume's lines and the boxes of bodies outside it
   // (setBuildVolume, mitcad#640).
   occ::handle<AIS_Shape> m_buildFrame;
@@ -2589,13 +2660,13 @@ private:
   void keepProjection(Graphic3d_Camera& camera) const;
   // Perspective with Orthographic Faces (mitcad#2473): on or off.
   bool m_orthographicFaces = false;
-  // The projection the mode gives a mono `camera` now (perspective during
-  // a 3D mouse motion), the height at the target kept; nothing when the
-  // mode is off or Anaglyph 3D is on. True when the projection changed.
+  bool m_editingSketch2d = false;
+  // The projection the mode gives a mono camera with its height preserved.
+  // A 2D sketch edit stays orthographic. Elsewhere a 3D mouse motion uses
+  // perspective. True when the projection changed.
   bool followFaces(Graphic3d_Camera& camera) const;
-  // followFaces on the view's camera before a frame or a log; during a
-  // camera animation on its start and end instead: its end as the mode
-  // gives it, its start perspective when it turns the view off a face.
+  // Apply the rule before a frame, including to the ends of an animation.
+  // Outside a 2D sketch, a turn away from a face starts in perspective.
   void followFacesInView();
   // An animation of the view ended where it was going (its cameras keep
   // the projection and field of view it started with).

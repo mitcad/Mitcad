@@ -35,7 +35,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "sketch face outline driver failed (exit code $exitCode)"
 }
 Ui-ExpectLog "starts with the face's outline: " 'a new sketch on a face starts with its outline'
-Ui-ExpectLog 'Undo: Convert to Sketch Geometry in Sketch2' 'the converted outline restored by one undo'
+Ui-ExpectLog 'Undo: Convert to Unlinked Sketch Geometry in Sketch2' 'the converted outline restored by one undo'
 Ui-ExpectLog 'Preferences: project the face' 'the preference turned off'
 Ui-ExpectLog 'TestDriver: done' 'outline, Convert of its profile, no Convert of ordinary curves, the preference off'
 Ui-StopApp

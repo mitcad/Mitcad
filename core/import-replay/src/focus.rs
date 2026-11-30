@@ -141,6 +141,10 @@ impl<K: Kernel> Importer<'_, K> {
         indices.sort_unstable();
         indices.dedup();
         for index in indices {
+            if crate::abandoned() {
+                return;
+            }
+            crate::tick();
             let mut instances = self.instances_around(index);
             // The occurrences this item's references are in, by what is
             // named first: two named occurrences of one component that

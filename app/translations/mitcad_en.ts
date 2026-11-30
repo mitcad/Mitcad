@@ -340,6 +340,20 @@
             <numerusform>%1 mm² in %n regions</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Ring of %n teeth, center distance %1</source>
+        <translation>
+            <numerusform>Ring of %n tooth, center distance %1</numerusform>
+            <numerusform>Ring of %n teeth, center distance %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Rack of %n teeth, %1 long</source>
+        <translation>
+            <numerusform>Rack of %n tooth, %1 long</numerusform>
+            <numerusform>Rack of %n teeth, %1 long</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -632,6 +646,13 @@
         <translation>
             <numerusform>%1: %n operation</numerusform>
             <numerusform>%1: %n operations</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: points profile, %n point(s)</source>
+        <translation>
+            <numerusform>%1: points profile, %n point</numerusform>
+            <numerusform>%1: points profile, %n points</numerusform>
         </translation>
     </message>
     <message numerus="yes">

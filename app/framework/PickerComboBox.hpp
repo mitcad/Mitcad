@@ -38,8 +38,22 @@ public:
   // What the closed field shows of the chosen option.
   virtual QString shownText() const { return currentText(); }
 
+  // Where a label too long for the field is cut (mitcad#2758: a font's
+  // label "<family> (<file>)" at its end, so that the family stays whole);
+  // in the middle unless set.
+  void setElideMode(Qt::TextElideMode mode);
+
+  // Logs "<prefix>: <text>" with the text the closed field shows, cut as
+  // painted, whenever it changes (for UI tests); none without a prefix.
+  void setShownLog(const QString& prefix);
+
 protected:
   void paintEvent(QPaintEvent* event) override;
+
+private:
+  Qt::TextElideMode m_elide = Qt::ElideMiddle;
+  QString m_logPrefix;
+  QString m_loggedText;
 };
 
 // A drop-down that opens a searchable picker instead of its list

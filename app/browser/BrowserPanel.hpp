@@ -139,6 +139,11 @@ struct BrowserNode {
     // (its place from 0 in the setup's `lathe.manual_code`), camSetup its
     // setup's id, name its name. It opens the setup's panel.
     CamManualCode,
+    // A lathe setup's points profile (mitcad#2767), after the setup's
+    // operations: uid "<setup>:<id>", camSetup its setup's id, name its
+    // name; its eye its `visible` (drawn faint in the view). Edit and a
+    // double-click open Points Profile on it.
+    CamPointsProfile,
     // Construction sets (mitcad#2514): a component's sets, before its
     // Bodies folder (uid and name the set's name; `active` the set new
     // items join), each with the rows of its items under it: the item's
@@ -729,9 +734,26 @@ private:
   QStringList m_hiddenParents;
   // The CAM rows' states as last logged ("Browser CAM: …", mitcad#1013).
   QString m_loggedCam;
+  QString m_loggedCamProfiles; // "Browser CAM points profiles: …" (mitcad#2767)
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)
   QSet<QString> m_foldedSelection; // the selection Collapse All left; showSelection does not reveal it again
   bool m_building = false;
+  // The row renamed in the tree (mitcad#2687), until a rebuild shows its
+  // new name: its key and its parent's before the rename, and the row as
+  // it is to come back (its new name). A row whose key holds its name (a
+  // folder, a selection set) comes back with a new key; the rebuild finds
+  // it by its new name in its old place and keeps it the current and
+  // selected row as it was.
+  struct RenamedRow {
+    QString key;
+    QString parentKey;
+    BrowserNode node;
+  };
+  RenamedRow m_renamed;
+  // The end of a rebuild: the rows selected before it (by key) selected
+  // again, the current row current again (mitcad#2687), the renamed row
+  // found under its new key.
+  void restoreRows(const QSet<QString>& selected, const QString& current);
   bool m_consumeSketches = false;    // setConsumeSketches (mitcad#1699)
   bool m_originShown = false;        // the Origin folder's light bulb, as last rebuilt
   bool m_originsKindShown = true;    // View › Show's Origins (mitcad#1287), as last rebuilt

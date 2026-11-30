@@ -666,6 +666,46 @@ pub fn path_component(
     Ok(parent)
 }
 
+/// The component a side of a joint (`second`: side B) or an as-built joint
+/// ends in ([`path_component`]). A side whose path leads through an
+/// occurrence that does not hold the next occurrence on it says so in
+/// words, by the side's name in the joint's panel (mitcad#2705): the names
+/// of the two components, a component and its copy that look alike
+/// ("Gear (1)" and "Gear (1) (1)"), told the user nothing. An occurrence
+/// that does not exist is reported as before.
+fn side_component(
+    assembly: &Assembly,
+    component: ComponentUid,
+    path: &[OccurrenceUid],
+    as_built: bool,
+    second: bool,
+) -> Result<ComponentUid, String> {
+    path_component(assembly, component, path).map_err(|e| {
+        if path.iter().any(|o| assembly.occurrence(*o).is_none()) {
+            return format!("{}: {e}", if second { "b" } else { "a" });
+        }
+        match (as_built, second) {
+            (false, false) => {
+                "Origin A cannot be found: an occurrence on its path is placed \
+                               in another component than the path leads through"
+            }
+            (false, true) => {
+                "Origin B cannot be found: an occurrence on its path is placed \
+                              in another component than the path leads through"
+            }
+            (true, false) => {
+                "Component A cannot be found: an occurrence on its path is \
+                              placed in another component than the path leads through"
+            }
+            (true, true) => {
+                "Component B cannot be found: an occurrence on its path is \
+                             placed in another component than the path leads through"
+            }
+        }
+        .to_owned()
+    })
+}
+
 /// Finds an occurrence path from `component` by uids (`O1/O4`) or names
 /// (`Arm:1/Pin:2`); the empty text is the component itself.
 #[doc(hidden)]
@@ -903,6 +943,8 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
         FeatureDef::Flex(f) => f.links.values().chain(f.datum_links.values()).collect(),
         // An Isoparametric Curve on another component's face (mitcad#2554).
         FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
+        // A Shaft Spline mating another component's spline (mitcad#2708).
+        FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
         _ => Vec::new(),
     };
     for link in links {
@@ -994,6 +1036,186 @@ pub(crate) fn remap_occurrences(
         _ => return false,
     }
     true
+}
+
+/// An occurrence that places a copy of its component from now on (Make
+/// Unique, [`crate::Document::make_unique`]), followed by the occurrence
+/// paths of a joint or pattern feature outside the copy (mitcad#2705): the
+/// levels of a path after `through` name the copy's occurrences
+/// (`occurrences`: each of the original with its copy) and the geometry at
+/// the end of such a path the copy's features (`features`, `geometry`).
+/// Paths through the other occurrences of the original component keep its
+/// occurrences and geometry. Before, a joint of an outer component that
+/// reached into the occurrence kept the original's inner occurrences, so
+/// its path went through two components and the joint failed. Returns
+/// whether anything changed.
+pub(crate) fn follow_copy(
+    def: &mut FeatureDef,
+    through: OccurrenceUid,
+    occurrences: &std::collections::HashMap<OccurrenceUid, OccurrenceUid>,
+    features: &std::collections::HashMap<FeatureUid, FeatureUid>,
+    geometry: &dyn Fn(&GeomRef) -> GeomRef,
+) -> bool {
+    follow(def, through, occurrences, features, geometry).0
+}
+
+/// Whether an occurrence path of a joint or pattern feature leads through
+/// the occurrence `through` ([`follow_copy`] changes such a feature).
+pub(crate) fn leads_through(def: &FeatureDef, through: OccurrenceUid) -> bool {
+    // Only these name occurrence paths (cloned only then: an import calls
+    // this for every feature of a large design per copy it makes).
+    if !matches!(
+        def,
+        FeatureDef::PatternAtPoints(_)
+            | FeatureDef::Joint(_)
+            | FeatureDef::AsBuiltJoint(_)
+            | FeatureDef::BoundLength(_)
+            | FeatureDef::EdgeFrame(_)
+            | FeatureDef::ConstraintSet(_)
+            | FeatureDef::MotionLink(_)
+            | FeatureDef::Envelope(_)
+    ) {
+        return false;
+    }
+    let mut def = def.clone();
+    let same = |g: &GeomRef| g.clone();
+    let occurrences = std::collections::HashMap::new();
+    let features = std::collections::HashMap::new();
+    follow(&mut def, through, &occurrences, &features, &same).1
+}
+
+/// [`follow_copy`]: whether anything changed, and whether a path led
+/// through the occurrence.
+fn follow(
+    def: &mut FeatureDef,
+    through: OccurrenceUid,
+    occurrences: &std::collections::HashMap<OccurrenceUid, OccurrenceUid>,
+    features: &std::collections::HashMap<FeatureUid, FeatureUid>,
+    geometry: &dyn Fn(&GeomRef) -> GeomRef,
+) -> (bool, bool) {
+    struct Follow<'a> {
+        through: OccurrenceUid,
+        occurrences: &'a std::collections::HashMap<OccurrenceUid, OccurrenceUid>,
+        features: &'a std::collections::HashMap<FeatureUid, FeatureUid>,
+        geometry: &'a dyn Fn(&GeomRef) -> GeomRef,
+        changed: bool,
+        found: bool,
+    }
+    impl Follow<'_> {
+        /// The levels after `through` follow the copy; whether the path
+        /// leads through it (its end is in the copy then).
+        fn path(&mut self, path: &mut [OccurrenceUid]) -> bool {
+            let Some(k) = path.iter().position(|o| *o == self.through) else {
+                return false;
+            };
+            self.found = true;
+            for o in &mut path[k + 1..] {
+                if let Some(copy) = self.occurrences.get(o) {
+                    *o = *copy;
+                    self.changed = true;
+                }
+            }
+            true
+        }
+
+        fn geometry(&mut self, g: &mut GeomRef) {
+            let mapped = (self.geometry)(g);
+            if mapped != *g {
+                *g = mapped;
+                self.changed = true;
+            }
+        }
+
+        fn origin(&mut self, origin: &mut JointOrigin) {
+            if self.path(&mut origin.occurrence.0) {
+                self.geometry(&mut origin.geometry);
+            }
+        }
+    }
+    let mut f = Follow {
+        through,
+        occurrences,
+        features,
+        geometry,
+        changed: false,
+        found: false,
+    };
+    match def {
+        FeatureDef::PatternAtPoints(p) => {
+            for point in p.targets.iter_mut().chain(p.anchor.iter_mut()) {
+                if let Some(occurrence) = &mut point.occurrence
+                    && f.path(&mut occurrence.0)
+                {
+                    f.geometry(&mut point.point);
+                }
+            }
+            if let Some(context) = &mut p.context {
+                f.path(&mut context.0);
+            }
+            if let crate::features::PatternObjects::Components { occurrences } = &mut p.objects {
+                for occurrence in occurrences {
+                    f.path(&mut occurrence.0);
+                }
+            }
+        }
+        FeatureDef::Joint(j) => {
+            f.origin(&mut j.a);
+            f.origin(&mut j.b);
+        }
+        FeatureDef::AsBuiltJoint(j) => {
+            f.path(&mut j.a.0);
+            f.path(&mut j.b.0);
+            if let Some(origin) = &mut j.origin {
+                f.origin(origin);
+            }
+        }
+        FeatureDef::BoundLength(b) => {
+            if f.path(&mut b.from.occurrence.0) {
+                f.geometry(&mut b.from.geometry);
+            }
+            if f.path(&mut b.to.occurrence.0) {
+                f.geometry(&mut b.to.geometry);
+            }
+        }
+        FeatureDef::EdgeFrame(e) => {
+            if f.path(&mut e.occurrence.0) {
+                f.geometry(&mut e.edge);
+                if let Some(face) = &mut e.face {
+                    f.geometry(face);
+                }
+            }
+        }
+        FeatureDef::ConstraintSet(set) => {
+            for row in &mut set.rows {
+                for origin in [&mut row.a, &mut row.b]
+                    .into_iter()
+                    .chain(row.a2.as_mut())
+                    .chain(row.b2.as_mut())
+                {
+                    f.origin(origin);
+                }
+            }
+        }
+        FeatureDef::MotionLink(link) => {
+            for origin in link.coupling.origins_mut() {
+                f.origin(origin);
+            }
+        }
+        // An Envelope's source (mitcad#1276), with its bodies there.
+        FeatureDef::Envelope(e) => {
+            if f.path(&mut e.occurrence.0) {
+                for body in &mut e.bodies {
+                    if let Some(copy) = f.features.get(&body.feature) {
+                        *body = BodyUid::new(*copy, body.index);
+                        f.changed = true;
+                    }
+                }
+            }
+        }
+        // A rigid group names occurrences of its own component only.
+        _ => {}
+    }
+    (f.changed, f.found)
 }
 
 // Recompute.
@@ -1817,8 +2039,9 @@ pub(crate) fn apply<K: Kernel>(
         ),
         _ => return Ok(renamed.take()),
     };
-    path_component(assembly, component, a_path).map_err(|e| format!("a: {e}"))?;
-    path_component(assembly, component, b_path).map_err(|e| format!("b: {e}"))?;
+    let as_built = matches!(entry.def, FeatureDef::AsBuiltJoint(_));
+    side_component(assembly, component, a_path, as_built, false)?;
+    side_component(assembly, component, b_path, as_built, true)?;
     let motions = motion_specs(params, kind, slide, limits, position, start)?;
 
     let (local_a, local_b, alignment) = match &entry.def {

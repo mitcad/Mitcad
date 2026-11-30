@@ -5,8 +5,8 @@
 # remote has a newer version of the part (two cubes) that Ada's clone lacks.
 #   1. part.mitcad has no tab, so its file is read: starting the mode takes
 #      the part's edit lock, brings the part up to date (a sync) and holds
-#      the lock for the whole mode. Save in the mode records a version of
-#      the part under that lock, the test checks the remote has Ada's lock
+#      the lock for the whole mode. Save with Description records a version
+#      of the part under that lock, the test checks the remote has Ada's lock
 #      and writes ${MITCAD_TEST_WORK}/ada-held, and Finish releases it.
 #   2. The part in a tab of its own: Edit in Place takes the tab's document,
 #      and the tab keeps its lock, held and active while lent; the test
@@ -45,7 +45,11 @@ wait-log '^View inactive ghosts: 1 body [(]active the design edited in place[)]$
 model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
 expect-document-modified yes
 mark
-command file.save
+command file.save_version
+focus-dialog '^Save with Description$'
+type "Third box edited in place"
+button '^Save$'
+focus-main
 wait-log '^Edit lock for writing: part[.]mitcad held for Edit in Place$' 60
 wait-log '^Version recorded: part[.]mitcad [0-9a-f]+ v[0-9]+: ' 60
 wait-log '^Edit in Place: saved .*/part[.]mitcad$' 60

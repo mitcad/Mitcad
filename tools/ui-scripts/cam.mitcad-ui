@@ -8,7 +8,7 @@
 #   1. New Setup from the Make tab, the stock 1 mm above the block;
 #   2. Facing (the stock), Contour (the block's top face selected first),
 #      Pocket (the second sketch's profile, 3 mm deep) and Drill (a
-#      vertex), each added to the setup, none generated;
+#      vertex with an explicit Bottom), each added to the setup, none generated;
 #   3. Generate: every operation up to date, its toolpath drawn
 #      (the wrappers compare the moves logged per operation with the
 #      total drawn); Setup 1's eye hides its toolpaths (one undo step,
@@ -82,6 +82,7 @@ wait-log '^Command Drill started'
 wait-log '^CAM operation panel drill: setup Setup 1, tool 2$'
 click-pick 'vertex F2[.]b0/'
 wait-log '^Drill Holes: 1 vertex'
+type-in '^Panel Drill input bottom at ' '-11 mm'
 key Return
 wait-log '^CAM operation added: Drill 1 to Setup 1$'
 wait-log '^CAM states: Setup 1: Facing 1 not_generated, Contour 1 not_generated, Pocket 1 not_generated, Drill 1 not_generated$'

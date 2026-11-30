@@ -3,16 +3,20 @@
 //! 4156 spline cut into a shaft from the end nearer the pick, with a
 //! run-out and its teeth as a parameter; its mate in a bore taking its
 //! sizes; DIN 5480 and ISO 14 splines; the callout of a spline's face; and
-//! the refusals, in words.
+//! the refusals, in words. A hub component's bore mating a shaft
+//! component's spline (mitcad#2708): its spaces on the shaft's teeth where
+//! the two are assembled, following the shaft's tooth count and the
+//! occurrences' moves, and the failures in words.
 
 use serde_json::{Value, json};
 
 use mitcad_model::features::{SketchPlane, ValueInput};
-use mitcad_model::ids::FeatureUid;
+use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{Axis, Cylinder};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{FaceName, SegmentKey};
+use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus, ModelError};
 use mitcad_model_api::DocumentApi;
 
@@ -369,4 +373,179 @@ fn shaft_splines_refuse_in_words() {
         spline(&hub, &wall, json!({"mate": outside, "teeth": 20})),
     );
     assert!(sized.contains("leave out teeth"), "{sized}");
+}
+
+// ---------------------------------------------------------------------------
+// Mating another component's spline (mitcad#2708)
+
+fn near3(a: [f64; 3], b: [f64; 3]) -> bool {
+    (0..3).all(|i| (a[i] - b[i]).abs() < 1.0e-9)
+}
+
+/// Tooth 1's direction (an internal spline's space 1) as the spline's
+/// result keeps it, in its component's coordinates.
+fn tooth(doc: &Document<MockKernel>, uid: FeatureUid) -> [f64; 3] {
+    let frame = doc
+        .last_result()
+        .result(uid)
+        .and_then(|r| r.output.as_ref())
+        .and_then(|o| o.mounts.as_ref())
+        .and_then(|m| m.get("spline").copied())
+        .unwrap_or_else(|| panic!("{uid} has no frame spline"));
+    std::array::from_fn(|r| frame.linear[r][0])
+}
+
+/// A placement turned `degrees` about z and moved `up` along it.
+fn turned(degrees: f64, up: f64) -> Transform {
+    Transform::translation([0.0, 0.0, up])
+        .after(&Transform::rotation([0.0; 3], [0.0, 0.0, 1.0], degrees.to_radians()).unwrap())
+}
+
+/// The sweeps the mock kernel made for a feature, in order.
+fn sweeps(doc: &Document<MockKernel>, uid: FeatureUid) -> Vec<String> {
+    let lead = format!("gear_sweep {uid} ");
+    doc.kernel()
+        .specs
+        .borrow()
+        .iter()
+        .filter(|s| s.starts_with(&lead))
+        .cloned()
+        .collect()
+}
+
+fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
+    match status(doc, uid) {
+        FeatureStatus::Failed(message) => message.agent_text().to_owned(),
+        other => panic!("expected a failure, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_hub_component_mates_a_shaft_component_spline_where_they_are_assembled() {
+    let mut doc = Document::new(MockKernel::default());
+    // The shaft's component (O1) turned 90 degrees about z: a bar 62.5
+    // across, EXT z x 2.5m x 30P with tooth 1 at 10 degrees.
+    let shaft_at = turned(90.0, 0.0);
+    doc.create_component(Some("Shaft"), shaft_at, true).unwrap();
+    let (shaft, side) = bar(&mut doc, "shaft_d", "62.5 mm", 40.0);
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "z", "expression": "24", "unit": ""}),
+    );
+    let outside = add(
+        &mut doc,
+        spline(
+            &shaft,
+            &side,
+            json!({"standard": "iso_4156", "module": 2.5, "teeth": "z", "fit": "f",
+                   "angle": "10 deg"}),
+        ),
+    )
+    .unwrap();
+    ok(&doc, outside);
+
+    // The hub's component (O2) turned 30 degrees and 10 up: a bore 50
+    // across, narrower than the internal minor diameters of 24 and 23
+    // teeth (57.5 and 55), which it turns out.
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    let mut hub_at = turned(30.0, 10.0);
+    doc.create_component(Some("Hub"), hub_at, true).unwrap();
+    let (hub, wall) = bar(&mut doc, "hub_d", "80 mm", 20.0);
+    bore(&doc, &wall, 25.0, 20.0);
+    let link = json!({"source": "O1", "target": "O2"});
+    let inside = add(
+        &mut doc,
+        spline(&hub, &wall, json!({"mate": outside, "mate_link": link})),
+    )
+    .unwrap();
+    ok(&doc, inside);
+    assert_eq!(doc.feature(inside).unwrap().component, ComponentUid(2));
+    // Its space 1 lies on the shaft's tooth 1 in the assembly, which in
+    // the hub's own coordinates is 60 degrees on from the shaft's.
+    let shaft_tooth = shaft_at.apply_vector(tooth(&doc, outside));
+    let hub_space = hub_at.apply_vector(tooth(&doc, inside));
+    assert!(
+        near3(shaft_tooth, hub_space),
+        "{shaft_tooth:?} {hub_space:?}"
+    );
+    assert!(!near3(tooth(&doc, outside), tooth(&doc, inside)));
+    let made = sweeps(&doc, inside);
+
+    // The shaft takes a tooth less: the hub's spline follows it.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "z", "value": 23}),
+    );
+    ok(&doc, outside);
+    ok(&doc, inside);
+    let now = sweeps(&doc, inside);
+    assert!(now.len() > made.len(), "{now:?}");
+    assert_ne!(now.last(), made.last(), "the outline of 23 spaces");
+    let def = query(&doc, json!({"query": "feature", "uid": inside}));
+    assert_eq!(def["def"]["mate_link"], link, "{def}");
+
+    // The hub turns on the shaft: its spline turns back with it.
+    hub_at = turned(45.0, 10.0);
+    doc.set_occurrence_transform(OccurrenceUid(2), hub_at, false)
+        .unwrap();
+    ok(&doc, inside);
+    let shaft_tooth = shaft_at.apply_vector(tooth(&doc, outside));
+    let hub_space = hub_at.apply_vector(tooth(&doc, inside));
+    assert!(
+        near3(shaft_tooth, hub_space),
+        "{shaft_tooth:?} {hub_space:?}"
+    );
+    // The link is listed with the occurrences the spline refers to.
+    let entry = doc.feature(inside).unwrap();
+    let used = mitcad_model::internal::joints::referenced_occurrences(&entry.def);
+    assert!(used.contains(&OccurrenceUid(1)) && used.contains(&OccurrenceUid(2)));
+
+    // The shaft's spline suppressed: the hub's fails on the timeline, in
+    // words.
+    doc.set_suppressed(outside, true).unwrap();
+    let missing = failure(&doc, inside);
+    assert!(
+        missing
+            .contains("the shaft's spline it mates with is not made at this point of the timeline"),
+        "{missing}"
+    );
+    doc.set_suppressed(outside, false).unwrap();
+    ok(&doc, inside);
+
+    // A mate of another component without its occurrence, and one through
+    // an occurrence of another component than the mate's.
+    let unlinked = rejected(&mut doc, spline(&hub, &wall, json!({"mate": outside})));
+    assert!(
+        unlinked.contains(
+            "the mate is in another component: pick the shaft's spline in its occurrence"
+        ),
+        "{unlinked}"
+    );
+    doc.undo();
+    let elsewhere = rejected(
+        &mut doc,
+        spline(
+            &hub,
+            &wall,
+            json!({"mate": outside, "mate_link": {"source": "O2", "target": "O2"}}),
+        ),
+    );
+    assert!(
+        elsewhere.contains("the mate is not in the component its occurrence places"),
+        "{elsewhere}"
+    );
+    doc.undo();
+    ok(&doc, inside);
+
+    // Deleting the shaft's spline alone is refused, naming the hub's;
+    // with what depends on it, the hub's goes too.
+    let hub_name = doc.feature(inside).unwrap().name.clone();
+    match doc.delete_feature(outside, false) {
+        Err(ModelError::Dependents { dependents, .. }) => {
+            assert_eq!(dependents, vec![hub_name]);
+        }
+        other => panic!("expected the dependents, got {other:?}"),
+    }
+    let deleted = doc.delete_feature(outside, true).unwrap();
+    assert_eq!(deleted, vec![outside, inside]);
 }

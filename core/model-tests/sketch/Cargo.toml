@@ -18,3 +18,6 @@ serde_json.workspace = true
 # QR codes read back and font files read in the tests (mitcad#473).
 rqrr = { version = "0.11.0", default-features = false }
 skrifa = "0.48.0"
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../../test-time" }

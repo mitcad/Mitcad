@@ -221,20 +221,8 @@ impl DocState {
     /// destination assembly. With `maker` (the same document only), the
     /// feature that made the source component is copied too and owns
     /// `into`. An empty source path copies another file's root component.
-    pub(crate) fn copy_component(
-        &mut self,
-        source: &DocState,
-        source_path: &[OccurrenceUid],
-        into: ComponentUid,
-        maker: Option<FeatureUid>,
-        origin: CopySource<'_>,
-    ) -> Result<ComponentUid, ModelError> {
-        self.copy_component_mapped(source, source_path, into, maker, origin)
-            .map(|(into, _)| into)
-    }
-
-    /// [`DocState::copy_component`], also returning the copied occurrences and features
-    /// (the source's, each with its copy).
+    /// Returns `into` and the copied occurrences and features (the
+    /// source's, each with its copy).
     pub(crate) fn copy_component_mapped(
         &mut self,
         source: &DocState,
@@ -1673,6 +1661,36 @@ pub(super) fn copy_geometry(
     };
     remap_value(&mut value, &text);
     serde_json::from_value(value).unwrap_or_else(|_| geometry.clone())
+}
+
+impl DocState {
+    /// The features outside the copy that Make Unique made for the
+    /// occurrence `through` follow it (mitcad#2705): the joints and the
+    /// other features with occurrence paths that lead through the
+    /// occurrence name the copy's occurrences and geometry after it
+    /// ([`crate::joints::follow_copy`]), as the occurrence places the copy
+    /// now. The copy's own features were mapped as they were copied.
+    pub(super) fn follow_unique_copy(&mut self, through: OccurrenceUid, copy: &ComponentCopy) {
+        let made: BTreeSet<FeatureUid> = copy.features.values().copied().collect();
+        let geometry = |g: &crate::features::GeomRef| copy_geometry(g, &copy.features);
+        for i in 0..self.features.len() {
+            if made.contains(&self.features[i].uid)
+                || !crate::joints::leads_through(&self.features[i].def, through)
+            {
+                continue;
+            }
+            let mut def = self.features[i].def.clone();
+            if crate::joints::follow_copy(
+                &mut def,
+                through,
+                &copy.occurrences,
+                &copy.features,
+                &geometry,
+            ) {
+                Arc::make_mut(&mut self.features[i]).def = def;
+            }
+        }
+    }
 }
 
 pub(super) fn remap_reference(text: &str, uids: &HashMap<String, String>) -> String {

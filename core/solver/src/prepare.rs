@@ -1604,6 +1604,49 @@ fn constraint_equations(
                 });
             }
         }
+        // Radial rows of sketch circular patterns (mitcad#2693).
+        MovedOut {
+            center,
+            a,
+            b: q,
+            angle,
+            distance,
+            ref middle,
+        } => {
+            let (sin, cos) = angle.sin_cos();
+            for axis in 0..2 {
+                b.push(z, |v, x| EqKind::MovedOut {
+                    c: x.p(v, center.index()),
+                    p: x.p(v, a.index()),
+                    q: x.p(v, q.index()),
+                    m: middle.iter().map(|m| x.p(v, m.index())).collect(),
+                    cos,
+                    sin,
+                    distance,
+                    axis,
+                });
+            }
+        }
+        TurnedVector {
+            a0,
+            a,
+            b0,
+            b: q,
+            angle,
+        } => {
+            let (sin, cos) = angle.sin_cos();
+            for axis in 0..2 {
+                b.push(z, |v, x| EqKind::TurnedVec {
+                    p0: x.p(v, a0.index()),
+                    p: x.p(v, a.index()),
+                    q0: x.p(v, b0.index()),
+                    q: x.p(v, q.index()),
+                    cos,
+                    sin,
+                    axis,
+                });
+            }
+        }
     }
 }
 

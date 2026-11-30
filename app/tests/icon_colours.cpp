@@ -46,7 +46,7 @@ constexpr IconRole kRoles[] = {
     IconRole::Outline,          IconRole::TopFace,         IconRole::SideFace,         IconRole::FarSide,
     IconRole::PaleSurface,      IconRole::Hollow,          IconRole::ConstructionNear, IconRole::ConstructionFar,
     IconRole::ConstructionLine, IconRole::Action,          IconRole::Sketch,           IconRole::Pencil,
-    IconRole::Muted,
+    IconRole::Muted,            IconRole::SketchAccent,
 };
 
 QStringList iconNames() {
@@ -140,6 +140,11 @@ void roleValueTests() {
   CHECK(is(iconRoleColour(IconRole::Pencil, true, true), 0x5aa2ff, 1.0));
   CHECK(is(iconRoleColour(IconRole::Pencil, false, false), 0x1a6ee0, 0.25));
   CHECK(is(iconRoleColour(IconRole::Pencil, false, true), 0x1a6ee0, 1.0));
+  // The sketches' violet (mitcad#2785).
+  CHECK(is(iconRoleColour(IconRole::SketchAccent, true, true), 0xd08cff, 1.0));
+  CHECK(is(iconRoleColour(IconRole::SketchAccent, true, false), 0xd08cff, 0.24));
+  CHECK(is(iconRoleColour(IconRole::SketchAccent, false, true), 0x922fc0, 1.0));
+  CHECK(is(iconRoleColour(IconRole::SketchAccent, false, false), 0x922fc0, 0.14));
   // The source colours of the table.
   CHECK(iconRole(QColor(0x2b, 0x3a, 0x4a)) == IconRole::Outline);
   CHECK(iconRole(QColor(0x3f, 0x4d, 0x66)) == IconRole::Outline);
@@ -153,6 +158,7 @@ void roleValueTests() {
   CHECK(iconRole(QColor(0xe0, 0x7b, 0x1a)) == IconRole::Action);
   CHECK(iconRole(QColor(0x1f, 0x5f, 0xc0)) == IconRole::Sketch);
   CHECK(iconRole(QColor(0xf2, 0xc1, 0x4e)) == IconRole::Pencil);
+  CHECK(iconRole(QColor(0xa0, 0x40, 0xd0)) == IconRole::SketchAccent);
   CHECK(!iconRole(QColor(0x12, 0x34, 0x56)).has_value());
   // Opacities as attributes, not rgba().
   const QByteArray svg = "<svg stroke=\"#2b3a4a\"><path fill=\"#c9ddf6\"/><stop stop-color=\"#7aa6dc\"/>"

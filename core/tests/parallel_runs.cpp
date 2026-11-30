@@ -40,6 +40,8 @@
 #include <stdexcept>
 #include <thread>
 
+#include "test_time_scale.hpp"
+
 namespace mitcad::runs {
 
 namespace {
@@ -582,6 +584,9 @@ Settings settings(const std::string& jobs, const std::string& memory, const std:
   out.memory = memory_text.empty() ? kDefaultMemory : parse_size(memory_text);
   const std::string timeout_text = !timeout.empty() ? timeout : env("MITCAD_CORPUS_TIMEOUT");
   out.timeout = timeout_text.empty() ? kDefaultTimeout : parse_number(timeout_text, "--file-timeout");
+  // A slower machine's children take that many times as long
+  // (MITCAD_TEST_TIME_SCALE, mitcad#2683; 0 stays no limit).
+  out.timeout = mitcad::test_time::limit(out.timeout);
   const std::string jobs_text = !jobs.empty() ? jobs : env("MITCAD_CORPUS_JOBS");
   if (jobs_text.empty() || jobs_text == "auto") {
     out.jobs = default_jobs(out.memory);

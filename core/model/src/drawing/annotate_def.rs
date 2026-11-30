@@ -1037,6 +1037,11 @@ pub struct ViewAnnotation {
     /// points at the centre) and stored from the centre at its next move.
     #[serde(default, skip_serializing_if = "is_false")]
     pub text_from_center: bool,
+    /// Hidden on the sheet (mitcad#2620): kept with its picks and places,
+    /// but not drawn, picked, exported or printed; shown again as it was.
+    /// An annotation of a hidden view is not drawn either, whatever this.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -1102,6 +1107,7 @@ impl ViewAnnotation {
             terminator: None,
             kept_from: None,
             text_from_center: false,
+            hidden: false,
         }
     }
 

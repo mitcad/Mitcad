@@ -658,9 +658,11 @@ impl<K: Kernel> Document<K> {
     /// without changing the other occurrences of the component (an
     /// importer's: occurrences of a component inside a copy of another
     /// document that the design arranges differently, mitcad#196). The
-    /// occurrence keeps its uid and placement. Returns the new component
-    /// and what was copied, each occurrence and feature of the original
-    /// with its copy.
+    /// occurrence keeps its uid and placement. Joints and other features
+    /// of outer components whose occurrence paths lead through it name the
+    /// copy's occurrences and geometry after it from then on (mitcad#2705).
+    /// Returns the new component and what was copied, each occurrence and
+    /// feature of the original with its copy.
     pub fn make_unique(
         &mut self,
         uid: OccurrenceUid,
@@ -702,6 +704,17 @@ impl<K: Kernel> Document<K> {
                 .expect("the occurrence exists");
             o.component = made;
             o.number = 1;
+            // The copy's features go before the first feature of an outer
+            // component that reaches into the occurrence, else at the
+            // marker: such a feature names them from now on (mitcad#2705),
+            // and a feature names earlier ones only.
+            let marker = state.marker;
+            let at = state.features[..marker]
+                .iter()
+                .position(|f| crate::joints::leads_through(&f.def, uid))
+                .unwrap_or(marker);
+            let count = state.features.len();
+            state.marker = at;
             let (_, copy) = state.copy_component_mapped(
                 &source_state,
                 &source_path,
@@ -709,6 +722,10 @@ impl<K: Kernel> Document<K> {
                 None,
                 CopySource::SameDocument,
             )?;
+            state.marker = marker + (state.features.len() - count);
+            // Joints of outer components that reach into the occurrence
+            // name what is inside the copy now (mitcad#2705).
+            state.follow_unique_copy(uid, &copy);
             let label = format!("Make {name} unique");
             Ok((label, (made, copy)))
         })
@@ -1659,6 +1676,21 @@ impl<K: Kernel> Document<K> {
         parent: ComponentUid,
         transform: Transform,
     ) -> Result<(ComponentUid, OccurrenceUid), ModelError> {
+        self.add_component_copy_mapped(source, name, parent, transform)
+            .map(|(made, occurrence, _)| (made, occurrence))
+    }
+
+    /// [`Document::add_component_copy`], also returning the copied
+    /// occurrences and features, each of the source's with its copy (the
+    /// `.iam` import compares the copies' light bulbs with the part's,
+    /// mitcad#2709).
+    pub fn add_component_copy_mapped(
+        &mut self,
+        source: &Document<K>,
+        name: Option<&str>,
+        parent: ComponentUid,
+        transform: Transform,
+    ) -> Result<(ComponentUid, OccurrenceUid, ComponentCopy), ModelError> {
         check_transform(&transform)?;
         self.state.editable(parent)?;
         let directory = source.source_directory();
@@ -1669,7 +1701,7 @@ impl<K: Kernel> Document<K> {
                 .map(|n| state.free_component_name(n));
             let made = state.assembly.create(name.as_deref(), None);
             let occurrence = state.assembly.place(made, parent, transform);
-            state.copy_component(
+            let (_, copy) = state.copy_component_mapped(
                 source,
                 &[],
                 made,
@@ -1677,7 +1709,7 @@ impl<K: Kernel> Document<K> {
                 CopySource::Document(directory.as_deref()),
             )?;
             let label = format!("Copy into {}", state.assembly.name(made));
-            Ok((label, (made, occurrence)))
+            Ok((label, (made, occurrence, copy)))
         })
     }
 

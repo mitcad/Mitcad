@@ -48,16 +48,23 @@
 //! cosmetic: the weld's runs drawn as curves, no body, no part changed.
 //! A weld never changes the parts but a solid groove weld's preparation.
 //!
-//! Joint edges are straight lines or circular arcs (a round tube's end):
-//! a straight weld is its section extruded along the edge, a round one the
-//! section revolved about the circle's axis. What the Welds panel, the
-//! parts list, the cut list and drawings read of a weld is in its result's
-//! inputs ([`WeldRuns`]).
+//! A straight weld is its section extruded along its joint edge, a round
+//! one (a round tube's end) the section revolved about the circle's axis.
+//! Along any other curve (a spline, an ellipse; mitcad#2745) the weld is
+//! its section swept along the edge's own curve, keeping its angle to the
+//! edge without twisting about it; the weld reads the edge at points at
+//! most [`CURVE_STEP`] apart along its length (the kernel's points and
+//! tangents there), which place its section, find its faces' normals along
+//! it and measure a cosmetic bead's volume. What the Welds panel, the parts
+//! list, the cut list and drawings read of a weld is in its result's inputs
+//! ([`WeldRuns`]); a cosmetic bead's outline there is what a drawing view
+//! draws of it ([`WeldRuns::bead`]).
 //!
 //! Face names: piece `k` (from 0) of the bead has the curves `10 k + 1` on;
 //! a corner wrap after the pieces likewise.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -68,19 +75,20 @@ use super::face_refs::kernel_error;
 use super::inputs::FeatureInputs;
 use super::mapping::map_params;
 use super::mortise_tenon::{curve, extrude};
+use super::rib::moved_curve;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
 };
 use crate::assembly::inverse;
-use crate::datum::CurveGeometry;
+use crate::datum::{CurveGeometry, PathParameter};
 use crate::ids::BodyUid;
 use crate::kernel::{Axis, BooleanOp, Curve3, Kernel, RevolveSpec};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
-use crate::sweeps::PathCurve;
-use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey};
-use crate::transform::Transform;
+use crate::sweeps::{PathCurve, SweepOrientation, SweepSpec};
+use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey, TopoName};
+use crate::transform::{Transform, perpendicular, rotation_between};
 
 type V3 = [f64; 3];
 
@@ -108,6 +116,11 @@ const SAME_POINT: f64 = 1e-3;
 const CURVE_STRIDE: u32 = 10;
 /// The angle step (radians) of an arc's polyline.
 const ARC_STEP: f64 = std::f64::consts::PI / 18.0;
+/// The farthest apart (mm) the weld reads a curved joint edge's points.
+pub const CURVE_STEP: f64 = 1.0;
+/// The fewest and the most pieces the weld reads a curved joint edge in
+/// (a long edge's points are then farther apart than [`CURVE_STEP`]).
+const CURVE_PIECES: (usize, usize) = (16, 1000);
 
 /// The kind of weld.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -413,6 +426,15 @@ pub struct WeldRuns {
     /// Whether the joint edges close a loop: welded all around.
     #[serde(default, skip_serializing_if = "super::is_false")]
     pub closed: bool,
+    /// A cosmetic bead's outline as a drawing view draws it (mitcad#2745),
+    /// polylines in the first part's coordinates (its own component's, so
+    /// that a view places them as it places that part): each corner of a
+    /// weld's section along it but the joint edge itself, the section at
+    /// each end of a weld (not where a corner's wrap goes on or a weld
+    /// closes round), the corners' wraps and the spots' circles. Empty for
+    /// a solid bead, which views draw as the body it is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bead: Vec<Vec<[f64; 3]>>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -551,6 +573,21 @@ impl<S> Part<S> {
         unit(self.out.apply_vector(found.normal))
     }
 
+    /// The edge's length, mm, as the kernel measures it.
+    fn edge_length<K: Kernel<Shape = S>>(&self, k: &K, edge: &EdgeName) -> Result<f64, String> {
+        k.edges(&self.shape)
+            .map_err(kernel_error)?
+            .into_iter()
+            .find(|info| {
+                info.name
+                    .as_deref()
+                    .and_then(|n| n.parse::<EdgeName>().ok())
+                    .is_some_and(|n| n == *edge)
+            })
+            .map(|info| info.length)
+            .ok_or_else(|| "the joint edge's length cannot be measured".to_owned())
+    }
+
     /// The edge's curve in the weld's coordinates.
     fn curve<K: Kernel<Shape = S>>(&self, k: &K, edge: &EdgeName) -> Result<CurveGeometry, String> {
         let curve = k.edge_geometry(&self.shape, edge).map_err(kernel_error)?;
@@ -592,7 +629,7 @@ impl<S> Part<S> {
 }
 
 /// A joint edge's path in the weld's coordinates.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Path {
     Line {
         start: V3,
@@ -606,6 +643,137 @@ pub(crate) enum Path {
         start: V3,
         sweep: f64,
     },
+    /// Along a curve neither straight nor circular (mitcad#2745).
+    Curve(Arc<CurvePath>),
+}
+
+/// A joint edge's path along a curve neither straight nor circular (a
+/// spline, an ellipse): the edge's own curve, its length and points along
+/// it from its start to its end, as the kernel gives them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CurvePath {
+    /// The edge's curve in the weld's coordinates, running along the path.
+    curve: Curve3,
+    length: f64,
+    /// At least two, the first at 0 and the last at `length`.
+    samples: Vec<Sample>,
+}
+
+/// A point of a [`CurvePath`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Sample {
+    /// How far along the path, mm.
+    s: f64,
+    point: V3,
+    /// The unit tangent.
+    tangent: V3,
+    /// The turn about the origin that carries the path's start's
+    /// directions here, turning with the tangent without twisting about it
+    /// (from one point to the next the least turn between their tangents),
+    /// as a sweep keeps its profile's angle to its path.
+    turn: Transform,
+}
+
+impl CurvePath {
+    /// The path of `curve` (running from the first point to the last)
+    /// through `points`: (mm along it, point, tangent), in order from 0 to
+    /// `length`. None when a tangent is zero or fewer than two points.
+    fn new(curve: Curve3, length: f64, points: &[(f64, V3, V3)]) -> Option<Self> {
+        let mut samples: Vec<Sample> = Vec::with_capacity(points.len());
+        for &(s, point, tangent) in points {
+            let tangent = unit(tangent)?;
+            let turn = match samples.last() {
+                None => Transform::IDENTITY,
+                Some(before) => rotation_between(
+                    [0.0; 3],
+                    before.tangent,
+                    tangent,
+                    perpendicular(before.tangent),
+                )
+                .after(&before.turn),
+            };
+            samples.push(Sample {
+                s,
+                point,
+                tangent,
+                turn,
+            });
+        }
+        (samples.len() >= 2 && length > SAME_POINT).then_some(CurvePath {
+            curve,
+            length,
+            samples,
+        })
+    }
+
+    /// The points' piece `s` lies on (its first point's index) and how far
+    /// along it, 0 to 1.
+    fn span(&self, s: f64) -> (usize, f64) {
+        let n = self.samples.len();
+        let s = s.clamp(0.0, self.length);
+        let i = self
+            .samples
+            .partition_point(|x| x.s <= s)
+            .saturating_sub(1)
+            .min(n - 2);
+        let (a, b) = (&self.samples[i], &self.samples[i + 1]);
+        let h = b.s - a.s;
+        let u = if h > 0.0 {
+            ((s - a.s) / h).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (i, u)
+    }
+
+    /// The point `s` mm along: between two points the cubic through them
+    /// with their tangents (the curve's own points at the points read).
+    fn point(&self, s: f64) -> V3 {
+        let (i, u) = self.span(s);
+        let (a, b) = (&self.samples[i], &self.samples[i + 1]);
+        let h = b.s - a.s;
+        let (u2, u3) = (u * u, u * u * u);
+        let terms = [
+            (a.point, 2.0 * u3 - 3.0 * u2 + 1.0),
+            (a.tangent, (u3 - 2.0 * u2 + u) * h),
+            (b.point, 3.0 * u2 - 2.0 * u3),
+            (b.tangent, (u3 - u2) * h),
+        ];
+        terms
+            .iter()
+            .fold([0.0; 3], |sum, (v, w)| add(sum, scale(*v, *w)))
+    }
+
+    /// The unit tangent `s` mm along (of the cubic [`Self::point`] takes).
+    fn tangent(&self, s: f64) -> V3 {
+        let (i, u) = self.span(s);
+        let (a, b) = (&self.samples[i], &self.samples[i + 1]);
+        let h = b.s - a.s;
+        let u2 = u * u;
+        let terms = [
+            (a.point, 6.0 * u2 - 6.0 * u),
+            (a.tangent, (3.0 * u2 - 4.0 * u + 1.0) * h),
+            (b.point, 6.0 * u - 6.0 * u2),
+            (b.tangent, (3.0 * u2 - 2.0 * u) * h),
+        ];
+        let d = terms
+            .iter()
+            .fold([0.0; 3], |sum, (v, w)| add(sum, scale(*v, *w)));
+        unit(d).unwrap_or(a.tangent)
+    }
+
+    /// The turn of the path's start's directions `s` mm along.
+    fn turn(&self, s: f64) -> Transform {
+        let (i, _) = self.span(s);
+        let a = &self.samples[i];
+        rotation_between(
+            [0.0; 3],
+            a.tangent,
+            self.tangent(s),
+            perpendicular(a.tangent),
+        )
+        .after(&a.turn)
+    }
 }
 
 impl Path {
@@ -638,23 +806,31 @@ impl Path {
     }
 
     pub(crate) fn length(&self) -> f64 {
-        match *self {
-            Path::Line { start, end } => distance(start, end),
+        match self {
+            Path::Line { start, end } => distance(*start, *end),
             Path::Arc { radius, sweep, .. } => radius * sweep,
+            Path::Curve(c) => c.length,
         }
     }
 
-    /// Whether it is a whole circle.
+    /// Whether it closes on itself: a whole circle, a closed curve.
     fn whole(&self) -> bool {
-        matches!(*self, Path::Arc { sweep, .. } if sweep >= std::f64::consts::TAU - 1e-9)
+        match self {
+            Path::Line { .. } => false,
+            Path::Arc { sweep, .. } => *sweep >= std::f64::consts::TAU - 1e-9,
+            Path::Curve(c) => {
+                let (first, last) = (c.samples[0], c.samples[c.samples.len() - 1]);
+                distance(first.point, last.point) <= SAME_POINT
+            }
+        }
     }
 
     /// The motion that takes the path's start to `s` mm along it, the
     /// section turned with it.
     fn motion(&self, s: f64) -> Transform {
-        match *self {
+        match self {
             Path::Line { start, end } => {
-                let t = unit(sub(end, start)).unwrap_or([1.0, 0.0, 0.0]);
+                let t = unit(sub(*end, *start)).unwrap_or([1.0, 0.0, 0.0]);
                 Transform::translation(scale(t, s))
             }
             Path::Arc {
@@ -662,49 +838,79 @@ impl Path {
                 axis,
                 radius,
                 ..
-            } => Transform::rotation(center, axis, s / radius).unwrap_or(Transform::IDENTITY),
+            } => Transform::rotation(*center, *axis, s / radius).unwrap_or(Transform::IDENTITY),
+            Path::Curve(c) => {
+                // From the start to the origin, turned, then to the point.
+                let start = c.samples[0].point;
+                Transform::translation(c.point(s))
+                    .after(&c.turn(s).after(&Transform::translation(scale(start, -1.0))))
+            }
         }
     }
 
     pub(crate) fn point(&self, s: f64) -> V3 {
-        let start = match *self {
-            Path::Line { start, .. } | Path::Arc { start, .. } => start,
-        };
-        self.motion(s).apply_point(start)
+        match self {
+            Path::Line { start, .. } | Path::Arc { start, .. } => {
+                self.motion(s).apply_point(*start)
+            }
+            Path::Curve(c) => c.point(s),
+        }
     }
 
     /// The unit tangent at `s`.
     fn tangent(&self, s: f64) -> V3 {
-        match *self {
-            Path::Line { start, end } => unit(sub(end, start)).unwrap_or([1.0, 0.0, 0.0]),
+        match self {
+            Path::Line { start, end } => unit(sub(*end, *start)).unwrap_or([1.0, 0.0, 0.0]),
             Path::Arc { center, axis, .. } => {
                 let p = self.point(s);
-                unit(cross(axis, sub(p, center))).unwrap_or([1.0, 0.0, 0.0])
+                unit(cross(*axis, sub(p, *center))).unwrap_or([1.0, 0.0, 0.0])
             }
+            Path::Curve(c) => c.tangent(s),
         }
     }
 
-    /// Points from `from` to `to` mm along it: a line's ends, an arc every
-    /// 10 degrees.
-    fn points(&self, from: f64, to: f64) -> Vec<V3> {
-        match *self {
-            Path::Line { .. } => vec![self.point(from), self.point(to)],
+    /// Places from `from` to `to` mm along it, both included: a line's
+    /// ends, an arc's every 10 degrees, a curve's points read between.
+    fn stations(&self, from: f64, to: f64) -> Vec<f64> {
+        match self {
+            Path::Line { .. } => vec![from, to],
             Path::Arc { radius, .. } => {
                 let steps = (((to - from) / radius) / ARC_STEP).ceil().max(1.0) as usize;
                 (0..=steps)
-                    .map(|i| self.point(from + (to - from) * i as f64 / steps as f64))
+                    .map(|i| from + (to - from) * i as f64 / steps as f64)
                     .collect()
+            }
+            Path::Curve(c) => {
+                let mut out = vec![from];
+                out.extend(
+                    c.samples
+                        .iter()
+                        .map(|x| x.s)
+                        .filter(|s| *s > from + SAME_POINT && *s < to - SAME_POINT),
+                );
+                out.push(to);
+                out
             }
         }
     }
 
-    /// Its piece from `from` to `to` mm along it as a curve.
-    fn curve(&self, from: f64, to: f64) -> Curve3 {
-        match *self {
-            Path::Line { .. } => Curve3::Line {
+    /// Points from `from` to `to` mm along it (at [`Self::stations`]).
+    fn points(&self, from: f64, to: f64) -> Vec<V3> {
+        self.stations(from, to)
+            .into_iter()
+            .map(|s| self.point(s))
+            .collect()
+    }
+
+    /// Its piece from `from` to `to` mm along it as curves: a line, an arc,
+    /// a curve's own curve when the piece is the whole of it, else the
+    /// lines between its points.
+    fn curves(&self, from: f64, to: f64) -> Vec<Curve3> {
+        match self {
+            Path::Line { .. } => vec![Curve3::Line {
                 start: self.point(from),
                 end: self.point(to),
-            },
+            }],
             Path::Arc {
                 center,
                 axis,
@@ -712,25 +918,162 @@ impl Path {
                 start,
                 ..
             } => {
-                let x_axis = unit(sub(start, center)).unwrap_or([1.0, 0.0, 0.0]);
+                let x_axis = unit(sub(*start, *center)).unwrap_or([1.0, 0.0, 0.0]);
                 let closed = (to - from) >= std::f64::consts::TAU * radius - 1e-9;
-                Curve3::Conic {
-                    center,
-                    normal: axis,
+                vec![Curve3::Conic {
+                    center: *center,
+                    normal: *axis,
                     x_axis,
-                    major: radius,
-                    minor: radius,
+                    major: *radius,
+                    minor: *radius,
                     start: from / radius,
                     end: to / radius,
                     closed,
-                }
+                }]
             }
+            Path::Curve(c) if from <= SAME_POINT && to >= c.length - SAME_POINT => {
+                vec![c.curve.clone()]
+            }
+            Path::Curve(_) => self
+                .points(from, to)
+                .windows(2)
+                .map(|pair| Curve3::Line {
+                    start: pair[0],
+                    end: pair[1],
+                })
+                .collect(),
         }
     }
 
     /// Its two ends.
     fn ends(&self) -> (V3, V3) {
         (self.point(0.0), self.point(self.length()))
+    }
+}
+
+/// The path of the joint edge `edge` of `part` along a curve neither
+/// straight nor circular (`length` its length when known): its points at
+/// most [`CURVE_STEP`] apart and its own curve, from the kernel. None when
+/// the kernel cannot follow it.
+fn curve_path<K: Kernel>(
+    k: &K,
+    part: &Part<K::Shape>,
+    edge: &EdgeName,
+    length: Option<f64>,
+) -> Result<Option<Path>, String> {
+    let length = match length {
+        Some(length) => length,
+        None => part.edge_length(k, edge)?,
+    };
+    if !(length.is_finite() && length > SAME_POINT) {
+        return Ok(None);
+    }
+    let (fewest, most) = CURVE_PIECES;
+    let pieces = ((length / CURVE_STEP).ceil() as usize).clamp(fewest, most);
+    let names = std::slice::from_ref(edge);
+    let mut points = Vec::with_capacity(pieces + 1);
+    for i in 0..=pieces {
+        let s = length * i as f64 / pieces as f64;
+        let Ok(at) = k.path_point(&part.shape, names, PathParameter::Length(s)) else {
+            return Ok(None);
+        };
+        points.push((
+            s,
+            part.out.apply_point(at.point),
+            part.out.apply_vector(at.tangent),
+        ));
+    }
+    let Ok(curves) = k.curves_of(&part.shape, &TopoName::Edge(edge.clone())) else {
+        return Ok(None);
+    };
+    let [curve] = curves.as_slice() else {
+        return Ok(None);
+    };
+    let curve = moved_curve(&part.out, curve);
+    // Running the way the points do: its start nearer the first point than
+    // the last (a closed curve: a point a little way along it nearer the
+    // path's first points than its last).
+    let first = points[0].1;
+    let last = points[pieces].1;
+    let reversed = match mitcad_model_base::curves::curve_ends(&curve) {
+        Some((start, _)) => distance(start, last) < distance(start, first),
+        None => match point_along(&curve, 0.01) {
+            Some(p) => {
+                let nearest = points
+                    .iter()
+                    .enumerate()
+                    .min_by(|a, b| distance(a.1.1, p).total_cmp(&distance(b.1.1, p)))
+                    .map_or(0, |(i, _)| i);
+                nearest > pieces / 2
+            }
+            None => false,
+        },
+    };
+    let curve = if reversed {
+        mitcad_model_base::curves::reversed(curve)
+    } else {
+        curve
+    };
+    Ok(CurvePath::new(curve, length, &points).map(|c| Path::Curve(Arc::new(c))))
+}
+
+/// The point of a curve `f` of the way along its parameter from its start.
+fn point_along(curve: &Curve3, f: f64) -> Option<V3> {
+    use mitcad_model_base::curves::{bspline_point, conic_point, helix_point};
+    match curve {
+        Curve3::Point(p) => Some(*p),
+        Curve3::Line { start, end } => Some(add(*start, scale(sub(*end, *start), f))),
+        Curve3::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+        } => {
+            let span = if *closed && end <= start {
+                std::f64::consts::TAU
+            } else {
+                end - start
+            };
+            Some(conic_point(
+                *center,
+                *normal,
+                *x_axis,
+                (*major, *minor),
+                start + f * span,
+            ))
+        }
+        Curve3::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } => {
+            let p = *degree as usize;
+            if p == 0 || poles.len() <= p || knots.len() != poles.len() + p + 1 {
+                return None;
+            }
+            let (t0, t1) = (knots[p], knots[poles.len()]);
+            Some(bspline_point(p, poles, weights, knots, t0 + f * (t1 - t0)))
+        }
+        Curve3::Helix {
+            center,
+            axis,
+            x_axis,
+            radius,
+            pitch,
+            start,
+            end,
+        } => Some(helix_point(
+            *center,
+            *axis,
+            *x_axis,
+            (*radius, *pitch),
+            start + f * (end - start),
+        )),
     }
 }
 
@@ -757,7 +1100,7 @@ fn across(v: V3, n: V3) -> Option<V3> {
 /// Why an edge is no joint edge for the weld, or the weld does not fit it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Miss {
-    /// Neither straight nor a circular arc.
+    /// A curve the kernel cannot follow (its points or its curve).
     Curved,
     /// It does not lie on the other part.
     NotOnOther,
@@ -785,7 +1128,7 @@ impl Miss {
     /// The words a person reads.
     pub(crate) fn words(self) -> &'static str {
         match self {
-            Miss::Curved => "a weld runs only along straight or circular joint edges",
+            Miss::Curved => "the weld cannot follow the joint edge's curve",
             Miss::NotOnOther => "the edge does not lie on the other part",
             Miss::NoContact => "the parts do not meet face to face at the edge",
             Miss::NoFace => {
@@ -840,35 +1183,52 @@ impl Joint {
     }
 }
 
-/// The joint edge `edge` of `part` on `other`, or why it is none.
+/// The joint edge `edge` of `part` on `other`, or why it is none
+/// (`length` the edge's length when known).
 fn joint_of<K: Kernel>(
     k: &K,
     part: &Part<K::Shape>,
     other: &Part<K::Shape>,
     edge: &EdgeName,
     other_box: Option<(V3, V3)>,
+    length: Option<f64>,
 ) -> Result<Result<Joint, Miss>, String> {
     let [f0, f1] = edge.faces();
     if f0 == f1 {
         return Ok(Err(Miss::NoContact));
     }
-    let Some(path) = Path::of(&part.curve(k, edge)?) else {
-        return Ok(Err(Miss::Curved));
+    // Quickly: every point within the other part's box.
+    let within = |points: &[V3]| {
+        other_box.is_none_or(|(low, high)| {
+            other
+                .local(points)
+                .iter()
+                .all(|p| (0..3).all(|i| p[i] >= low[i] - ON_PART && p[i] <= high[i] + ON_PART))
+        })
+    };
+    let path = match part.curve(k, edge)? {
+        CurveGeometry::Other { start, end, .. } => {
+            // Its ends on the other part before it is read along its length.
+            if !within(&[start, end]) || !other.on(k, &[start, end])? {
+                return Ok(Err(Miss::NotOnOther));
+            }
+            match curve_path(k, part, edge, length)? {
+                Some(path) => path,
+                None => return Ok(Err(Miss::Curved)),
+            }
+        }
+        curve => match Path::of(&curve) {
+            Some(path) => path,
+            None => return Ok(Err(Miss::Curved)),
+        },
     };
     let length = path.length();
     let samples: Vec<V3> = [0.0, 0.25, 0.5, 0.75, 1.0]
         .iter()
         .map(|f| path.point(f * length))
         .collect();
-    // Quickly: every point within the other part's box.
-    if let Some((low, high)) = other_box {
-        let local = other.local(&samples);
-        let within = local
-            .iter()
-            .all(|p| (0..3).all(|i| p[i] >= low[i] - ON_PART && p[i] <= high[i] + ON_PART));
-        if !within {
-            return Ok(Err(Miss::NotOnOther));
-        }
+    if !within(&samples) {
+        return Ok(Err(Miss::NotOnOther));
     }
     if !other.on(k, &samples)? {
         return Ok(Err(Miss::NotOnOther));
@@ -1264,7 +1624,14 @@ fn all_joints<K: Kernel>(
         let Ok(edge) = name.parse::<EdgeName>() else {
             continue;
         };
-        out.push(joint_of(k, part, other, &edge, other_box)?);
+        out.push(joint_of(
+            k,
+            part,
+            other,
+            &edge,
+            other_box,
+            Some(info.length),
+        )?);
     }
     Ok(out)
 }
@@ -1344,7 +1711,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 .map(|b| (b.min, b.max));
             let mut picked = Vec::with_capacity(names.len());
             for name in &names {
-                match joint_of(k, &part, &other, name, other_box)? {
+                match joint_of(k, &part, &other, name, other_box, None)? {
                     Ok(joint) => picked.push(joint),
                     Err(miss) => return Err(refused(miss, self.body, name)),
                 }
@@ -1389,7 +1756,12 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         let spots = (values.kind == WeldType::Spot).then_some((values.spot_pitch, values.size));
         let mut runs = WeldRuns {
             edges: laid.iter().map(|l| l.joint.edge.to_string()).collect(),
-            closed: closes(&laid.iter().map(|l| l.joint.path).collect::<Vec<_>>()),
+            closed: closes(
+                &laid
+                    .iter()
+                    .map(|l| l.joint.path.clone())
+                    .collect::<Vec<_>>(),
+            ),
             ..WeldRuns::default()
         };
         let mut placed: Vec<(usize, f64, f64)> = Vec::new();
@@ -1404,14 +1776,25 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 placed.len()
             ));
         }
-        // The shapes, their curves and the totals.
+        // A continuous fillet wrapped round the joint's convex corners.
+        let mut wraps: Vec<Wrap> = Vec::new();
+        if values.kind == WeldType::Fillet && values.intermittent.is_none() {
+            for (a, la) in laid.iter().enumerate() {
+                for lb in laid.iter().skip(a + 1) {
+                    wraps.extend(corner_wrap(la, lb));
+                }
+            }
+        }
+        // The shapes, their curves, a cosmetic bead's outline (in the weld's
+        // coordinates) and the totals.
         let mut shapes: Vec<K::Shape> = Vec::new();
         let mut curves: Vec<Curve3> = Vec::new();
         let mut lines: Vec<Vec<V3>> = Vec::new();
+        let mut outline: Vec<Vec<V3>> = Vec::new();
         let mut volume = 0.0;
         for (n, (i, from, to)) in placed.iter().copied().enumerate() {
             let l = &laid[i];
-            let path = l.joint.path;
+            let path = &l.joint.path;
             let first = 1 + CURVE_STRIDE * n as u32;
             if values.kind == WeldType::Spot {
                 let (p, d1, _, nf, t) = l.joint.at(from);
@@ -1434,16 +1817,18 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                     end: std::f64::consts::TAU,
                     closed: true,
                 });
-                lines.push(
-                    Path::of(&CurveGeometry::Circle {
-                        center: c,
-                        normal: nf,
-                        radius,
-                        start: add(c, scale(d1, radius)),
-                        end: add(c, scale(d1, radius)),
-                    })
-                    .map_or_else(Vec::new, |p| p.points(0.0, p.length())),
-                );
+                let round = Path::of(&CurveGeometry::Circle {
+                    center: c,
+                    normal: nf,
+                    radius,
+                    start: add(c, scale(d1, radius)),
+                    end: add(c, scale(d1, radius)),
+                })
+                .map_or_else(Vec::new, |p| p.points(0.0, p.length()));
+                if !solid {
+                    outline.push(round.clone());
+                }
+                lines.push(round);
                 if solid {
                     // Its normal along `nf`: the kernel starts an extrusion
                     // along the sketch's normal.
@@ -1479,7 +1864,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 at: path.point((from + to) / 2.0),
             });
             runs.length += length;
-            curves.push(path.curve(from, to));
+            curves.extend(path.curves(from, to));
             lines.push(path.points(from, to));
             let area = section.area();
             runs.section = area;
@@ -1492,16 +1877,36 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                     ..
                 } => {
                     // Pappus: the centroid's way round the axis.
-                    area * off_axis(section.centroid(), center, axis) * length / radius
+                    area * off_axis(section.centroid(), *center, *axis) * length / radius
                 }
+                // The centroid's way along the curve.
+                Path::Curve(_) => area * way_along(path, section.centroid(), from, to),
             };
+            if !solid {
+                // Its ends drawn but where a corner's wrap goes on or the
+                // weld closes round.
+                let whole = path.whole() && from <= SAME_POINT && to >= path.length() - SAME_POINT;
+                let open = |s: f64| {
+                    let p = path.point(s);
+                    !whole
+                        && !wraps
+                            .iter()
+                            .any(|w| distance(w.axis.origin, p) < SAME_POINT)
+                };
+                outline.extend(piece_outline(
+                    path,
+                    section,
+                    (from, to),
+                    [open(from), open(to)],
+                ));
+            }
             if solid {
                 let here = section.moved(&path.motion(from));
-                let (frame, outline) = facing(here.frame, &here.outline, path.tangent(from));
-                let region = polygon(first, &outline);
+                let (frame, turned) = facing(here.frame, &here.outline, path.tangent(from));
+                let regions = [polygon(first, &turned)];
                 let shape = match path {
                     Path::Line { .. } => {
-                        extrude(ctx, frame, &[region], path.tangent(from), 0.0, length)?
+                        extrude(ctx, frame, &regions, path.tangent(from), 0.0, length)?
                     }
                     Path::Arc {
                         center,
@@ -1512,48 +1917,76 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                         .revolve(&RevolveSpec {
                             feature: ctx.uid,
                             frame,
-                            regions: &[region],
+                            regions: &regions,
                             axis: Axis {
-                                origin: center,
-                                direction: axis,
+                                origin: *center,
+                                direction: *axis,
                             },
                             angle1: length / radius,
                             angle2: None,
                             target: None,
                         })
                         .map_err(kernel_error)?,
+                    Path::Curve(c) => {
+                        // The section at the piece's start swept along the
+                        // edge's curve to its end: the extent is a fraction
+                        // of the curve beyond the section (of a closed
+                        // curve, of its whole length).
+                        let beyond = if path.whole() {
+                            c.length
+                        } else {
+                            c.length - from
+                        };
+                        let along = [PathCurve {
+                            name: format!("{}:path{}", ctx.uid, n + 1),
+                            curve: c.curve.clone(),
+                        }];
+                        k.sweep(&SweepSpec {
+                            feature: ctx.uid,
+                            frame,
+                            regions: &regions,
+                            path: &along,
+                            extent1: (length / beyond).clamp(0.0, 1.0),
+                            extent2: 0.0,
+                            orientation: SweepOrientation::Perpendicular,
+                            twist: 0.0,
+                            taper: 0.0,
+                            guide: None,
+                            binormal: None,
+                            end_scale: 1.0,
+                            path_frame: None,
+                        })
+                        .map_err(kernel_error)?
+                    }
                 };
                 shapes.push(shape);
             }
         }
-        // A continuous fillet wrapped round the joint's convex corners.
-        if values.kind == WeldType::Fillet && values.intermittent.is_none() {
-            let mut n = placed.len();
-            for (a, la) in laid.iter().enumerate() {
-                for lb in laid.iter().skip(a + 1) {
-                    let Some(wrap) = corner_wrap(la, lb) else {
-                        continue;
-                    };
-                    volume += wrap.volume;
-                    if solid {
-                        let region = polygon(1 + CURVE_STRIDE * n as u32, &wrap.section.outline);
-                        n += 1;
-                        shapes.push(
-                            k.revolve(&RevolveSpec {
-                                feature: ctx.uid,
-                                frame: wrap.section.frame,
-                                regions: &[region],
-                                axis: wrap.axis,
-                                angle1: wrap.angle,
-                                angle2: None,
-                                target: None,
-                            })
-                            .map_err(kernel_error)?,
-                        );
-                    }
-                }
+        let mut n = placed.len();
+        for wrap in &wraps {
+            volume += wrap.volume;
+            if solid {
+                let region = polygon(1 + CURVE_STRIDE * n as u32, &wrap.section.outline);
+                n += 1;
+                shapes.push(
+                    k.revolve(&RevolveSpec {
+                        feature: ctx.uid,
+                        frame: wrap.section.frame,
+                        regions: &[region],
+                        axis: wrap.axis,
+                        angle1: wrap.angle,
+                        angle2: None,
+                        target: None,
+                    })
+                    .map_err(kernel_error)?,
+                );
+            } else {
+                outline.extend(wrap_outline(wrap));
             }
         }
+        // The outline in the first part's coordinates, where a view places
+        // that part.
+        runs.bead = outline.iter().map(|line| part.local(line)).collect();
         let mut changes = Vec::new();
         if solid && !shapes.is_empty() {
             let bead = if shapes.len() == 1 {
@@ -1625,6 +2058,88 @@ fn facing(frame: SketchFrame, outline: &[[f64; 2]], along: V3) -> (SketchFrame, 
     )
 }
 
+/// A cosmetic weld's outline from `from` to `to` mm along its path, as a
+/// drawing draws its bead (mitcad#2745): each corner of its section (at
+/// the path's start) carried along the piece, but the corner on the joint
+/// edge itself, which the part's own edge draws; and the section closed at
+/// each end `ends` marks.
+fn piece_outline(
+    path: &Path,
+    section: &Section,
+    (from, to): (f64, f64),
+    ends: [bool; 2],
+) -> Vec<Vec<V3>> {
+    let corners: Vec<([f64; 2], V3)> = section
+        .outline
+        .iter()
+        .map(|c| (*c, section.frame.point(*c)))
+        .collect();
+    let motions: Vec<Transform> = path
+        .stations(from, to)
+        .into_iter()
+        .map(|s| path.motion(s))
+        .collect();
+    let mut out: Vec<Vec<V3>> = corners
+        .iter()
+        .filter(|(c, _)| c[0].hypot(c[1]) > SAME_POINT)
+        .map(|(_, p)| motions.iter().map(|m| m.apply_point(*p)).collect())
+        .collect();
+    for (at, end) in [from, to].into_iter().zip(ends) {
+        if end && corners.len() >= 3 {
+            let motion = path.motion(at);
+            let mut ring: Vec<V3> = corners
+                .iter()
+                .map(|(_, p)| motion.apply_point(*p))
+                .collect();
+            ring.push(ring[0]);
+            out.push(ring);
+        }
+    }
+    out
+}
+
+/// How far the point `p` (where it is at the path's start) goes as the
+/// path's motion carries it from `from` to `to` mm along: the length of its
+/// way through eight places between each two of the path's stations.
+fn way_along(path: &Path, p: V3, from: f64, to: f64) -> f64 {
+    const BETWEEN: usize = 8;
+    let stations = path.stations(from, to);
+    let mut way = 0.0;
+    let mut last = path.motion(from).apply_point(p);
+    for pair in stations.windows(2) {
+        for i in 1..=BETWEEN {
+            let s = pair[0] + (pair[1] - pair[0]) * i as f64 / BETWEEN as f64;
+            let here = path.motion(s).apply_point(p);
+            way += distance(last, here);
+            last = here;
+        }
+    }
+    way
+}
+
+/// A corner's wrap as a drawing draws it: each corner of its section but
+/// the one on the joint's corner, revolved round the wrap's axis.
+fn wrap_outline(wrap: &Wrap) -> Vec<Vec<V3>> {
+    let steps = (wrap.angle / ARC_STEP).ceil().max(1.0) as usize;
+    let turns: Vec<Transform> = (0..=steps)
+        .filter_map(|i| {
+            Transform::rotation(
+                wrap.axis.origin,
+                wrap.axis.direction,
+                wrap.angle * i as f64 / steps as f64,
+            )
+        })
+        .collect();
+    wrap.section
+        .outline
+        .iter()
+        .map(|c| wrap.section.frame.point(*c))
+        // A corner on the axis stays where it is.
+        .filter(|p| off_axis(*p, wrap.axis.origin, wrap.axis.direction) > SAME_POINT)
+        .map(|p| turns.iter().map(|t| t.apply_point(p)).collect())
+        .collect()
+}
+
 /// The distance of `point` from the axis through `origin` along the unit
 /// `axis`.
 fn off_axis(point: V3, origin: V3, axis: V3) -> f64 {
@@ -1643,7 +2158,7 @@ struct Wrap {
 /// The wrap round the corner where straight joints `a` and `b` meet, when
 /// it is convex and both side faces stand alike on the other part.
 fn corner_wrap(a: &Laid, b: &Laid) -> Option<Wrap> {
-    let (Path::Line { .. }, Path::Line { .. }) = (a.joint.path, b.joint.path) else {
+    let (Path::Line { .. }, Path::Line { .. }) = (&a.joint.path, &b.joint.path) else {
         return None;
     };
     let (sa, sb) = (a.section.as_ref()?, b.section.as_ref()?);
@@ -1797,7 +2312,7 @@ mod tests {
             start: [10.0, 0.0, 0.0],
             sweep: std::f64::consts::TAU,
         };
-        assert!(closes(&[ring]));
+        assert!(closes(std::slice::from_ref(&ring)));
         assert!(near(ring.length(), 20.0 * std::f64::consts::PI));
         let quarter = ring.point(5.0 * std::f64::consts::PI);
         assert!(distance(quarter, [0.0, 10.0, 0.0]) < 1e-9);
@@ -1844,6 +2359,121 @@ mod tests {
         // An inside corner (the beads turned towards each other) is not.
         let c = joint([15.0, -15.0, 0.0], [15.0, 15.0, 0.0], [-1.0, 0.0, 0.0]);
         assert!(corner_wrap(&a, &c).is_none());
+        // Drawn: the toe on the other part turned a quarter round the
+        // corner; the toe up the post lies on the axis and draws nothing.
+        let drawn = wrap_outline(&wrap);
+        assert_eq!(drawn.len(), 1, "{drawn:?}");
+        let toe = &drawn[0];
+        assert!(distance(toe[0], [15.0, -20.0, 0.0]) < 1e-9, "{toe:?}");
+        assert!(
+            distance(toe[toe.len() - 1], [20.0, -15.0, 0.0]) < 1e-9,
+            "{toe:?}"
+        );
+    }
+
+    /// A quarter of a circle of radius 20 round the z axis from (20, 0, 0),
+    /// read as a curve at 33 points (about a millimetre apart).
+    fn quarter() -> Path {
+        let r = 20.0;
+        let n = 32;
+        let points: Vec<(f64, V3, V3)> = (0..=n)
+            .map(|i| {
+                let a = std::f64::consts::FRAC_PI_2 * i as f64 / n as f64;
+                (
+                    r * a,
+                    [r * a.cos(), r * a.sin(), 0.0],
+                    [-a.sin(), a.cos(), 0.0],
+                )
+            })
+            .collect();
+        let curve = Curve3::Conic {
+            center: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            x_axis: [1.0, 0.0, 0.0],
+            major: r,
+            minor: r,
+            start: 0.0,
+            end: std::f64::consts::FRAC_PI_2,
+            closed: false,
+        };
+        let path = CurvePath::new(curve, r * std::f64::consts::FRAC_PI_2, &points).unwrap();
+        Path::Curve(Arc::new(path))
+    }
+
+    #[test]
+    fn a_curved_path_runs_through_its_points_and_turns_with_them() {
+        let path = quarter();
+        let r = 20.0;
+        assert!(near(path.length(), 10.0 * std::f64::consts::PI));
+        assert!(!path.whole());
+        // Between the points read too: on the circle within a micrometre.
+        for k in 0..=100 {
+            let s = path.length() * k as f64 / 100.0;
+            let a = s / r;
+            let p = path.point(s);
+            assert!(
+                distance(p, [r * a.cos(), r * a.sin(), 0.0]) < 1e-6,
+                "{s}: {p:?}"
+            );
+            let t = path.tangent(s);
+            assert!(distance(t, [-a.sin(), a.cos(), 0.0]) < 1e-5, "{s}: {t:?}");
+        }
+        // Half way it has carried the start round 45 degrees, its
+        // directions with it, without twisting about the tangent.
+        let half = path.motion(path.length() / 2.0);
+        let c = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(distance(half.apply_point([r, 0.0, 0.0]), [r * c, r * c, 0.0]) < 1e-6);
+        assert!(distance(half.apply_vector([1.0, 0.0, 0.0]), [c, c, 0.0]) < 1e-6);
+        assert!(distance(half.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]) < 1e-9);
+        // Its stations: the ends and the points read between.
+        let stations = path.stations(0.0, path.length());
+        assert_eq!(stations.len(), 33);
+        assert_eq!(path.stations(1.0, 2.5).len(), 3);
+        // Its whole piece is its own curve; a part of it lines.
+        assert!(matches!(
+            path.curves(0.0, path.length()).as_slice(),
+            [Curve3::Conic { .. }]
+        ));
+        assert!(
+            path.curves(1.0, 2.5)
+                .iter()
+                .all(|c| matches!(c, Curve3::Line { .. }))
+        );
+    }
+
+    #[test]
+    fn a_cosmetic_fillet_along_a_curve_has_its_centroids_way_and_its_outline() {
+        let path = quarter();
+        // A 5 mm fillet on the outside of the bend: its centroid 5 / 3 out
+        // from the edge, so its way is (20 + 5 / 3) pi / 2 (Pappus).
+        let section = Section {
+            frame: SketchFrame {
+                origin: [20.0, 0.0, 0.0],
+                x_axis: [1.0, 0.0, 0.0],
+                y_axis: [0.0, 0.0, 1.0],
+            },
+            outline: vec![[0.0, 0.0], [5.0, 0.0], [0.0, 5.0]],
+        };
+        let way = way_along(&path, section.centroid(), 0.0, path.length());
+        let expected = (20.0 + 5.0 / 3.0) * std::f64::consts::FRAC_PI_2;
+        assert!((way - expected).abs() < 1e-5 * expected, "{way} {expected}");
+        // Drawn: the two toes along it and the section at both ends.
+        let drawn = piece_outline(&path, &section, (0.0, path.length()), [true, true]);
+        assert_eq!(drawn.len(), 4, "{drawn:?}");
+        let toe = &drawn[0];
+        assert_eq!(toe.len(), 33);
+        assert!(distance(toe[0], [25.0, 0.0, 0.0]) < 1e-9);
+        assert!(distance(toe[32], [0.0, 25.0, 0.0]) < 1e-6, "{:?}", toe[32]);
+        let up = &drawn[1];
+        assert!(distance(up[32], [0.0, 20.0, 5.0]) < 1e-6, "{:?}", up[32]);
+        // A ring of the section's three corners, closed.
+        assert_eq!(drawn[3].len(), 4);
+        assert!(distance(drawn[3][0], [0.0, 20.0, 0.0]) < 1e-6);
+        // Without its ends: the toes alone.
+        assert_eq!(
+            piece_outline(&path, &section, (0.0, path.length()), [false, false]).len(),
+            2
+        );
     }
 
     #[test]

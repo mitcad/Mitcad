@@ -57,8 +57,10 @@ QString fontFileOfChoice(const QString& choice); // empty for an installed font
 // The chooser's label of a file: "<family> (<file name>)".
 QString fontFileLabel(const QString& path);
 
-// A preview of a font for the chooser: "Ag" in it. `choice` is an installed
-// family or a file's choice.
+// A preview of a font for the chooser: "Ag" in it, as a mask (opaque where
+// the letters are, mitcad#2758) that the chooser draws in the theme's text
+// colour (InputDef::choiceImageMask). `choice` is an installed family or a
+// file's choice; kept per font.
 QImage fontPreview(const QString& choice);
 
 // A group with a frame and a title, except on macOS, where the settings

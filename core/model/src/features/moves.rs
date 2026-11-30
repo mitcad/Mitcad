@@ -569,10 +569,7 @@ pub(crate) fn place_bodies<K: Kernel>(
     let mut sheets = std::collections::BTreeMap::new();
     for (j, body) in bodies.iter().enumerate() {
         let shape = ctx.body(*body)?;
-        let instance = copy.then_some(Instance {
-            feature: ctx.uid,
-            index: 1,
-        });
+        let instance = copy.then_some(Instance::new(ctx.uid, 1));
         // A rigid motion moves the body as a location on its own shape, its
         // faces keeping their display meshes (mitcad#838); a scale copies.
         let moved = if transform.is_rigid() {

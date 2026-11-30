@@ -19,10 +19,12 @@ struct DatumPointing;
 struct DatumFaceEntry;
 struct DatumEdgeEntry;
 struct DatumVertexEntry;
+struct EdgeVertices;
 
 DatumSurface datum_face_geometry(const geometry::Shape& shape, rust::Str face);
 DatumCurve datum_edge_geometry(const geometry::Shape& shape, rust::Str edge);
 DatumVec datum_vertex_point(const geometry::Shape& shape, rust::Str vertex);
+EdgeVertices datum_edge_vertices(const geometry::Shape& shape, rust::Str edge);
 DatumPointing datum_path_point(const geometry::Shape& shape, rust::Slice<const rust::String> edges,
                                std::uint8_t mode, double value, const DatumVec& near);
 DatumPointing datum_face_point(const geometry::Shape& shape, rust::Str face, const DatumVec& near);

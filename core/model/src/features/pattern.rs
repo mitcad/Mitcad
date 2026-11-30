@@ -41,7 +41,9 @@
 //!   planar caps ([`crate::kernel::Kernel::face_tool`]); its copies are
 //!   joined to or cut from the body like a feature's tool.
 //!
-//! Copied faces are named `<pattern>:inst<element>(<original name>)`.
+//! Copied faces are named `<pattern>:inst<element>(<original name>)`; a
+//! grid pattern with `cell_names` names the copies off its first row by
+//! their cells, `<pattern>:copy<i>.<j>(…)` ([`Cell`], mitcad#2694).
 //!
 //! Element numbering: along a direction the positions are 0, 1, …, q − 1;
 //! when symmetric the q elements lie on both sides of the original: 0, 1,
@@ -74,7 +76,7 @@ use crate::kernel::{
 use crate::parameters::ParamId;
 use crate::recompute::Read;
 use crate::topo::{EdgeName, FaceName};
-use crate::transform::{Instance, Transform};
+use crate::transform::{Cell, Instance, Transform};
 
 /// What a pattern or a mirror repeats (`patternEntityType` in .f3d designs).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -207,6 +209,15 @@ pub struct RectangularPatternDef<P = ParamId> {
     /// Elements left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppressed_elements: Vec<u32>,
+    /// Names the copies of a grid by their cells (mitcad#2694,
+    /// [`crate::transform::Cell`]): copy (2, 1)'s faces are
+    /// `<pattern>:copy2.1(…)` whatever the counts, so that what refers to
+    /// them stays when the counts change (a library design's grid of
+    /// sockets). Off by default: copies are named by their element numbers,
+    /// which designs and scripts made before refer to. An edit that leaves
+    /// it out keeps it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cell_names: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -265,6 +276,10 @@ pub struct CircularPatternDef<P = ParamId> {
     pub skipped_copies: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suppressed_elements: Vec<u32>,
+    /// As [`RectangularPatternDef::cell_names`]: the steps about `axis`,
+    /// then about `axis2`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cell_names: bool,
 }
 
 /// The second axis of a circular pattern (mitcad#1588): its own quantity,
@@ -519,6 +534,7 @@ impl<P> RectangularPatternDef<P> {
             scale_center: self.scale_center.clone(),
             skipped_copies: self.skipped_copies.clone(),
             suppressed_elements: self.suppressed_elements.clone(),
+            cell_names: self.cell_names,
         })
     }
 }
@@ -546,6 +562,7 @@ impl<P> CircularPatternDef<P> {
             scale_center: clone,
             skipped_copies: clone,
             suppressed_elements: clone,
+            cell_names: copy,
         }
     }
 }
@@ -688,7 +705,7 @@ fn replay_tool_definition(entry: &FeatureEntry) -> Result<Option<ToolUse>, Strin
     Ok(entry.def.info().tool_use())
 }
 
-fn replay_tool<K: Kernel>(
+pub(super) fn replay_tool<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     uid: FeatureUid,
     set: Option<&BodySet<K::Shape>>,
@@ -742,7 +759,7 @@ fn replay_tool<K: Kernel>(
 }
 
 /// Whether feature `uid` is a cut with a target scope.
-fn is_scoped_cut<K: Kernel>(ctx: &EvalContext<'_, K>, uid: FeatureUid) -> bool {
+pub(super) fn is_scoped_cut<K: Kernel>(ctx: &EvalContext<'_, K>, uid: FeatureUid) -> bool {
     ctx.feature_entry(uid)
         .is_ok_and(|entry| entry.def.active_cut_scope().is_some())
 }
@@ -868,11 +885,113 @@ fn step(distance_type: SpacingType, distance: f64, quantity: u32) -> f64 {
     }
 }
 
-/// A copy: its element number (`inst<index>`) and transform.
+/// A copy: its element number (`inst<index>`) and transform, and its cell
+/// where the pattern names the copies of a grid by their cells
+/// ([`RectangularPatternDef::cell_names`], mitcad#2694).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Element {
     pub index: u32,
     pub transform: Transform,
+    pub cell: Option<Cell>,
+}
+
+impl Element {
+    /// The instance that names the copy `feature` makes at this element.
+    pub(crate) fn instance(&self, feature: FeatureUid) -> Instance {
+        Instance {
+            feature,
+            index: self.index,
+            cell: self.cell,
+        }
+    }
+}
+
+/// The cells of a grid's copies by element number (mitcad#2694): None for
+/// each where the pattern names its copies by their element numbers (no
+/// `cell_names`, or no grid: a pattern of one direction on the original's
+/// side), and for the copies of the first row on the original's side,
+/// whose number is their step ([`Cell::of`]).
+fn grid_cells<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    def: &FeatureDef,
+) -> Result<Vec<Option<Cell>>, String> {
+    match def {
+        FeatureDef::RectangularPattern(rect) => rect.cells(ctx),
+        FeatureDef::CircularPattern(circular) => circular.cells(ctx),
+        _ => Ok(Vec::new()),
+    }
+}
+
+impl RectangularPatternDef {
+    /// [`grid_cells`] of this pattern.
+    fn cells<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Vec<Option<Cell>>, String> {
+        if !self.cell_names {
+            return Ok(Vec::new());
+        }
+        let mut axes = Vec::with_capacity(3);
+        for direction in [
+            Some(&self.direction1),
+            self.direction2.as_ref(),
+            self.direction3.as_ref(),
+        ] {
+            axes.push(match direction {
+                Some(direction) => {
+                    let q = quantity(
+                        &ctx.param_name(direction.quantity),
+                        ctx.param(direction.quantity)?,
+                    )?;
+                    positions(q, direction.symmetric)
+                }
+                None => vec![0.0],
+            });
+        }
+        Ok(cells_of(&axes[0], &axes[1], &axes[2]))
+    }
+}
+
+impl CircularPatternDef {
+    /// [`grid_cells`] of this pattern: the turns about the first axis,
+    /// then about the second.
+    fn cells<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Vec<Option<Cell>>, String> {
+        if !self.cell_names {
+            return Ok(Vec::new());
+        }
+        let mut turns = |quantity_param: ParamId, angle_param: ParamId, symmetric: bool| {
+            let q = quantity(&ctx.param_name(quantity_param), ctx.param(quantity_param)?)?;
+            let angle = ctx.param(angle_param)?;
+            let full = (angle.abs() - std::f64::consts::TAU).abs() <= 1e-9;
+            Ok::<_, String>(positions(q, symmetric && !full))
+        };
+        let first = turns(self.quantity, self.angle, self.symmetric)?;
+        let second = match &self.axis2 {
+            Some(second) => turns(second.quantity, second.angle, second.symmetric)?,
+            None => vec![0.0],
+        };
+        Ok(cells_of(&first, &second, &[0.0]))
+    }
+}
+
+/// The cells of the elements of a grid with these steps along its
+/// directions, the first turning fastest.
+fn cells_of(first: &[f64], second: &[f64], third: &[f64]) -> Vec<Option<Cell>> {
+    let mut cells = Vec::with_capacity(first.len() * second.len() * third.len());
+    for k in third {
+        for j in second {
+            for i in first {
+                // (Whole steps: `positions` gives integers.)
+                cells.push(Cell::of([*i as i32, *j as i32, *k as i32]));
+            }
+        }
+    }
+    cells
+}
+
+/// The elements with the cells of [`grid_cells`].
+fn with_cells(mut elements: Vec<Element>, cells: &[Option<Cell>]) -> Vec<Element> {
+    for element in &mut elements {
+        element.cell = cells.get(element.index as usize).copied().flatten();
+    }
+    elements
 }
 
 /// What a pattern or a mirror repeats and the elements it leaves out; None
@@ -1005,14 +1124,7 @@ fn repeat_sheet_change<K: Kernel>(
             for (operation, piece) in &changes {
                 let copy = ctx
                     .kernel
-                    .transform_shape(
-                        piece,
-                        &transform,
-                        Some(Instance {
-                            feature: ctx.uid,
-                            index: element.index,
-                        }),
-                    )
+                    .transform_shape(piece, &transform, Some(element.instance(ctx.uid)))
                     .map_err(|e| e.to_string())?;
                 reached |= apply_tool(ctx, set, *operation, &[body], &copy)?;
             }
@@ -1114,6 +1226,8 @@ fn originals<K: Kernel>(
         _ => None,
     };
     let count = elements.len() as u32;
+    // A grid's copies named by their cells (mitcad#2694).
+    let cells = grid_cells(ctx, &entry.def)?;
     let mut out = Vec::new();
     for (index, transform) in elements.iter().enumerate() {
         let index = index as u32;
@@ -1143,6 +1257,7 @@ fn originals<K: Kernel>(
                     Instance {
                         feature: uid,
                         index,
+                        cell: cells.get(index as usize).copied().flatten(),
                     },
                 ));
             }
@@ -1326,10 +1441,7 @@ fn repeat_body_places<K: Kernel>(
                 .map(|(_, inner)| (inner.feature, inner.index))
                 .collect();
             for element in elements {
-                let instance = Instance {
-                    feature: ctx.uid,
-                    index: element.index,
-                };
+                let instance = element.instance(ctx.uid);
                 let copy = placed_body_copy(
                     ctx,
                     &source,
@@ -1507,10 +1619,7 @@ fn repeat_body_places_joining_any<K: Kernel>(
                 .map(|(_, inner)| (inner.feature, inner.index))
                 .collect();
             for element in elements {
-                let instance = Instance {
-                    feature: ctx.uid,
-                    index: element.index,
-                };
+                let instance = element.instance(ctx.uid);
                 let copy = placed_body_copy(
                     ctx,
                     &source,
@@ -1580,6 +1689,7 @@ pub(super) fn active(all: Vec<Transform>, suppressed: &[u32]) -> Result<Vec<Elem
         .map(|(i, transform)| Element {
             index: i as u32,
             transform,
+            cell: None,
         })
         .filter(|e| !suppressed.contains(&e.index))
         .collect())
@@ -1806,8 +1916,8 @@ impl Scaling {
             let mut own = Vec::with_capacity(elements.len());
             for element in elements {
                 own.push(Element {
-                    index: element.index,
                     transform: self.copy(element.index, place)?,
+                    ..*element
                 });
             }
             out.push(own);
@@ -1957,7 +2067,9 @@ impl RectangularPatternDef {
         }
         let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
         ctx.elements.clone_from(&all);
-        Ok((active(all, &self.suppressed_elements)?, scaling))
+        let cells = self.cells(ctx)?;
+        let elements = active(all, &self.suppressed_elements)?;
+        Ok((with_cells(elements, &cells), scaling))
     }
 }
 
@@ -2025,7 +2137,9 @@ impl CircularPatternDef {
         };
         let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
         ctx.elements.clone_from(&all);
-        Ok((active(all, &self.suppressed_elements)?, scaling))
+        let cells = self.cells(ctx)?;
+        let elements = active(all, &self.suppressed_elements)?;
+        Ok((with_cells(elements, &cells), scaling))
     }
 }
 
@@ -2276,10 +2390,7 @@ fn repeat_inner_elements<K: Kernel>(
     skipped: &[u32],
     inner: &[u32],
 ) -> Result<FeatureOutput<K::Shape>, String> {
-    let instance = |uid: FeatureUid, element: &Element| Instance {
-        feature: uid,
-        index: element.index,
-    };
+    let instance = |uid: FeatureUid, element: &Element| element.instance(uid);
     match objects {
         PatternObjects::Components { .. } => Err("components require Pattern at Points".to_owned()),
         PatternObjects::Bodies { bodies } if combine == Combine::Any => {
@@ -2482,10 +2593,7 @@ fn repeat_inner_elements<K: Kernel>(
                         copies.push(crate::sheet::replay::Copy {
                             feature: place.feature,
                             transform: element.transform.after(&at),
-                            instance: Instance {
-                                feature: ctx.uid,
-                                index: element.index,
-                            },
+                            instance: element.instance(ctx.uid),
                         });
                     }
                 }
@@ -2514,10 +2622,7 @@ fn repeat_inner_elements<K: Kernel>(
                         copies.push(crate::sheet::replay::Copy {
                             feature: place.feature,
                             transform: element.transform.after(&at),
-                            instance: Instance {
-                                feature: ctx.uid,
-                                index: element.index,
-                            },
+                            instance: element.instance(ctx.uid),
                         });
                     }
                 }
@@ -2643,6 +2748,27 @@ fn repeat_inner_elements<K: Kernel>(
                         ..FeatureOutput::default()
                     });
                 }
+            }
+            // A pattern of identical copies of features with fillets or
+            // chamfers among them: built once and combined with the body at
+            // once where that gives the body the copies one by one give
+            // (mitcad#2694, `copy_once.rs`).
+            if compute != ComputeOption::Optimized
+                && !dressups.is_empty()
+                && scaling.is_none()
+                && per_place.is_none()
+                && leaves_out_coincident(ctx)
+                && super::copy_once::copy_once(
+                    ctx, &mut set, &places, elements, compute, &copied, &dressups,
+                )
+            {
+                if combine.joins() {
+                    join_copies(ctx, &mut set, &places)?;
+                }
+                return Ok(FeatureOutput {
+                    changes: set.changes(),
+                    ..FeatureOutput::default()
+                });
             }
             let saved = (set.clone(), ctx.next_body, ctx.warnings.len());
             match copying.by_places(ctx, &mut set, elements) {
@@ -3845,10 +3971,7 @@ fn repeat_bodies_joining_any<K: Kernel>(
             Vec::new()
         };
         for element in made.iter().filter(|e| !left_out.contains(&e.index)) {
-            let instance = Instance {
-                feature: ctx.uid,
-                index: element.index,
-            };
+            let instance = element.instance(ctx.uid);
             let copy = body_copy(ctx, shape, &element.transform, instance, true)?;
             let uid = BodyUid::new(ctx.uid, (element.index - 1) * count + j as u32);
             let image = sources[j]
@@ -3968,7 +4091,7 @@ fn all_at_once<K: Kernel>(
 /// tool sees the bodies of `set`, as the pattern has made them so far
 /// (mitcad#2380: a hole through all of a flange the pattern copied before
 /// it goes through that copy of the flange).
-fn adjust_copies<K: Kernel>(
+pub(super) fn adjust_copies<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &BodySet<K::Shape>,
     entry: &FeatureEntry,
@@ -4007,10 +4130,7 @@ fn adjust_copies_among<K: Kernel>(
         .all(|(step, instance)| rebuilds_step(ctx, step, instance.feature));
     let mut copies = Vec::with_capacity(elements.len());
     for element in elements {
-        let instance = Instance {
-            feature: ctx.uid,
-            index: element.index,
-        };
+        let instance = element.instance(ctx.uid);
         let transform = element.transform.after(&at);
         let rebuilds = transform.is_rigid()
             || (transform.is_orthogonal()
@@ -4070,7 +4190,7 @@ fn rebuilds_step<K: Kernel>(ctx: &EvalContext<'_, K>, step: &Transform, by: Feat
 
 /// The tool moved through a place's steps (none for the pattern's own
 /// objects), then to every element, one copy each.
-fn moved_list<K: Kernel>(
+pub(super) fn moved_list<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     tool: &K::Shape,
     steps: &[(Transform, Instance)],
@@ -4079,10 +4199,7 @@ fn moved_list<K: Kernel>(
     elements
         .iter()
         .map(|element| {
-            let instance = Instance {
-                feature: ctx.uid,
-                index: element.index,
-            };
+            let instance = element.instance(ctx.uid);
             placed_copy(ctx, tool, steps, &element.transform, instance, false)
         })
         .collect()
@@ -4310,7 +4427,7 @@ fn without_coincident<K: Kernel>(
 /// How far (mm) the boxes of copies may be from a body's box and still be
 /// kept by [`reaching`]: wider than the tolerances a boolean operation
 /// works with.
-const REACH: f64 = 0.1;
+pub(super) const REACH: f64 = 0.1;
 
 /// The copies a cut (or Adjust's join, which skips copies that reach no
 /// body) needs, in their order: the others change no body. Copies whose
@@ -4424,7 +4541,7 @@ fn runs_enabled() -> bool {
 }
 
 /// Whether two boxes come within [`REACH`] of each other.
-fn meet(a: &BoundingBox, b: &BoundingBox) -> bool {
+pub(super) fn meet(a: &BoundingBox, b: &BoundingBox) -> bool {
     (0..3).all(|i| a.min[i] <= b.max[i] + REACH && b.min[i] <= a.max[i] + REACH)
 }
 

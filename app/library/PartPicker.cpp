@@ -56,6 +56,7 @@
 #include "OptionChooser.hpp"
 #include "PartFavourites.hpp"
 #include "PartOptions.hpp"
+#include "PartGridLook.hpp"
 #include "PartStar.hpp"
 #include "../framework/UiSizes.hpp"
 
@@ -320,8 +321,15 @@ public:
     panel.icon = QIcon();
     const QWidget* widget = option.widget;
     QStyle* style = widget != nullptr ? widget->style() : QApplication::style();
+    const bool selected = option.state.testFlag(QStyle::State_Selected);
 #ifndef MITCAD_MAC_UI
+    // Selected: the accent's inset band (mitcad#2727), the style drawing
+    // only its hover; the texts in their usual colours on it.
+    panel.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
     style->drawPrimitive(QStyle::PE_PanelItemViewItem, &panel, painter, widget);
+    if (selected) {
+      paintTileSelection(painter, option.rect, option.state.testFlag(QStyle::State_Active));
+    }
 #else
     Q_UNUSED(style);
 #endif
@@ -329,15 +337,13 @@ public:
     const int size = *m_tile;
     const QRect tile = option.rect;
     const QRect image = imageRect(tile, size);
-    const bool selected = option.state.testFlag(QStyle::State_Selected);
     const QPalette& palette = option.palette;
-    const QColor text = palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
-    const QColor faint =
 #ifdef MITCAD_MAC_UI
-        palette.color(QPalette::PlaceholderText);
+    const QColor text = palette.color(selected ? QPalette::HighlightedText : QPalette::Text);
 #else
-        selected ? text : palette.color(QPalette::PlaceholderText);
+    const QColor text = tileNameColour(palette);
 #endif
+    const QColor faint = tileSizesColour(palette);
     painter->save();
     if (!index.data(PartGridModel::kRefusedRole).toString().isEmpty()) {
       painter->setOpacity(0.38);
@@ -399,11 +405,11 @@ public:
       const QRect badge(image.left(), image.top(), metrics.horizontalAdvance(times) + 8, line + 2);
       painter->setRenderHint(QPainter::Antialiasing);
       painter->setPen(Qt::NoPen);
-      QColor fill = palette.color(QPalette::Highlight);
-      fill.setAlpha(210);
-      painter->setBrush(fill);
+      // The accent under AccentText (mitcad#2727), whatever the palette's
+      // highlight is.
+      painter->setBrush(tileBadgeFill(palette));
       painter->drawRoundedRect(QRectF(badge), 4.0, 4.0);
-      painter->setPen(palette.color(QPalette::HighlightedText));
+      painter->setPen(tileBadgeText(palette));
       painter->drawText(badge, Qt::AlignCenter, times);
     }
     const QVariant starred = index.data(PartGridModel::kStarRole);
@@ -822,7 +828,6 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   layout->addLayout(left);
 
   auto* right = new QVBoxLayout;
-  auto* top = new QHBoxLayout;
   m_search = new QLineEdit;
   m_search->setObjectName(QStringLiteral("partPickerSearch"));
   m_search->setPlaceholderText(tr("Search: name, standard, size, supplier, part number"));
@@ -830,17 +835,14 @@ PartGrid::PartGrid(QWidget* parent) : QWidget(parent), m_group(kAll) {
   mac::styleSearchField(m_search, m_search->placeholderText());
   auto* searchLabel = new QLabel(tr("&Search:"));
   searchLabel->setBuddy(m_search);
-  top->addWidget(searchLabel);
+  // The filters on a row of their own under the search (mitcad#2727), so
+  // that the field keeps room for its text at the smallest width.
+  m_filters = new QWidget;
+  right->addLayout(makeSearchRows(searchLabel, m_search, m_filters));
 #ifdef MITCAD_MAC_UI
   searchLabel->hide();
 #endif
-  top->addWidget(m_search, 1);
-  m_filters = new QWidget;
-  auto* filters = new QHBoxLayout(m_filters);
-  filters->setContentsMargins(0, 0, 0, 0);
   m_filters->hide();
-  top->addWidget(m_filters);
-  right->addLayout(top);
 
   auto* second = new QHBoxLayout;
   m_system = new QComboBox;
@@ -1208,7 +1210,7 @@ void PartGrid::setSystem(const QString& system) {
 }
 
 void PartGrid::addFilter(QWidget* widget) {
-  m_filters->layout()->addWidget(widget);
+  addSearchFilter(m_filters, widget);
   m_filters->show();
 }
 

@@ -58,7 +58,10 @@ QString iamPartOutcome(const QJsonObject& part) {
         .arg(part.value(QStringLiteral("parameters")).toInt());
   }
   if (outcome == QLatin1String("bodies")) {
-    return Text::tr("stored bodies: %1").arg(mitcad::modelMessage(part.value(QStringLiteral("reason")).toString()));
+    const QString reason = mitcad::modelMessage(part.value(QStringLiteral("reason")).toString());
+    return part.value(QStringLiteral("copied_after_replay")).toBool()
+               ? Text::tr("transformed body copies: %1").arg(reason)
+               : Text::tr("stored bodies: %1").arg(reason);
   }
   return QString();
 }

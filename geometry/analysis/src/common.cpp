@@ -23,6 +23,7 @@
 #include <NCollection_Map.hxx>
 #include <OSD_Parallel.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Standard_DomainError.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -34,6 +35,7 @@
 
 #include "convert.hpp"
 #include "face_integral.hpp"
+#include "mitcad/analysis/trimmed_box.hpp"
 
 namespace mitcad::analysis {
 
@@ -105,7 +107,20 @@ Bounds bounds(const TopoDS_Shape& shape) {
     const TopoDS_Face& face = TopoDS::Face(it.Current());
     TopLoc_Location location;
     if (!BRep_Tool::Surface(face, location).IsNull()) {
-      BRepBndLib::AddOptimal(face, box, false, false);
+      // OCCT's optimal box samples the surface over the whole parameter
+      // rectangle the boundary spans and fails where it has no value beyond
+      // the face (a shelled body's inner offset faces): the face's own box
+      // then (trimmed_face_box, mitcad#2633, mitcad#2668), which throws
+      // only when the face cannot be boxed at all.
+      Bnd_Box face_box;
+      try {
+        BRepBndLib::AddOptimal(face, face_box, false, false);
+      } catch (const Standard_DomainError&) {
+        face_box = trimmed_face_box(face);
+      }
+      if (!face_box.IsVoid()) {
+        box.Add(face_box);
+      }
       continue;
     }
     // A mesh face: its nodes, without the face tolerance.

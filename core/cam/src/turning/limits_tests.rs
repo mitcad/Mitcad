@@ -221,6 +221,7 @@ fn a_ramped_entry_leaves_what_lies_under_it() {
         from: Some(-15.0),
         to: Some(-30.0),
         entry: 45.0,
+        x: None,
     };
     let path = rough_within(&part, &rough_op(), &tool(), &ramp).unwrap();
     stays_within(&path, ramp.from, ramp.to);

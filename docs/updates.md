@@ -304,7 +304,15 @@ The update code has three parts:
 
 - [core/update](../core/update/src/lib.rs): the manifest, the
   verification, the versions and the `mitcad-release` tool. It uses
-  `ed25519-dalek`, `sha2` and `semver`.
+  `ed25519-dalek`, `sha2` and `semver`. `ed25519-dalek` is 3.x, so its
+  `curve25519-dalek` is 5.1 or newer (mitcad#2798: RUSTSEC-2026-0620,
+  wrong scalar multiplication results in the AVX-512 backend of
+  `curve25519-dalek` up to 5.0.0). The builds were not affected before
+  either: every supported build (Linux, Windows, macOS) compiles with the
+  stable Rust pinned in `rust-toolchain.toml`, and `curve25519-dalek`
+  4.1.3 compiled its AVX-512 backend only with a nightly compiler; the
+  nightly fuzz targets do not use `mitcad-update`. The update replaced
+  the dependency instead of an exception in `core/deny.toml`.
 - The bridge `core/ffi/src/update.rs`
 - `app/update/`: the requests, with Qt Network. Thus TLS is Qt's
   platform backend. The first request logs it:

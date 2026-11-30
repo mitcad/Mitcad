@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# The default machine for new setups gone from your library (mitcad#2805),
+# the second input script of tools/ui-cam-default-machine-test.sh: MitCad
+# started again with the settings of the first script (the default: the
+# library's lathe) and an empty library, on
+# tools/ui-scripts/cam-default-machine.json (no copy of the library's
+# lathe). New Setup adds nothing, its panel says why as a warning and opens
+# on the design's first machine.
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+mark
+command make.cam_setup
+wait-log '^CAM default machine missing from your library: lathe$'
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine router$'
+wait-log '^Panel New Setup note default_machine_note: .*Your default machine for new setups is no longer in your library, so none was added[.]'
+expect-no-log '^CAM default machine added'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# The note goes with that panel: the next New Setup says it again.
+mark
+command make.cam_setup
+wait-log '^CAM default machine missing from your library: lathe$'
+wait-log '^CAM setup panel: machine router$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+expect-never 'TestDriver: FAIL|CAM machines: .* refused|CAM default machine not added|CAM setup refused'

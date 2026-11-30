@@ -10,6 +10,19 @@
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kPointPatternCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Bodies"),
+    QT_TRANSLATE_NOOP("Choice", "Features"),
+    QT_TRANSLATE_NOOP("Choice", "Components"),
+    QT_TRANSLATE_NOOP("Choice", "Automatic"),
+    QT_TRANSLATE_NOOP("Choice", "Selected point"),
+    QT_TRANSLATE_NOOP("Choice", "Adjust"),
+    QT_TRANSLATE_NOOP("Choice", "Identical"),
+    QT_TRANSLATE_NOOP("Choice", "Optimized"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -67,9 +80,9 @@ CommandDef pointPatternCommand(const CommandContext& context) {
   def.featureType = QStringLiteral("pattern_at_points");
   def.inputs = {
       choiceInput(QStringLiteral("object_type"), QObject::tr("Pattern Type"),
-                  {{QStringLiteral("bodies"), QObject::tr("Bodies")},
-                   {QStringLiteral("features"), QObject::tr("Features")},
-                   {QStringLiteral("components"), QObject::tr("Components")}}, QStringLiteral("bodies")),
+                  {{QStringLiteral("bodies"), QStringLiteral("Bodies")},
+                   {QStringLiteral("features"), QStringLiteral("Features")},
+                   {QStringLiteral("components"), QStringLiteral("Components")}}, QStringLiteral("bodies")),
       selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
           .withVisible(sourceMode("bodies")),
       selectionInput(QStringLiteral("features"), QObject::tr("Objects"), SelectKind::Feature | SelectKind::Face, 1, 0)
@@ -89,8 +102,8 @@ CommandDef pointPatternCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("targets"), QObject::tr("Target Points"), kPointKinds, 1, 0)
           .withTooltip(QObject::tr("Sketch points, construction points or vertices; one additional copy at each point")),
       choiceInput(QStringLiteral("anchor_mode"), QObject::tr("Anchor"),
-                  {{QStringLiteral("automatic"), QObject::tr("Automatic")},
-                   {QStringLiteral("selected"), QObject::tr("Selected point")}}, QStringLiteral("automatic"))
+                  {{QStringLiteral("automatic"), QStringLiteral("Automatic")},
+                   {QStringLiteral("selected"), QStringLiteral("Selected point")}}, QStringLiteral("automatic"))
           .withHeading(QObject::tr("Additional options"))
           .withTooltip(QObject::tr("Automatic uses component origins, hole placements or source bounds. The preview marks the anchor."))
           .withOnChange([](CommandState& state, const CommandContext&) {
@@ -101,9 +114,9 @@ CommandDef pointPatternCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("anchor"), QObject::tr("Anchor Point"), kPointKinds, 1, 1)
           .withVisible([](const CommandState& state) { return state.choice(QStringLiteral("anchor_mode")) == QStringLiteral("selected"); }),
       choiceInput(QStringLiteral("compute"), QObject::tr("Compute Option"),
-                  {{QStringLiteral("adjust"), QObject::tr("Adjust")},
-                   {QStringLiteral("identical"), QObject::tr("Identical")},
-                   {QStringLiteral("optimized"), QObject::tr("Optimized")}}, QStringLiteral("adjust"))
+                  {{QStringLiteral("adjust"), QStringLiteral("Adjust")},
+                   {QStringLiteral("identical"), QStringLiteral("Identical")},
+                   {QStringLiteral("optimized"), QStringLiteral("Optimized")}}, QStringLiteral("adjust"))
           .withVisible(sourceMode("features")),
       textInput(QStringLiteral("context"), QString()).withVisible([](const CommandState&) { return false; }),
   };

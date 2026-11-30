@@ -68,7 +68,7 @@ CREATE="$CREATE | Patterns > [$PATTERNS] | Project / Include > [$REFERENCES] | S
 # The SOLID CREATE menu (mitcad#579), up to the Machine Elements submenu's
 # Bearing: later machine elements may follow it in the submenu.
 SOLID_PATTERNS="Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points"
-SOLID_CREATE="New Component | Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss"
+SOLID_CREATE="Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss"
 SOLID_CREATE="$SOLID_CREATE | - | Hole | Cell Grid | Thread"
 SOLID_CREATE="$SOLID_CREATE | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe"
 SOLID_CREATE="$SOLID_CREATE | - | Pattern > [$SOLID_PATTERNS] | Mirror | Thicken | Midsurface | Boundary Fill"
@@ -367,7 +367,7 @@ pins_fold_create() {
   *" | Revolve | Sweep | Loft | "*) echo "ok   $layout: the folded Sweep in the CREATE menu" ;;
   *) ui_fail "$layout: no Sweep in the CREATE menu: '$(last_line "Ribbon menu SOLID/CREATE: ")'" ;;
   esac
-  ui_step "Sweep's row (Enter)"            ui_key Down Down Down Down Down Return
+  ui_step "Sweep's row (Enter)"            ui_key Down Down Down Down Return
   ui_expect_new "Command Sweep started" "$layout: the folded Sweep starts from the CREATE menu"
   ui_mark
   ui_step "cancel (Esc)"                   ui_key Escape
@@ -376,7 +376,7 @@ pins_fold_create() {
   ui_mark
   ui_step "open the SOLID CREATE menu"     ui_click_logged "Ribbon SOLID/CREATE"
   ui_expect_new "Ribbon menu SOLID/CREATE: " "$layout: the menu opened"
-  ui_step "Sweep's row, the Menu key"      ui_key Down Down Down Down Down Menu
+  ui_step "Sweep's row, the Menu key"      ui_key Down Down Down Down Menu
   ui_expect_new "Toolbar menu SOLID/CREATE solid.sweep: Unpin from Toolbar | " "$layout: Sweep's row menu: Unpin from Toolbar"
   ui_step "Unpin from Toolbar (Enter)"     ui_key Return
   ui_expect_new "Unpinned: Sweep (Solid)" "$layout: the folded Sweep unpinned"
@@ -390,7 +390,7 @@ pins_fold_create() {
   ui_mark
   ui_step "open the SOLID CREATE menu"     ui_click_logged "Ribbon SOLID/CREATE"
   ui_expect_new "Ribbon menu SOLID/CREATE: " "$layout: the menu opened"
-  ui_step "Sweep's row, the Menu key"      ui_key Down Down Down Down Down Menu
+  ui_step "Sweep's row, the Menu key"      ui_key Down Down Down Down Menu
   ui_expect_new "Toolbar menu SOLID/CREATE solid.sweep: Pin to Toolbar | " "$layout: Sweep's row menu: Pin to Toolbar"
   ui_step "Pin to Toolbar (Enter)"         ui_key Return
   ui_expect_new "Pinned to toolbar: Sweep (Solid)" "$layout: Sweep pinned again"
@@ -429,11 +429,11 @@ pin_toolbar() {
   ui_expect_new "Command Sweep cancelled" "$layout: Sweep cancelled"
   pins_fold_create "$layout"
 
-  # Loft by the keys: its row (the sixth, after New Component, mitcad#1975), the Menu key, its first entry.
+  # Loft by the keys: its row (the fifth: no New Component in Create since mitcad#2690), the Menu key, its first entry.
   ui_mark
   ui_step "open the SOLID CREATE menu"     ui_click_logged "Ribbon SOLID/CREATE"
   ui_expect_new "Ribbon menu SOLID/CREATE: " "$layout: the menu opened"
-  ui_step "Loft's row, the Menu key"       ui_key Down Down Down Down Down Down Menu
+  ui_step "Loft's row, the Menu key"       ui_key Down Down Down Down Down Menu
   ui_expect_new "Toolbar menu SOLID/CREATE solid.loft: Pin to Toolbar | " "$layout: Loft's row menu by the Menu key"
   ui_step "Pin to Toolbar (Enter)"         ui_key Return
   ui_expect_new "Pinned to toolbar: Loft (Solid)" "$layout: Loft pinned"
@@ -461,7 +461,7 @@ pin_toolbar() {
   ui_expect_new "Ribbon group SOLID/MODIFY pinned: solid.draft" "$layout: Draft in the MODIFY group"
   ui_sync
   ui_expect_new "Ribbon pinned SOLID/MODIFY/solid.draft at " "$layout: Draft's button in MODIFY"
-  pinned_in_group SOLID/MODIFY solid.draft "SOLID/ASSEMBLE" solid.shell solid.fillet
+  pinned_in_group SOLID/MODIFY solid.draft "SOLID/CONSTRUCT" solid.shell solid.fillet
   [ "$(x_of "Ribbon SOLID/CREATE")" -lt "$(x_of "Ribbon pinned SOLID/MODIFY/solid.draft")" ] ||
     ui_fail "$layout: Draft's button not right of the CREATE group"
   no_pinned_group "$layout"

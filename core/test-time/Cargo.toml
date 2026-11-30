@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-test-time"
+description = "The time scale of a slower machine for the tests that check their own speed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_test_time"
+
+# No dependencies: a dev-dependency of the crates whose tests check their
+# own speed, and a dependency of the test runner (tools/testrun).
+[dependencies]

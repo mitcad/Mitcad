@@ -10,7 +10,12 @@
 //! message for anything else (no design file, a preview that cannot be
 //! read, the output not writable, wrong arguments).
 
+use std::fs::File;
+use std::io::{self, Read};
 use std::process::ExitCode;
+
+// Bound memory use when a file manager browses a directory of designs.
+const MAX_DESIGN_BYTES: u64 = 64 << 20;
 
 const USAGE: &str = "usage: mitcad-thumbnailer <design.mitcad> <out.png> [<size>]";
 
@@ -48,7 +53,14 @@ fn run(args: &[String]) -> Result<bool, String> {
         }
         _ => return Err(USAGE.to_owned()),
     };
-    let text = std::fs::read_to_string(design).map_err(|e| format!("cannot read {design}: {e}"))?;
+    let text = File::open(design)
+        .and_then(|file| {
+            if file.metadata()?.len() > MAX_DESIGN_BYTES {
+                return Err(design_too_large(MAX_DESIGN_BYTES));
+            }
+            read_design(file, MAX_DESIGN_BYTES)
+        })
+        .map_err(|e| format!("cannot read {design}: {e}"))?;
     let Some(png) =
         mitcad_thumbnailer::thumbnail(&text, size).map_err(|e| format!("{design}: {e}"))?
     else {
@@ -56,4 +68,32 @@ fn run(args: &[String]) -> Result<bool, String> {
     };
     std::fs::write(out, png).map_err(|e| format!("cannot write {out}: {e}"))?;
     Ok(true)
+}
+
+fn read_design(file: impl Read, limit: u64) -> io::Result<String> {
+    let mut text = String::new();
+    file.take(limit + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > limit {
+        return Err(design_too_large(limit));
+    }
+    Ok(text)
+}
+
+fn design_too_large(limit: u64) -> io::Error {
+    io::Error::other(format!(
+        "the design is larger than the {limit}-byte thumbnail limit"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_design;
+
+    #[test]
+    fn reads_at_most_one_byte_over_the_limit() {
+        assert_eq!(read_design(&b"design"[..], 6).unwrap(), "design");
+        let mut data = &b"design preview"[..];
+        assert!(read_design(&mut data, 6).is_err());
+        assert_eq!(data, b"preview");
+    }
 }

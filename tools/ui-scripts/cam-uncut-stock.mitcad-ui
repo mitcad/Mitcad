@@ -39,6 +39,9 @@ click-logged '^Ribbon tab MAKE_CNC at '
 wait-log '^Ribbon tab shown: MAKE_CNC$'
 wait-log '^CAM uncut stock: 2 setup\(s\): box, tube; 544 vertices, 524 triangles, 268 edge\(s\)$' 30
 wait-log '^CAM states: Setup 1: no operations; Setup 2: Turn Facing 1 not_generated, Turn Roughing 1 not_generated$'
+# Each setup's work zero marked (mitcad#2762): the router's at its stock's
+# top corner, the lathe's on the spindle axis at the part's face.
+wait-log '^CAM work zeros: Setup 1 at \(-10, -10, 15\), Setup 2 \(lathe\) at \(160, 15, 20\)$'
 
 mark
 command view.grid
@@ -71,6 +74,8 @@ mark
 click-logged '^Browser eye Root/CAM/Setup 1 at '
 wait-log '^Visibility Root/CAM/Setup 1: hidden$'
 wait-log '^CAM uncut stock: 1 setup\(s\): tube; 520 vertices, 512 triangles, 256 edge\(s\)$'
+# Its work zero goes with its eye (mitcad#2762).
+wait-log '^CAM work zeros: Setup 2 \(lathe\) at \(160, 15, 20\)$'
 wait-idle
 capture-view-point-tint millGone 20,35,15 47.5,62.5,15
 expect-less ${millGone} 2
@@ -88,6 +93,7 @@ mark
 click-logged '^Browser eye Root/CAM/Setup 2 at '
 wait-log '^Visibility Root/CAM/Setup 2: hidden$'
 wait-log '^CAM uncut stock: 1 setup\(s\): box; 24 vertices, 12 triangles, 12 edge\(s\)$'
+wait-log '^CAM work zeros: Setup 1 at \(-10, -10, 15\)$'
 wait-idle
 capture-view-point-tint latheGone 174.14,0.86,-3 149.14,-24.14,-3
 expect-less ${latheGone} 2

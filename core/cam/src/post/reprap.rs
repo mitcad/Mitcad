@@ -11,7 +11,9 @@
 //! (M3.9, M5.9), air blast (M7.1), its park (G27), probing the work zero
 //! (G6600 with the work offset's number, a setup option written after
 //! homing) and drilling cycles (G81, G83, G73: one whole line per hole,
-//! each ending at the retract height). RepRapFirmware itself has no
+//! each ending at the retract height; its macros go down to R before
+//! they go across, so the move across between holes is written out at
+//! the clearance height first). RepRapFirmware itself has no
 //! canned cycles, so its drilling is always written out.
 
 use super::grbl::work_offset;

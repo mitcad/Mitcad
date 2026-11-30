@@ -2127,6 +2127,48 @@ void reportMaskTests() {
         QStringLiteral("Mitcad 0.1 on localhost: <path>/<file>.f3d"));
 }
 
+void designZipLogMaskTests() {
+  using namespace mitcad::report;
+  const MaskContext context{QStringLiteral("C:/Users/Example Person"), QStringLiteral("test-account"),
+                            QStringLiteral("test-workstation")};
+  const DesignZipLogMasker masker(
+      {QStringLiteral("/tmp/Open.mitcad"), QStringLiteral(R"(D:\Private Workspace\Archived Draft.step)")});
+  const auto masked = [&context, &masker](const char* text) {
+    return mask(masker.maskMessage(QString::fromUtf8(text)), context);
+  };
+
+  CHECK(masked(R"(Session log: C:\Users\Example Person\Local Logs\the session.log)") ==
+        QStringLiteral("Session log: <path>/<file>.log"));
+  CHECK(masked("Libraries in C:/Users/Example Person/Local Libraries") == QStringLiteral("Libraries in <path>"));
+  CHECK(masked(R"(Opened D:\Private Workspace\a [draft], version 2.mitcad)") ==
+        QStringLiteral("Opened <path>/<file>.mitcad"));
+  CHECK(masked("Saved /Users/Example Person/Private Work/Prototype final.mitcad") ==
+        QStringLiteral("Saved <path>/<file>.mitcad"));
+  CHECK(masked(R"(Reading "/private design.mitcad")") == QStringLiteral("Reading <path>/<file>.mitcad"));
+  CHECK(masked(R"(Opened \\file server\Private Share\Model.step)") == QStringLiteral("Opened <path>/<file>.step"));
+  CHECK(masked("Opened //server/Private Share/Model.step") == QStringLiteral("Opened <path>/<file>.step"));
+  CHECK(masked("Opening file:///home/sample/Private%20Project/A.step") == QStringLiteral("Opening <path>/<file>.step"));
+  CHECK(masked("Dropped /tmp/Secret One.mitcad, /tmp/Secret Two.mitcad") ==
+        QStringLiteral("Dropped <path>/<file>.mitcad"));
+  CHECK(masked("Report design zip: C:/Local Workspace/name, 45 bytes; files [example].zip, 584 bytes; files draft.mitcad") ==
+        QStringLiteral("Report design zip: <path>/<file>.zip"));
+
+  CHECK(masked("Recent files: Open.mitcad - My Project | Other Draft.step") ==
+        QStringLiteral("Recent files: <redacted>"));
+  CHECK(masked("Open Open.mitcad: first frame 10 ms after it began") ==
+        QStringLiteral("Open <file>.mitcad: first frame 10 ms after it began"));
+  CHECK(masked("Computing Archived Draft.step done in 5 ms") == QStringLiteral("Computing <file>.step done in 5 ms"));
+  CHECK(masked("Document tabs shown: 'Open' | 'Archived Draft'") ==
+        QStringLiteral("Document tabs shown: '<file>' | '<file>'"));
+  CHECK(masked("Project: no versions My Project at /tmp/My Project") == QStringLiteral("Project: no versions <redacted>"));
+  CHECK(masked("Project indicator: My Project, no versions") == QStringLiteral("Project indicator: <redacted>"));
+  CHECK(masked("UI not responding for 5 s (last action: command; last line: Recent files: My Project)") ==
+        QStringLiteral("UI not responding for 5 s (last action: command)"));
+  CHECK(masked("command solid.extrude on test-workstation") == QStringLiteral("command solid.extrude on <host>"));
+  CHECK(masked("MitCad 0.1.0: and/or 1/2 mm/s, https://example.com/a/b") ==
+        QStringLiteral("MitCad 0.1.0: and/or 1/2 mm/s, https://example.com/a/b"));
+}
+
 void reportCrashTests() {
   using namespace mitcad::report;
   const QByteArray file =
@@ -3086,6 +3128,7 @@ int main(int argc, char* argv[]) {
     renderFallbackTests();
     renderDirectFallbackTests();
     reportMaskTests();
+    designZipLogMaskTests();
     reportCrashTests();
     reportLinkTests();
     cloudAddressTests();

@@ -12,3 +12,8 @@ publish.workspace = true
 [dependencies]
 # Vector helpers on [f64; 3] (dependency-free).
 mitcad-vec3 = { path = "../vec3" }
+
+[dev-dependencies]
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

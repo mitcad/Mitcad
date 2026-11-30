@@ -55,3 +55,6 @@ mod boundary_guides_tests;
 mod midsurface_tests;
 // A path pattern of one element of an earlier pattern (mitcad#2710).
 mod path_pattern_inner_element_tests;
+// Patterns of identical copies built once; a grid's copies named by their
+// cells (mitcad#2694).
+mod copy_once_tests;

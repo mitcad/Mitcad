@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sheet-items.mitcad-ui (mitcad#2620): a 40 x 30 x 20 block and Drawing1 (D1, A3) of two sheets. Sheet1 has the front view at 1:1 (view 1, the block's sides at the sheet's x 80 and 120, its height from y 110 to 130), a section on it (view 2, letter A) and a linear dimension between the front's sides (annotation 1, its line at y 100); Sheet2 has a top view (view 3)."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "section", "parent": 1, "line": [[95, 105], [95, 135]], "at": [250, 120]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "picks": [[80, 120], [120, 121]], "at": [100, 100]},
+  {"cmd": "add_drawing_sheet", "drawing": "D1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "sheet": 1, "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"}
+]

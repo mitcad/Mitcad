@@ -73,9 +73,11 @@ fn on_estlcam() -> Document<MockKernel> {
     );
     for operation in [
         json!({"kind": {"type": "contour", "side": "outside"}, "tool": 1,
-               "inputs": [{"kind": "region", "sketch": "F1", "region": R}]}),
+               "inputs": [{"kind": "region", "sketch": "F1", "region": R}],
+               "depths": {"bottom": -11}}),
         json!({"kind": {"type": "drill"}, "tool": 2,
-               "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}]}),
+               "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}],
+               "depths": {"bottom": -11}}),
     ] {
         command(
             &mut doc,

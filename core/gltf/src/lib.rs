@@ -17,7 +17,7 @@
 //! Lengths are glTF's metres and its axes are Y up; [`Y_UP_TO_Z_UP`] turns
 //! them into MitCad's (Z up), and the import scales them to millimetres.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -265,6 +265,34 @@ pub fn read_file(path: &Path) -> Result<Gltf, Error> {
 /// Reads a glTF file from its bytes; `folder` is where the files it refers
 /// to are (None: such files are not read, a note says so).
 pub fn read(bytes: &[u8], folder: Option<&Path>) -> Result<Gltf, Error> {
+    let (json, bin) = document_json(bytes)?;
+    let mut reader = Reader {
+        json: &json,
+        buffers: Vec::new(),
+        notes: Vec::new(),
+    };
+    reader.load_buffers(bin, folder);
+    reader.read_all(folder)
+}
+
+/// Relative paths of the external buffers and images. Embedded resources
+/// do not need a companion file. Paths use the same URI rules as the reader.
+pub fn external_resource_paths(bytes: &[u8]) -> Result<Vec<PathBuf>, Error> {
+    let (json, _) = document_json(bytes)?;
+    ["buffers", "images"]
+        .into_iter()
+        .flat_map(|key| array(&json, key))
+        .filter_map(|item| item.get("uri").and_then(Value::as_str))
+        .filter(|uri| !uri.starts_with("data:"))
+        .map(|uri| {
+            relative_resource_path(uri).map_err(|detail| {
+                Error::new("A glTF resource is outside the model folder.", detail)
+            })
+        })
+        .collect()
+}
+
+fn document_json(bytes: &[u8]) -> Result<(Value, Option<&[u8]>), Error> {
     let (json_bytes, bin) = if is_glb(bytes) {
         glb_chunks(bytes)?
     } else {
@@ -298,13 +326,7 @@ pub fn read(bytes: &[u8], folder: Option<&Path>) -> Result<Gltf, Error> {
             format!("asset.version {version:?}"),
         ));
     }
-    let mut reader = Reader {
-        json: &json,
-        buffers: Vec::new(),
-        notes: Vec::new(),
-    };
-    reader.load_buffers(bin, folder);
-    reader.read_all(folder)
+    Ok((json, bin))
 }
 
 const CHUNK_JSON: u32 = 0x4E4F_534A;
@@ -434,23 +456,53 @@ fn resource(uri: &str, folder: Option<&Path>) -> Result<Vec<u8>, String> {
             Ok(percent_decoded(data))
         };
     }
-    if uri.contains("://") || uri.starts_with('/') || uri.starts_with('\\') {
-        return Err(format!(
-            "{uri} is not a file beside the glTF file: such files are not read"
-        ));
-    }
-    let decoded = String::from_utf8_lossy(&percent_decoded(uri)).into_owned();
+    let relative = relative_resource_path(uri)?;
+    let folder = folder.ok_or_else(|| format!("{uri} beside the file is not read"))?;
+    let target = resolve_external_resource(folder, &relative)?;
+    std::fs::read(target).map_err(|e| format!("{uri} cannot be read: {e}"))
+}
+
+fn relative_resource_path(uri: &str) -> Result<PathBuf, String> {
+    let decoded = String::from_utf8(percent_decoded(uri))
+        .map_err(|_| "a glTF resource path is not UTF-8".to_owned())?;
     let relative = Path::new(&decoded);
-    let within = relative
-        .components()
-        .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
-    if !within {
+    if decoded.contains([':', '\0', '\\'])
+        || !relative
+            .components()
+            .any(|c| matches!(c, Component::Normal(_)))
+        || !relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    {
         return Err(format!(
-            "{decoded} is not in the glTF file's folder: such files are not read"
+            "{uri} is not in the glTF file's folder: such files are not read"
         ));
     }
-    let folder = folder.ok_or_else(|| format!("{decoded} beside the file is not read"))?;
-    std::fs::read(folder.join(relative)).map_err(|e| format!("{decoded} cannot be read: {e}"))
+    Ok(relative
+        .components()
+        .filter(|component| matches!(component, Component::Normal(_)))
+        .collect())
+}
+
+/// Resolves a glTF resource against its document folder and verifies the
+/// actual file stays inside that folder, even through filesystem links.
+pub fn resolve_external_resource(folder: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let cannot_read = |e| format!("{} cannot be read: {e}", relative.display());
+    // A relative document name in the current directory has an empty parent.
+    let folder = if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    };
+    let root = folder.canonicalize().map_err(cannot_read)?;
+    let target = root.join(relative).canonicalize().map_err(cannot_read)?;
+    if !target.starts_with(&root) || !target.is_file() {
+        return Err(format!(
+            "{} is not a file in the glTF file's folder: such files are not read",
+            relative.display()
+        ));
+    }
+    Ok(target)
 }
 
 /// An accessor's elements as numbers.

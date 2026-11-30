@@ -8,8 +8,8 @@
 # through the real UI on a design that mitcad-cli makes
 # (tools/ui-scripts/sketch-face-outline.json: a 60 x 40 x 20 block):
 # Create Sketch on its top face shows the linked outline; a click inside
-# selects its profile, Convert to Sketch Geometry frees the outline (a
-# dragged edge moves) and one undo restores it; a profile of ordinary
+# selects its profile, Convert to Unlinked Sketch Geometry frees the
+# outline (a dragged edge moves) and one undo restores it; a profile of ordinary
 # curves gets no Convert in the context menu; with the preference off a
 # new sketch on the face starts empty, and Convert on the face's region
 # frees the outline in one undo step. The steps are
@@ -41,7 +41,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch face outline driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log "starts with the face's outline: " 'a new sketch on a face starts with its outline'
-ui_expect_log 'Undo: Convert to Sketch Geometry in Sketch2' 'the converted outline restored by one undo'
+ui_expect_log 'Undo: Convert to Unlinked Sketch Geometry in Sketch2' 'the converted outline restored by one undo'
 ui_expect_log 'Preferences: project the face' 'the preference turned off'
 ui_expect_log 'TestDriver: done' 'outline, Convert of its profile, no Convert of ordinary curves, the preference off'
 ui_finish 'UI sketch face outline'

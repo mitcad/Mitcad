@@ -121,6 +121,24 @@ mitcad#1571-#1573) sends application events; these need the real devices.
 - [ ] Switching to the default Trackpad scheme restores Option orbit and
       Shift zoom, including when switching during momentum.
 
+## MacBook trackpad and a mouse, Move without a click (mitcad#2784)
+
+- [ ] Choose "Move without a click: Shift pans, ⌥ orbits, ⌘ + Shift zooms"
+      in Navigation, close Settings and reopen it: the choice is retained,
+      including after restarting the app. Edit one Pointer move row in
+      Custom: it is retained after a restart too.
+- [ ] With one finger on the trackpad, not pressing it, and with a mouse
+      with every button up: Shift + moving pans, Option + moving orbits,
+      Command + Shift + moving up zooms in, down zooms out, sideways keeps
+      the zoom. No jump as a gesture starts or as its keys are released.
+- [ ] Moving without keys highlights edges and faces and leaves the
+      camera still; Shift + click still selects; a click, a scroll or the
+      pointer leaving the view ends a gesture.
+- [ ] Two-finger scroll pans, Option + scroll orbits, pinch zooms and the
+      mouse drags work as in the default Trackpad scheme.
+- [ ] The same on Windows and Linux with Alt and Ctrl for Option and
+      Command, with a mouse and a touchpad.
+
 ## MacBook trackpad, the other schemes
 
 - [ ] Choose "Middle pans, Shift + middle orbits": pinch zooms, rotation

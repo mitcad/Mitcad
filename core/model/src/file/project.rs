@@ -30,6 +30,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+
 use crate::sha256::Sha256;
 
 /// The marker file of a project, relative to its folder.
@@ -457,8 +460,18 @@ fn add_missing_lines(path: &Path, text: &str) -> io::Result<bool> {
 /// Writes a file whole or not at all: a temporary file next to it (named
 /// `.<name>.<process>.<n>.tmp`, which a project's `.gitignore` leaves out),
 /// flushed to disk, then renamed over it. The folder is created if needed.
+/// On Unix a new file starts with owner-only access, and a replacement
+/// keeps the permissions of the regular file it replaces.
 pub fn write_atomically(path: &Path, data: &[u8]) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    write_atomically_numbered(path, data, &NEXT)
+}
+
+pub(super) fn write_atomically_numbered(
+    path: &Path,
+    data: &[u8],
+    next: &AtomicU64,
+) -> io::Result<()> {
     let dir = match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,
         _ => Path::new("."),
@@ -468,15 +481,29 @@ pub fn write_atomically(path: &Path, data: &[u8]) -> io::Result<()> {
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a file path"))?
         .to_string_lossy();
-    let temporary = dir.join(format!(
-        ".{name}.{}.{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let (temporary, mut file) = loop {
+        let number = next.fetch_add(1, Ordering::Relaxed);
+        let temporary = dir.join(format!(".{name}.{}.{number}.tmp", std::process::id()));
+        match options.open(&temporary) {
+            Ok(file) => break (temporary, file),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
     let written = (|| {
         use std::io::Write;
-        let mut file = fs::File::create(&temporary)?;
         file.write_all(data)?;
+        #[cfg(unix)]
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_file() => file.set_permissions(metadata.permissions())?,
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
         file.sync_all()?;
         drop(file);
         rename_retrying(&temporary, path)

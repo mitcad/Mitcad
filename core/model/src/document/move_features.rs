@@ -1057,6 +1057,7 @@ fn follow_references(
             FeatureDef::Combine(c) => c.has_links(),
             FeatureDef::Sweep(s) => !s.body_links.is_empty(),
             FeatureDef::IsoparametricCurve(i) => !i.links.is_empty(),
+            FeatureDef::ShaftSpline(s) => s.mate_link.is_some(),
             FeatureDef::SplitBody(s) => !s.tool_links.is_empty(),
             FeatureDef::Extrude(x) => !x.object_links.is_empty(),
             FeatureDef::Revolve(r) => !r.object_links.is_empty(),
@@ -1109,6 +1110,13 @@ fn follow_references(
             FeatureDef::IsoparametricCurve(iso) => {
                 for (body, link) in &mut iso.links {
                     follow(link, &BTreeSet::from([body.feature]), own);
+                }
+            }
+            // A Shaft Spline mating another component's spline
+            // (mitcad#2708): the link follows its mate.
+            FeatureDef::ShaftSpline(spline) => {
+                if let (Some(mate), Some(link)) = (spline.mate, spline.mate_link.as_mut()) {
+                    follow(link, &BTreeSet::from([mate]), own);
                 }
             }
             FeatureDef::SplitBody(split) => {

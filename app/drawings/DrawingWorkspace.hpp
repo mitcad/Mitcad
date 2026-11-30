@@ -234,8 +234,23 @@ public:
   void addBarAction(QAction* action);
   // The places logged again (the ribbon's moved), when they changed.
   void logPlaces();
+  // A view (`view`) or an annotation (`annotation`) of a sheet of the open
+  // drawing chosen in the Drawings card (mitcad#2620): the tool ends (an
+  // edited title block is kept, as with Done), its sheet is shown, then it
+  // is selected alone with its panel, a hidden one too (selected without
+  // being drawn, its panel's Show on Sheet). Logs "Drawing item chosen:
+  // sheet 1, view 2, annotation 0".
+  void selectItem(int sheet, int view, int annotation);
+  // A view or an annotation on a view of a drawing hidden on its sheet, or
+  // shown again (mitcad#2620): edit_drawing_view or edit_drawing_annotation
+  // with `hidden`, one undo step; false with the model's reason shown.
+  bool setItemHidden(const QString& drawing, int view, int annotation, bool hidden);
 
 signals:
+  // The selection on the sheet changed (mitcad#2620: the Drawings card's
+  // rows follow it): the view or the annotation selected alone, or the
+  // first of several; 0 for none.
+  void selectionShown(int view, int annotation);
   void closed();
   // Another sheet shown (its tab, the Drawings card; mitcad#1990).
   void sheetShown(int index);
@@ -251,6 +266,14 @@ protected:
   void showEvent(QShowEvent* event) override;
 
 private:
+  // The Drawings card's rows (mitcad#2620): a view or an annotation the
+  // sheet lists selected alone (false when it lists neither); the panel
+  // filled and the card told after the sheet's selection changed; a hidden
+  // item's panel row saying so, with Show on Sheet (its view's when
+  // `view`).
+  bool selectNow(int view, int annotation);
+  void selectionFollowed();
+  void addHiddenRow(const QString& text, int view, int annotation);
   void place();
   // A sheet whose views the kernel has to project (mitcad#1997): the
   // `drawing` query `query` as a job of its own (DocumentHost::queryInJob),
@@ -504,6 +527,10 @@ private:
   // (mitcad#1997): its query, the refresh it belongs to, its clock and the
   // timer of its note.
   QString m_drawnSheet;
+  // A Drawings card row's item to select once its sheet is shown
+  // (mitcad#2620); 0: none.
+  int m_pendingView = 0;
+  int m_pendingAnnotation = 0;
   QJsonObject m_drawQuery;
   int m_drawGeneration = 0;
   QElapsedTimer m_drawClock;

@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Auto Bottom in the milling Contour panel (mitcad#2792, follow-up of
+# mitcad#2702; app/COMMANDS.md "The CNC group"), the input script of
+# tools/ui-cam-auto-bottom-test.sh, on the plate of
+# tools/cli/tests/cam_auto_bottom.json (60 x 40 x 10, a pocket 4 mm deep,
+# Setup 1 on a router, work Z 0 at the plate's top, -10 at its bottom) with
+# Saved contour (tools/ui-scripts/cam-auto-bottom.json: an Inside Contour on
+# the pocket's floor saved before Auto Bottom resolved from the picks):
+#
+#   1. a new Contour, Inside, on the pocket's floor: Bottom empty shows
+#      Auto (-4 mm), the depth the model resolves; added as Contour 2;
+#   2. a new Contour, Outside, on the plate's top: Auto (-10 mm), the
+#      stock's bottom of a cut-out; added as Contour 3;
+#   3. Generate: its message names each depth, Saved contour still at the
+#      stock's bottom (a warning);
+#   4. Saved contour edited: Bottom shows its stock bottom, Auto (-10 mm),
+#      with the opt-in Use picks to resolve Bottom; OK without it keeps
+#      -10 at Generate;
+#   5. edited again with the opt-in: Auto (-4 mm), and Generate cuts it to
+#      the floor.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A Contour on the pocket's floor: the resolved Bottom in the field.
+mark
+command make.cam_contour
+wait-log '^Command Contour started'
+qt-choice input_setup 'Setup 1'
+qt-choice input_side 'Inside'
+click-pick 'face F1[.]b0/F2:bottom at '
+wait-log '^Contour Outlines: 1 '
+wait-log '^Panel Contour placeholder bottom: Auto [(]-4 mm[)]$' 30
+key Return
+wait-log '^CAM operation added: Contour 2 to Setup 1$' 30
+
+# 2. An Outside Contour of the plate's top: a cut-out to the stock's bottom.
+mark
+command make.cam_contour
+wait-log '^Command Contour started'
+qt-choice input_setup 'Setup 1'
+qt-choice input_side 'Outside'
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Contour Outlines: 1 '
+wait-log '^Panel Contour placeholder bottom: Auto [(]-10 mm[)]$' 30
+key Return
+wait-log '^CAM operation added: Contour 3 to Setup 1$' 30
+
+# 3. Generate names each depth; the saved operation keeps its stock bottom.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Saved contour up_to_date, [1-9][0-9]* moves, .*; Contour 2 up_to_date, [1-9][0-9]* moves, .*; Contour 3 up_to_date, [1-9][0-9]* moves, ' 120
+wait-log '^Status warning: .*Generated 3 toolpath.* Saved contour keeps using the stock bottom at -10 mm[.] Contour 2 reaches the picked floor at -4 mm[.] Contour 3 cuts out to the stock bottom at -10 mm[.]$' 30
+expect-never 'CAM generate Setup 1: .*failed'
+
+# 4. Saved contour: its stock bottom shown, the opt-in offered; OK without
+# it changes no depth.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved contour at '
+wait-log '^Editing CAM operation Saved contour with Contour$'
+wait-log '^Panel Contour placeholder bottom: Auto [(]-10 mm[)]$' 30
+wait-log '^Panel Contour input auto_bottom_from_selection at ' 10
+key Return
+wait-log '^CAM operation edited: Saved contour in Setup 1$' 30
+mark
+command make.cam_generate
+wait-log '^Status warning: .*Generated 3 toolpath.* Saved contour keeps using the stock bottom at -10 mm[.] Contour 2 reaches the picked floor at -4 mm[.]' 120
+
+# 5. With the opt-in its Bottom comes from the pick: the floor.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved contour at '
+wait-log '^Editing CAM operation Saved contour with Contour$'
+wait-log '^Panel Contour placeholder bottom: Auto [(]-10 mm[)]$' 30
+click-logged '^Panel Contour input auto_bottom_from_selection at '
+wait-log '^Panel Contour placeholder bottom: Auto [(]-4 mm[)]$' 30
+key Return
+wait-log '^CAM operation edited: Saved contour in Setup 1$' 30
+mark
+command make.cam_generate
+wait-log '^Status info: .*Generated 3 toolpath.* Saved contour reaches the picked floor at -4 mm[.] Contour 2 reaches the picked floor at -4 mm[.] Contour 3 cuts out to the stock bottom at -10 mm[.]$' 120
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

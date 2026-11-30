@@ -1,0 +1,20 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Sheet Cut To Plane through the UI (mitcad#2733; the model's side in cli.sheet_cut_plane): t = 1, r = 1, K = 0.44, a 100 x 80 face in z in [0, 1], four flanges at 70 degrees on its edges (offsets 5, tangent length 51.4445, so the walls end at z = 50 inside and 0.3420 lower outside), the construction plane Plane1 at z = 30 (F8), the Flat Pattern set; then a 20 x 20 square in the face's middle cut by a straight sheet cut through all (F10, SheetCut1), a domain edit of the face that keeps the sheet developable."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":1,"bend_radius":1,"allowance":{"type":"k_factor","k":0.44},"reference_side":"front","bend_relief":{"type":"rectangular","width":1,"depth":2},"corner_relief":{"type":"round","width":1,"depth":2}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":100,"height":80},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},"angle":1.2217304763960306,"length":{"mode":"tangent","value":51.44450331310999},"position":"edge","offsets":{"start":5,"end":5}}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":1.2217304763960306,"length":{"mode":"tangent","value":51.44450331310999},"position":"edge","offsets":{"start":5,"end":5}}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},"angle":1.2217304763960306,"length":{"mode":"tangent","value":51.44450331310999},"position":"edge","offsets":{"start":5,"end":5}}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}},"angle":1.2217304763960306,"length":{"mode":"tangent","value":51.44450331310999},"position":"edge","offsets":{"start":5,"end":5}}},
+  {"expect":{"feature":"F7","status":"ok","bodies":1,"body":"F3.b0","max":[119.47444163803954,99.47444163803954,50]}},
+  {"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"offset","plane":"xy","distance":30}}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F9","corner":[40,30],"width":20,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_cut","body":"F3.b0","mode":"straight","extent":{"type":"through_all"},"profiles":[{"sketch":"F9","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect":{"feature":"F10","status":"ok","bodies":1,"body":"F3.b0"}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","bounds":{"min":[-53.20379519912027,-53.20379519912027],"max":[153.2037951991203,133.2037951991203]}},"tolerance":1e-05}}
+]

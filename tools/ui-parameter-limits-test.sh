@@ -5,7 +5,8 @@
 # on the demo block (60 x 40 x 20 mm: d1, d2, d3), with the volumes the
 # model reports:
 #   - d1's Max = 50: d1 = 60 mm is limited to 50 mm; its Value cell is
-#     marked (60 mm → 50 mm ▲max) and its tooltip says why; the block is
+#     marked (60 → 50 ▲max, the unit in the Unit column) and its tooltip
+#     says why; the block is
 #     50 x 40 x 20.
 #   - Typing 70 into d1's expression says at once that it will be limited;
 #     Enter keeps 70 mm as the expression, the value stays 50 mm.
@@ -64,7 +65,7 @@ ui_expect_new "Parameter d1 max: 50 = 50 mm" "d1 has a maximum"
 ui_expect_new "Parameter d1 limited: d1 is limited to its maximum 50 mm (its expression gives 60 mm)" \
   "the limit is said at once"
 ui_expect_new "d1 = 60 mm (50 mm ▲max)" "the row is marked"
-ui_expect_new "Parameters limited: d1 = 60 mm → 50 mm ▲max (d1 is limited to its maximum 50 mm (its expression gives 60 mm); Maximum = 50)" \
+ui_expect_new "Parameters limited: d1 = 60 → 50 ▲max (d1 is limited to its maximum 50 mm (its expression gives 60 mm); Maximum = 50)" \
   "the Value cell's mark and tooltip"
 expect_volume 40000 "50 x 40 x 20"
 

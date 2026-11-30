@@ -23,9 +23,13 @@
 //! removes that tool). Nothing is written into the user's `config.toml`.
 //! Codex itself asks nothing (`approvalPolicy` `never`): MitCad's approvals
 //! are enforced by the live server for the chat's bridge connection, as for
-//! Claude Code. A request Codex still sends is answered here: a confirmation
-//! of a call of MitCad's own server is accepted (the live server decides),
-//! every other approval is declined.
+//! Claude Code. The bridge's `default_tools_approval_mode` is `approve`
+//! (mitcad#2757), so that Codex passes every call of MitCad's tools on
+//! instead of declining a destructive one it would have to ask for under
+//! `never`; older versions ignore the key (an unknown key of a server's
+//! table is not an error). A request Codex still sends is answered here: a
+//! confirmation of a call of MitCad's own server is accepted (the live
+//! server decides), every other approval is declined.
 //!
 //! The stream is driven from both sides: [`CodexStream::control`] (start, a
 //! message, an interrupt) and [`CodexStream::feed`] (a line Codex wrote)
@@ -53,6 +57,13 @@ const SERVER: &str = "mitcad";
 /// user first waits for the card's answer.
 const TOOL_TIMEOUT_SECONDS: u64 = 900;
 const STARTUP_TIMEOUT_SECONDS: u64 = 60;
+/// How Codex treats the calls of MitCad's bridge (mitcad#2757): `approve`
+/// passes every call on to MitCad without asking. Without it Codex asks
+/// itself for a tool marked destructive (`model_command`, the saves), and
+/// under `approval_policy` `never` it declines that call before MitCad
+/// sees it. MitCad's listener applies the chat's approvals to the calls it
+/// receives.
+const BRIDGE_APPROVAL_MODE: &str = "approve";
 /// Why a command or a file change of Codex's own was declined.
 const REFUSAL: &str = "MitCad's chat does not run commands or change files.";
 
@@ -162,6 +173,7 @@ fn thread_config(bridge: &str, instance: &str, chat: &str) -> Value {
             "args": ["mcp", "--connect", "--instance", instance, "--chat-session", chat],
             "startup_timeout_sec": STARTUP_TIMEOUT_SECONDS,
             "tool_timeout_sec": TOOL_TIMEOUT_SECONDS,
+            "default_tools_approval_mode": BRIDGE_APPROVAL_MODE,
         }},
         "developer_instructions": super::guidance(),
         "approval_policy": "never",

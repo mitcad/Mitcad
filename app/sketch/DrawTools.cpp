@@ -427,8 +427,9 @@ private:
     QString type;
     QString other;
     V2 at;
-    // A tangent to a circle or arc the end touches (mitcad#1024): the snap
-    // that holds the end on it.
+    // A tangent to a circle or arc the end touches (mitcad#1024), or a
+    // direction crossing the sketch line the end snapped onto
+    // (mitcad#2771): the snap that holds the end on it.
     std::optional<Snap> hold;
   };
 
@@ -620,6 +621,11 @@ private:
       }
       touch = tangentTouch(m_c.model(), m_start, end, 6.0 * m_c.pixel(), skip);
     }
+    // Onto a line of the sketch, along it (mitcad#2771): an inferred
+    // direction ends the line where it crosses that line. Not with the
+    // palette's Auto constraints, whose direction moves the end on.
+    const CurveData* onto = ontoCurve && !m_snap.onExtension() ? m_c.model().curve(m_snap.curve) : nullptr;
+    const bool lineSnap = !m_plan && onto != nullptr && onto->isLine() && onto->axis.isEmpty();
     if (angle) {
       const V2 dir = typedDirection(*angle, end);
       end = m_start + dir * (length ? *length : std::max(0.0, dot(end - m_start, dir)));
@@ -632,7 +638,28 @@ private:
           m_inference = inference;
           end = inference->at;
         }
-      } else if (const auto inference = infer(end)) {
+      } else if (const auto inference = infer(end); inference && lineSnap) {
+        // Onto a sketch line with a direction near (mitcad#2771, GitHub
+        // mitcad/Mitcad#846): the end goes to where the direction crosses
+        // the line, which the preview shows and the click holds on the
+        // line with the direction kept; the crossing within the curves'
+        // snapping distance (6 px) of the snapped place. Without such a
+        // crossing (off the segment, parallel to it, too far), only what
+        // the snapped place already meets: the direction when it is exact
+        // there, as the click would add it.
+        const auto crossing = dist(inference->at, end) <= 2.0 * m_c.pixel()
+                                  ? alignedLineSnap(m_c.model(), m_snap, m_start, inference->at, 6.0 * m_c.pixel())
+                                  : std::nullopt;
+        if (crossing && dist(crossing->at, m_start) >= 4.0 * m_c.pixel()) {
+          m_inference = inference;
+          m_inference->at = crossing->at;
+          m_inference->hold = crossing;
+          end = crossing->at;
+        } else if (dist(inference->at, end) <= 1e-9) {
+          m_inference = inference;
+          m_inference->at = end;
+        }
+      } else if (inference) {
         // Onto a point that is already level (or square) with the start:
         // the constraint without moving the point.
         if (dist(inference->at, end) <= 2.0 * m_c.pixel()) {

@@ -378,6 +378,16 @@ pub trait Kernel: Send {
         Err(KernelError::Unsupported("vertex positions"))
     }
 
+    /// The two vertices of one named open edge. The indices identify
+    /// topological vertices within this shape, even if positions coincide.
+    fn edge_vertices(
+        &self,
+        _shape: &Self::Shape,
+        _edge: &EdgeName,
+    ) -> Result<[(usize, Vec3); 2], KernelError> {
+        Err(KernelError::Unsupported("edge vertices"))
+    }
+
     /// A point of a path: the edges joined in the order given, running from
     /// the free end of the first edge.
     fn path_point(

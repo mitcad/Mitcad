@@ -9,7 +9,6 @@
         {
           "group": "CREATE",
           "entries": [
-            {"command": "solid.new_component", "repeat": true},
             {"command": "sketch.create", "button": true},
             "-",
             {"command": "solid.extrude", "button": true},
@@ -93,30 +92,6 @@
             "-",
             "solid.material",
             "solid.appearance"
-          ]
-        },
-        {
-          "group": "ASSEMBLE",
-          "entries": [
-            {"command": "solid.new_component", "button": true},
-            "assemble.replace_component",
-            "-",
-            {"command": "assemble.joint", "button": true},
-            "assemble.as_built_joint",
-            "assemble.joint_origin",
-            "assemble.rigid_group",
-            {"command": "assemble.constraint_one", "button": true},
-            "assemble.constraint",
-            "-",
-            "assemble.drive_joint",
-            "assemble.motion_link",
-            "assemble.contact_set",
-            "-",
-            "assemble.flex_hang",
-            "-",
-            "assemble.animate_joint",
-            "assemble.motion_study",
-            "assemble.explode"
           ]
         },
         {
@@ -388,6 +363,41 @@
       ]
     },
     {
+      "tab": "ASSEMBLY",
+      "groups": [
+        {
+          "group": "ASSEMBLE",
+          "entries": [
+            {"command": "solid.new_component", "button": true},
+            "assemble.replace_component",
+            "-",
+            {"command": "assemble.joint", "button": true},
+            "assemble.as_built_joint",
+            "assemble.joint_origin",
+            "assemble.rigid_group",
+            {"command": "assemble.constraint_one", "button": true},
+            "assemble.constraint",
+            "-",
+            "assemble.drive_joint",
+            "assemble.motion_link",
+            "assemble.contact_set",
+            "-",
+            "assemble.flex_hang",
+            "-",
+            "assemble.animate_joint",
+            "assemble.motion_study",
+            "assemble.explode"
+          ]
+        },
+        {
+          "group": "SELECT",
+          "entries": [
+            {"extra": "solid.selection"}
+          ]
+        }
+      ]
+    },
+    {
       "tab": "BUILD",
       "groups": [
         {
@@ -395,7 +405,8 @@
           "entries": [
             {"command": "build.profile", "button": true},
             {"command": "build.panel", "button": true},
-            {"command": "build.linear", "button": true}
+            {"command": "build.linear", "button": true},
+            {"command": "build.gear_drive", "button": true}
           ]
         },
         {
@@ -582,7 +593,8 @@
             "make.cam_turn_finish",
             "make.cam_turn_groove",
             "make.cam_turn_part_off",
-            "make.cam_turn_thread"
+            "make.cam_turn_thread",
+            "make.cam_points_profile"
           ]
         },
         {
@@ -647,6 +659,13 @@
           "entries": [
             {"command": "solid.materials", "button": true},
             {"command": "solid.appearances", "button": true}
+          ]
+        },
+        {
+          "group": "LIBRARIES",
+          "entries": [
+            {"command": "tools.library_parts", "button": true},
+            {"command": "tools.publish_library", "button": true}
           ]
         },
         {

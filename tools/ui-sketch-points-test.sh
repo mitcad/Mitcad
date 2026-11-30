@@ -179,7 +179,7 @@ ui_step "undo the drag (Ctrl+Z)"         ui_key ctrl+z
 ui_expect_new "Undo: Drag in Sketch1" "the drag undone"
 ui_mark
 ui_step "undo the convert (Ctrl+Z)"      ui_key ctrl+z
-ui_expect_new "Undo: Convert to Sketch Geometry in Sketch1" "one undo step"
+ui_expect_new "Undo: Convert to Unlinked Sketch Geometry in Sketch1" "one undo step"
 ui_mark
 ui_step "drag the line again"            ui_sketch_drag 15 -60 15 -50
 drag_line stays "projected again"

@@ -55,6 +55,8 @@ for chrome in floating docked; do
     if [ "$appearance" = light ]; then
       ui_expect_log 'Navigation gesture state: a deactivated window ended F4, Option and scroll drags' \
         "$name: keys, scrolls and deactivation during a press keep or end it as they should"
+      ui_expect_log 'Pointer move navigation: Shift panned, Alt orbited' \
+        "$name: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
     fi
     [ "$UI_FAILURES" = 0 ] || exit 1
     MITCAD_TEST_COLOR_SCHEME=$appearance MITCAD_TEST_INPUT=$here/ui-scripts/navigation-restored.mitcad-ui \

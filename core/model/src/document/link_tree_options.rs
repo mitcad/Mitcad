@@ -47,7 +47,7 @@ use super::{
 };
 use crate::assembly::{ExternalLink, LinkTree, TreeOptions};
 use crate::build::{LibrarySourceDef, SourceId};
-use crate::expr::{Expr, format_number_exact, value_to_expression};
+use crate::expr::{Expr, format_number_exact, replace_references, value_to_expression};
 use crate::features::{BaseDef, FeatureDef, ValueInput};
 use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
@@ -196,6 +196,33 @@ fn configure_tree(
 }
 
 impl DocState {
+    /// The expressions that bind a linked design's options to parameters in
+    /// this design follow parameter renames. The source's option names and
+    /// any named-expression prefix stay as written.
+    pub(super) fn rename_in_tree_options(&mut self, old: &str, new: &str) {
+        for options in self
+            .assembly
+            .components
+            .iter_mut()
+            .filter_map(|component| component.link.as_mut()?.tree.as_mut()?.options.as_mut())
+        {
+            for text in options.parameters.values_mut() {
+                let start = split_named(text)
+                    .and_then(|_| text.find('='))
+                    .map_or(0, |i| i + 1);
+                let (prefix, expression) = text.split_at(start);
+                if let Ok(expr) = Expr::parse(expression)
+                    && expr.references().contains(&old)
+                {
+                    *text = format!(
+                        "{prefix}{}",
+                        replace_references(expression, &expr, old, new)
+                    );
+                }
+            }
+        }
+    }
+
     /// The options of a design linked with its components and options as
     /// read: a new source kept in the design (the one of the same text
     /// when it has it), the options naming it.
@@ -748,7 +775,9 @@ impl<K: Kernel> Document<K> {
                     continue;
                 }
             };
-            if values == options.values {
+            // A previous error can leave these same values in the record.
+            // Configure again to distinguish recovery from a rule still broken.
+            if values == options.values && options.error.is_none() {
                 continue;
             }
             let made = match configure_tree(

@@ -15,7 +15,9 @@
 #      says to attach it or e-mail it to testfile@mitcad.org. The zip has
 #      both designs at their paths in the project, the project's marker,
 #      the report's Markdown, the screenshot and the log, and nothing of
-#      the project's other design.
+#      the project's other design. Both versions of the log keep the
+#      diagnostic events and mask local paths and recent design names
+#      (mitcad#2797).
 #   2. The zip unpacked opens as a project again: the holder loads and
 #      follows its link to the block there.
 #   3. A zip larger than an issue takes (the limit lowered for the test,
@@ -32,16 +34,26 @@ CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
 WORK=$(mktemp -d "$ROOT/build/ui-feedback-design.XXXXXX")
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
+PROFILE_NAME='Private Feedback Profile'
+export XDG_DATA_HOME="$UI_DATA/$PROFILE_NAME"
 REPORTS=$XDG_DATA_HOME/Mitcad/Mitcad/reports
+REPORTS_URL=$(python3 -I -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$REPORTS")
 SETTINGS=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 TRACKER=https://tracker.test/mitcad/issues
 mkdir -p "$XDG_CONFIG_HOME/Mitcad"
-printf '[reports]\nissueUrl=%s\n' "$TRACKER" > "$SETTINGS"
+printf '[reports]\nissueUrl=%s\n\n[documents]\nopenInCurrentWindow=true\n' "$TRACKER" > "$SETTINGS"
 
-PROJECT=$WORK/project
+RECENT_PROJECT_NAME='Private Recent Project'
+RECENT_NAME='Private Recent Design'
+PERSISTED_NAME='Private Persisted Design'
+PROJECT=$WORK/'Holder Project'
+RECENT_PROJECT=$WORK/$RECENT_PROJECT_NAME
 HOLDER=$PROJECT/designs/holder.mitcad
-mkdir -p "$PROJECT/.mitcad" "$PROJECT/designs" "$PROJECT/parts"
+RECENT_FILE=$RECENT_PROJECT/$RECENT_NAME.mitcad
+PERSISTED_FILE=$RECENT_PROJECT/$PERSISTED_NAME.mitcad
+mkdir -p "$PROJECT/.mitcad" "$PROJECT/designs" "$PROJECT/parts" "$RECENT_PROJECT/.mitcad"
 printf '{"format": "mitcad-project", "version": 1}\n' > "$PROJECT/.mitcad/project.json"
+cp "$PROJECT/.mitcad/project.json" "$RECENT_PROJECT/.mitcad/project.json"
 
 cat > "$WORK/block.json" << 'EOF'
 [
@@ -54,6 +66,9 @@ EOF
 # Another design of the project, which the holder does not link.
 "$CLI" run "$WORK/block.json" --save "$PROJECT/designs/unrelated.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli (unrelated)"; }
+"$CLI" run "$WORK/block.json" --save "$RECENT_FILE" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli (recent)"; }
+cp "$RECENT_FILE" "$PERSISTED_FILE"
 cat > "$WORK/holder.json" << EOF
 [
   {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [50, 0],
@@ -92,6 +107,20 @@ wait_url() {
 zip_names() { python3 -I -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$1"; }
 # zip_text zip name: a file's text in a zip.
 zip_text() { python3 -I -c 'import sys, zipfile; print(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]).decode())' "$1" "$2"; }
+# check_zip_log zip stage: log.txt has useful diagnostics with masked paths.
+check_zip_log() {
+  local log
+  log=$(zip_text "$1" mitcad-report/log.txt) || ui_fail "$2 ZIP has no bundled log"
+  expect_not_in "$log" "$PROFILE_NAME" "$2 ZIP log omits the test profile"
+  expect_not_in "$log" "$RECENT_PROJECT_NAME" "$2 ZIP log omits the recent project name"
+  expect_not_in "$log" "$RECENT_NAME" "$2 ZIP log omits the recent design name"
+  expect_not_in "$log" "$PERSISTED_NAME" "$2 ZIP log omits the previous session's design name"
+  expect_not_in "$log" "$WORK" "$2 ZIP log omits the absolute project path"
+  grep -qE 'Opened .*<(path|home)>.*\.mitcad' <<< "$log" || ui_fail "$2 ZIP log lost the masked design-open event"
+  grep -qE 'Session log: .*<(path|home)>.*\.log' <<< "$log" || ui_fail "$2 ZIP log lost the masked session-log event"
+  echo "ok   $2 ZIP log keeps the design-open and session-log diagnostics"
+  expect_not_in "$(zip_names "$1")" "mitcad-report/logs/" "$2 ZIP leaves out the unchecked session-log attachment"
+}
 # send_feedback summary [kind]: Send Feedback from the command search, the
 # summary, the kind (bug by default; tweak or feature chosen in the Kind box
 # by its first letter, mitcad#2563), a screenshot, Include the design, then
@@ -120,19 +149,49 @@ send_feedback() {
 ui_start_display
 
 echo "--- 1. Send Feedback with Include the design"
-ui_start_app --open "$HOLDER"
-ui_expect_log "Opened $HOLDER" "the holder opened in its project"
+# One design reaches this session only through Open Recent. Another was
+# opened in this session, which also wrote its name in other diagnostics.
+MITCAD_SESSION_LOG=0 ui_start_app --open "$PERSISTED_FILE"
+ui_expect_log "Opened $PERSISTED_FILE" "the first unrelated design opened"
+ui_stop_app
+MITCAD_SESSION_LOG=1 ui_start_app --open "$RECENT_FILE"
+ui_expect_log "Opened $RECENT_FILE" "the second unrelated design opened in the report session"
+ui_expect_log "Open $RECENT_NAME.mitcad:" "the local open diagnostics also carry its bare name"
+ui_mark
+ui_step "open (Ctrl+O)"                   ui_key ctrl+o
+ui_type_path "Open" "$HOLDER"
+ui_focus_main
+ui_expect_new "Opened $HOLDER" "the holder opened in its project"
 ui_wait_idle
+ui_mark
+ui_step "file menu (Alt+F)"               ui_key alt+f
+ui_step "open recent (R)"                 ui_key r
+RECENT_LABELS="holder.mitcad - Holder Project | $RECENT_NAME.mitcad - $RECENT_PROJECT_NAME"
+ui_expect_new "Recent files: $RECENT_LABELS | $PERSISTED_NAME.mitcad - $RECENT_PROJECT_NAME" \
+  "the unrelated design and project names are in the local log"
+ui_step "dismiss the menus"              ui_key Escape Escape
+ui_focus_main
+ui_expect_log "Session log: $XDG_DATA_HOME/" "the local log contains the test profile path"
 send_feedback "Link lost"
+ui_expect_new ", logs off" "the full session-log attachment is unchecked"
 ui_expect_new "Report design zip: $REPORTS/Bug-Link-lost-" "the zip made for the preview"
 ui_expect_new "Report section design: Bug-Link-lost-" "the preview shows the zip with its size"
 PREVIEWED=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep '^Report section design: ')
 expect_not_in "$PREVIEWED" "over the attachment limit" "small enough to attach"
+ZIPS=$(find "$REPORTS" -name 'Bug-Link-lost-*.zip')
+[ "$(wc -l <<< "$ZIPS")" = 1 ] && [ -f "$ZIPS" ] || ui_fail "one zip expected in $REPORTS: '$ZIPS'"
+ZIP=$ZIPS
+check_zip_log "$ZIP" Preview
 ui_mark
 ui_step "Send (Alt+S)"                     ui_key alt+s
 ui_expect_new "Report sent: 'Bug: Link lost'" "sent"
+ui_expect_new "Report design zip: $ZIP" "the final zip was written over the preview"
 ui_expect_new "Report design zip shown: $REPORTS/Bug-Link-lost-" "the zip made again and shown"
-ui_expect_new "Open URL (test, not opened): file://$REPORTS" "its folder opened in the file manager"
+check_zip_log "$ZIP" Final
+grep -qE 'Report design zip: .*<(path|home)>.*\.zip' <<< "$(zip_text "$ZIP" mitcad-report/log.txt)" ||
+  ui_fail "the final ZIP log lost the masked preview ZIP diagnostic"
+echo "ok   the final ZIP log keeps the masked preview ZIP diagnostic"
+ui_expect_new "Open URL (test, not opened): $REPORTS_URL" "its folder opened in the file manager"
 ui_expect_new "Report design zip note: The design is packed as $REPORTS/Bug-Link-lost-" "the last step names the zip"
 ui_expect_new "Attach the zip to the issue by dragging it into the comment box, or e-mail it to testfile@mitcad.org and write its name in the issue." \
   "the last step says to attach it or e-mail it"
@@ -144,9 +203,6 @@ expect_in "$BODY" "### Design" "the body has the design's line"
 expect_in "$BODY" "A zip of the design was made for this report: \`Bug-Link-lost-" "the body names the zip"
 expect_not_in "$BODY" "$REPORTS" "the body has the zip's name only"
 expect_not_in "$BODY" "holder" "no design name in the body"
-ZIPS=$(find "$REPORTS" -name 'Bug-Link-lost-*.zip')
-[ "$(wc -l <<< "$ZIPS")" = 1 ] && [ -f "$ZIPS" ] || ui_fail "one zip expected in $REPORTS: '$ZIPS'"
-ZIP=$ZIPS
 echo "ok   one zip: $(basename "$ZIP")"
 ls "$REPORTS"/preview-*.png > /dev/null 2>&1 && ui_fail "the preview's screenshot file is left in $REPORTS"
 NAMES=$(zip_names "$ZIP")
@@ -160,7 +216,6 @@ expect_not_in "$NAMES" ".mitcad/local" "no per-user state of the project"
 REPORT_MD=$(zip_text "$ZIP" mitcad-report/report.md)
 expect_in "$REPORT_MD" "### Diagnostics" "the report's Markdown"
 expect_in "$REPORT_MD" "A zip of the design was made for this report: \`$(basename "$ZIP")\`" "the Markdown names the zip"
-expect_in "$(zip_text "$ZIP" mitcad-report/log.txt)" "Opened $HOLDER" "the log of this run"
 python3 -I -c 'import sys, zipfile; d=zipfile.ZipFile(sys.argv[1]).read("mitcad-report/screenshot.png"); sys.exit(d[:8] != b"\x89PNG\r\n\x1a\n")' "$ZIP" ||
   ui_fail "the zip's screenshot is not a PNG"
 echo "ok   the screenshot is a PNG"

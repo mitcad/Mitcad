@@ -736,6 +736,7 @@ fn planar_output<K: Kernel>(
         texts: Arc::new(texts),
         moved: Arc::new(Vec::new()),
         follow: Arc::new(Vec::new()),
+        offset_point_aliases: Arc::default(),
         own: Arc::new(own),
         retrimmed: None,
         developed: None,

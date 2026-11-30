@@ -26,3 +26,8 @@ miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-a
 # The element lists and reports as JSON.
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

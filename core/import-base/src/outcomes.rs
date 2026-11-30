@@ -77,6 +77,8 @@ pub enum FileOutcome {
     Replayed,
     /// A part as its stored bodies: asked so, or it has no history.
     Bodies,
+    /// A part whose mirrored or scaled occurrences copy its replayed bodies.
+    CopiedBodies,
     /// A sub-assembly, its occurrences placed.
     Assembly,
     /// A part whose replay failed or hung: its stored bodies instead.
@@ -92,9 +94,10 @@ pub enum FileOutcome {
 impl FileOutcome {
     pub fn level(self) -> NoticeLevel {
         match self {
-            FileOutcome::Replayed | FileOutcome::Bodies | FileOutcome::Assembly => {
-                NoticeLevel::Info
-            }
+            FileOutcome::Replayed
+            | FileOutcome::Bodies
+            | FileOutcome::CopiedBodies
+            | FileOutcome::Assembly => NoticeLevel::Info,
             FileOutcome::Fallback | FileOutcome::Missing | FileOutcome::Cycle => {
                 NoticeLevel::Warning
             }
@@ -108,6 +111,12 @@ impl FileOutcome {
             FileOutcome::Replayed => format!("{} replayed", notice::count(n, "part", "parts")),
             FileOutcome::Bodies => {
                 format!("{} as stored bodies", notice::count(n, "part", "parts"))
+            }
+            FileOutcome::CopiedBodies => {
+                format!(
+                    "{} as transformed body copies",
+                    notice::count(n, "part", "parts")
+                )
             }
             FileOutcome::Assembly => {
                 format!(
@@ -242,6 +251,7 @@ mod tests {
         for outcome in [
             FileOutcome::Replayed,
             FileOutcome::Bodies,
+            FileOutcome::CopiedBodies,
             FileOutcome::Assembly,
         ] {
             assert_eq!(outcome.level(), NoticeLevel::Info, "{outcome:?}");

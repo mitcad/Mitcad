@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
+
 #include <QToolButton>
 
 #include <AIS_ViewCube.hxx>
+#include <Graphic3d_Camera.hxx>
 #include <gp_Dir.hxx>
 #include <gp_XYZ.hxx>
 
@@ -56,6 +59,15 @@ bool setViewCubeEye(AIS_ViewCube& cube, const gp_Dir& toEye);
 // Where the cube draws a point of its own coordinates: through its own
 // perspective, or the point itself without one.
 gp_XYZ viewCubePoint(const AIS_ViewCube& cube, const gp_XYZ& point);
+
+// What frames the end of the turn a click on the cube starts (mitcad#2684):
+// called with the turn's end camera (AIS_ViewCube's: turned to the face,
+// edge or corner clicked, not fitted yet), whether the click was on one of
+// the six faces, and the view; it fits or places the camera and returns
+// true, or returns false to leave the camera to AIS_ViewCube's own fit. An
+// empty function (the default) leaves every turn to AIS_ViewCube.
+using ViewCubeFit = std::function<bool(const occ::handle<Graphic3d_Camera>& end, bool face)>;
+void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit);
 
 // The Home button at the cube: a small capsule of the cube's glass, its
 // house in the colour of the cube's names, the accent on hover.

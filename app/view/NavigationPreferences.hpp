@@ -68,6 +68,8 @@ inline QString navigationInputText(const NavigationBinding& binding) {
   case NavigationInput::MiddleButton: keys << QObject::tr("Middle drag"); break;
   case NavigationInput::RightButton: keys << QObject::tr("Right drag"); break;
   case NavigationInput::TrackpadScroll: keys << QObject::tr("Two-finger scroll"); break;
+  // With every button up: a mouse, or one finger on a trackpad (mitcad#2784).
+  case NavigationInput::PointerMove: keys << QObject::tr("Pointer move"); break;
   }
   return keys.join(QStringLiteral(" + "));
 }
@@ -88,10 +90,12 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
   const auto bindings = settings.scheme == NavigationScheme::Custom
                             ? settings.customBindings : navigationBindings(settings.scheme);
   QStringList mouse, scroll;
+  QString pointerMove;
   // A primary mapping for each physical input fits the drawing at every
   // scale. The scrollable table below always lists every modifier binding.
   for (const auto input : {NavigationInput::LeftButton, NavigationInput::MiddleButton,
-                           NavigationInput::RightButton, NavigationInput::TrackpadScroll}) {
+                           NavigationInput::RightButton, NavigationInput::TrackpadScroll,
+                           NavigationInput::PointerMove}) {
     const NavigationBinding* primary = nullptr;
     for (const auto& binding : bindings) {
       if (binding.input != input || binding.action == NavigationAction::None || !navigationBindingAllowed(binding)) continue;
@@ -100,10 +104,17 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
     }
     if (primary != nullptr) {
       const QString text = navigationInputText(*primary) + QStringLiteral(": ") + navigationActionText(primary->action);
-      (input == NavigationInput::TrackpadScroll ? scroll : mouse) << text;
+      if (input == NavigationInput::PointerMove) {
+        pointerMove = text;
+      } else {
+        (input == NavigationInput::TrackpadScroll ? scroll : mouse) << text;
+      }
     }
   }
-  scroll << QObject::tr("Pinch: Zoom") << QObject::tr("Modifiers: see bindings below");
+  // A pointer move's gesture (mitcad#2784) takes the hint's line, so that
+  // the lines still end above the actions' artwork.
+  scroll << QObject::tr("Pinch: Zoom")
+         << (pointerMove.isEmpty() ? QObject::tr("Modifiers: see bindings below") : pointerMove);
   QFont smaller = p.font();
   smaller.setPointSizeF(std::max(8.0 * uiTextScale(), smaller.pointSizeF() - 1.0));
   p.setFont(smaller);
@@ -333,6 +344,11 @@ public:
     addFlag(flags, 1, 2, tr("Reverse scroll orbit"), "navigationReverseScrollOrbit",
             &NavigationSettings::reverseScrollOrbit,
             tr("A two-finger trackpad scroll with the orbit key turns the view the other way"));
+    // Turning straight onto a face fits the view or keeps its zoom
+    // (mitcad#2684, GitHub mitcad/Mitcad#794), in the grid's free cell.
+    addFlag(flags, 1, 3, tr("Keep zoom on face views"), "navigationKeepZoomOnFaces",
+            &NavigationSettings::keepZoomOnFaces,
+            tr("The cube's faces, the standard face views and Look At turn the view without fitting it"));
     layout->addLayout(flags);
     m_hint = new QLabel(tr("Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. "
                            "The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits."));
@@ -535,7 +551,12 @@ private:
       if (!allowed) {
         label->setText(label->text() + tr(" (reserved)"));
         label->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
-        action->setToolTip(tr("Reserved for selection and component movement"));
+        // A pointer move without a key hovers (mitcad#2784).
+        action->setToolTip(binding.input == NavigationInput::PointerMove
+                               ? tr("Reserved for showing what a click would select")
+                               : tr("Reserved for selection and component movement"));
+      } else if (binding.input == NavigationInput::PointerMove) {
+        action->setToolTip(tr("Moves the view while the keys are held and every pointer button is up"));
       }
       m_table->setCellWidget(row, 1, action);
       connect(action, &QComboBox::currentIndexChanged, this, [this, row, action] {

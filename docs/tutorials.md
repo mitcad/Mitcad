@@ -738,7 +738,10 @@ the keys held (`modifiers`, as above), and `"key": "F4"` for the one with
 F4 held:
 
 - The mouse: a drag with the `left`, `middle` or `right` button, then the
-  `wheel`, which zooms in every scheme whatever keys are held.
+  `wheel`, which zooms in every scheme whatever keys are held, then
+  `move`, the mouse moved with every button up and the keys held
+  (mitcad#2784: in the Move without a click scheme Shift pans, Alt orbits,
+  Ctrl + Shift zooms).
 - The trackpad (a touchpad too, and a mouse's touch surface): `slide`,
   two fingers moved on the pad (`"fingers": 2`), as the scheme has it: in
   the Trackpad schemes it pans, orbits with one key and zooms with
@@ -746,8 +749,9 @@ F4 held:
   `{"input": "slide", "modifiers": ["alt"]}`), with Custom as the user set
   it, in the other schemes every slide zooms; `pinch`, two fingers moved apart or together, which zooms
   in every scheme whatever keys are held; `drag`, the pad (or its button)
-  pressed and moved (`"fingers": 1`), which is the mouse's left button.
-  They are in that order.
+  pressed and moved (`"fingers": 1`), which is the mouse's left button;
+  `move`, one finger moved without pressing the pad (`"fingers": 1`),
+  with the keys held, as the mouse's `move`. They are in that order.
 
 A gesture that needs more keys than another one of the same input for the
 same action is left out (when the plain slide zooms, so does Shift +
@@ -757,10 +761,11 @@ one by one.
 
 `orbit`, `pan` and `zoom` at the top are the answer's first form, kept for
 the pages that read it: the same gestures as the scheme's table has them,
-`input` `left`, `middle`, `right` or `scroll` (the wheel and the
-two-finger slide alike), in the order left, middle, right, scroll, then
-F4. A new page reads `mouse` and `trackpad`: with a trackpad scheme the
-first form's `scroll` is the slide, while the wheel still zooms.
+`input` `left`, `middle`, `right`, `scroll` (the wheel and the
+two-finger slide alike) or `move` (the pointer moved with every button
+up), in the order left, middle, right, scroll, move, then F4. A new page
+reads `mouse` and `trackpad`: with a trackpad scheme the first form's
+`scroll` is the slide, while the wheel still zooms.
 
 `mitcad.demonstrate`, `mitcad.stopDemonstration`, `mitcad.shortcut` and
 `mitcad.navigation` came with MitCad's tutorial hints; `mitcad.call` with

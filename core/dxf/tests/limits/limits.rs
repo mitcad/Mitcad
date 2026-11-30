@@ -177,7 +177,11 @@ fn an_array_of_a_missing_block_is_one_warning() {
     let text = file(&[], &array("NOPE", "10000", "10000", "1"));
     let (drawing, peak, elapsed) = measured(|| read_str(&text).unwrap());
     assert!(peak < 200 << 20, "{peak} bytes");
-    assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
+    mitcad_test_time::assert_within(
+        "reading the array of a missing block",
+        elapsed,
+        Duration::from_secs(1),
+    );
     assert!(drawing.entities.is_empty());
     assert_eq!(warned(&drawing, "array of 10000 × 10000 cells"), 1);
     assert_eq!(
@@ -197,7 +201,7 @@ fn nested_arrays_of_1000_cells_stop_at_the_budget() {
     blocks.extend(block("A", &array("B", "10", "100", "300")));
     let text = file(&blocks, &array("A", "10", "100", "40000"));
     let (drawing, peak, elapsed) = measured(|| read_str(&text).unwrap());
-    assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
+    mitcad_test_time::assert_within("reading the nested arrays", elapsed, Duration::from_secs(1));
     assert!(peak < 400 << 20, "{peak} bytes");
     let placed = drawing.entities.len() as u64;
     assert!(placed > 0 && placed < READ_BUDGET, "{placed}");

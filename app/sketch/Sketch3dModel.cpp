@@ -126,6 +126,10 @@ const char* itemKindSource(const QString& type, bool dimension) {
       {"concentric", QT_TRANSLATE_NOOP("Sketch3d", "Concentric")},
       {"curvature", QT_TRANSLATE_NOOP("Sketch3d", "Curvature")},
       {"on_plane", QT_TRANSLATE_NOOP("Sketch3d", "On Plane")},
+      // mitcad#2662: a line along a direction (a design axis, a rotated
+      // plane's axis), an arc's or circle's normal likewise.
+      {"align_along", QT_TRANSLATE_NOOP("Sketch3d", "Direction alignment")},
+      {"normal_along", QT_TRANSLATE_NOOP("Sketch3d", "Normal direction")},
   };
   static const char* const dimensions[][2] = {
       {"length", QT_TRANSLATE_NOOP("Sketch3d", "Length")},
@@ -174,6 +178,13 @@ Sketch3dModel Sketch3dModel::read(const QJsonObject& sketch) {
   model.yAxis = xyzOf(frame.value(QStringLiteral("y_axis")), &y);
   model.normal = xyzOf(frame.value(QStringLiteral("normal")), &n);
   model.hasFrame = origin && x && y && n;
+  if (model.hasFrame) {
+    // The frame's axes are of unit length and square to each other: the
+    // design's axis i in local coordinates is the frame's components i.
+    for (std::size_t i = 0; i < 3; ++i) {
+      model.designAxes[i] = Xyz{model.xAxis[i], model.yAxis[i], model.normal[i]};
+    }
+  }
   for (const QJsonValue& value : sketch.value(QStringLiteral("points")).toArray()) {
     const QJsonObject p = value.toObject();
     Sketch3dPoint point;
@@ -350,6 +361,18 @@ QStringList Sketch3dModel::failedReferences() const {
     }
   }
   return ids;
+}
+
+bool Sketch3dModel::designAxesDiffer() const {
+  for (std::size_t i = 0; i < 3; ++i) {
+    for (std::size_t j = 0; j < 3; ++j) {
+      const double own = i == j ? 1.0 : 0.0;
+      if (std::abs(designAxes[i][j] - own) > 1e-9) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 QString itemKindName(const QString& type, bool dimension) { return itemKind(type, dimension); }

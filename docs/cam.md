@@ -451,6 +451,19 @@ it); the step down must fit the flutes and the depth the stick-out.
   written out as moves and recorded as one drilling cycle that a post
   writes as a canned cycle when asked (below).
 
+For new milling operations, **Bottom** set to Auto follows a common
+selected floor in Contour or a common identifiable blind-hole depth in
+Drill. An Outside Contour of the stock outline or a body's exterior top
+outline cuts to stock bottom. When the picks do not establish a depth,
+enter a **Bottom** to generate or post the operation. An entered value
+takes precedence, including for a through-cut. Older saved Contour and
+Drill operations keep their stock-bottom behavior. Edit the operation
+and select **Use picks to resolve Bottom** to switch to the new Auto
+behavior. While **Bottom** is empty, the panel shows the depth the
+operation will cut to, such as `Auto (-4 mm)` for a pocket's floor or
+`Auto (-10 mm)` for a cut-out (a saved operation's stock bottom until it
+is switched), and `Auto` alone when the picks give no depth.
+
 ### Entries, tabs and leads
 
 - **Entry** (`Entry`, contours, pockets, adaptive clearing, rest
@@ -673,7 +686,24 @@ moves, which stay for the checks and the simulation. With
 (`G98` and the first hole, the other holes by X and Y, `G80`; G98 takes
 the tool back to the clearance height between holes) and MillenniumOS one
 whole cycle line per hole followed by `G0 Z` to the clearance height (its
-cycles end at the retract height); grbl, RepRapFirmware and the Carvera
+cycles end at the retract height). MillenniumOS's cycle macros first go
+down to R where the tool is and only then across to the cycle's X and Y,
+so before each hole after the first the move across is written out at
+the clearance height (`G0 X Y`), and the cycle goes down at its own hole
+(mitcad#2808):
+
+```
+G81 X15 Y20 Z-5 R2 F150   ; the first hole, from above it at the clearance height
+G0 Z15                    ; up to the clearance height
+G0 X40 Y10                ; across at the clearance height
+G81 X40 Y10 Z-5 R2 F150   ; down to R at this hole, drill, back to R
+G0 Z15
+```
+
+The cycle's line stands for the toolpath's move down to the retract
+height above its hole, `G0 Z` for the move up after the hole and `G0 X Y`
+for the move across, in the lines of the moves the checks report
+(`post_with_lines`). grbl, RepRapFirmware and the Carvera
 machines have none and get the moves. The controller pecks from the
 retract height by its own
 rules, so its pecks are not exactly the written-out ones; the hole, its
@@ -760,7 +790,9 @@ shared two-operation program in `post/tests.rs`.
   spin-up dwell, a rack changer and a park, and runs it through grbl 1.1
   (its parser, arcs and planner on the host, ctest `core.cam_grbl_sim`,
   `MITCAD_GRBL_SIM`) and grblHAL's simulator (streamed as a sender
-  does, ctest `core.cam_grblhal_sim`, `MITCAD_GRBLHAL_SIM`): every line
+  does, ctest `core.cam_grblhal_sim`, `MITCAD_GRBLHAL_SIM`; a run fails
+  when the simulator makes no progress for a minute, not for its length
+  on a loaded machine, mitcad#2773): every line
   accepted, no alarm, no realtime character, a hold per manual change on
   grbl, and the path's end and extents within the G-code's rounding, the
   controllers' arc chords and their resolution (32-bit floats; 1000
@@ -895,7 +927,30 @@ lathe".
   `[x, z]` with x a radius; the work zero is on the axis at the part's
   face. Drawn with Z to the right and X up (the upper half, the usual
   programming view), a clockwise arc is G2. The post writes X as a
-  diameter.
+  diameter. **Reverse Z** (mitcad#2763, `LatheSetup::reverse_z`) turns
+  the spindle axis's direction round where the setup's frame is built
+  (`turn_frame`), before the part's box, the section, the work zero and
+  the stock are derived from it: the part is turned from its other end
+  (a second operation), whose front, default work zero and top margin
+  are then at what was its back. The paths, the program, the lathe check
+  and the simulation read the same frame, so they cannot disagree.
+- **The work zero along the axis** (mitcad#2761): a lathe setup's Work
+  Zero is the front of the part (the default; a stock corner of a mill
+  setup means this too on a lathe, so older designs keep their zero),
+  the front of the stock (the part's front plus the stock in front of
+  it), the back of the part (its end towards the chuck), or a point or
+  a flat face (or plane) across the spindle axis picked; a slanted face
+  is refused in words. **Origin Z** is the Z that place has, as the
+  operator sets it at the machine by touching the face and calling it Z
+  0 or Z 5: Z grows away from the chuck, so with Origin Z 0 the place is
+  Z 0, with 5 the place is Z 5 and Z 0 lies 5 mm behind it (towards the
+  chuck), with -50 Z 0 lies 50 mm in front of it; the back of the part
+  with Origin Z minus the part's length puts Z 0 back at its front. X 0
+  stays on the spindle axis. The profile, the stock (bar or stock body),
+  the spun target, the toolpaths, the program, the simulation and the
+  checks are all in these coordinates, so the stock MitCad checks moves
+  with the numbers in the program. The front and back of the part and
+  the front of the stock are refused in words on a mill.
 - **Tools** (`TurningTool`): a turning insert, a boring bar (its bar's
   diameter must fit the stock's bore), a grooving insert (outside or
   inside, its width), a parting blade (its width), a threading insert
@@ -992,6 +1047,36 @@ lathe".
   or shorter than the part and the stock in front of its face, is
   refused in words; the bore is checked against the bar by the stock's
   own check (`TurnPart::validate`). A stock body keeps its own size.
+- **Points profiles** (mitcad#2766, `turning::points`,
+  `LatheSetup::profiles`, `TurningInput::profile`): a table of rows,
+  each a point (X a diameter, Z) or one coordinate and the angle of the
+  line from the row before, with a radius or chamfer at its corner.
+  `resolve_points` works out the missing coordinates (never guessing:
+  a row that cannot be made is refused with its number), `points_chain`
+  builds the chain with the corners as tangent arcs (bulge
+  `tan(turn/4)`) or chamfers, each checked to fit on its lines. A
+  roughing or finishing naming a profile gets a copy of the part with
+  that side's chain in place of the section's (`turn_profiled_part`); a
+  chain starting behind the part's face gets the stock's surface in
+  front of it, and its start is passed as the limit towards the face
+  (`turn_from_start`), so the limits' entry logic above takes over. A
+  finish into undercuts counts only the roughings that follow the same
+  geometry, each within its own limits. A setup **without bodies**
+  turns the bar alone (`turn_frame_bar_only`, `TurnFrame::bar_only`):
+  the axis and the work zero as given (the design's Z and origin when
+  left out), the bar's diameter and length required; its roughings and
+  finishes need a profile, and the simulation compares with the last
+  finish's profile of each side (`turn_target_part`). The query
+  `cam_points_path` gives the panel's drawing (commands.md, "CAM: Points
+  profiles for turning").
+- **Points profiles edited, copied and shown** (mitcad#2767,
+  `PointsProfile::visible`): an operation's fingerprint counts only the
+  rows of the profile it follows, not its name or its eye, so a copy, a
+  rename, the eye or another profile's edit leaves the toolpaths up to
+  date. The eye is display state, written only when off; the app draws
+  the shown profiles of the shown setups through `cam_points_path` in
+  the setup's work frame (commands.md, "CAM: Points profiles edited,
+  copied and shown").
 - **Operations:** facing (passes along X from outside the stock to the
   centre), roughing (passes along Z at most the depth of cut deep,
   backing off at 45 degrees, then once along the contour leaving the
@@ -1022,13 +1107,13 @@ lathe".
 | Id | `fanuc_turning` (Series 0i-TF, 31i-B, G-code system A) | `linuxcnc_turning` (its interpreter as in 2.9, mitcad#2425) |
 | Header | `%`, `O1000 (NAME)`, `G21 G18 G40 G99`, `G54` | `%` (no program number: an O word calls a subroutine there), `G21 G18 G7 G90 G91.1 G40 G80 G95`, `G64 P` (the arc tolerance), `G54` |
 | X | a diameter | a diameter in diameter mode (G7); I stays a radius |
-| Tool change | `G0 X Z` (the change position), `T0101` (station and offset) | `G0 X Z`, `T1 M6 G43` (the tool table's X and Z offsets of the station's tool), `T1 M6 G43 H11` for a tool with an offset number of its own, `T1 M6` alone without the tool length offset in the settings (an M6 remapped to apply the offset itself); M6 stops the spindle there, so it starts again after each change |
+| Tool change | `G0 X Z` (the change position; `G30 U0. W0.` with `change_g30`), `T0101` (station and offset) | `G0 X Z` (`G30` with `change_g30`), `T1 M6 G43` (the tool table's X and Z offsets of the station's tool), `T1 M6 G43 H11` for a tool with an offset number of its own, `T1 M6` alone without the tool length offset in the settings (an M6 remapped to apply the offset itself); M6 stops the spindle there, so it starts again after each change |
 | Spindle | `G50 S` limit, `G96 S M3` (m/min) or `G97 S M3` (rpm) | `G96 D S M3` (the limit in its block, m/min or ft/min) or `G97 S M3` |
 | Feeds | per revolution `G99` (per minute `G98` for live tools) | per revolution `G95` |
 | Coolant | `M8`, `M9` | `M8`, mist `M7`, `M9` |
 | Cycles | `G71 U R` / `G71 P Q U W F`, `G70 P Q`, `G76 P(m)(r)(a) Q R` / `G76 X Z P Q F` | none: every operation longhand, also with `canned_cycles` (the program says so in a comment) |
 | Threads | `G32 Z F` (or G76) | `G33 Z K` passes, K the lead along the move in every block, no F |
-| End | `M9`, the change position, `M5`, `M30`, `%` | `M9`, the change position, `M5`, `M2`, `%` |
+| End | `M9`, the change position (or G30), `M5`, `M30`, `%` | `M9`, the change position (or G30), `M5`, `G97` (the program itself leaves the spindle at a constant speed rather than relying on what M2 resets, mitcad#2803), `M2`, `%` |
 | File | `.nc` | `.ngc` |
 | Not written | | live tools on a C axis, the sub-spindle's hand-over, air blast, probing the work zero: refused in words |
 
@@ -1040,6 +1125,106 @@ zero's X is on the spindle axis (the constant surface speed counts from
 it), and the change position is reached with the tool's offset still
 active from the program before: the program does not cancel it (G49) at
 its start.
+
+A lathe can go to the controller's own tool change position instead
+(`lathe` `change_g30`, Edit Machine's *Tool change position by G30*,
+mitcad#2765). The program then writes G30 in place of each rapid to the
+change position: before each tool change, before manual code and at the
+end. It is `G30 U0. W0.` on a Fanuc control (straight to the second
+reference point) and `G30` alone on LinuxCNC (every axis to the G30
+position). The machine's G30 position is the authority: it is set at the
+machine and kept with the lathe, not per setup. The next turning move
+writes both X and Z, as the tool is somewhere the program did not move
+it. The program check reads only a G30 that goes straight to the
+position. MitCad's own checks still take the setup's change position as
+where the tool changes, so that position should be set near the G30
+position, and the operator checks at the machine that the G30 position
+and the way to it from the last cut are clear for every tool
+([commands.md](../core/model-api/src/commands.md), "CAM: a lathe's tool
+change position by G30"). The LinuxCNC simulation runs a program with
+G30 with the position in the interpreter's parameters, with G43 and with
+a remapped M6.
+
+A LinuxCNC lathe whose **T word is remapped** to load the tool and apply
+its geometry and wear offsets, as lathe controls do, has two controllers
+of its own (mitcad#2804, GitHub mitcad/Mitcad#869), chosen in Edit
+Machine and never set for you: **LinuxCNC (turning, T remap: station,
+offset)** (`linuxcnc_turning_t_station_offset`) writes station 3 on
+offset number 13 as `T0313 M6`, and **LinuxCNC (turning, T remap:
+offset, station)** (`linuxcnc_turning_t_offset_station`) as `T1303 M6`,
+the order LinuxCNC's own `lathe-fanucy` sample configuration reads (its
+wear row from the T number divided by 100, the tool from what is left
+over). Both write two digits each; a station or offset number outside 1
+to 99 is refused before anything is written. A tool without an offset
+number of its own takes its station's (`T0303`): the machine's tools in
+a design have none of their own yet, so both orders write the same word
+for them. The program is the LinuxCNC dialect's in every other line
+(motion, G33 threads, `G30` with `change_g30`, the spindle restarted
+after each change); the tool list names the tools by the same word; no
+G43 follows, whatever the tool length offset setting says, because the
+remap applies the offsets and a G43 after it would put back the geometry
+alone. The block's own M6 after the remap's change changes to the same
+tool and leaves the offsets. Without the remap, a stock LinuxCNC lathe
+keeps **LinuxCNC (turning)**: a bare T word there is a tool number, and
+`T0313` would ask for tool 313.
+
+The controller is expected to be configured like this (the INI's
+`[RS274NGC]` and `[PYTHON]` sections, the remap's G-code in a folder on
+`SUBROUTINE_PATH`, the prolog in `remap.py` imported by `toplevel.py`;
+the tool table holds each station's geometry offsets under its number
+and the wear offsets in rows 10000 + the offset number):
+
+```
+[RS274NGC]
+SUBROUTINE_PATH = <the folder of toolchange.ngc>
+REMAP = T prolog=t_number ngc=toolchange
+
+[PYTHON]
+PATH_PREPEND = <the folder of remap.py>
+TOPLEVEL = <that folder>/toplevel.py
+```
+
+```
+# remap.py (toplevel.py holds the line: import remap)
+from interpreter import INTERP_OK, INTERP_ERROR
+
+def t_number(self, **words):
+    block = self.blocks[self.remap_level]
+    if not block.t_flag:
+        self.set_errormsg("T needs a number")
+        return INTERP_ERROR
+    self.params["t_word"] = block.t_number
+    return INTERP_OK
+```
+
+```
+o<toolchange> sub
+(station first: T0313; a bare station below 100 has no wear row)
+o100 if [#<t_word> GE 100]
+  #<station> = FIX[#<t_word> / 100]
+  #<wear> = [10000 + [#<t_word> MOD 100]]
+o100 else
+  #<station> = #<t_word>
+  #<wear> = 10000
+o100 endif
+M6 T#<station>
+G43 H#<station>
+o101 if [#<wear> GT 10000]
+  G43.2 H#<wear>
+o101 endif
+o<toolchange> endsub [0]
+```
+
+For the offset first (`T1303`) the two assignments are
+`#<station> = [#<t_word> MOD 100]` and
+`#<wear> = [10000 + FIX[#<t_word> / 100]]` without the `if`; the
+`lathe-fanucy` sample's own files do the same. The LinuxCNC simulation
+(`core.cam_linuxcnc_sim`) runs the shaft on these files in both
+orders, with G30 too, and on the installed `lathe-fanucy` sample where
+the interpreter's installation has it: each change loads the station's
+tool with its geometry and the offset number's wear added once, the
+threading tool's station and offset number differing; a program of one
+order on the other order's remap loads another tool.
 
 - **The program check** (`check_program`): the written program read back
   as a Fanuc lathe control reads it: every length with its decimal point
@@ -1056,7 +1241,10 @@ its start.
   its cycles' return levels, refused), D with G96, G33 with K and no F
   and only with the spindle turning, M6 stopping the spindle, G43, G49,
   G61, G64 and G91.1 taken, and no G32, G50, G70, G71, G76, G28, G83,
-  G87, O word, C, Y or other axis.
+  G87, O word, C, Y or other axis. G30 is read on both (mitcad#2765) only
+  as it goes straight to the tool change position: `G30 U0. W0.` on a
+  Fanuc control, `G30` alone on LinuxCNC, nothing else in its block. After
+  it a turning move names both X and Z.
 - **The lathe check** (`check_lathe`): the station on the turret, the
   spindle's speed or limit within the spindle's, a feed (per revolution
   times the speed where the tool is) within the machine's, the travel, the
@@ -1086,8 +1274,9 @@ its start.
   with a corner radius, a thread in two G33 passes, a tool on an offset
   number of its own) read back move for move, inches with line numbers
   and a remapped M6, canned cycles asked for and written as moves, a
-  tapered thread's K, the refusals, and the reading refusing a Fanuc
-  control's codes.
+  tapered thread's K, the refusals, the reading refusing a Fanuc
+  control's codes, and a program whose last operation runs at a constant
+  surface speed ending with the spindle stop, G97 and M2 (mitcad#2803).
 - **LinuxCNC's own interpreter** (`core/cam/tests/sim/linuxcnc_lathe_sim.rs`,
   ctest `core.cam_linuxcnc_sim`, `MITCAD_LINUXCNC_SIM`, mitcad#2425):
   LinuxCNC's stand-alone interpreter `rs274` (its rs274ngc interpreter
@@ -1104,8 +1293,12 @@ its start.
   speed and limit or its speed, the coolant, the ZX plane and path
   blending within the arc tolerance; each tool change's tool and G43's
   offsets of that tool or of its offset number; the end at the change
-  position. A program the interpreter refuses fails the test. Skipped
-  without the variable.
+  position; after the last operation (parting off at a constant surface
+  speed) the spindle stopped, then the constant speed mode set by the
+  program's own G97 before `PROGRAM_END` (with line numbers, the call of
+  the G97 block itself, apart from the reset at M2; mitcad#2803). A
+  program the interpreter refuses fails the test. Skipped without the
+  variable.
 
 ### Live tools on the C axis
 

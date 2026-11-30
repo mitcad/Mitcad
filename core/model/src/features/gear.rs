@@ -41,6 +41,7 @@ use mitcad_vec3::{add_scaled, combine};
 
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::gear_profile::cycloid::{self, Cycloid};
+use super::gear_profile::worm::Worm;
 use super::gear_profile::{
     self, Bevel, NamedSegment, Rack, Tooth, bore_outline, circle, mesh_distance,
 };
@@ -70,6 +71,9 @@ pub enum GearKind {
     Ring,
     Rack,
     Bevel,
+    /// A worm and its wheel (mitcad#2607, `gear_profile/worm.rs`).
+    Worm,
+    WormWheel,
 }
 
 impl GearKind {
@@ -81,12 +85,20 @@ impl GearKind {
             Self::Ring => "ring gear",
             Self::Rack => "rack",
             Self::Bevel => "bevel gear",
+            Self::Worm => "worm",
+            Self::WormWheel => "worm wheel",
         }
     }
 
     /// An external gear on a parallel axis.
     fn external(self) -> bool {
         matches!(self, Self::Spur | Self::Helical | Self::Herringbone)
+    }
+
+    /// A worm or a worm wheel (mitcad#2607): they mesh with each other at
+    /// 90 degrees.
+    pub fn worm_pair(self) -> bool {
+        matches!(self, Self::Worm | Self::WormWheel)
     }
 }
 
@@ -255,6 +267,13 @@ pub struct GearDef<P = ParamId> {
     /// here: the gear is made as without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drive: Option<serde_json::Value>,
+    /// A worm's and a worm wheel's lead angle (mitcad#2607; needed).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub lead_angle: Option<P>,
+    /// A worm pair's wheel's face width (mitcad#2607): half the worm's
+    /// outside diameter without it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub mate_face_width: Option<P>,
 }
 
 fn is_origin(center: &[f64; 2]) -> bool {
@@ -287,6 +306,8 @@ impl<P> GearDef<P> {
             option("addendum_rolling_diameter", &self.addendum_rolling_diameter)?;
         let dedendum_rolling_diameter =
             option("dedendum_rolling_diameter", &self.dedendum_rolling_diameter)?;
+        let lead_angle = option("lead_angle", &self.lead_angle)?;
+        let mate_face_width = option("mate_face_width", &self.mate_face_width)?;
         let seat = match &self.seat {
             None => None,
             Some(seat) => Some(seat.map_params("seat.", &mut *f)?),
@@ -358,6 +379,8 @@ impl<P> GearDef<P> {
             addendum_rolling_diameter,
             dedendum_rolling_diameter,
             drive: self.drive.clone(),
+            lead_angle,
+            mate_face_width,
         })
     }
 }
@@ -371,6 +394,13 @@ pub fn evaluated(def: &GearDef, value: &dyn Fn(ParamId) -> f64) -> GearDef<f64> 
 impl GearDef<f64> {
     /// The teeth's values.
     pub fn tooth(&self) -> Tooth {
+        // A worm as a helical gear of its starts, a worm wheel its plain
+        // face's helical teeth (mitcad#2607).
+        match self.kind {
+            GearKind::Worm => return self.worm().tooth(),
+            GearKind::WormWheel => return self.worm().wheel(self.teeth),
+            _ => {}
+        }
         let helix = self.helix_angle.unwrap_or(0.0);
         Tooth {
             module: self.module,
@@ -407,6 +437,53 @@ impl GearDef<f64> {
             tooth,
             height: self.height.unwrap_or(f64::NAN),
             length: self.length.unwrap_or(pitch_length),
+        }
+    }
+
+    /// The worm of a worm or a worm wheel (mitcad#2607): a worm's starts are
+    /// its `teeth`; a wheel's worm has one start (only its lead angle, hand,
+    /// module and pressure angle matter to the wheel).
+    pub fn worm(&self) -> Worm {
+        Worm {
+            module: self.module,
+            starts: if self.kind == GearKind::Worm {
+                self.teeth
+            } else {
+                1.0
+            },
+            pressure_angle: self.pressure_angle.unwrap_or(20f64.to_radians()),
+            lead_angle: self.lead_angle.unwrap_or(f64::NAN),
+            left_handed: self.left_handed,
+            backlash: self.backlash.unwrap_or(0.0),
+        }
+    }
+
+    /// A worm pair's wheel's face width: given, or half the worm's outside
+    /// diameter (mitcad#2607).
+    pub fn mate_width(&self) -> f64 {
+        self.mate_face_width
+            .unwrap_or_else(|| self.worm().tip_radius())
+    }
+
+    /// The wheel a worm's pair makes (mitcad#2607): of the worm's module,
+    /// pressure angle, lead angle, hand and backlash, its mate's teeth and
+    /// face width.
+    pub fn paired_wheel(&self) -> GearDef<f64> {
+        GearDef {
+            kind: GearKind::WormWheel,
+            teeth: self.mate_teeth.unwrap_or(f64::NAN),
+            face_width: self.mate_width(),
+            pair: false,
+            mate_teeth: None,
+            mate_face_width: None,
+            bore: None,
+            keyway: false,
+            hub: None,
+            mesh_with: None,
+            seat: None,
+            at: None,
+            drive: None,
+            ..self.clone()
         }
     }
 
@@ -480,7 +557,7 @@ impl GearDef<f64> {
     pub fn seat_bore(&mut self, shaft: f64) {
         // A placement on a shaft too (mitcad#656); an axis of its own has no
         // diameter, and a ring or a rack no bore.
-        let bored = self.kind.external() || self.kind == GearKind::Bevel;
+        let bored = self.kind.external() || self.kind == GearKind::Bevel || self.kind.worm_pair();
         if (self.seat.is_some() || self.at.is_some())
             && self.bore.is_none()
             && shaft.is_finite()
@@ -556,6 +633,11 @@ impl GearDef<f64> {
             Some(_) if matches!(kind, GearKind::Spur | GearKind::Bevel) => {
                 return Err(format!("a {name} has no helix angle (a helical gear has)"));
             }
+            Some(_) if kind.worm_pair() => {
+                return Err(format!(
+                    "a {name} has no helix angle: its lead angle gives its threads"
+                ));
+            }
             Some(a) if a < 0.0 => {
                 return Err(format!(
                     "the helix angle must not be negative (left_handed turns it), got {a}"
@@ -564,8 +646,23 @@ impl GearDef<f64> {
             _ => {}
         }
         not(
-            self.left_handed && self.helix_angle.is_none_or(|a| a == 0.0),
+            self.left_handed && self.helix_angle.is_none_or(|a| a == 0.0) && !kind.worm_pair(),
             "hand without a helix angle",
+        )?;
+        // A worm and its wheel (mitcad#2607): a lead angle, no profile
+        // shift; a worm's pair makes its wheel.
+        match (kind.worm_pair(), self.lead_angle) {
+            (true, None) => return Err(format!("a {name} needs a lead angle")),
+            (false, Some(_)) => not(true, "lead angle (a worm has)")?,
+            _ => {}
+        }
+        if kind.worm_pair() && self.profile_shift.is_some_and(|x| x != 0.0) {
+            return Err(format!("a {name} has no profile shift"));
+        }
+        let worm = kind == GearKind::Worm;
+        not(
+            !(worm && self.pair) && self.mate_face_width.is_some(),
+            "mate face width (a worm making its wheel has)",
         )?;
         not(self.gap.is_some() && kind != GearKind::Herringbone, "gap")?;
         if let Some(gap) = self.gap
@@ -592,16 +689,22 @@ impl GearDef<f64> {
         not(self.length.is_some() && kind != GearKind::Rack, "length")?;
         let bevel = kind == GearKind::Bevel;
         not(!bevel && self.shaft_angle.is_some(), "shaft angle")?;
-        not(!bevel && self.mate_teeth.is_some(), "mate")?;
-        not(!bevel && self.pair, "pair")?;
+        not(!bevel && !worm && self.mate_teeth.is_some(), "mate")?;
+        not(!bevel && !worm && self.pair, "pair")?;
+        if worm && self.pair && self.mate_teeth.is_none() {
+            return Err("a worm making its wheel needs the wheel's teeth".to_owned());
+        }
+        if worm && !self.pair && self.mate_teeth.is_some() {
+            return Err("a worm takes the wheel's teeth only when it makes its wheel".to_owned());
+        }
         if matches!(kind, GearKind::Ring | GearKind::Rack) {
             not(self.bore.is_some(), "bore")?;
             not(self.hub.is_some(), "hub")?;
         }
         if self.pair && (self.bore.is_some() || self.hub.is_some()) {
-            return Err(
-                "a bevel pair takes no bore or hub (make the two gears one by one)".to_owned(),
-            );
+            return Err(format!(
+                "a {name} making its mate takes no bore or hub (make the two one by one)"
+            ));
         }
         if self.keyway && !self.plain_bore() {
             return Err("a keyway needs a plain bore".to_owned());
@@ -623,6 +726,11 @@ impl GearDef<f64> {
                     "a bevel gear has involute teeth: cycloidal teeth are for spur, helical, herringbone and ring gears and racks"
                         .to_owned(),
                 );
+            }
+            if kind.worm_pair() {
+                return Err(format!(
+                    "a {name} has involute teeth: cycloidal teeth are for spur, helical, herringbone and ring gears and racks"
+                ));
             }
             if self.pressure_angle.is_some() {
                 return Err(format!(
@@ -669,6 +777,33 @@ impl GearDef<f64> {
                 bevel.check()?;
             }
             GearKind::Ring if cycloidal => self.cycloid().check_internal()?,
+            GearKind::Worm => {
+                self.worm().check()?;
+                if self.pair {
+                    let wheel = self.mate_teeth.unwrap_or(f64::NAN);
+                    if (wheel - wheel.round()).abs() > 1.0e-9 || wheel < gear_profile::MIN_TEETH {
+                        return Err(mitcad_model_base::internal::parameters::count_error(
+                            format!(
+                                "the wheel's number of teeth must be whole and at least {}, got {wheel}",
+                                gear_profile::MIN_TEETH
+                            ),
+                            wheel,
+                        ));
+                    }
+                    positive(self.mate_width(), "wheel's face width")?;
+                    self.worm().wheel(wheel).check()?;
+                }
+            }
+            GearKind::WormWheel => {
+                // The lead angle within a worm's (its helix angle).
+                let lead = self.worm().lead_angle.to_degrees();
+                if !(1.0..=45.0).contains(&lead) {
+                    return Err(format!(
+                        "the worm wheel's lead angle must be between 1 and 45 degrees, got {lead:.4} degrees"
+                    ));
+                }
+                self.tooth().check()?;
+            }
             _ if cycloidal => self.cycloid().check_external()?,
             _ => self.tooth().check()?,
         }
@@ -730,6 +865,10 @@ pub struct Placement {
 /// pinion's axis to the rack's reference line) and the radii a motion link
 /// couples (the pitch radii; a rack's none).
 pub fn mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    // A worm and its wheel (mitcad#2607).
+    if new.kind.worm_pair() || mate.kind.worm_pair() {
+        return worm_mesh_values(new, mate);
+    }
     let (a, b) = (new.tooth(), mate.tooth());
     // Cycloidal teeth mesh only with cycloidal teeth (mitcad#2607).
     let cycloidal = match (new.is_cycloid(), mate.is_cycloid()) {
@@ -822,6 +961,44 @@ pub fn mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64,
         }
     };
     Ok((distance, a.pitch_radius(), b.pitch_radius()))
+}
+
+/// The values of a worm's mesh with its wheel (mitcad#2607): the centre
+/// distance r1 + r2 at 90 degrees and the pitch radii. They share the
+/// (axial) module, the pressure angle, the lead angle and the hand.
+fn worm_mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    use GearKind::*;
+    let (worm, wheel) = match (new.kind, mate.kind) {
+        (Worm, WormWheel) => (new, mate),
+        (WormWheel, Worm) => (mate, new),
+        (Worm, _) | (_, Worm) => {
+            return Err("a worm meshes only with a worm wheel".to_owned());
+        }
+        _ => return Err("a worm wheel meshes only with a worm".to_owned()),
+    };
+    if (worm.module - wheel.module).abs() > 1.0e-9 * worm.module {
+        return Err(format!(
+            "a worm and a wheel of different modules do not mesh ({} and {} mm)",
+            mm(worm.module),
+            mm(wheel.module)
+        ));
+    }
+    let (w, v) = (worm.worm(), wheel.worm());
+    if (w.pressure_angle - v.pressure_angle).abs() > 1.0e-9 {
+        return Err("a worm and a wheel of different pressure angles do not mesh".to_owned());
+    }
+    if (w.lead_angle - v.lead_angle).abs() > 1.0e-9 {
+        return Err(format!(
+            "the wheel's lead angle must be the worm's ({:.4} degrees), got {:.4} degrees",
+            w.lead_angle.to_degrees(),
+            v.lead_angle.to_degrees()
+        ));
+    }
+    if w.left_handed != v.left_handed {
+        return Err("a worm and its wheel need the same hand".to_owned());
+    }
+    let (ra, rb) = (new.tooth().pitch_radius(), mate.tooth().pitch_radius());
+    Ok((ra + rb, ra, rb))
 }
 
 /// The centre distance of a cycloidal pinion in a cycloidal ring gear
@@ -935,6 +1112,15 @@ pub(crate) fn placement<K: Kernel>(
     // normal).
     let fraction = |angle: f64, phase: f64, teeth: f64| (angle - phase) * teeth / TAU;
     use GearKind::*;
+    // A worm and its wheel at 90 degrees (mitcad#2607).
+    if gear.kind.worm_pair() {
+        let placed = if gear.kind == Worm {
+            worm_by_wheel(&gear, &mate, at, theta)
+        } else {
+            wheel_by_worm(&gear, &mate, at, theta)
+        };
+        return Ok((gear, placed));
+    }
     let placed = match (gear.kind, mate.kind) {
         (Rack, _) => {
             // The rack along the mate's tangent, its tips towards it.
@@ -1010,6 +1196,91 @@ pub(crate) fn placement<K: Kernel>(
     Ok((gear, placed))
 }
 
+/// The sign of a worm pair's hand: 1 right-handed, -1 left-handed.
+fn hand_of(worm: &Worm) -> f64 {
+    if worm.left_handed { -1.0 } else { 1.0 }
+}
+
+/// Where a worm meshing a wheel lies (mitcad#2607): its axis square to the
+/// wheel's in the wheel's middle plane, the centre distance from the
+/// wheel's axis in the direction `theta` (from the wheel's plane's x axis),
+/// its length's middle there; its frame's x axis towards the wheel's axis.
+/// It is turned so that the wheel's tooth on the line of centres lies in a
+/// space between its threads: in the wheel's middle plane the worm's axial
+/// section is the rack the wheel's teeth roll on.
+fn worm_by_wheel(
+    worm: &GearDef<f64>,
+    wheel: &GearDef<f64>,
+    at: Placement,
+    theta: f64,
+) -> Placement {
+    let f = at.frame;
+    let n = f.normal();
+    let u = combine(f.x_axis, theta.cos(), f.y_axis, theta.sin());
+    let axis = cross(n, u);
+    let w = worm.worm();
+    let (r1, r2) = (w.pitch_radius(), wheel.tooth().pitch_radius());
+    let length = worm.face_width;
+    let middle = wheel.face_width / 2.0;
+    let centre = add_scaled(add_scaled(f.origin, u, r1 + r2), n, middle);
+    let origin = add_scaled(centre, axis, -length / 2.0);
+    // The wheel's tooth nearest the line of centres in its middle plane
+    // lies `e` before it, at -e r2 along the worm's axis from its middle; a
+    // thread's middle half an axial pitch from there.
+    let e = theta - at.phase - helix_steps(wheel, middle).twist;
+    let crest = -e * r2 + w.axial_pitch() / 2.0;
+    // Thread 1 at `phase` in the start section turns by hand 2 pi s / lead
+    // along the axis: its middle faces the wheel at s = length / 2 + crest.
+    let phase = -hand_of(&w) * TAU * (crest + length / 2.0) / w.lead();
+    Placement {
+        frame: SketchFrame {
+            origin,
+            x_axis: u.map(|v| -v),
+            y_axis: n,
+        },
+        phase,
+    }
+}
+
+/// Where a worm wheel meshing a worm lies (mitcad#2607): in the direction
+/// `theta` from the worm's axis (from its plane's x axis) at the centre
+/// distance from the worm's length's middle, its axis square to the
+/// worm's, its middle plane through the worm's axis; its frame's x axis
+/// towards the worm. It is turned so that its tooth lies in the space
+/// between the worm's threads on the line of centres.
+fn wheel_by_worm(
+    wheel: &GearDef<f64>,
+    worm: &GearDef<f64>,
+    at: Placement,
+    theta: f64,
+) -> Placement {
+    let f = at.frame;
+    let axis = f.normal();
+    let towards = combine(f.x_axis, theta.cos(), f.y_axis, theta.sin());
+    let w = worm.worm();
+    let (r1, r2) = (w.pitch_radius(), wheel.tooth().pitch_radius());
+    let length = worm.face_width;
+    let middle = wheel.face_width / 2.0;
+    let n = cross(axis, towards);
+    let centre = add_scaled(add_scaled(f.origin, axis, length / 2.0), towards, r1 + r2);
+    let origin = add_scaled(centre, n, -middle);
+    let x_axis = towards.map(|v| -v);
+    let y_axis = cross(n, x_axis);
+    // A thread's middle faces the wheel at `crest` along the axis from the
+    // worm's length's middle; the wheel's tooth half an axial pitch from
+    // there, which its turn about its axis carries along the worm's axis.
+    let crest = -length / 2.0 - hand_of(&w) * w.lead() * (at.phase - theta) / TAU;
+    let alpha = (crest + w.axial_pitch() / 2.0) / r2;
+    Placement {
+        frame: SketchFrame {
+            origin,
+            x_axis,
+            y_axis,
+        },
+        phase: alpha - helix_steps(wheel, middle).twist,
+    }
+}
+
 /// The gear `uid` meshes with: its values and its placement (its read
 /// recorded for the recompute cache).
 fn mate_placement<K: Kernel>(
@@ -1066,6 +1337,13 @@ fn mesh_phase<K: Kernel>(
     if gear.kind == Rack || mate.kind == Rack {
         return Err(
             "a gear on its own axis does not mesh with a rack: place it by mesh_with's position"
+                .to_owned(),
+        );
+    }
+    // A worm and its wheel (mitcad#2607): their axes cross.
+    if gear.kind.worm_pair() || mate.kind.worm_pair() {
+        return Err(
+            "a worm and its wheel are placed by their mesh alone, or made together with the worm: leave out the placement"
                 .to_owned(),
         );
     }
@@ -1206,6 +1484,21 @@ fn helix_steps(gear: &GearDef<f64>, length: f64) -> GearStep {
     }
 }
 
+/// A worm's long twist in steps of at most a turn each (mitcad#2607), so
+/// that each face follows its screw motion over one turn.
+fn turns(step: GearStep) -> Vec<GearStep> {
+    let count = (step.twist.abs() / TAU).ceil().max(1.0) as usize;
+    let n = count as f64;
+    vec![
+        GearStep {
+            length: step.length / n,
+            twist: step.twist / n,
+            shift: step.shift / n,
+        };
+        count
+    ]
+}
+
 fn sweep<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     frame: SketchFrame,
@@ -1261,10 +1554,43 @@ fn gear_solid<K: Kernel>(
     let b = gear.face_width;
     // The teeth, and the extent of the body along the axis (for the bore).
     let (mut solid, low, high): (K::Shape, f64, f64) = match gear.kind {
-        GearKind::Spur | GearKind::Helical => {
+        GearKind::Spur | GearKind::Helical | GearKind::WormWheel => {
             let outline = gear.external_teeth(at.phase)?;
             let step = helix_steps(gear, b);
             let solid = sweep(ctx, frame, &[outline], 0.0, 0.0, &[step], ("start", "end"))?;
+            (solid, 0.0, b)
+        }
+        GearKind::Worm => {
+            let outline = gear.worm().outline(at.phase)?;
+            let solid = sweep(
+                ctx,
+                frame,
+                &[outline],
+                0.0,
+                0.0,
+                &turns(helix_steps(gear, b)),
+                ("start", "end"),
+            )?;
+            // The pair: the wheel beside it, towards its plane's x axis.
+            let solid = if gear.pair {
+                let wheel = gear.paired_wheel();
+                let placed = wheel_by_worm(&wheel, gear, at, 0.0);
+                let teeth = gear_profile::external_outline(&wheel.tooth(), placed.phase)?;
+                let wheel_solid = sweep(
+                    ctx,
+                    placed.frame,
+                    &[teeth],
+                    0.0,
+                    0.0,
+                    &[helix_steps(&wheel, wheel.face_width)],
+                    ("wheel_start", "wheel_end"),
+                )?;
+                ctx.kernel
+                    .compound(&[solid, wheel_solid])
+                    .map_err(|e| e.to_string())?
+            } else {
+                solid
+            };
             (solid, 0.0, b)
         }
         GearKind::Herringbone => {
@@ -1507,9 +1833,10 @@ impl FeatureInfo for GearDef {
                 return Err("a rack keeps its plane and center: it is not placed by at".to_owned());
             }
             if self.pair {
-                return Err(
-                    "a bevel pair is not placed by at (make the two gears one by one)".to_owned(),
-                );
+                return Err(format!(
+                    "a {} making its mate is not placed by a pick (make the two one by one)",
+                    self.kind.name()
+                ));
             }
             if self.plane.is_some() || !is_origin(&self.center) || self.seat.is_some() {
                 return Err(format!(
@@ -1553,10 +1880,10 @@ impl FeatureInfo for GearDef {
                 ));
             }
             if self.pair {
-                return Err(
-                    "a bevel pair is not placed on a shaft (make the two gears one by one)"
-                        .to_owned(),
-                );
+                return Err(format!(
+                    "a {} making its mate is not placed on a shaft (make the two one by one)",
+                    self.kind.name()
+                ));
             }
             if self.plane.is_some() || !is_origin(&self.center) {
                 return Err(format!(
@@ -1703,6 +2030,10 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             computed.push("dedendum_rolling_diameter");
         }
     }
+    // A worm pair's wheel's face width (mitcad#2607).
+    if gear.kind == GearKind::Worm && gear.pair && gear.mate_face_width.is_none() {
+        computed.push("mate_face_width");
+    }
     if !computed.is_empty() {
         map.insert("computed".into(), json!(computed));
     }
@@ -1715,6 +2046,55 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
                 "tooth_thickness".into(),
                 json!(tooth.pitch() / 2.0 - tooth.backlash / 2.0),
             );
+        }
+        // A worm and its wheel (mitcad#2607): the axial module.
+        GearKind::Worm => {
+            let w = gear.worm();
+            map.remove("transverse_module");
+            map.insert("module".into(), json!(gear.module));
+            map.insert("normal_module".into(), json!(w.normal_module()));
+            map.insert("circular_pitch".into(), json!(w.axial_pitch()));
+            map.insert("axial_pitch".into(), json!(w.axial_pitch()));
+            map.insert("starts".into(), json!(w.starts));
+            map.insert("lead".into(), json!(w.lead()));
+            map.insert("lead_angle".into(), json!(w.lead_angle));
+            map.insert("diameter_factor".into(), json!(w.diameter_factor()));
+            map.insert("pitch_diameter".into(), json!(2.0 * w.pitch_radius()));
+            map.insert("outside_diameter".into(), json!(2.0 * w.tip_radius()));
+            map.insert("root_diameter".into(), json!(2.0 * w.root_radius()));
+            map.insert(
+                "thread_thickness".into(),
+                json!(w.axial_pitch() / 2.0 - w.backlash / 2.0),
+            );
+            if gear.pair {
+                let wheel = gear.paired_wheel();
+                let t = wheel.tooth();
+                map.insert("mate_teeth".into(), json!(wheel.teeth));
+                map.insert("mate_pitch_diameter".into(), json!(2.0 * t.pitch_radius()));
+                map.insert("mate_outside_diameter".into(), json!(2.0 * t.tip_radius()));
+                map.insert("mate_face_width".into(), json!(wheel.face_width));
+                map.insert(
+                    "centre_distance".into(),
+                    json!(w.pitch_radius() + t.pitch_radius()),
+                );
+                map.insert("ratio".into(), json!(wheel.teeth / w.starts));
+            }
+        }
+        GearKind::WormWheel => {
+            let w = gear.worm();
+            map.insert("module".into(), json!(gear.module));
+            map.insert("normal_module".into(), json!(w.normal_module()));
+            map.insert("lead_angle".into(), json!(w.lead_angle));
+            map.insert("helix_angle".into(), json!(w.lead_angle));
+            map.insert("pitch_diameter".into(), json!(2.0 * tooth.pitch_radius()));
+            map.insert("base_diameter".into(), json!(2.0 * tooth.base_radius()));
+            map.insert("outside_diameter".into(), json!(2.0 * tooth.tip_radius()));
+            map.insert("root_diameter".into(), json!(2.0 * tooth.root_radius()));
+            map.insert("tooth_thickness".into(), json!(tooth.thickness()));
+            if let Ok(half) = gear_profile::external_half(&tooth) {
+                map.insert("undercut".into(), json!(half.undercut));
+                map.insert("form_diameter".into(), json!(2.0 * half.form_radius));
+            }
         }
         GearKind::Ring if !cycloidal => {
             map.insert("pitch_diameter".into(), json!(2.0 * tooth.pitch_radius()));
@@ -1806,6 +2186,11 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             PI * outside * outside - gear_profile::loop_area(&o)
         }),
         GearKind::Bevel => None,
+        GearKind::Worm => gear
+            .worm()
+            .outline(0.0)
+            .ok()
+            .map(|o| gear_profile::loop_area(&o)),
         _ => gear
             .external_teeth(0.0)
             .ok()

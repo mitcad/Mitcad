@@ -9,6 +9,7 @@
 #include <utility>
 
 #include <QJsonValue>
+#include <QStringList>
 
 namespace mitcad::cam {
 namespace {
@@ -294,6 +295,33 @@ StockMesh turnedStockMesh(const QJsonObject& stock, const WorkFrame& frame, int 
     band(in(i), z(i), in(j), z(j), -1.0);
   }
   return mesh;
+}
+
+std::optional<WorkZero> workZeroOf(const QJsonObject& work, int setup) {
+  if (work.contains(QStringLiteral("error"))) {
+    return std::nullopt;
+  }
+  const WorkFrame frame = WorkFrame::of(work);
+  if (!frame.valid) {
+    return std::nullopt;
+  }
+  return WorkZero{frame, setup, work.contains(QStringLiteral("turning"))};
+}
+
+QString workZerosLog(const std::vector<WorkZero>& zeros) {
+  if (zeros.empty()) {
+    return QStringLiteral("CAM work zeros: none");
+  }
+  QStringList each;
+  for (const WorkZero& zero : zeros) {
+    const auto n = [](double v) { return QString::number(std::abs(v) < 5e-7 ? 0.0 : v, 'g', 6); };
+    // The setup panel's new setup has no id yet.
+    const QString setup = zero.setup > 0 ? QStringLiteral("Setup %1").arg(zero.setup) : QStringLiteral("new setup");
+    each << QStringLiteral("%1%2 at (%3, %4, %5)")
+                .arg(setup, zero.lathe ? QStringLiteral(" (lathe)") : QString(), n(zero.frame.origin[0]),
+                     n(zero.frame.origin[1]), n(zero.frame.origin[2]));
+  }
+  return QStringLiteral("CAM work zeros: %1").arg(each.join(QStringLiteral(", ")));
 }
 
 std::vector<int> framePlaces(int points, int count) {

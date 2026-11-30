@@ -487,6 +487,7 @@ impl<K: Kernel> Evaluate<K> for PointPatternDef {
         let mut elements = vec![Element {
             index: 0,
             transform: Transform::IDENTITY,
+            cell: None,
         }];
         for (i, reference) in self.targets.iter().enumerate() {
             let p = point(ctx, reference, &local)?;
@@ -506,6 +507,7 @@ impl<K: Kernel> Evaluate<K> for PointPatternDef {
             elements.push(Element {
                 index: (i + 1) as u32,
                 transform: Transform::translation(sub(p, anchor)),
+                cell: None,
             });
         }
         ctx.elements = elements.iter().map(|e| e.transform).collect();

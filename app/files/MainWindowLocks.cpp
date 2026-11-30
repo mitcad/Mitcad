@@ -175,9 +175,7 @@ void MainWindow::readOnlyChanged() {
     // finished (its own model commands still pass: they put back what the
     // edit had rolled back).
     m_writeAnyway = true;
-    if (m_session) {
-      m_session->cancel();
-    }
+    cancelCommands(); // Measure's and the command set aside under it (mitcad#2769)
     if (m_mode == Mode::Sketch) {
       finishSketch();
     }

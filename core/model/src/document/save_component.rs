@@ -1691,6 +1691,8 @@ fn relink(
             datums(&mut f.datum_links) || changed
         }
         FeatureDef::BodyTransfer(t) => shorten(&mut t.link),
+        // A Shaft Spline mating another component's spline (mitcad#2708).
+        FeatureDef::ShaftSpline(s) => s.mate_link.as_mut().is_some_and(shorten),
         FeatureDef::Sketch(s) => {
             let mut changed = false;
             for link in s

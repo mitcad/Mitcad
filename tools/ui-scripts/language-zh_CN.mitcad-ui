@@ -9,7 +9,7 @@ expect-ever '^Language: zh_CN [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels 开始 实体 曲面 板件 建造 '3D 打印' 激光 CNC 管理
+expect-ribbon-labels 开始 实体 曲面 板件 装配 建造 '3D 打印' 激光 CNC 管理
 
 # 2. A model message (mitcad#1284): the model's refusal in Chinese, its
 #    plain words without the feature's id (mitcad#1612): "a feature does

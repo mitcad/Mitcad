@@ -161,5 +161,27 @@
     "face_width": 10, "helix_angle": "15 deg", "left_handed": true, "backlash": 0.1, "mesh_with": {"gear": "F29", "angle": "120 deg"},
     "operation": "new_body"}},
   {"expect": {"feature": "Gear28", "status": "ok"}},
-  {"expect": {"query": {"query": "interference", "bodies": ["F29.b0", "F30.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+  {"expect": {"query": {"query": "interference", "bodies": ["F29.b0", "F30.b0"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "Worms (mitcad#2607). Gear29 F31: a worm of one start, axial module 2, the lead angle of a diameter factor of 10 (atan 0.1): pitch diameter 20, 40 long up z from (0, 600); its pair makes the wheel of 30 teeth (F31.b1) along x, 40 mm from its axis, both with 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "worm", "plane": "xy", "center": [0, 600], "module": 2, "teeth": 1,
+    "lead_angle": 0.09966865249116204, "face_width": 40, "pair": true, "mate_teeth": 30, "backlash": 0.1,
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear29", "status": "ok", "body": "F31.b1", "has_face": "F31:wheel_start"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F31"},
+    "result": {"pitch_diameter": 20, "diameter_factor": 10, "centre_distance": 40, "mate_pitch_diameter": 60, "ratio": 30},
+    "tolerance": 1e-9}},
+  {"expect": {"body": "F31.b0", "bbox": {"min": [-11.990074, 588.009926, 0], "max": [11.990074, 611.990074, 40]}, "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F31.b0", "F31.b1"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "Gear30 F32: a wheel of 40 teeth for a left-handed worm of two starts at 11 degrees, 12 wide, on XY at (300, 600); Gear31 F33: the worm meshing it at 90 degrees, 50 long (its axis along -x), both with 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "worm_wheel", "plane": "xy", "center": [300, 600], "module": 2,
+    "teeth": 40, "lead_angle": "11 deg", "left_handed": true, "face_width": 12, "backlash": 0.1, "operation": "new_body"}},
+  {"expect": {"feature": "Gear30", "status": "ok", "body": "F32.b0"}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "worm", "module": 2, "teeth": 2, "lead_angle": "11 deg",
+    "left_handed": true, "face_width": 50, "backlash": 0.1, "mesh_with": {"gear": "F32", "angle": "90 deg"},
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear31", "status": "ok", "body": "F33.b0"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F33"}, "result": {"centre_distance": 50.289108, "ratio": 20}, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F32.b0", "F33.b0"]}, "result": {"bodies": 2, "pairs": []}}}
 ]

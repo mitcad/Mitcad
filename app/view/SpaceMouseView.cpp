@@ -114,11 +114,9 @@ void OcctViewer::stepSpaceMouse() {
     const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
     if (m_spaceMouseTiming.frames == 0) {
       AbortViewAnimation(); // the device takes over from an animated move
-      // Perspective with Orthographic Faces (mitcad#2473): the motion runs
-      // in perspective, the height at the target kept (followFaces keeps it
-      // so while the motion's frames last; endSpaceMouse lets the face rule
-      // apply again).
-      if (m_orthographicFaces && !m_anaglyph) {
+      // Outside a 2D sketch the hybrid mode uses perspective during 3D
+      // mouse motion. Apply it before the first step, preserving height.
+      if (m_orthographicFaces && !m_anaglyph && !m_editingSketch2d) {
         mitcad::setProjectionKeepingHeight(*camera, false);
       }
       m_spaceMouseStartScale = camera->Scale();

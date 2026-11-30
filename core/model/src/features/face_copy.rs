@@ -162,7 +162,12 @@ pub(super) fn copy_faces<K: Kernel>(
 
 /// Whether a feature that is none of the `seeds` and changes bodies lies
 /// between the results at `from` and `to`.
-fn separated<S>(history: &[FeatureResult<S>], seeds: &[usize], from: usize, to: usize) -> bool {
+pub(super) fn separated<S>(
+    history: &[FeatureResult<S>],
+    seeds: &[usize],
+    from: usize,
+    to: usize,
+) -> bool {
     (from + 1..to).any(|at| {
         !seeds.contains(&at)
             && history[at]
@@ -240,10 +245,7 @@ fn placed_added<K: Kernel>(
 }
 
 fn instance<K: Kernel>(ctx: &EvalContext<'_, K>, element: &Element) -> Instance {
-    Instance {
-        feature: ctx.uid,
-        index: element.index,
-    }
+    element.instance(ctx.uid)
 }
 
 /// The copies as one shape; None when there are none.

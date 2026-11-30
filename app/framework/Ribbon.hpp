@@ -97,7 +97,7 @@ public:
   // SHEET for a cut sheet, mitcad#853), the model's tabs hidden, so that
   // the toolbar is one row; closed, they come back with the tab the
   // drawing was opened from shown. Logs "Ribbon tabs: DRAWING (shown
-  // DRAWING)", "Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, BUILD,
+  // DRAWING)", "Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD,
   // MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE (shown BUILD)".
   void setDrawingMode(bool open, bool cutSheet = false);
   // The Render workspace (the selector's, mitcad#1990, mitcad#2082): its RENDER tab alone
@@ -239,7 +239,7 @@ public:
   QList<QWidget*> panelRowParts() const;
 
   // The workspaces of the toolbar panel (setPanel, mitcad#1990): DESIGN
-  // (SOLID, SURFACE, SHEET PARTS, BUILD and MANAGE), MAKE (MAKE_PRINT,
+  // (SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), MAKE (MAKE_PRINT,
   // MAKE_LASER and MAKE_CNC: manufacturing, the owner 18.11.2026), RENDER (its
   // RENDER tab, while the workspace is chosen: setRenderMode) and DRAWING
   // (a drawing's or a cut sheet's tab, while one is open). The tab row

@@ -28,3 +28,8 @@ serde_json.workspace = true
 # tests that keep the sketch scans linear (mitcad#1348). Only the tests
 # turn it on.
 scan-count = []
+
+[dev-dependencies]
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

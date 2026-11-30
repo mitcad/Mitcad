@@ -50,7 +50,29 @@ bool meet(const QRectF& a, const QRectF& b) {
   return a.left() <= b.right() && b.left() <= a.right() && a.top() <= b.bottom() && b.top() <= a.bottom();
 }
 
+// The hit box grows by a pixel on each side. Leave room for both hit boxes
+// even at the boundary, which QRectF::contains includes.
+constexpr double kGlyphGap = 2.5;
+
+using Interval = std::pair<double, double>;
+
+Interval overlapAlong(double start, double end, double boxStart, double boxEnd, double speed) {
+  if (speed == 0.0) {
+    const double infinity = std::numeric_limits<double>::infinity();
+    return start < boxEnd && boxStart < end ? Interval{-infinity, infinity} : Interval{infinity, -infinity};
+  }
+  const double entry = (boxStart - end) / speed;
+  const double exit = (boxEnd - start) / speed;
+  return {std::min(entry, exit), std::max(entry, exit)};
+}
+
 } // namespace
+
+double glyphRowStep(const QPointF& along) {
+  // The icons themselves stay aligned to the screen. Their longer
+  // projected spacing must separate them on at least one screen axis.
+  return (kGlyphSize + kGlyphGap) / std::max(std::abs(along.x()), std::abs(along.y()));
+}
 
 GlyphCurve glyphCurve(std::vector<QPointF> outline) {
   GlyphCurve curve;
@@ -107,47 +129,45 @@ double rectDistance(const QRectF& rect, const std::vector<QPointF>& outline) {
 
 std::optional<double> clearDistance(const QRectF& row, const QPointF& direction, const std::vector<QRectF>& boxes,
                                     const std::vector<GlyphCurve>& curves, double limit) {
-  double distance = 0.0;
-  std::size_t boxMoves = 0;
-  // A curve moves the row a pixel at a time: at most `limit` such moves.
-  const std::size_t curveSteps = std::isfinite(limit) ? static_cast<std::size_t>(limit) + 1 : 0;
-  for (std::size_t steps = 0;; ++steps) {
-    const QRectF at = row.translated(direction * distance);
-    double move = 0.0;
-    // Along a fixed direction, each move leaves at least one box behind. At
-    // most one move per box is needed, even in a dense sketch.
-    if (boxMoves <= boxes.size()) {
-      for (const QRectF& box : boxes) {
-        if (!at.intersects(box)) continue;
-        double exit = std::numeric_limits<double>::infinity();
-        if (direction.x() > 1e-9) exit = std::min(exit, (box.right() - at.left()) / direction.x());
-        if (direction.x() < -1e-9) exit = std::min(exit, (box.left() - at.right()) / direction.x());
-        if (direction.y() > 1e-9) exit = std::min(exit, (box.bottom() - at.top()) / direction.y());
-        if (direction.y() < -1e-9) exit = std::min(exit, (box.top() - at.bottom()) / direction.y());
-        move = std::max(move, exit + 1.0);
-      }
-    }
-    if (move > 0.0) {
-      ++boxMoves;
-    } else {
-      const bool nearCurve = std::any_of(curves.begin(), curves.end(), [&at](const GlyphCurve& curve) {
-        return meet(curve.bounds, at.adjusted(-kGlyphCurveClearance, -kGlyphCurveClearance, kGlyphCurveClearance,
-                                              kGlyphCurveClearance)) &&
-               rectDistance(at, curve.outline) <= kGlyphCurveClearance;
-      });
-      if (!nearCurve) {
-        return distance;
-      }
-      if (steps >= curveSteps + boxes.size() + 1) {
-        return std::nullopt;
-      }
-      move = 1.0;
-    }
-    distance += move;
-    if (distance > limit) {
-      return std::nullopt;
+  // A box can block only one interval on this ray. Sort those intervals
+  // once so that a long run of densely packed rows costs one sweep.
+  std::vector<Interval> blocked;
+  for (const QRectF& box : boxes) {
+    const auto [left, right] = overlapAlong(row.left(), row.right(), box.left(), box.right(), direction.x());
+    const auto [top, bottom] = overlapAlong(row.top(), row.bottom(), box.top(), box.bottom(), direction.y());
+    const double entry = std::max(left, top);
+    const double exit = std::min(right, bottom);
+    if (entry < exit && entry < limit && exit > 0.0) {
+      blocked.emplace_back(entry, exit);
     }
   }
+  std::sort(blocked.begin(), blocked.end());
+  auto next = blocked.begin();
+  double distance = 0.0;
+  while (distance <= limit) {
+    for (; next != blocked.end() && next->first < distance; ++next) {
+      if (next->second > distance) {
+        distance = next->second + 1.0;
+      }
+    }
+    if (distance > limit) {
+      break;
+    }
+    const QRectF at = row.translated(direction * distance);
+    const QRectF around = at.adjusted(-kGlyphCurveClearance, -kGlyphCurveClearance,
+                                      kGlyphCurveClearance, kGlyphCurveClearance);
+    const bool nearCurve = std::any_of(curves.begin(), curves.end(), [&](const GlyphCurve& curve) {
+      return meet(curve.bounds, around) && rectDistance(at, curve.outline) <= kGlyphCurveClearance;
+    });
+    if (!nearCurve) {
+      return distance;
+    }
+    if (!std::isfinite(limit)) {
+      break;
+    }
+    distance += 1.0;
+  }
+  return std::nullopt;
 }
 
 QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vector<QRectF>& texts,
@@ -157,7 +177,10 @@ QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vect
   // Clear of the texts, the rows before it and the curves near enough to
   // meet within its moves.
   std::vector<QRectF> boxes = texts;
-  boxes.insert(boxes.end(), rows.begin(), rows.end());
+  boxes.reserve(texts.size() + rows.size());
+  for (const QRectF& placed : rows) {
+    boxes.push_back(placed.adjusted(-kGlyphGap, -kGlyphGap, kGlyphGap, kGlyphGap));
+  }
   const double margin = kGlyphCurveClearance + 1.0;
   const QRectF area = row.translated(n * kGlyphMoveLimit)
                           .united(row.translated(-n * kGlyphMoveLimit))
@@ -177,22 +200,28 @@ QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vect
     const bool useForward = forward && (!backward || *forward <= *backward);
     return useForward ? n * *forward : -n * *backward;
   }
-  // Neither side is clear near it: the texts alone, which a row always
-  // clears; dimension positions and model constraints stay intact. A move
-  // never puts the row over its own point or curve where the other side
-  // does not: a symbol there would hide it and take the clicks meant for
-  // it.
+  // Curves can fill the available space. Preserve the clearance between
+  // interactive overlays and favor the side clear of our own geometry.
   const double infinity = std::numeric_limits<double>::infinity();
-  const double ahead = clearDistance(row, n, texts, {}, infinity).value_or(0.0);
-  const double behind = clearDistance(row, -n, texts, {}, infinity).value_or(0.0);
-  if (ahead <= 0.0 && behind <= 0.0) {
-    return QPointF();
-  }
+  const double ahead = clearDistance(row, n, boxes, {}, infinity).value();
+  const double behind = clearDistance(row, -n, boxes, {}, infinity).value();
   const bool aheadOver = rectTouches(row.translated(n * ahead), own);
   const bool behindOver = rectTouches(row.translated(-n * behind), own);
   // The nearer side clear of it; when neither is, the original side.
   const bool useAhead = aheadOver == behindOver ? aheadOver || ahead <= behind : !aheadOver;
-  return n * (useAhead ? ahead : -behind);
+  QPointF offset = n * (useAhead ? ahead : -behind);
+  double distance = useAhead ? ahead : behind;
+  if (distance > kGlyphMoveLimit) {
+    const QPointF along(n.y(), -n.x());
+    for (const QPointF& direction : {along, -along}) {
+      const double sideways = clearDistance(row, direction, boxes, {}, distance).value_or(distance);
+      if (sideways < distance && !rectTouches(row.translated(direction * sideways), own)) {
+        offset = direction * sideways;
+        distance = sideways;
+      }
+    }
+  }
+  return offset;
 }
 
 } // namespace mitcad::sketch

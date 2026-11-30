@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MIT -->
-<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Finish Sketch: the sketch's sheet (mitcad#2785) with the success's check. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M2 18 L8 12 H22 L16 18 Z" fill="#dbe7f7"/>
-  <path d="M7 8.5 L10.5 12 L18 3.5" stroke="#2e9e3e" stroke-width="2.4"/>
+  <rect x="3" y="3" width="18" height="18" rx="2" fill="#a040d0"/>
+  <path d="M7 12 L10.5 15.5 L17 8" stroke="#2e9e3e" stroke-width="2.4"/>
 </svg>

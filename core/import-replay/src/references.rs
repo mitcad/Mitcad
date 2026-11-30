@@ -149,7 +149,13 @@ impl Linker {
             if inserted.document != document {
                 continue;
             }
-            match doc.fill_component_copy(source.document, inserted.component, Some(&source.name)) {
+            if crate::abandoned() {
+                break;
+            }
+            let copy =
+                doc.fill_component_copy(source.document, inserted.component, Some(&source.name));
+            crate::tick();
+            match copy {
                 Ok(copies) => {
                     // Its sketches and construction features shown or
                     // hidden as in the document's own import (mitcad#2449).
@@ -271,6 +277,9 @@ impl Linker {
             let Some(conflict) = plan_inside(doc, report, &self.inside, true).conflict else {
                 break;
             };
+            if crate::abandoned() {
+                break;
+            }
             // The first level where the two paths part inside the copy:
             // the occurrence of the later one gets a copy of its component.
             let parting = (conflict.outer..conflict.first.len().min(conflict.second.len()))
@@ -278,7 +287,9 @@ impl Linker {
             let Some(occurrence) = parting.map(|k| conflict.second[k]) else {
                 break;
             };
-            match doc.make_unique(occurrence) {
+            let copy = doc.make_unique(occurrence);
+            crate::tick();
+            match copy {
                 Ok((_, copy)) => {
                     self.register_copy(&copy, report);
                     made += 1;
@@ -418,6 +429,10 @@ fn plan_inside<K: Kernel>(
     let mut positions: Vec<_> = report.components.positions_inside.iter().collect();
     positions.sort_by_key(|p| (p.index, p.inner.len()));
     for p in positions {
+        if crate::abandoned() {
+            break;
+        }
+        crate::tick();
         let a = doc.assembly();
         let item = items.entry(p.index).or_default();
         let mut skip = |why: &str| item.left_out.push(why.to_owned());
@@ -750,6 +765,10 @@ pub(crate) fn split_variants<K: Kernel>(
         return made;
     }
     for inserted in report.components.inserted.clone() {
+        if crate::abandoned() {
+            break;
+        }
+        crate::tick();
         let Some(source) = sources.get(&inserted.document) else {
             continue;
         };

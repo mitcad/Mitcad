@@ -934,6 +934,9 @@ signals:
   void changed();
   // The option toggles changed.
   void optionsChanged();
+  // The Construction (X) mode for new geometry changed (after
+  // optionsChanged): a running Project previews again (mitcad#2786).
+  void constructionModeChanged();
   void toolChanged(const QString& name);
   void geometryDragStarted();
   // The auto constraint session changed: a new tool, a choice, an entity.

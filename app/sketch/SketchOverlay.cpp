@@ -19,6 +19,7 @@
 #include <QSet>
 #include <QWindow>
 
+#include "DimensionReach.hpp"
 #include "GlyphRows.hpp"
 #include "PointMarkers.hpp"
 #include "SketchController.hpp"
@@ -120,9 +121,11 @@ QRectF clearOfCards(QRectF block, const QRectF& free, const std::vector<QRect>& 
   return start;
 }
 
-constexpr double kGlyphSize = 15.0;
-constexpr double kGlyphStep = 17.0;
 constexpr double kArrowLength = 8.0;
+
+QRectF glyphRect(const QPointF& center) {
+  return QRectF(center.x() - kGlyphSize / 2, center.y() - kGlyphSize / 2, kGlyphSize, kGlyphSize);
+}
 
 // The halo under the dimensions' lines and arrowheads (mitcad#633): 3 px
 // under the 1 px lines, and a 2 px outline round the arrowheads. Thinner
@@ -631,7 +634,8 @@ V2 defaultTextPosition(const DimensionData& d, const SketchModel& model, const P
 }
 
 DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
-                              const Projection& projection, const QString& text) {
+                              const Projection& projection, const QString& text,
+                              const std::optional<QRectF>& reach) {
   DimensionShape shape;
   shape.text = text;
   const double px = projection.pixel;
@@ -711,6 +715,15 @@ DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
       arc.push_back(rays->corner + polar(start + span * i / 32.0, radius));
     }
     shape.arcs.push_back(path(arc));
+    // A value placed out of the view while its arc crosses the view is
+    // drawn on the arc's part in it (mitcad#2809); the arc, its side and
+    // the placed value stay.
+    if (reach) {
+      if (const std::optional<QPointF> moved = valueInReach(shape.arcs.back(), shape.textAt, *reach)) {
+        shape.textAt = *moved;
+        shape.valueMoved = true;
+      }
+    }
     const double sign = span >= 0 ? 1.0 : -1.0;
     arrow(rays->corner + polar(start, radius), -perp(polar(start)) * sign);
     arrow(rays->corner + polar(start + span, radius), perp(polar(start + span)) * sign);
@@ -1122,6 +1135,13 @@ std::vector<SketchOverlay::DimensionLayout> SketchOverlay::dimensions() const {
   const SketchModel& model = m_c.model();
   const Projection proj = projection();
   const auto override = m_c.textOverride();
+  // Where a value's middle keeps a value of a few digits wholly in the view
+  // (mitcad#2809): an angle's value placed outside it is drawn on its arc's
+  // part inside it, if any.
+  const QFontMetricsF metrics(font());
+  const double across = metrics.horizontalAdvance(QStringLiteral("888.8°")) / 2.0 + 6.0;
+  const double up = metrics.height() / 2.0 + 3.0;
+  const QRectF reach = QRectF(rect()).adjusted(across, up, -across, -up);
   for (const DimensionData& source : model.dimensions) {
     DimensionData d = source;
     if (override && override->first == d.id) {
@@ -1129,7 +1149,7 @@ std::vector<SketchOverlay::DimensionLayout> SketchOverlay::dimensions() const {
     }
     DimensionLayout layout;
     layout.id = d.id;
-    layout.shape = dimensionShape(d, model, proj, dimensionText(d));
+    layout.shape = dimensionShape(d, model, proj, dimensionText(d), reach);
     if (!layout.shape.valid) {
       continue;
     }
@@ -1244,7 +1264,8 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
   std::vector<QRectF> dimensionRects;
   if (m_c.showDimensions()) {
     for (const DimensionLayout& d : dimensions()) {
-      dimensionRects.push_back(d.textRect.adjusted(-3, -3, 3, 3));
+      // The dimension hit box grows by two pixels and a symbol's by one.
+      dimensionRects.push_back(d.textRect.adjusted(-3.5, -3.5, 3.5, 3.5));
     }
   }
   // Every curve as the rows keep clear of it (mitcad#1594), its own
@@ -1291,7 +1312,11 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
     }
     rowOf.emplace(g.entity, row);
   }
-  std::map<QString, QPointF> rowOffsets;
+  struct RowPlacement {
+    QPointF first;
+    QPointF advance;
+  };
+  std::map<QString, RowPlacement> placements;
   std::map<QString, int> counts;
   for (const Glyph& g : all) {
     ++counts[rowOf[rowEntity(g)]];
@@ -1301,57 +1326,55 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
   for (Glyph g : all) {
     const QString& rowKey = rowOf[rowEntity(g)];
     const int index = placed[rowKey]++;
-    const int count = counts[rowKey];
-    QPointF center;
-    QPointF along(1.0, 0.0);
-    QPointF normal(0.0, -1.0);
-    if (g.at) {
-      center = m_c.toScreen(*g.at) + QPointF(12.0 + index * kGlyphStep, -12.0);
-    } else if (const auto p = model.pointAt(g.entity)) {
-      center = m_c.toScreen(*p) + QPointF(12.0 + index * kGlyphStep, -12.0);
-    } else if (const CurveData* c = model.curve(g.entity)) {
-      double t = (c->curve.t0() + c->curve.t1()) / 2.0;
-      if (c->curve.isClosed()) {
-        t = 3.0 * kPi / 4.0;
-      }
-      // An axis's line (mitcad#500): beside the axis near the origin, where
-      // the axis is drawn.
-      const V2 anchor =
-          c->axis.isEmpty() ? c->curve.at(t) : unit(c->curve.b - c->curve.a) * (60.0 * m_c.pixel());
-      const QPointF a = m_c.toScreen(anchor);
-      along = unitOf(m_c.toScreen(anchor + unit(c->curve.tangent(t))) - a);
-      if (along.x() < 0) {
-        along = -along;
-      }
-      normal = QPointF(along.y(), -along.x());
-      if (normal.y() > 0) {
-        normal = -normal;
-      }
-      center = a + normal * 14.0 + along * ((index - (count - 1) / 2.0) * kGlyphStep);
-    } else {
-      continue;
-    }
-    // Keep an entity's glyph row together. Only a collision moves it, to
-    // the nearer side of its original normal clear of the dimensions'
-    // texts, the rows before it and every curve (sketch/GlyphRows.hpp,
-    // mitcad#1594): a symbol over a curve would hide it and take the clicks
-    // meant for it. Dimension positions and model constraints stay intact.
-    // Painting and picking use this layout.
-    auto [offset, inserted] = rowOffsets.try_emplace(rowKey);
+    auto [placement, inserted] = placements.try_emplace(rowKey);
+    RowPlacement& row = placement->second;
     if (inserted) {
-      const QPointF first = center - along * (index * kGlyphStep);
-      const QPointF last = first + along * ((count - 1) * kGlyphStep);
-      const auto box = [](const QPointF& at) {
-        return QRectF(at.x() - kGlyphSize / 2, at.y() - kGlyphSize / 2, kGlyphSize, kGlyphSize);
-      };
-      const QRectF row = box(first).united(box(last));
-      const std::vector<QPointF> own =
-          g.at ? std::vector<QPointF>{m_c.toScreen(*g.at)} : entityOutline(g.entity);
-      offset->second = glyphRowOffset(row, normal, dimensionRects, placedRows, curves, own);
-      placedRows.push_back(row.translated(offset->second));
+      const int count = counts[rowKey];
+      QPointF anchor;
+      QPointF along(1.0, 0.0);
+      QPointF normal(0.0, -1.0);
+      QPointF start(12.0, -12.0);
+      std::vector<QPointF> own;
+      if (const auto p = g.at ? g.at : model.pointAt(g.entity)) {
+        anchor = m_c.toScreen(*p);
+        own.push_back(anchor);
+      } else if (const CurveData* c = model.curve(g.entity)) {
+        const double t = c->curve.isClosed() ? 3.0 * kPi / 4.0 : (c->curve.t0() + c->curve.t1()) / 2.0;
+        // An axis's line (mitcad#500): beside the axis near the origin,
+        // where the axis is drawn.
+        const V2 point =
+            c->axis.isEmpty() ? c->curve.at(t) : unit(c->curve.b - c->curve.a) * (60.0 * m_c.pixel());
+        anchor = m_c.toScreen(point);
+        along = unitOf(m_c.toScreen(point + unit(c->curve.tangent(t))) - anchor);
+        if (along.x() < 0) {
+          along = -along;
+        }
+        normal = QPointF(along.y(), -along.x());
+        start = normal * 14.0 - along * ((count - 1) / 2.0 * glyphRowStep(along));
+        own = entityOutline(g.entity);
+      } else {
+        placements.erase(placement);
+        continue;
+      }
+      // A single origin and advance for the whole row, even when the points
+      // it groups project to slightly different positions.
+      const double step = glyphRowStep(along);
+      row.first = anchor + start;
+      row.advance = along * step;
+      const QRectF bounds = glyphRect(row.first).united(glyphRect(row.first + row.advance * (count - 1)));
+      const QPointF offset = glyphRowOffset(bounds, normal, dimensionRects, placedRows, curves, own);
+      row.first += offset;
+      placedRows.push_back(bounds.translated(offset));
+      if (std::hypot(offset.x(), offset.y()) > kGlyphMoveLimit) {
+        const double nearest = QPointF::dotProduct(anchor - row.first, along) / step;
+        const int member = qRound(std::clamp(nearest, 0.0, static_cast<double>(count - 1)));
+        const QRectF symbol = glyphRect(row.first + row.advance * member);
+        const QPointF edge(std::clamp(anchor.x(), symbol.left(), symbol.right()),
+                           std::clamp(anchor.y(), symbol.top(), symbol.bottom()));
+        g.leader = QLineF(anchor, edge);
+      }
     }
-    center += offset->second;
-    g.rect = QRectF(center.x() - kGlyphSize / 2, center.y() - kGlyphSize / 2, kGlyphSize, kGlyphSize);
+    g.rect = glyphRect(row.first + row.advance * index);
     result.push_back(g);
   }
   return result;
@@ -2198,6 +2221,15 @@ void SketchOverlay::paint(QPainter& painter) {
   // hovered or conflicting one as before.
   int dimmedDimensions = 0;
   int dimmedGlyphs = 0;
+  const std::vector<Glyph> constraintGlyphs = m_c.showConstraints() ? glyphs() : std::vector<Glyph>{};
+  // A distant row keeps a dotted leader to its point or curve. Paint it
+  // below the dimension labels and symbols so their text and ink stay clear.
+  painter.setPen(QPen(kGuideColor, 1.0, Qt::DotLine));
+  for (const Glyph& g : constraintGlyphs) {
+    if (g.leader) {
+      painter.drawLine(*g.leader);
+    }
+  }
   if (m_c.showDimensions()) {
     const bool dark = m_c.viewer().backgroundDark();
     const std::vector<DimensionLayout> layouts = dimensions();
@@ -2246,7 +2278,7 @@ void SketchOverlay::paint(QPainter& painter) {
   }
   logInactive();
   if (m_c.showConstraints()) {
-    for (const Glyph& g : glyphs()) {
+    for (const Glyph& g : constraintGlyphs) {
       const bool selected = g.constraint.isEmpty() ? isSelected(QStringLiteral("fix"), g.entity)
                                                    : isSelected(QStringLiteral("constraint"), g.constraint);
       const bool conflicted = !g.constraint.isEmpty() && conflicts.contains(g.constraint);

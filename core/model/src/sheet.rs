@@ -113,7 +113,9 @@ pub enum SheetOverlayKind {
         source: Option<BodyUid>,
     },
     /// A bead (mitcad#2645): a rib pressed into one flat panel, in the
-    /// panel's chart, made again wherever the panel lies (unfolded too).
+    /// panel's chart, made again wherever the panel lies (unfolded too);
+    /// it may run across the panel's bends onto the faces beyond
+    /// (mitcad#2748).
     /// The sheet keeps its developed form: the Flat Pattern draws the bead
     /// as a form on its own layer. `removed` is the volume it removed
     /// less the volume it added when it was made; a rebuild that changes

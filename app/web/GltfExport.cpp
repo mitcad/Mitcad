@@ -127,6 +127,22 @@ GltfResult writeGltf(const CommandContext& context, const QString& path, const G
     return result;
   }
   result.warnings += file.warnings;
+  if (!options.binary && options.confirmOverwrite) {
+    QStringList existing;
+    if (info.exists() || info.isSymLink()) {
+      existing << info.fileName();
+    }
+    for (const auto& entry : file.files) {
+      const QFileInfo beside(info.dir(), entry.first);
+      if (beside.exists() || beside.isSymLink()) {
+        existing << entry.first;
+      }
+    }
+    if (!existing.isEmpty() && !options.confirmOverwrite(existing)) {
+      result.cancelled = true;
+      return result;
+    }
+  }
   QDir().mkpath(info.absolutePath());
   // The files beside a .gltf file first: the file that refers to them comes
   // last, when they are there.

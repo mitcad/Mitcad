@@ -57,6 +57,8 @@ pub mod turret;
 pub mod plunge;
 // A turning tool's insert and holder from their ISO codes (mitcad#2502).
 pub mod insert;
+// A contour from a table of points (a points profile).
+pub mod points;
 
 #[cfg(test)]
 mod axes_tests;
@@ -101,6 +103,10 @@ mod rough_plunge_tests;
 #[cfg(test)]
 mod limits_tests;
 pub mod spun;
+// A limit in X on roughing, finishing and facing (GitHub
+// mitcad/Mitcad#834).
+#[cfg(test)]
+mod x_limit_834_tests;
 
 pub use check::{
     ProgramCheck, ReadMove, TurnPlacement, check_lathe, check_program, check_program_with,
@@ -117,6 +123,9 @@ pub use ops::{
 };
 // Operation limits along Z (mitcad#2629).
 pub use ops::{TurnLimits, finish_within, rough_within};
+// Facing stopped at an X limit (GitHub mitcad/Mitcad#834).
+pub use ops::face_within;
+pub use points::{Corner, ProfilePoint, points_chain, resolve_points};
 pub use post::LinuxCncTurning;
 // Manual G-code blocks (mitcad#2506).
 pub use post::manual_refusal;
@@ -132,6 +141,8 @@ pub use insert::{
     Hand, HolderCode, InsertCode, InsertGeometry, ReadInsert, ToolOutline, TypedInsert,
     parse_holder, parse_insert,
 };
+// LinuxCNC with a remapped T word (mitcad#2804).
+pub use post::{LinuxCncTurningRemappedT, TRemap};
 
 /// A point in the lathe's plane: `[x, z]`, x a radius (mm).
 pub type PXZ = [f64; 2];
@@ -499,6 +510,13 @@ pub struct TurningProgram {
     /// the operations (mitcad#2506), in their order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manual: Vec<ManualBlock>,
+    /// To the tool change position by the controller's own G30 rather than
+    /// a rapid to `change_position` ([`Lathe::change_g30`], mitcad#2765):
+    /// before each tool change, before manual code and at the end. The
+    /// toolpaths and the checks still take `change_position` as where the
+    /// tool is there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub change_g30: bool,
 }
 
 /// A block of G-code the programmer wrote (mitcad#2506): the stock's
@@ -544,6 +562,7 @@ impl TurningProgram {
             mill_turn: MillTurn::default(),
             hand_over: None,
             manual: Vec::new(),
+            change_g30: false,
         }
     }
 

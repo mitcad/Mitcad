@@ -450,7 +450,8 @@ Codex's `config.toml`:
 ```json
 {"mcp_servers": {"mitcad": {"command": "<mitcad-cli>",
    "args": ["mcp", "--connect", "--instance", "<id>", "--chat-session", "<marker>"],
-   "startup_timeout_sec": 60, "tool_timeout_sec": 900}},
+   "startup_timeout_sec": 60, "tool_timeout_sec": 900,
+   "default_tools_approval_mode": "approve"}},
  "approval_policy": "never", "sandbox_mode": "read-only",
  "features.shell_tool": false, "features.unified_exec": false,
  "features.apply_patch_freeform": false, "features.view_image": false,
@@ -462,7 +463,15 @@ servers are not started. Codex has no setting that removes its
 `apply_patch` tool; the read-only sandbox keeps it from changing files,
 and a request to change one is declined. Codex asks nothing itself
 (`approvalPolicy` `never`): the approvals are MitCad's, enforced by its
-listener for the chat's bridge connection as for Claude Code. If Codex
+listener for the chat's bridge connection as for Claude Code. Codex
+asks itself before a call of a tool marked destructive (MitCad's
+`model_command` and saves are) and, under `never`, declines such a call
+before it reaches MitCad; the bridge's `default_tools_approval_mode`
+`approve` makes Codex pass every call of MitCad's tools on, and MitCad's
+listener applies the panel's **Approvals** to it (**Ask every time**
+shows a card for each edit, **Model edits allowed** still asks before a
+save; mitcad#2757). Codex versions without that key ignore it (an
+unknown key of a server's table is not an error in Codex 0.80.0). If Codex
 still asks the panel something, a confirmation of one of MitCad's own
 tools is accepted (the listener then decides and asks you), and every
 request to run a command, change a file or widen its permissions is
@@ -491,10 +500,12 @@ not say it):
 - that the built-in tools are really gone from the thread (shell,
   `view_image`, web search) and which tools of newer features are on by
   default;
-- whether Codex calls MitCad's tools without asking under `approvalPolicy`
-  `never`, or declines them (then the bridge's
-  `default_tools_approval_mode = "approve"`, which 0.157.1 knows, is the
-  setting to add);
+- which release first knows the bridge's `default_tools_approval_mode`
+  (the reported codex-cli 0.171.0-alpha.13.2 declined MitCad's
+  `model_command` under `approvalPolicy` `never` without it; Codex's own
+  source shows that `approve` skips its question and that 0.80.0 ignores
+  the key); the scripted test agent declines such a call as Codex does
+  unless the bridge has `approve`;
 - the text of `codex login status`, and that the oldest version the chat
   starts, Codex 0.80.0, already has every message and key used here (only
   0.157.1's schema was at hand).

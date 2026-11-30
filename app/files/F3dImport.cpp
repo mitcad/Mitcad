@@ -641,6 +641,7 @@ void F3dImport::start() {
 
 void F3dImport::startWorker(const QStringList& arguments) {
   m_errors.clear();
+  m_output.clear();
   m_lastLine.clear();
   m_failure.clear();
   m_process = new QProcess(this);
@@ -1006,13 +1007,21 @@ void F3dImport::readProgress() {
   if (m_process == nullptr) {
     return;
   }
+  // A read may end partway through a line. The worker sends questions
+  // on stdout and traces on stderr, so each channel keeps its own line.
   m_errors += m_process->readAllStandardError();
-  m_errors += m_process->readAllStandardOutput();
+  m_output += m_process->readAllStandardOutput();
+  readProgressLines(m_errors);
+  readProgressLines(m_output);
+  tick();
+}
+
+void F3dImport::readProgressLines(QByteArray& pending) {
   const QString name = QFileInfo(m_path).fileName();
   qsizetype end = 0;
-  while ((end = m_errors.indexOf('\n')) >= 0) {
-    const QString line = QString::fromUtf8(m_errors.left(end)).trimmed();
-    m_errors.remove(0, end + 1);
+  while ((end = pending.indexOf('\n')) >= 0) {
+    const QString line = QString::fromUtf8(pending.left(end)).trimmed();
+    pending.remove(0, end + 1);
     // The timeline's count, its items started and done, and their
     // components (mitcad#2331).
     const ImportItemProgress::Line progress = m_progress.read(line);
@@ -1074,7 +1083,6 @@ void F3dImport::readProgress() {
       m_lastLine = line;
     }
   }
-  tick();
 }
 
 void F3dImport::askRetryBodies(const QString& question) {
@@ -1228,6 +1236,12 @@ void F3dImport::processFinished(int exitCode, QProcess::ExitStatus status) {
     done(false, tr("The import wrote no result."));
     return;
   }
+  const QByteArray project = design.readAll();
+  const QJsonObject report = QJsonDocument::fromJson(result.readAll()).object();
+  if (project.isEmpty() || report.isEmpty()) {
+    done(false, tr("The import wrote no result."));
+    return;
+  }
   m_finished = true;
   m_ticker->stop();
   // A batch's next file shows its progress in it (mitcad#1894).
@@ -1237,7 +1251,7 @@ void F3dImport::processFinished(int exitCode, QProcess::ExitStatus status) {
   if (m_question != nullptr) {
     m_question->reject(); // (the import no longer waits for the answer)
   }
-  emit finished(true, design.readAll(), QJsonDocument::fromJson(result.readAll()).object(), QString());
+  emit finished(true, project, report, QString());
   deleteLater();
 }
 

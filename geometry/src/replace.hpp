@@ -30,9 +30,15 @@ namespace mitcad::geometry::detail {
 // get no names of their own: where the region's face merges with the
 // neighbour it continues, the merged face has the neighbour's names, and
 // one that faces the other way (the underside of an overhang) stays
-// unnamed for the caller to name (mitcad#2548).
+// unnamed for the caller to name (mitcad#2548). With `trim_behind`, a
+// region removed from the body ends at the faces the feature the faces end
+// stands on (mitcad#2742): those that share edges with the neighbours on two
+// or more of their surfaces, filled over the feature's foot, such as the
+// curved wall a rib runs into. Of the region split by them only the pieces
+// that hold a piece of the faces are removed; the material past them stays,
+// and the region's faces on them take their names.
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
-                         const std::string& name, bool name_walls = true);
+                         const std::string& name, bool name_walls = true, bool trim_behind = false);
 
 // Planar faces moved along their normal across the body's other faces
 // (mitcad#2548): a raised block's end moved flush with the side of the
@@ -43,7 +49,12 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
 // place, closed by the neighbouring faces continued along their surfaces
 // (replace_by_slab's cells), is added to the body (a move out of the
 // material) or removed from it (into it), and the faces around are
-// trimmed where they meet or cross.
+// trimmed where they meet or cross. Moved into the material past the faces
+// the feature they end stands on (a rib's end moved into the curved wall
+// the rib joins, mitcad#2742), the feature ends at those faces: the region
+// removed stops there (replace_by_slab's `trim_behind`), the faces behind
+// stay whole, and what is left of the moved faces is where they were moved
+// to (nothing where all of them pass behind those faces).
 
 // How near two parallel planes must lie to be one level (mm): a face moved
 // within this of the level of another planar face of the body lands on it

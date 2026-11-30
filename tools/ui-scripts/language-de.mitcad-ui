@@ -11,7 +11,7 @@ expect-ever '^Language: de [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Volumenkörper Flächen Plattenteile Bauen 3D-Druck Laser CNC Verwalten
+expect-ribbon-labels Start Volumenkörper Flächen Plattenteile Baugruppe Bauen 3D-Druck Laser CNC Verwalten
 
 # 2. The English name in the command search; Preferences opens in German.
 command tools.search

@@ -24,6 +24,30 @@ impl BodyUid {
     pub fn new(feature: FeatureUid, index: u32) -> Self {
         Self { feature, index }
     }
+
+    /// The highest index of a body a replaced component had and its
+    /// replacement does not (Replace Component, mitcad#2677,
+    /// mitcad#2707): a pick of such a body becomes the replacement's body
+    /// of an index counted down from here, one for each body, so that its
+    /// feature stays and fails until it is given another body, and the
+    /// error says so in words ([`BodyUid::is_missing`]). The ids still read
+    /// back from a file (the largest number is refused, mitcad#929).
+    pub const MISSING: u32 = u32::MAX - 1;
+
+    /// How many bodies can be marked missing in one replacement.
+    const MISSING_COUNT: u32 = 1 << 16;
+
+    /// The `n`-th body (from 0) of `feature` that stands for a body the
+    /// replaced component had and its replacement does not.
+    pub fn missing(feature: FeatureUid, n: u32) -> Self {
+        Self::new(feature, Self::MISSING - n.min(Self::MISSING_COUNT - 1))
+    }
+
+    /// A body that stands for one a replaced component had and its
+    /// replacement does not ([`BodyUid::MISSING`]).
+    pub fn is_missing(&self) -> bool {
+        self.index <= Self::MISSING && self.index > Self::MISSING - Self::MISSING_COUNT
+    }
 }
 
 /// A sketch entity, unique within its sketch. Curves are written `c<n>` and
@@ -348,6 +372,20 @@ mod tests {
             parse_number::<u64>("n999999999999999999999999999999999999999999", "n"),
             None
         );
+    }
+
+    #[test]
+    fn a_missing_body_reads_back_and_is_told_apart() {
+        // mitcad#2707: the body a replacement does not have.
+        let first = BodyUid::missing(FeatureUid(9), 0);
+        let second = BodyUid::missing(FeatureUid(9), 1);
+        assert_ne!(first, second);
+        for body in [first, second] {
+            assert!(body.is_missing());
+            assert_eq!(body.to_string().parse(), Ok(body));
+        }
+        assert!(!BodyUid::new(FeatureUid(9), 0).is_missing());
+        assert!(!BodyUid::new(FeatureUid(9), u32::MAX).is_missing());
     }
 
     #[test]

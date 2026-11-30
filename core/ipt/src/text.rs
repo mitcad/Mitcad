@@ -1166,7 +1166,11 @@ mod tests {
         );
         let inf = [0.0, 0.0, 0.0, f64::INFINITY, 1.0, 1.0, 1.0];
         assert_eq!(bezier_pieces(2, &inf, &poles), None);
-        assert!(start.elapsed() < std::time::Duration::from_secs(1));
+        mitcad_test_time::assert_within(
+            "the pieces of the knots that are not numbers",
+            start.elapsed(),
+            std::time::Duration::from_secs(1),
+        );
         // The same spline with a finite interior knot still splits.
         let pieces =
             bezier_pieces(2, &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], &poles).expect("pieces");

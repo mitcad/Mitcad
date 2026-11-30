@@ -12,10 +12,10 @@
 #   2. A rectangle drawn around the bosses, (4, 3) to (56, 37): two
 #      profiles, the rectangle (the circles of the outline do not split
 #      it) and the face's leftover around it.
-#   3. The four circles selected with a window (8, 5) to (52, 35), which
-#      takes sketch geometry wholly inside it and no body edges (the
-#      bosses' top edges lie over the circles in this view, so a click on a
-#      rim takes the edge), then Profile Boundary: one undo step, and six
+#   3. The four circles selected with a click on each rim, (19, 10) and so
+#      on: the bosses' top edges lie over the circles in this view and are
+#      nearer, but the edited sketch's curves come first (mitcad#2729);
+#      then Profile Boundary: one undo step, and six
 #      profiles (the rectangle less four holes, the four discs, the
 #      leftover). Undo gives the two back, Redo the six.
 #   4. Finish; Extrude: a click between the bosses takes the rectangle with
@@ -57,18 +57,24 @@ wait-log '^Sketch tool ended: 2-Point Rectangle'
 wait-idle
 expect-profiles 2
 
-# 3. The four circles bound profiles once chosen; undo and redo. A window
-# dragged to the right around them, from inside the rectangle, takes what
-# lies wholly inside it: the four circles and their centres; the sketch's
-# selection filter lets a window take sketch geometry but not the bodies'
-# edges (Visible Edges: click only). A click on a circle's rim takes the
-# boss's top edge in front of it in this view.
+# 3. The four circles bound profiles once chosen; undo and redo. A plain
+# click on each circle's rim (Ctrl adds) takes the circle, although the
+# boss's top edge lies over it in this view and is nearer: in sketch mode
+# the edited sketch's curves come first (mitcad#2729).
 key Escape
 wait-idle
 mark
-sketch-drag 8 5 52 35
-wait-log '^Selected: ' 10
+sketch-click 19 10
+wait-log '^Pick priority: sketch curve [^ ]+/c[0-9]+ before a nearer item$' 10
+wait-log '^Selected: 1 sketch curve ' 10
 wait-idle
+expect-selection 1 0
+sketch-click 49 10 ctrl
+sketch-click 19 30 ctrl
+sketch-click 49 30 ctrl
+wait-log '^Selected: 4 sketch curves ' 10
+wait-idle
+expect-selection 4 0
 expect-no-log '^Selected: .*\bedge E\{'
 capture-undo-depth choosing
 mark

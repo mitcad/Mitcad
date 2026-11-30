@@ -61,6 +61,14 @@ LanguageChoice chooseLanguage(const QString& option, const QString& environment,
 // "Language: <code> (<reason>)" logged, after "Language: Qt's catalogue
 // qtbase_<code>.qm loaded" (or "not loaded" and why) for a language other
 // than English. `option` is --language's value.
+// With MITCAD_RECORD_LOOKUPS naming a file (the command walk, mitcad#2755,
+// docs/translations.md "The lookup check"), every text the application then
+// asks the catalogues for is written there once, in any language, English
+// too: "<context>\t<source>\t<disambiguation>\t<found>", tabs, line ends
+// and backslashes in a field written \t, \n, \r and \\, <found> one of
+// `found` (the language's catalogue has it in its context),
+// `without-context` (only its context-free copy has it), `missing` and `-`
+// (no catalogue of the language: English).
 // Returns the code in use.
 QString startInterfaceLanguage(const QString& option);
 
@@ -88,6 +96,17 @@ bool translatedText(const QString& shown);
 // a text up.
 QString catalogueText(const QString& file, const char* context, const char* source);
 
+// The context a fixed choice's label is translated in (mitcad#1460,
+// docs/translations.md "Fixed choices"): its definition gives it in English
+// and marks it QT_TRANSLATE_NOOP("Choice", "…").
+inline constexpr const char* kChoiceContext = "Choice";
+
+// A fixed choice's label as the command panels show it (mitcad#2737): a
+// label given in English translated in the context Choice; one its
+// definition translated already (a run-time text, such as a design's name
+// or a text made with arg()) as it is. Also for the label shown outside the
+// panel (a note naming the choice made).
+QString choiceText(const QString& label);
 // Whether `text` is already in the interface language, made of texts the
 // installed catalogues gave (mitcad#2753): a status line composed by the
 // application ("Let Hang: select item." as "<command>: <prompt>", a

@@ -65,3 +65,21 @@ mod estlcam_2625_tests;
 // Turn Roughing and Turn Finishing within limits along Z, the spun target
 // of a mill-turn setup (mitcad#2629).
 mod spun_limits_2629_tests;
+// A lathe setup's work zero along the spindle axis with its Origin Z
+// (mitcad#2761).
+mod work_zero_2761_tests;
+// Reverse Z on a lathe setup: the part turned from its other end
+// (mitcad#2763).
+mod reverse_z_2763_tests;
+// A limit in X on Turn Roughing, Turn Finishing and Turn Facing (GitHub
+// mitcad/Mitcad#834).
+mod x_limit_834_tests;
+// The entry at a turning limit towards the face for a tool without its
+// insert and holder: refused in words, never straight down (mitcad#2760).
+mod turn_entry_2760_tests;
+// Points profiles of a lathe setup that Turn Roughing and Turn Finishing
+// follow, a bar turned without bodies (mitcad#2766).
+mod points_profile_2766_tests;
+// A points profile's copy and eye leave the toolpaths up to date; only the
+// profile an operation follows counts for it (mitcad#2767).
+mod points_profile_2767_tests;

@@ -25,6 +25,9 @@ use mitcad_model::testing::temp::{remove_temp, unique_temp_dir};
 use mitcad_model::{Document, EdgeName, FaceName};
 use mitcad_model_api::DocumentApi;
 
+#[path = "auto_bottom_tests.rs"]
+mod auto_bottom_tests;
+
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
@@ -114,9 +117,11 @@ fn machined() -> Document<MockKernel> {
                "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
                "depths": {"bottom": "-0.125 in"}}),
         json!({"kind": {"type": "contour", "side": "outside"}, "tool": 1,
-               "inputs": [{"kind": "region", "sketch": "F1", "region": R}]}),
+               "inputs": [{"kind": "region", "sketch": "F1", "region": R}],
+               "depths": {"bottom": -11}}),
         json!({"kind": {"type": "drill"}, "tool": 2,
-               "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}]}),
+               "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}],
+               "depths": {"bottom": -11}}),
     ] {
         command(
             &mut doc,
@@ -974,7 +979,7 @@ fn rest_machining_follows_the_bigger_tool_and_drilling_writes_canned_cycles() {
                "depths": {"bottom": -3, "step_down": 3}}),
         json!({"kind": {"type": "drill", "peck": true, "chip_break": true}, "tool": 2,
                "inputs": [{"kind": "point", "at": {"point": [20, 15, 10]}}],
-               "depths": {"step_down": 2}}),
+               "depths": {"bottom": -11, "step_down": 2}}),
         json!({"kind": {"type": "rest"}, "tool": 3, "inputs": region,
                "depths": {"bottom": -3, "step_down": 3}}),
     ] {

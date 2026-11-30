@@ -309,6 +309,16 @@ public:
     return true;
   }
 
+  // What frames a click's turn (setViewCubeFit, mitcad#2684).
+  void setFit(ViewCubeFit fit) { m_fit = std::move(fit); }
+
+  // A click's turn: whether it goes to one of the six faces, for viewFitAll.
+  void StartAnimation(const occ::handle<AIS_ViewCubeOwner>& owner) override {
+    m_faceClick = !owner.IsNull() && IsBoxSide(owner->MainOrientation());
+    AIS_ViewCube::StartAnimation(owner);
+    m_faceClick = false;
+  }
+
   // The direction towards the eye; true when the perspective changed.
   bool setEye(const gp_Dir& toEye) {
     if (toEye.IsEqual(m_toEye, 1e-9)) {
@@ -338,6 +348,18 @@ public:
     return point * ((eye - half) / std::max(eye - depth, 0.1 * eye));
   }
 
+protected:
+  // The turn's end camera, framed by the viewer (mitcad#2684: fitted into
+  // the part of the view the panels leave free, or at the view's zoom on a
+  // face), else by AIS_ViewCube.
+  void viewFitAll(const occ::handle<V3d_View>& view, const occ::handle<Graphic3d_Camera>& camera) override {
+    if (m_fit && m_fit(camera, m_faceClick)) {
+      return;
+    }
+    AIS_ViewCube::viewFitAll(view, camera);
+  }
+
+public:
   // AIS_ViewCube's picking, in the cube's own perspective on the parts as
   // they are drawn.
   void ComputeSelection(const occ::handle<SelectMgr_Selection>& selection, const int mode) override {
@@ -578,6 +600,8 @@ private:
   gp_Dir m_toEye = gp::DZ();  // from the cube towards the eye
   occ::handle<Graphic3d_AspectFillArea3d> m_bevelAspect;
   std::map<std::string, occ::handle<Graphic3d_Texture2D>> m_textures; // by glass and name
+  ViewCubeFit m_fit;        // frames a click's turn (mitcad#2684)
+  bool m_faceClick = false; // the turn StartAnimation frames goes to a face
 };
 
 } // namespace
@@ -666,6 +690,12 @@ bool setViewCubeEye(AIS_ViewCube& cube, const gp_Dir& toEye) {
 gp_XYZ viewCubePoint(const AIS_ViewCube& cube, const gp_XYZ& point) {
   const auto* glass = dynamic_cast<const GlassViewCube*>(&cube);
   return glass != nullptr ? glass->warped(point) : point;
+}
+
+void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit) {
+  if (auto* glass = dynamic_cast<GlassViewCube*>(&cube)) {
+    glass->setFit(std::move(fit));
+  }
 }
 
 // ---------------------------------------------------------------------------

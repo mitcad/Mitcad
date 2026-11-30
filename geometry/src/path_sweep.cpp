@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -1698,12 +1699,11 @@ ShapePtr pipe(const PipeSpec& spec) {
     }
     profile.first = first;
     profile.last = last;
-    const auto whole = [&] {
-      ShapePtr result = detail::pipe_shell(outer, part, mode, first, last, kPipeTolerance, spec.corners);
+    const auto whole = [&](const PipeMode& frame) {
+      ShapePtr result = detail::pipe_shell(outer, part, frame, first, last, kPipeTolerance, spec.corners);
       if (profile.loops.size() > 1) {
-        result = detail::with_holes(
-            result, {detail::pipe_shell(profile.loops[1], part, mode, {}, {}, kPipeTolerance, spec.corners)},
-            "the pipe");
+        const ShapePtr inner = detail::pipe_shell(profile.loops[1], part, frame, {}, {}, kPipeTolerance, spec.corners);
+        result = detail::with_holes(result, {inner}, "the pipe");
       }
       return result;
     };
@@ -1717,7 +1717,20 @@ ShapePtr pipe(const PipeSpec& spec) {
     folded.tolerance = kPipeTolerance;
     folded.corners = spec.corners;
     folded.what = "the pipe";
-    const detail::UnfoldedSweep result = detail::swept_resolving_folds(folded, {profile}, whole);
+    std::function<ShapePtr()> close_circular_spline;
+    if (range.around && spec.section == PipeSection::Circular && mode.kind == PipeMode::Kind::CorrectedFrenet &&
+        spec.path.size() == 1 && spec.path.front().curve.kind == ModelCurveKind::BSpline) {
+      // The corrected frame can return rotated at the seam of a spatial
+      // spline. The Frenet frame changes the seam's orientation without
+      // changing the circular cross-section.
+      close_circular_spline = [&] {
+        PipeMode frenet;
+        frenet.kind = PipeMode::Kind::ClosedCircularFrenet;
+        return whole(frenet);
+      };
+    }
+    const detail::UnfoldedSweep result =
+        detail::swept_resolving_folds(folded, {profile}, [&] { return whole(mode); }, close_circular_spline);
     ShapePtr done = detail::finished(*result.shape, "the pipe");
     if (result.resolved) {
       done->add_info(detail::kFoldsResolved);

@@ -1381,3 +1381,210 @@ fn estlcam_cuts_a_whole_turn_as_two_half_turns() {
         "{l}"
     );
 }
+
+/// A drilling operation with the 5 mm drill between a 15 mm clearance and
+/// a 2 mm retract height: in one go 5 mm deep, or in pecks of 3 mm 9 mm
+/// deep.
+fn drilling(name: &str, points: Vec<[f64; 2]>, peck: bool, chip_break: bool) -> ProgramOp {
+    let op = crate::ops::DrillOp {
+        points,
+        depths: crate::ops::Depths {
+            top: 0.0,
+            bottom: if peck { -9.0 } else { -5.0 },
+            step_down: 3.0,
+        },
+        heights: crate::ops::Heights {
+            clearance: 15.0,
+            retract: 2.0,
+        },
+        peck,
+        chip_break,
+        canned_cycle: true,
+        cutting: crate::tool::Cutting {
+            spindle_rpm: 3000.0,
+            feed: 200.0,
+            plunge_feed: 150.0,
+        },
+    };
+    ProgramOp {
+        name: name.into(),
+        tool: drill_tool(),
+        spindle_rpm: 3000.0,
+        spindle: SpindleDirection::Cw,
+        coolant: Coolant::Off,
+        toolpath: crate::ops::drill(&op, &drill_tool()).unwrap(),
+    }
+}
+
+/// The reported setup: two holes drilled in one go (G81), then two pecked
+/// (G83), clearance 15, retract 2, the program's safe height 25.
+fn two_drillings() -> Program {
+    let mut p = Program::new("Cycles", 25.0);
+    p.operations.push(drilling(
+        "Drill two holes",
+        vec![[15.0, 20.0], [40.0, 10.0]],
+        false,
+        false,
+    ));
+    p.operations.push(drilling(
+        "Peck two holes",
+        vec![[50.0, 10.0], [50.0, 30.0]],
+        true,
+        false,
+    ));
+    p
+}
+
+/// A move across: from (`None` before the first position), to, the lowest
+/// height it was at.
+type Across = (Option<[f64; 2]>, [f64; 2], f64);
+
+/// A cycle's way down to R: where the tool was, the cycle's hole.
+type Down = ([f64; 2], [f64; 2]);
+
+/// Where the tool goes across in MillenniumOS G-code, read in the order
+/// MillenniumOS's cycle macros (G81, G83, G73) move: a rapid down to the
+/// R plane where the tool is, then across to the cycle's X and Y there,
+/// then the hole, ending at R. Returns every move across and every
+/// cycle's way down to R.
+fn millenniumos_travel(g: &str) -> (Vec<Across>, Vec<Down>) {
+    let mut xy: [Option<f64>; 2] = [None, None];
+    let mut z: Option<f64> = None;
+    let mut across = Vec::new();
+    let mut down = Vec::new();
+    for line in g.lines() {
+        let code = line.split(';').next().unwrap_or("").trim();
+        let Some(first) = code.split_whitespace().next() else {
+            continue;
+        };
+        let word = |letter: char| {
+            code.split_whitespace()
+                .skip(1)
+                .find(|w| w.starts_with(letter))
+                .map(|w| w[1..].parse::<f64>().unwrap())
+        };
+        let to_xy = [word('X').or(xy[0]), word('Y').or(xy[1])];
+        let now = xy.map(|v| v.unwrap_or(f64::NAN));
+        let target = to_xy.map(|v| v.unwrap_or(f64::NAN));
+        let moved = (0..2).any(|k| (now[k] - target[k]).abs() > 1e-9 || now[k].is_nan());
+        let from = xy[0].zip(xy[1]).map(|(x, y)| [x, y]);
+        match first {
+            "G0" | "G1" => {
+                let to_z = word('Z').or(z);
+                if to_xy[0].is_some() && to_xy[1].is_some() && moved {
+                    let low = z
+                        .unwrap_or(f64::NEG_INFINITY)
+                        .min(to_z.unwrap_or(f64::NEG_INFINITY));
+                    across.push((from, target, low));
+                }
+                xy = to_xy;
+                z = to_z;
+            }
+            "G81" | "G83" | "G73" => {
+                let r = word('R').unwrap();
+                // G0 Z<R> where the tool is, then across at R.
+                down.push((now, target));
+                if moved {
+                    across.push((from, target, r));
+                }
+                xy = to_xy;
+                z = Some(r);
+            }
+            _ => {}
+        }
+    }
+    (across, down)
+}
+
+#[test]
+fn millenniumos_cycles_cross_between_holes_at_the_clearance_height() {
+    let g = post(&two_drillings(), &MillenniumOs, &cycles(), None).unwrap();
+    assert!(
+        g.contains(
+            "\nG0 X15 Y20\nG0 Z15\nG81 X15 Y20 Z-5 R2 F150\nG0 Z15\nG0 X40 Y10\n\
+             G81 X40 Y10 Z-5 R2 F150\nG0 Z15\n; Peck two holes\n"
+        ),
+        "{g}"
+    );
+    assert!(
+        g.contains(
+            "\nG83 X50 Y10 Z-9 R2 Q3 F150\nG0 Z15\nG0 X50 Y30\n\
+             G83 X50 Y30 Z-9 R2 Q3 F150\nG0 Z15\n"
+        ),
+        "{g}"
+    );
+    let (across, down) = millenniumos_travel(&g);
+    let ends: Vec<([f64; 2], f64)> = across.iter().map(|a| (a.1, a.2)).collect();
+    assert_eq!(
+        ends,
+        vec![
+            ([15.0, 20.0], 25.0),
+            ([40.0, 10.0], 15.0),
+            ([50.0, 10.0], 15.0),
+            ([50.0, 30.0], 15.0),
+        ],
+        "{g}"
+    );
+    // Each cycle goes down to R at its own hole.
+    assert_eq!(down.len(), 4, "{g}");
+    for (at, hole) in &down {
+        assert_eq!(at, hole, "{g}");
+    }
+    // Drilling in one go, pecking and breaking chips, from the 10 mm
+    // clearance height of the shared holes.
+    for (peck, chip_break, code) in [
+        (false, false, "G81"),
+        (true, false, "G83"),
+        (true, true, "G73"),
+    ] {
+        let g = post(&holes(peck, chip_break), &MillenniumOs, &cycles(), None).unwrap();
+        assert_eq!(g.matches(code).count(), 2, "{g}");
+        let (across, down) = millenniumos_travel(&g);
+        assert!(across.len() >= 2, "{g}");
+        for a in &across {
+            assert!(a.2 >= 10.0 - 1e-9, "{code}: across at Z{}: {g}", a.2);
+        }
+        assert!(
+            across.iter().any(|a| a.0 == Some([10.0, 10.0])
+                && a.1 == [30.0, 10.0]
+                && (a.2 - 10.0).abs() <= 1e-9),
+            "{g}"
+        );
+        assert_eq!(down.len(), 2, "{g}");
+        for (at, hole) in &down {
+            assert_eq!(at, hole, "{g}");
+        }
+    }
+}
+
+#[test]
+fn millenniumos_cycle_lines_stand_for_their_moves() {
+    let p = two_drillings();
+    let posted = post_with_lines(&p, &MillenniumOs, &cycles(), None).unwrap();
+    let text: Vec<&str> = posted.text.lines().collect();
+    let lines_of = |op: usize, mv: usize| -> Vec<&str> {
+        let s = posted.moves[op][mv];
+        text[s.first - 1..s.first - 1 + s.count].to_vec()
+    };
+    // Up, across, down to R and the hole, back up: the drilling's moves
+    // 1 to 9 (move 0 brings the tool above the first hole).
+    let moves = &p.operations[0].toolpath.moves;
+    assert_eq!(moves.len(), 10);
+    assert_eq!(lines_of(0, 0), vec!["G0 X15 Y20", "G0 Z15"]);
+    assert_eq!(lines_of(0, 1), vec!["G81 X15 Y20 Z-5 R2 F150"]);
+    assert!(lines_of(0, 2).is_empty() && lines_of(0, 3).is_empty());
+    assert_eq!(moves[4].to(), [15.0, 20.0, 15.0]);
+    assert_eq!(lines_of(0, 4), vec!["G0 Z15"]);
+    assert_eq!(moves[5].to(), [40.0, 10.0, 15.0]);
+    assert_eq!(lines_of(0, 5), vec!["G0 X40 Y10"]);
+    assert_eq!(lines_of(0, 6), vec!["G81 X40 Y10 Z-5 R2 F150"]);
+    assert!(lines_of(0, 7).is_empty() && lines_of(0, 8).is_empty());
+    assert_eq!(lines_of(0, 9), vec!["G0 Z15"]);
+    // Without cycles the moves are written as they are.
+    let plain = post(&p, &MillenniumOs, &PostSettings::default(), None).unwrap();
+    assert!(!plain.contains("G81") && !plain.contains("G83"), "{plain}");
+    assert!(
+        plain.contains("\nG0 Z15\nG0 X40 Y10\nG0 Z2\nG1 Z-5"),
+        "{plain}"
+    );
+}

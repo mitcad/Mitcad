@@ -1572,6 +1572,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_SHELL_TRACE=1` | Shell prints `shell trace:` lines on standard error (mitcad#2050, `geometry/src/shell_cavity.cpp`): why the geometry kernel's offset failed, what the cavity it falls back on found (the plates, thin faces and faces under removed ones), each step of it that failed (an inward offset with its `BRepOffset_Error` code, a thin part or rounding that could not be taken away, a kept face the cavity cut into) and a refused result, for a design whose Shell fails. |
 | `MITCAD_SHELL_DUMP=<folder>` | Shell writes the geometry kernel's thick-solid input and result as `shell-<stamp>-<n>-thick-input.brep` and `shell-<stamp>-<n>-thick-result.brep` (the stamp per process) into the folder (mitcad#2462, `geometry/src/shell_cavity.cpp`), and where it falls back on the cavity, that route's input and its result before the result's check as `…-cavity-input.brep` and `…-cavity-result.brep` (mitcad#2494, `geometry/src/faceops.cpp`), so that a failing or invalid result can be taken apart in DRAW or the OCCT lab; with `MITCAD_SHELL_TRACE` the trace names the files. |
 | `MITCAD_TEST_3DXWARE=1` | Windows: the 3DxWare runtime's stand-in (mitcad#2152, `app/platform/windows/SpaceMouse3DxWare.cpp`) loads in place of the installed `siappdll.dll` and reports one device, `Test 3D mouse`, so the 3D mouse's backend asks for MitCad's window at the moment a real driver start does; it opens the device only for a window and sends no events (`app.ui-windows-space-mouse-3dxware`). |
+| `MITCAD_TEST_TIME_SCALE=<n>` | A slower machine (mitcad#2683): every ctest timeout (when the build is configured), the corpus children's and the `.f3d` designs' limits, the check script's UI test limit and the tests' own speed checks `n` times as long (a whole number from 1 to 100, default 1); see [A slower machine](#a-slower-machine). |
 
 App options for tests: `--demo` (a ready block), `--screenshot <png>`,
 `--no-recovery`, `--no-native-dialogs` (Qt's file dialogs, so paths can
@@ -1867,6 +1868,38 @@ A child that cannot allocate fails its file, or hangs in a thread that
 could not allocate until its time is up: keep the limit well above what a
 file needs (the line on standard error gives the largest peak).
 
+#### The lab queue: files that fall back
+
+A corpus test that knows a file falls back tests nothing (mitcad#2739). The
+import corpus tests (`f3d.corpus_designs`, `f3d.models_loft`,
+`ipt.corpus`, `freecad.corpus`, `freecad.corpus_designs`) therefore check
+only files that come in fully parametric, and assert it for each file: no
+item falls back, that is, comes in as the bodies stored in the file (the
+file's own base features aside, which are stored bodies in the file too);
+the per-file checks against references stay. No test allows a number of
+fallbacks, per file or over the corpus.
+
+A file that falls back is listed in its corpus folder's `lab-queue.txt`
+(beside the corpus's index, kept with the files, never in the repository)
+and skipped; the test prints one line, `N files in the lab queue (they fall
+back to stored bodies), not checked: …`. A line per file, its fields
+separated by tabs: the file as the test names it on its lines (an `.ipt`'s
+or FreeCAD document's folder and name, a design's content id, a reference
+model's id), its fallback items, the date it was queued, and one line of
+what is known; lines starting with `#` are comments
+([tools/cli/lab-queue.cmake](../tools/cli/lab-queue.cmake)).
+
+- **Entering the queue.** A file whose import falls back, found in a
+  release run's corpus logs (not a separate whole-corpus run), gets its
+  line in the queue; the test fails on it until then.
+- **Leaving the queue.** The file is fixed in the import lab (one file at a
+  time, on a build of its own, until its import comes in fully
+  parametric). The fix removes its line and brings the file's narrow
+  test: that one file with its exact expectations (an entry of
+  `tools/cli/f3d-designs.cmake` or `fcstd-designs.cmake`, a model of
+  `test_f3d_import --models`, or the corpus test's own check of the file).
+  From then on the corpus test checks it again.
+
 #### Core dumps
 
 On Linux, `mitcad-cli` (every command), `mitcad_run_parallel` and the
@@ -1890,7 +1923,9 @@ Real `.ipt` part files are never committed. `MITCAD_IPT_CORPUS` (a
 the ctest `ipt.corpus` (`tools/cli/ipt-corpus.cmake`: every file imported
 with `mitcad-cli import-ipt`, compared with a STEP file of the same part
 next to it, `<name>.stp`, within 1e-6 or the limit the folder's
-`references.tsv` gives the file), `core/ipt/tests/read/corpus.rs` and a step
+`references.tsv` gives the file; no feature may fall back, a file that does
+waits in the folder's [lab queue](#the-lab-queue-files-that-fall-back)),
+`core/ipt/tests/read/corpus.rs` and a step
 of `ui-import-test.sh` (the smallest file). Files run as the other corpus
 tests do (the options above). The assembly tests `iam.corpus` and
 `iam.corpus_reorient` read `MITCAD_IAM_CORPUS`, or `MITCAD_IPT_CORPUS` when
@@ -1991,8 +2026,9 @@ in the distro only:
   (`dump.py`: objects, enumerations, placements, stored shapes'
   properties, sketches as FreeCAD reads them, expression values). Model
   families: `sketch_*`, `pd_*`, `part_*`, `expr_*`. Script directives:
-  `# Mitcad expects: no fallback` (the corpus test fails if any feature
-  falls back) and `# Mitcad change: Width = 60 mm` with a FreeCAD-made
+  `# Mitcad expects: no fallback` (since mitcad#2739 the corpus test
+  holds every file to it; the line stays as the model's statement) and
+  `# Mitcad change: Width = 60 mm` with a FreeCAD-made
   variant `<id>_changed.FCStd` (`variant()` in `_prelude.py`). FreeCAD's
   bundled examples go to `~/fcstd-examples/<version>/`. `enums.py` and
   `merge_enums.py` produce `~/fcstd-models/enums.json`, the source of
@@ -2006,6 +2042,10 @@ in the distro only:
   `freecad.corpus_designs` (`tools/cli/fcstd-designs.cmake`) checks single
   documents, found by their content ids under those folders and their
   parent folders, against their expectations (no fallback, the volume).
+  Neither lets an object or a history feature fall back; a file that
+  does waits in the corpus folder's
+  [lab queue](#the-lab-queue-files-that-fall-back) (`freecad.corpus` names
+  it `<folder>/<name>`, `freecad.corpus_designs` by its content id).
   `core/freecad/tests/read/sketch_corpus.rs` compares every
   sketch with FreeCAD's reading. Example:
   `MITCAD_FCSTD_CORPUS=~/fcstd-models:~/fcstd-examples ctest -R freecad`.
@@ -2777,6 +2817,61 @@ at once, 18 % of the CPU) and the UI tests (10.5 min) ran one after the
 other; beside each other they take the longer of the two. `--overlap off`
 runs one step after another. Build and lint use half the cores unless
 `CMAKE_BUILD_PARALLEL_LEVEL` / `CARGO_BUILD_JOBS` are set.
+
+### A slower machine
+
+On a machine slower than the usual development machines (a laptop
+processor of 12 threads beside a workstation's 32), tests fail on their
+time limits alone, which hides the real failures of its full check. One
+factor, `MITCAD_TEST_TIME_SCALE` (a whole number from 1 to 100; default 1,
+e.g. 3), makes every time limit of the tests that many times as long
+(mitcad#2683):
+
+- **The ctests' timeouts**, set when the build is configured
+  (`cmake/TestTimeScale.cmake`, last in the root `CMakeLists.txt`): every
+  test's `TIMEOUT` times the factor, a test without one ctest's default of
+  1500 s times it, `0` (no limit) as it is; `core.cargo_build`'s first build
+  of a cold cargo folder among them. ctest has no factor of its own and a
+  test's `TIMEOUT` wins over its defaults, so the factor must be in the
+  environment of the configure: the check script's configure step runs
+  every time, and a build configured by hand takes it the same way. The
+  factor applied is written to `<build>/test-time-scale.txt`; scaling a
+  test from another directory needs CMake 3.28 (an older one keeps the
+  timeouts, with a warning).
+- **The corpus tests' time limits**: each corpus child's limit
+  (`MITCAD_CORPUS_TIMEOUT`, `--file-timeout`; `core/tests/parallel_runs.cpp`)
+  and the `.f3d` designs' own limits and own-start time
+  (`tools/cli/f3d-designs.cmake`, its `SLOWER` times the factor).
+- **The tests that check their own speed** read it through one helper:
+  `tools/test-bundle/test_time_scale.hpp` in C++
+  (`CHECK(mitcad::test_time::within(seconds, 8.0, "what"))`, for the C++
+  test bundles on their include path, other programs link
+  `mitcad_test_time_scale`) and the crate `mitcad-test-time` in Rust
+  (`mitcad_test_time::assert_within("what", took, Duration::from_secs(1))`,
+  a dev-dependency). A limit that fails says which limit applied: "the
+  topological check of a face of 40 000 edges took 9.512 s, over its limit
+  of 8 s (8 s times the time scale 1 of MITCAD_TEST_TIME_SCALE)". A new
+  speed check uses the helper; a check whose limit must stay below a
+  fixed time the test sets up (a cancel that must not wait for a 3 s
+  hang) keeps its plain comparison, with a comment.
+- **The check script's own limits**: the UI tests' `UI_TIMEOUT` and the
+  layout probe (`tools/test-time-scale.sh`). The log's head names the
+  factor when it is not 1:
+
+  ```
+  == time scale 3 (MITCAD_TEST_TIME_SCALE): the ctests' timeouts (set when the build is configured), the tests' own speed checks, the corpus children's limit (900 s) and the UI tests' (5400 s) 3 times as long
+  ```
+
+  and the test runner's report the same (`Time scale 3
+  (MITCAD_TEST_TIME_SCALE): ...`), or that the build's timeouts were
+  configured with another factor than its run's (configure again).
+
+Set it in the slower machine's environment (`~/.profile`), so that the
+configure and the tests see the same factor:
+`MITCAD_TEST_TIME_SCALE=3 tools/check-all.sh --full`. Unset, nothing
+changes: no timeout is touched, and every limit is as written. A value
+other than a whole number from 1 to 100 stops the check script, the
+configure and the tests with the reason.
 
 ### A fresh configure
 

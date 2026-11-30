@@ -178,6 +178,8 @@ pub mod sheet_relief;
 pub use sheet_relief::SheetCornerReliefDef;
 // The faces a pattern's optimized compute option copies.
 mod face_copy;
+// Patterns of identical copies built once and combined at once (mitcad#2694).
+mod copy_once;
 // Faces, edges and vertices found again after a sketch change (mitcad#272).
 pub(crate) mod renamed;
 // Body ids of a split's pieces kept by matching remembered pieces (mitcad#408).
@@ -1045,6 +1047,10 @@ impl CheckContext<'_> {
     }
 }
 
+/// The error of a pick of a body a replaced component had and its
+/// replacement does not ([`BodyUid::is_missing`], mitcad#2707), in words.
+const MISSING_BODY: &str = "it uses a body of a replaced component that the replacement does not have; give it another body";
+
 /// What evaluation reads besides the kernel.
 pub(crate) struct Env<'a, S> {
     pub sheets: &'a crate::sheet::SheetStates,
@@ -1527,6 +1533,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             self.warn_changed_piece(uid);
             return Ok(shape);
         }
+        if uid.is_missing() {
+            return Err(MISSING_BODY.to_owned());
+        }
         let creator = self.feature_name(uid.feature);
         Err(match self.env.owners.get(&uid) {
             Some(owner) => format!(
@@ -1665,6 +1674,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
                 .clone()
         })
         .ok_or_else(|| {
+            if uid.is_missing() {
+                return MISSING_BODY.to_owned();
+            }
             format!(
                 "body {uid} (from {}) is not in {} at this point of the timeline",
                 self.feature_name(uid.feature),

@@ -45,6 +45,20 @@ pub enum PatternKind<P> {
         center: EntityUid,
         count: u32,
         angle: P,
+        /// The originals are the middle instance (an odd count), the others
+        /// turned to both sides of them, over `angle` in all (mitcad#2693).
+        #[serde(default, skip_serializing_if = "is_false")]
+        symmetric: bool,
+        /// Rows outward (mitcad#2693): `radial_count` instances along each
+        /// turned direction (the turned instance included),
+        /// `radial_spacing` apart, along the line from `center` through
+        /// the middle of the originals' points. 1 (the default): one row.
+        #[serde(default = "one_row", skip_serializing_if = "is_one_row")]
+        radial_count: u32,
+        /// The radial spacing (positive, outward); absent until a pattern
+        /// has more than one radial row.
+        #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+        radial_spacing: Option<P>,
     },
     /// Rows and columns: `count[0]` along `direction` (a unit vector in
     /// sketch coordinates), `count[1]` along `direction2` or, without it, a
@@ -87,10 +101,44 @@ fn not_symmetric(symmetric: &[bool; 2]) -> bool {
     !symmetric[0] && !symmetric[1]
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn one_row() -> u32 {
+    1
+}
+
+fn is_one_row(count: &u32) -> bool {
+    *count == 1
+}
+
 /// The place of the originals among the instances: the first, or the
 /// middle one of a symmetric direction.
 fn original_index(count: [u32; 2], symmetric: [bool; 2]) -> [u32; 2] {
     [0, 1].map(|k| if symmetric[k] { count[k] / 2 } else { 0 })
+}
+
+/// Checks a circular pattern's counts (mitcad#2693): 2 to 1000 instances
+/// in all, at least one radial row, an odd angular count when symmetric,
+/// and a radial spacing for more than one radial row.
+fn check_circular_counts(
+    count: u32,
+    symmetric: bool,
+    radial_count: u32,
+    has_spacing: bool,
+) -> Result<(), String> {
+    let total = count as u64 * radial_count as u64;
+    if count == 0 || radial_count == 0 || !(2..=1000).contains(&total) {
+        return Err("a pattern has 2 to 1000 instances".to_owned());
+    }
+    if symmetric && count.is_multiple_of(2) {
+        return Err("a symmetric direction has an odd count".to_owned());
+    }
+    if radial_count > 1 && !has_spacing {
+        return Err("more than one radial row needs a radial spacing".to_owned());
+    }
+    Ok(())
 }
 
 /// One instance of a pattern: its place in the pattern (`[k, 0]` for the
@@ -191,11 +239,18 @@ impl<P> SketchPattern<P> {
         }
     }
 
-    /// The slots of its values: `patterns[k5].angle`, or
+    /// The slots of its values: `patterns[k5].angle` (and
+    /// `patterns[k5].radial_spacing` when it has one, mitcad#2693), or
     /// `patterns[k5].spacing1` and `.spacing2`.
     pub fn slots(&self) -> Vec<String> {
-        match self.kind {
-            PatternKind::Circular { .. } => vec![format!("patterns[{}].angle", self.id)],
+        match &self.kind {
+            PatternKind::Circular { radial_spacing, .. } => {
+                let mut slots = vec![format!("patterns[{}].angle", self.id)];
+                if radial_spacing.is_some() {
+                    slots.push(format!("patterns[{}].radial_spacing", self.id));
+                }
+                slots
+            }
             PatternKind::Rectangular { .. } => vec![
                 format!("patterns[{}].spacing1", self.id),
                 format!("patterns[{}].spacing2", self.id),
@@ -213,10 +268,19 @@ impl<P> SketchPattern<P> {
                 center,
                 count,
                 angle,
+                symmetric,
+                radial_count,
+                radial_spacing,
             } => PatternKind::Circular {
                 center: *center,
                 count: *count,
                 angle: f(&slots[0], angle)?,
+                symmetric: *symmetric,
+                radial_count: *radial_count,
+                radial_spacing: match radial_spacing {
+                    Some(s) => Some(f(&slots[1], s)?),
+                    None => None,
+                },
             },
             PatternKind::Rectangular {
                 direction,
@@ -244,7 +308,11 @@ impl<P> SketchPattern<P> {
     /// The values in slot order.
     pub fn values(&self) -> Vec<&P> {
         match &self.kind {
-            PatternKind::Circular { angle, .. } => vec![angle],
+            PatternKind::Circular {
+                angle,
+                radial_spacing,
+                ..
+            } => std::iter::once(angle).chain(radial_spacing).collect(),
             PatternKind::Rectangular { spacing, .. } => spacing.iter().collect(),
         }
     }
@@ -258,19 +326,32 @@ impl<P> SketchPattern<P> {
     }
 
     /// The instance indices the counts ask for, the originals' (`[0, 0]`,
-    /// or a symmetric direction's middle) left out.
+    /// or a symmetric direction's middle) left out. A circular pattern's
+    /// `[k, j]` is the k-th turn and the j-th radial row (mitcad#2693).
     pub fn instances(&self) -> Vec<[u32; 2]> {
+        let (count, original) = self.grid();
+        (0..count[0])
+            .flat_map(|i| (0..count[1]).map(move |j| [i, j]))
+            .filter(|ij| *ij != original)
+            .collect()
+    }
+
+    /// The counts per direction (a circular pattern's turns and radial
+    /// rows) and the instance index of the originals.
+    fn grid(&self) -> ([u32; 2], [u32; 2]) {
         match self.kind {
-            PatternKind::Circular { count, .. } => (1..count).map(|k| [k, 0]).collect(),
+            PatternKind::Circular {
+                count,
+                symmetric,
+                radial_count,
+                ..
+            } => {
+                let counts = [count, radial_count.max(1)];
+                (counts, original_index(counts, [symmetric, false]))
+            }
             PatternKind::Rectangular {
                 count, symmetric, ..
-            } => {
-                let original = original_index(count, symmetric);
-                (0..count[0])
-                    .flat_map(|i| (0..count[1]).map(move |j| [i, j]))
-                    .filter(|ij| *ij != original)
-                    .collect()
-            }
+            } => (count, original_index(count, symmetric)),
         }
     }
 
@@ -286,10 +367,16 @@ impl<P> SketchPattern<P> {
     pub fn check(&self, index: &EntityIndex<'_>) -> Result<(), String> {
         let what = self.id.to_string();
         match &self.kind {
-            PatternKind::Circular { center, count, .. } => {
-                if !(2..=1000).contains(count) {
-                    return Err(format!("{what}: a pattern has 2 to 1000 instances"));
-                }
+            PatternKind::Circular {
+                center,
+                count,
+                symmetric,
+                radial_count,
+                radial_spacing,
+                ..
+            } => {
+                check_circular_counts(*count, *symmetric, *radial_count, radial_spacing.is_some())
+                    .map_err(|e| format!("{what}: {e}"))?;
                 match index.get(*center) {
                     Some(e) if e.is_point() => {}
                     _ => return Err(format!("{what}: the center p{} is not a point", center.0)),
@@ -367,7 +454,7 @@ impl<P> SketchPattern<P> {
 /// the corner they share (`TangentAt`, [`crate::offset::tangent_corners`]),
 /// or where an offset's helper line lies (`Midpoint`, `HorizontalPoints`,
 /// [`crate::offset::independent`]).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum BindingKind {
     Translated {
         a: EntityUid,
@@ -421,33 +508,68 @@ pub enum BindingKind {
         curve: EntityUid,
         value: f64,
     },
+    // Radial rows of circular patterns (mitcad#2693).
+    /// `b` is `a` turned by `angle` about `center` and moved `distance`
+    /// outward along the line from `center` through the middle of
+    /// `middle`'s points (solver `MovedOut`).
+    MovedOut {
+        center: EntityUid,
+        a: EntityUid,
+        b: EntityUid,
+        angle: f64,
+        distance: f64,
+        middle: Vec<EntityUid>,
+    },
+    /// `b` lies next to `b0` as `a` next to `a0`, turned by `angle`
+    /// (solver `TurnedVector`).
+    TurnedVector {
+        a0: EntityUid,
+        a: EntityUid,
+        b0: EntityUid,
+        b: EntityUid,
+        angle: f64,
+    },
 }
 
 /// A binding with the pattern (or offset) it comes from.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Binding {
     pub owner: ConstraintUid,
     pub kind: BindingKind,
 }
 
-/// The transform of one instance: a turn about a point, or a move.
+/// The transform of one instance: a turn about a point, then a move
+/// `out` outward along the line from the point through the middle of the
+/// turned originals (a circular pattern's radial row, mitcad#2693; 0 for
+/// the first row), or a move.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Placement {
-    Turn { center: EntityUid, angle: f64 },
+    Turn {
+        center: EntityUid,
+        angle: f64,
+        out: f64,
+    },
     Move(P2),
 }
 
 impl Placement {
     /// The placement that takes `from`'s instance to this one (both of
-    /// one pattern: turns about the same centre).
+    /// one pattern: turns about the same centre). A circular pattern's
+    /// neighbours ([`SketchPattern::neighbour`]) differ either in their
+    /// turn (both on the first radial row) or in their radial row (on one
+    /// turn), so the difference is a turn or a move outward.
     fn after(self, from: Placement) -> Placement {
         match (self, from) {
-            (Placement::Turn { center, angle }, Placement::Turn { angle: a, .. }) => {
+            (
+                Placement::Turn { center, angle, out },
                 Placement::Turn {
-                    center,
-                    angle: angle - a,
-                }
-            }
+                    angle: a, out: o, ..
+                },
+            ) => Placement::Turn {
+                center,
+                angle: angle - a,
+                out: out - o,
+            },
             (Placement::Move(by), Placement::Move(b)) => Placement::Move(sub(by, b)),
             _ => self,
         }
@@ -535,6 +657,13 @@ impl SketchPattern<ParamId> {
                 Some(n) => placement.after(self.placement(n.index, values)),
                 None => placement,
             };
+            // An outer radial row of a circular pattern (mitcad#2693).
+            if let Placement::Turn { out: away, .. } = step
+                && away != 0.0
+            {
+                self.radial_bindings(copy, near, step, placement, &kept, index, &mut out);
+                continue;
+            }
             // An original's counterpart in that instance, with the
             // placement from it; the original with the whole placement when
             // the instance has none.
@@ -558,7 +687,7 @@ impl SketchPattern<ParamId> {
                         None | Some([]) => {
                             let (s, how) = source(a);
                             out.push(bind(match how {
-                                Placement::Turn { center, angle } => BindingKind::Rotated {
+                                Placement::Turn { center, angle, .. } => BindingKind::Rotated {
                                     center,
                                     a: s,
                                     b,
@@ -604,14 +733,140 @@ impl SketchPattern<ParamId> {
         out
     }
 
+    /// The bindings of a copy on an outer radial row of a circular pattern
+    /// (mitcad#2693): its first point that no curve keeps at a distance
+    /// (the pivot) turned and moved outward along the line from the centre
+    /// through the middle of the source's points (`MovedOut`), its other
+    /// points next to the pivot as the source's are (`TurnedVector`), the
+    /// ends its curves keep by their direction from their centre, and its
+    /// circles' and ellipses' size equal to the source's. The source is
+    /// the neighbour instance when it has the counterpart of every original
+    /// point, else the originals with the whole placement. The rows move
+    /// outward along the line through the middle, so the copies keep the
+    /// originals' shape and size at every radius.
+    #[allow(clippy::too_many_arguments)]
+    fn radial_bindings(
+        &self,
+        copy: &PatternCopy,
+        near: Option<&PatternCopy>,
+        step: Placement,
+        placement: Placement,
+        kept: &BTreeMap<EntityUid, Vec<EntityUid>>,
+        index: &EntityIndex<'_>,
+        out: &mut Vec<Binding>,
+    ) {
+        let lookup = |c: &PatternCopy, u: EntityUid| -> Option<EntityUid> {
+            c.entities
+                .get(&Ref::Point(u))
+                .or_else(|| c.entities.get(&Ref::Curve(u)))
+                .map(|r| r.uid())
+        };
+        let points = self.original_points(index);
+        let near = near.filter(|n| points.iter().all(|u| lookup(n, *u).is_some()));
+        let how = if near.is_some() { step } else { placement };
+        let Placement::Turn {
+            center,
+            angle,
+            out: distance,
+        } = how
+        else {
+            return;
+        };
+        let source = |u: EntityUid| near.map_or(Some(u), |n| lookup(n, u));
+        let middle: Vec<EntityUid> = points.iter().filter_map(|u| source(*u)).collect();
+        let free = |u: &EntityUid| matches!(kept.get(u).map(Vec::as_slice), None | Some([]));
+        let Some(pivot) = points
+            .iter()
+            .copied()
+            .find(|u| free(u) && lookup(copy, *u).is_some())
+        else {
+            return;
+        };
+        let (Some(pivot_source), Some(pivot_copy)) = (source(pivot), lookup(copy, pivot)) else {
+            return;
+        };
+        let bind = |kind| Binding {
+            owner: self.id,
+            kind,
+        };
+        for (original, made) in &copy.entities {
+            let (a, b) = (original.uid(), made.uid());
+            if a == b {
+                continue;
+            }
+            match original {
+                Ref::Point(_) => {
+                    let Some(s) = source(a) else {
+                        continue;
+                    };
+                    match kept.get(&a).map(Vec::as_slice) {
+                        None | Some([]) if a == pivot => out.push(bind(BindingKind::MovedOut {
+                            center,
+                            a: s,
+                            b,
+                            angle,
+                            distance,
+                            middle: middle.clone(),
+                        })),
+                        None | Some([]) => out.push(bind(BindingKind::TurnedVector {
+                            a0: pivot_source,
+                            a: s,
+                            b0: pivot_copy,
+                            b,
+                            angle,
+                        })),
+                        Some([c]) => {
+                            if let (Some(sc), Some(cc)) = (source(*c), lookup(copy, *c)) {
+                                out.push(bind(BindingKind::TurnedDirection {
+                                    a_center: sc,
+                                    a: s,
+                                    b_center: cc,
+                                    b,
+                                    angle,
+                                }));
+                            }
+                        }
+                        // On two curves: their intersection fixes it.
+                        Some(_) => {}
+                    }
+                }
+                Ref::Curve(_) => {
+                    if let Some(e) = index.get(a)
+                        && matches!(
+                            e.kind,
+                            EntityKind::Circle { .. }
+                                | EntityKind::Ellipse { .. }
+                                | EntityKind::EllipticalArc { .. }
+                        )
+                    {
+                        out.push(bind(BindingKind::EqualSize(source(a).unwrap_or(a), b)));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The originals' points: the patterned points and the points of the
+    /// patterned curves, each once, in the pattern's order.
+    fn original_points(&self, index: &EntityIndex<'_>) -> Vec<EntityUid> {
+        let mut points = Vec::new();
+        for r in &self.entities {
+            let own = match r {
+                Ref::Point(u) => vec![*u],
+                Ref::Curve(u) => index.get(*u).map(|e| e.kind.points()).unwrap_or_default(),
+            };
+            for p in own {
+                if !points.contains(&p) {
+                    points.push(p);
+                }
+            }
+        }
+        points
+    }
+
     /// The instance index of the originals.
     fn origin_index(&self) -> [u32; 2] {
-        match self.kind {
-            PatternKind::Circular { .. } => [0, 0],
-            PatternKind::Rectangular {
-                count, symmetric, ..
-            } => original_index(count, symmetric),
-        }
+        self.grid().1
     }
 
     /// The instance a copy is bound to (mitcad#677): one step toward the
@@ -634,10 +889,17 @@ impl SketchPattern<ParamId> {
 
     fn placement(&self, index: [u32; 2], values: &[f64]) -> Placement {
         match &self.kind {
-            PatternKind::Circular { center, count, .. } => Placement::Turn {
-                center: *center,
-                angle: circular_step(*count, values[0]) * index[0] as f64,
-            },
+            PatternKind::Circular { center, count, .. } => {
+                // A symmetric pattern turns from its middle instance to
+                // both sides (mitcad#2693); radial rows move outward by
+                // the radial spacing (the second value) per row.
+                let at = self.origin_index();
+                Placement::Turn {
+                    center: *center,
+                    angle: circular_step(*count, values[0]) * (index[0] as f64 - at[0] as f64),
+                    out: values.get(1).copied().unwrap_or(0.0) * index[1] as f64,
+                }
+            }
             PatternKind::Rectangular {
                 direction,
                 direction2,
@@ -670,6 +932,13 @@ pub fn check_value(slot: &str, v: f64) -> Result<(), String> {
                 v.to_degrees()
             ))
         }
+    } else if slot.ends_with(".radial_spacing") {
+        // Radial rows go outward (mitcad#2693).
+        if v.is_finite() && v > 0.0 {
+            Ok(())
+        } else {
+            Err(format!("must be greater than zero, got {v}"))
+        }
     } else if v.is_finite() && v != 0.0 {
         Ok(())
     } else {
@@ -689,6 +958,22 @@ pub struct PatternChange {
     pub direction2: Option<Option<P2>>,
     pub center: Option<PointInput>,
     pub entities: Option<Vec<Ref>>,
+    /// Per direction, the originals in the middle (an odd count); a
+    /// circular pattern takes the first (mitcad#2693).
+    pub symmetric: Option<[bool; 2]>,
+    /// A circular pattern's radial rows and their spacing (mitcad#2693).
+    pub radial_count: Option<u32>,
+    pub radial_spacing: Option<ValueInput>,
+}
+
+/// A circular pattern's options besides its centre, count and angle
+/// (mitcad#2693): the originals in the middle, and radial rows.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct CircularOptions<'a> {
+    pub symmetric: bool,
+    /// The radial rows (1 or 0: one row) and their spacing.
+    pub radial_count: u32,
+    pub radial_spacing: Option<&'a ValueInput>,
 }
 
 impl SketchEdit<'_> {
@@ -713,7 +998,7 @@ impl SketchEdit<'_> {
         value: &ValueInput,
         old: Option<ParamId>,
     ) -> Result<ParamId, String> {
-        let label = slot.rsplit('.').next().unwrap_or(slot);
+        let label = slot.rsplit('.').next().unwrap_or(slot).replace('_', " ");
         let comment = format!("{} pattern {label}", self.owner_name());
         let owner = self.owner();
         let (param, created) =
@@ -761,10 +1046,29 @@ impl SketchEdit<'_> {
         count: u32,
         angle: &ValueInput,
     ) -> Result<ConstraintUid, String> {
+        self.circular_pattern_with(entities, center, count, angle, CircularOptions::default())
+    }
+
+    /// [`SketchEdit::circular_pattern`] with the originals in the middle of
+    /// an odd count, turned to both sides, and with radial rows outward
+    /// along the line from the centre through the middle of the originals
+    /// (mitcad#2693).
+    pub fn circular_pattern_with(
+        &mut self,
+        entities: &[Ref],
+        center: PointInput,
+        count: u32,
+        angle: &ValueInput,
+        options: CircularOptions<'_>,
+    ) -> Result<ConstraintUid, String> {
         self.check_originals(entities)?;
-        if !(2..=1000).contains(&count) {
-            return Err(format!("a pattern has 2 to 1000 instances, got {count}"));
-        }
+        let radial_count = options.radial_count.max(1);
+        check_circular_counts(
+            count,
+            options.symmetric,
+            radial_count,
+            options.radial_spacing.is_some(),
+        )?;
         // A centre given by its position stays there.
         let new = matches!(center, PointInput::At(_));
         let center = self.point(center)?;
@@ -776,12 +1080,21 @@ impl SketchEdit<'_> {
         }
         let id = self.constraint_id();
         let angle = self.pattern_value(&format!("patterns[{id}].angle"), angle, None)?;
+        let radial_spacing = match options.radial_spacing {
+            Some(v) => {
+                Some(self.pattern_value(&format!("patterns[{id}].radial_spacing"), v, None)?)
+            }
+            None => None,
+        };
         self.def.patterns.push(SketchPattern {
             id,
             kind: PatternKind::Circular {
                 center,
                 count,
                 angle,
+                symmetric: options.symmetric,
+                radial_count,
+                radial_spacing,
             },
             entities: entities.to_vec(),
             copies: Vec::new(),
@@ -884,6 +1197,9 @@ impl SketchEdit<'_> {
                 center: old_center,
                 count,
                 angle,
+                symmetric,
+                radial_count,
+                radial_spacing,
             } => {
                 if change.spacing.is_some()
                     || change.direction.is_some()
@@ -904,13 +1220,27 @@ impl SketchEdit<'_> {
                     }
                     None => count,
                 };
-                if !(2..=1000).contains(&count) {
-                    return Err(format!("a pattern has 2 to 1000 instances, got {count}"));
-                }
+                // The originals in the middle and radial rows
+                // (mitcad#2693); a spacing kept when the rows go back to
+                // one, so that more rows later find it.
+                let symmetric = change.symmetric.map_or(symmetric, |s| s[0]);
+                let radial_count = change.radial_count.map_or(radial_count, |n| n.max(1));
+                let radial_spacing = match &change.radial_spacing {
+                    Some(v) => Some(self.pattern_value(
+                        &format!("patterns[{id}].radial_spacing"),
+                        v,
+                        radial_spacing,
+                    )?),
+                    None => radial_spacing,
+                };
+                check_circular_counts(count, symmetric, radial_count, radial_spacing.is_some())?;
                 PatternKind::Circular {
                     center: center.unwrap_or(old_center),
                     count,
                     angle,
+                    symmetric,
+                    radial_count,
+                    radial_spacing,
                 }
             }
             PatternKind::Rectangular {
@@ -926,6 +1256,12 @@ impl SketchEdit<'_> {
                         format!("{id} is a rectangular pattern: no angle or center"),
                     ));
                 }
+                if change.radial_count.is_some() || change.radial_spacing.is_some() {
+                    return Err(crate::said(
+                        "a rectangular pattern has no radial rows",
+                        format!("{id} is a rectangular pattern: no radial rows"),
+                    ));
+                }
                 let spacing = match &change.spacing {
                     Some([a, b]) => [
                         self.pattern_value(&slots[0], a, Some(spacing[0]))?,
@@ -933,6 +1269,7 @@ impl SketchEdit<'_> {
                     ],
                     None => spacing,
                 };
+                let symmetric = change.symmetric.unwrap_or(symmetric);
                 let count = change.count.unwrap_or(count);
                 let total = count[0] as u64 * count[1] as u64;
                 if count.contains(&0) || !(2..=1000).contains(&total) {
@@ -1088,12 +1425,38 @@ impl SketchEdit<'_> {
         values: &[f64],
         doomed: &mut BTreeSet<EntityUid>,
     ) -> Result<(), String> {
+        // A radial row's move outward (mitcad#2693): along the line from
+        // the centre through the middle of the originals' points, before
+        // the turn.
+        let outward = match pattern.placement(copy.index, values) {
+            Placement::Turn { center, out, .. } if out != 0.0 => {
+                let c = self.at(center)?;
+                let mut sum = [0.0, 0.0];
+                let mut n = 0.0;
+                for o in originals.iter().filter(|r| r.is_point()) {
+                    sum = add(sum, self.at(o.uid())?);
+                    n += 1.0;
+                }
+                let from = sub(scale(sum, 1.0 / f64::max(n, 1.0)), c);
+                if norm(from) <= 1e-9 {
+                    return Err(crate::said(
+                        "radial rows need the patterned objects away from the center",
+                        format!(
+                            "{}: the middle of the originals is at the center",
+                            pattern.id
+                        ),
+                    ));
+                }
+                scale(unit(from), out)
+            }
+            _ => [0.0, 0.0],
+        };
         let place = |edit: &SketchEdit<'_>, p: P2| -> Result<P2, String> {
             Ok(match pattern.placement(copy.index, values) {
-                Placement::Turn { center, angle } => {
+                Placement::Turn { center, angle, .. } => {
                     let c = edit.at(center)?;
                     let (s, k) = angle.sin_cos();
-                    let r = sub(p, c);
+                    let r = add(sub(p, c), outward);
                     add(c, [k * r[0] - s * r[1], s * r[0] + k * r[1]])
                 }
                 Placement::Move(by) => add(p, by),

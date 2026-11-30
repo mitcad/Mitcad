@@ -450,11 +450,11 @@ if(BUILD_TESTING)
   # commands that way (the FreeCAD corpus, tools/cli/fcstd-corpus.cmake).
   add_library(mitcad_parallel_runs STATIC tests/parallel_runs.cpp tests/parallel_runs.hpp)
   target_include_directories(mitcad_parallel_runs PUBLIC tests)
-  target_link_libraries(mitcad_parallel_runs PRIVATE mitcad_warnings)
+  target_link_libraries(mitcad_parallel_runs PRIVATE mitcad_warnings mitcad_test_time_scale)
   find_package(Threads REQUIRED)
   target_link_libraries(mitcad_parallel_runs PUBLIC Threads::Threads)
   add_executable(mitcad_run_parallel tests/run_parallel.cpp)
-  target_link_libraries(mitcad_run_parallel PRIVATE mitcad_parallel_runs mitcad_warnings)
+  target_link_libraries(mitcad_run_parallel PRIVATE mitcad_parallel_runs mitcad_warnings mitcad_test_time_scale)
   add_test(NAME core.parallel_runs COMMAND mitcad_run_parallel --self-test)
 
   add_executable(test_brep_import tests/test_brep_import.cpp)
@@ -765,6 +765,10 @@ if(BUILD_TESTING)
   mitcad_cargo_test(tools.testrun mitcad-testrun)
   set_property(TEST tools.testrun APPEND PROPERTY ENVIRONMENT
                "MITCAD_TESTRUN_CTEST=${CMAKE_CTEST_COMMAND}" "MITCAD_TESTRUN_CMAKE=${CMAKE_COMMAND}")
+  # Its time scale test configures a project of its own with this build's
+  # generator (mitcad#2683).
+  set_property(TEST tools.testrun APPEND PROPERTY ENVIRONMENT
+               "MITCAD_TESTRUN_GENERATOR=${CMAKE_GENERATOR}" "MITCAD_TESTRUN_MAKE=${CMAKE_MAKE_PROGRAM}")
   # model_render's camera, software rasterizer and PNG writer (mitcad#1486;
   # no OCCT).
   mitcad_cargo_test(core.preview mitcad-preview)
@@ -798,6 +802,9 @@ if(BUILD_TESTING)
   # both forms and every version, a newer one, meshes, layers, colours and
   # blocks, damaged and cut-short files.
   mitcad_cargo_test(core.serp mitcad-serp)
+  # The time scale of a slower machine for the tests that check their own
+  # speed (mitcad#2683; MITCAD_TEST_TIME_SCALE, set and unset).
+  mitcad_cargo_test(core.test_time mitcad-test-time)
 
   # The fixtures that build the test binaries, and the documentation tests
   # (cargo with the fixture's packages, so that it builds nothing again).

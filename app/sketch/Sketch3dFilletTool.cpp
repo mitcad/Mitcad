@@ -257,7 +257,7 @@ QString Sketch3dController::filletHint() const {
     return tr("Fillet: click a second line that meets %1.").arg(entityName(m_model, m_filletLine));
   }
   return tr("Fillet: click a corner where two lines meet, or the two lines; with a Radius typed the click rounds "
-            "it at once. Esc ends the tool.");
+            "it at once.");
 }
 
 void Sketch3dController::addFilletPreview(Sketch3dPreview& out) const {

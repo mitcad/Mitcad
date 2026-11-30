@@ -141,9 +141,10 @@ std::vector<NamedWire> face_loops(const TopoDS_Face& face,
 // beside the spine (see `normal_spine`), its point where it crosses the
 // plane square to the spine, or with `curvilinear` (mitcad#539) at the same
 // fraction of its length as the spine's point. `Frenet` (mitcad#539): the
-// spine's Frenet frame.
+// spine's Frenet frame. `ClosedCircularFrenet` also checks the surface fit
+// for a circular section on a closed spatial spline.
 struct PipeMode {
-  enum class Kind { CorrectedFrenet, Binormal, Fixed, Support, Auxiliary, Frenet };
+  enum class Kind { CorrectedFrenet, Binormal, Fixed, Support, Auxiliary, Frenet, ClosedCircularFrenet };
   Kind kind = Kind::CorrectedFrenet;
   gp_Dir binormal;
   gp_Ax2 fixed;

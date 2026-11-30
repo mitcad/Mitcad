@@ -6,24 +6,27 @@
 # `-reported` (files reported with import faults, kept apart; mitcad#1175),
 # imported with mitcad-cli import-f3d with the import trace on. Per design:
 #
-# - the items named parametric come in parametric, and only the items
-#   named as falling back fall back (the others of the file's own base
-#   features and of placing occurrences aside);
+# - the items named parametric come in parametric, and no item falls back
+#   (comes in as the file's stored bodies; the file's own base features
+#   aside, which are stored bodies in the file too): a design known to
+#   fall back is listed by its id in the lab queue of the MITCAD_F3D_CORPUS
+#   and MITCAD_F3D_BACKUP folders (or of a reported folder beside them)
+#   and skipped (lab-queue.cmake, mitcad#2739);
 # - no parametric item went through a retry on the file's exact state,
 #   and every modelling input was read, none inferred from the history
-#   (but those of the items a design names as inferred, a fourth field);
+#   (but those of the items a design names as inferred, a third field);
 # - reading the file and applying its appearances take less time than
 #   replaying its items (the appearances made a design of hundreds of face
 #   appearances 16 times slower to open: 25 s reading them and 159 s
 #   applying them against 8 s of replay);
-# - where a design gives a time limit (a fifth field, seconds in a release
+# - where a design gives a time limit (a fourth field, seconds in a release
 #   build, SLOWER times that in a debug build), the import takes no longer
 #   (mitcad#642): about ten times its usual time, so that only a large
 #   regression fails, as the recompute speed tests do;
-# - where a design gives a volume tolerance (a sixth field, relative), every
+# - where a design gives a volume tolerance (a fifth field, relative), every
 #   body stored in the file has a body in the import whose volume is within
 #   it, and every body the file hides is hidden (mitcad#1175).
-# - where a design names items in a seventh field, those items may be
+# - where a design names items in a sixth field, those items may be
 #   parametric after a retry on the file's exact state (an item whose
 #   replay deviates within the tolerance but whose operation builds only on
 #   the file's state; mitcad#1336): they must come in parametric, as any
@@ -35,9 +38,9 @@
 # way hangs on that time (30 s, half of the item's), and a debug build's
 # path pattern that takes 18 s by itself ran past it when the designs
 # started at once beside the rest of the corpus step on a busy machine.
-# The item's other routes keep their times: the items that fall back by
-# design spend each of them in full, and with all of them scaled a sweep
-# that passes over itself took 362 s instead of 95 s.
+# The item's other routes keep their times: an item that falls back spends
+# each of them in full, and with all of them scaled a sweep that passes
+# over itself took 362 s instead of 95 s.
 #
 # Skipped when none of the designs is found.
 #
@@ -55,23 +58,26 @@
 # leaves the load out, the offset's 2 s SLOWER times as long, and a
 # definition cut short at its share goes on on its worker.)
 #
+# On a slower machine SLOWER is MITCAD_TEST_TIME_SCALE times more
+# (mitcad#2683): the designs' limits and their own-start time alike.
+#
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DSLOWER=<factor>] [-DRUNNER=<mitcad_run_parallel>]
 #         -P f3d-designs.cmake
 
 cmake_minimum_required(VERSION 3.24)
 
-# <id>|<items parametric, comma separated>|<items that fall back>[|<items
-# whose inputs may be inferred>[|<time limit, seconds in a release build>[|<volume
-# tolerance of the final bodies, relative>[|<items that may be parametric after a
-# retry on the file's exact state>]]]]; an
-# item may be named by its place on the timeline, `#<index>` (in every list
+# <id>|<items parametric, comma separated>[|<items whose inputs may be
+# inferred>[|<time limit, seconds in a release build>[|<volume tolerance of
+# the final bodies, relative>[|<items that may be parametric after a retry on
+# the file's exact state>]]]] (the field of the items allowed to fall back
+# went with mitcad#2739: no item may); an item may be named by its place on the timeline, `#<index>` (in every list
 # since mitcad#719: names a user gave items stay out of this file).
 set(designs
     # A circuit board with a pole round it (150 items, 78 occurrences):
     # its fillet between the pole's chamfer and a band 0.3 mm high where
     # flats cut the pole runs over the flats: built with them filled and cut
     # out again (mitcad#311). Nothing falls back.
-    "e3c34193|Revolve1,Revolve2,Revolve3,Fillet5,Extrude8,Extrude11,Sketch12,Plane1,Fillet9,Fillet10|"
+    "e3c34193|Revolve1,Revolve2,Revolve3,Fillet5,Extrude8,Extrude11,Sketch12,Plane1,Fillet9,Fillet10"
     # An assembly of a housing, a plug screwed into it, a nut and a tool
     # (145 items, 7 components; mitcad#379): the plug's thread found its
     # angle in the plug's own bodies, not in the housing's internal thread
@@ -97,22 +103,22 @@ set(designs
     # The rounding of the thread's crest on the tetracore (item 133) is
     # parametric since the thread lies on screw surfaces and a rounding
     # walks its pieces as one face; item 143 keeps its corner with port
-    # patch 0910 (mitcad#343). Falling back: a sweep that passes over
-    # itself, and an extrusion whose profile's curve the sketch no longer
-    # has.
-    "db73863f|Thread1,Revolve4,Fillet6|Sweep1,Extrude3|Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2"
+    # patch 0910 (mitcad#343). In the lab queue (mitcad#2739): a sweep that
+    # passes over itself, and an extrusion whose profile's curve the sketch
+    # no longer has, fall back.
+    "db73863f|Thread1,Revolve4,Fillet6|Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2"
     # A grid-unit chute (27 items; mitcad#641): a base, a frame, a chute of
     # stacked rings and a catch, every size a count of grid cells. The
     # pastes and the derive keep their bodies in base features of their
     # own, the frame's slots are patterned from a paste, an align places
     # the derived slot, the rings' count is a parameter's and their pattern
-    # runs against its axis, and an extrusion starts on a face. Falling
-    # back: only the derive (item 2) of a design the file does not hold,
-    # static in the source too. Inferred: the align's motion (its geometry
+    # runs against its axis, and an extrusion starts on a face. In the lab
+    # queue (mitcad#2739): the derive (item 2) of a design the file does not
+    # hold, static in the source too, falls back. Inferred: the align's motion (its geometry
     # is not decoded), the slot's thin cut (its profile's sketch is not
     # decoded: the last sketch before it) and a cut of faces up to an
     # object (the side the history settles).
-    "b35176e6|Extrude3,Align1,CopyPasteBodies1,R-Pattern4,Combine2,Fillet7,Extrude4,Extrude5,Chamfer2,Extrude8,Sweep4,R-Pattern3,Extrude9,Extrude10,Extrude11,CopyPasteBodies2,Move5,Extrude14,Extrude15,Chamfer3|#2|Align1,Extrude4,Extrude11"
+    "b35176e6|Extrude3,Align1,CopyPasteBodies1,R-Pattern4,Combine2,Fillet7,Extrude4,Extrude5,Chamfer2,Extrude8,Sweep4,R-Pattern3,Extrude9,Extrude10,Extrude11,CopyPasteBodies2,Move5,Extrude14,Extrude15,Chamfer3|Align1,Extrude4,Extrude11"
     # A bin with a pattern of 372 ribs along a path (21 items, mitcad#642):
     # a stored body was healed from its base, the states of all the
     # pattern's copies built in a chain (4 359 s to open); the face merge of
@@ -137,7 +143,7 @@ set(designs
     # original placed on the closed outline by its ribs' centre, the copies
     # turned along it and joined to the body as the file keeps one.
     # Nothing falls back.
-    "b832916a|Extrude8,Fillet3,PathPattern3,Extrude9,Extrude10,Extrude11,Extrude12,Chamfer1,Fillet4,Extrude18,Extrude19,Fillet5,Chamfer6,R-Pattern3,Combine2,Extrude20||Extrude7,Combine2|375"
+    "b832916a|Extrude8,Fillet3,PathPattern3,Extrude9,Extrude10,Extrude11,Extrude12,Chamfer1,Fillet4,Extrude18,Extrude19,Fillet5,Chamfer6,R-Pattern3,Combine2,Extrude20|Extrude7,Combine2|375"
     # A drum of six components written by a 2026 writer (68 items,
     # mitcad#719): its parameters (class version 10) give the sizes, the
     # tapped holes' modelled threads come in on their own states and are
@@ -155,7 +161,7 @@ set(designs
     # turn with them. Nothing falls back.
     # The holes whose inputs are not all read (unknown) are named with the
     # inferred ones; the items the user named are given by their places.
-    "3282222f|Extrude1,Extrude2,Extrude3,Extrude4,Extrude5,Extrude9,Extrude10,Hole1,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,C-Pattern2,C-Pattern6,#24,#32,C-Pattern8,#38,#39,#41,#42,#43,#44,#46,#48,#49,#50,#51,#53,#54,#55,#56,#57||Plane2,Plane3,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,#24,#32,#41,#43,#49"
+    "3282222f|Extrude1,Extrude2,Extrude3,Extrude4,Extrude5,Extrude9,Extrude10,Hole1,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,C-Pattern2,C-Pattern6,#24,#32,C-Pattern8,#38,#39,#41,#42,#43,#44,#46,#48,#49,#50,#51,#53,#54,#55,#56,#57|Plane2,Plane3,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,#24,#32,#41,#43,#49"
     # A reported drill index (27 items, mitcad#1175): a blank cut and pasted
     # into its own component, which the file keeps as the blank (hidden)
     # and a copy of it, then 15 holes in the copy's flange, a boss with
@@ -167,7 +173,7 @@ set(designs
     # mitcad#1177): the sketch (#6) gives the text along its path, and the
     # emboss (#24) selects the text's 59 letters (read), with no base
     # feature after it.
-    "528e5029|#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#24,#25,#26||#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#25,#26||1e-6"
+    "528e5029|#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#24,#25,#26|#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#25,#26||1e-6"
     # A bracket of three components with its reference designs (98 items,
     # mitcad#343, mitcad#1336, mitcad#1341, mitcad#1345). The pin's foot
     # (#51) is rounded where the sides of the plate's rounded end, tangent to
@@ -209,7 +215,7 @@ set(designs
     # takes its crossing in the edge's period (port patch 1460,
     # mitcad#1395), and #92 builds on the replay's body without the retry
     # on the file's state 62.
-    "5ef2dbd5|#30,#51,#87,#89,#91,#92,#95,#97||#5,#11,#24,#30,#31,#39,#85,#86,#90"
+    "5ef2dbd5|#30,#51,#87,#89,#91,#92,#95,#97|#5,#11,#24,#30,#31,#39,#85,#86,#90"
     # A ring with fins at eight mouths (45 items). Its outer rim's rounding
     # (#35) runs over the mouths, the fins' crests touching the top (port
     # patch 1210, mitcad#1204); the inner rim's (#36) rolls on the top's far
@@ -221,7 +227,7 @@ set(designs
     # A rounding of three edges (#30) and the circular pattern after it (#31)
     # fell back until the port patches of mitcad#2038 and mitcad#2031 (1805
     # rounds corners, so most likely 1805): both are parametric now.
-    "49ccc315|#30,#31,#34,#35,#36|"
+    "49ccc315|#30,#31,#34,#35,#36"
     # A segment of a ring with a manifold and a lid on it (38 items, three
     # components placed by occurrences, mitcad#2094). Holes drill up from
     # the segment's flat face into passages along it: a hole of the
@@ -231,8 +237,10 @@ set(designs
     # pattern of a circular pattern of the dimples (#17) comes in from its
     # own start where it has the time, else on the file's state before it.
     # The dimples' drill dent is placed where the history removes material
-    # (#15, inferred). Nothing falls back.
-    "f43a378e|#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#25,#26,#27,#28,#29,#30,#31,#33,#34,#35,#36,#37||#15|||1e-4")
+    # (#15, inferred). Nothing falls back. The final bodies are within 1e-4
+    # of the stored volumes (a tolerance that stood in the field of retried
+    # items, where it checked nothing, until mitcad#2739).
+    "f43a378e|#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#25,#26,#27,#28,#29,#30,#31,#33,#34,#35,#36,#37|#15||1e-4")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)
@@ -293,6 +301,32 @@ if(NOT folders AND NOT DEFINED DESIGN)
   return()
 endif()
 
+# The designs that fall back wait in the lab queue of the folders, not
+# checked (mitcad#2739; a child of the parallel run gets a design that is
+# not queued).
+if(NOT DEFINED DESIGN)
+  include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
+  lab_queue_read(queued ${folders})
+  set(checked "")
+  set(left_out "")
+  foreach(design IN LISTS designs)
+    string(REPLACE "|" ";" fields "${design}")
+    list(GET fields 0 id)
+    list(FIND queued "${id}" at)
+    if(at GREATER -1)
+      list(APPEND left_out "${id}")
+    else()
+      list(APPEND checked "${design}")
+    endif()
+  endforeach()
+  set(designs "${checked}")
+  lab_queue_line("f3d designs" ${left_out})
+  if(NOT designs)
+    message("f3d designs: no design to check")
+    return()
+  endif()
+endif()
+
 # The designs' ids, then each file's id until all are found.
 set(wanted "")
 foreach(design IN LISTS designs)
@@ -326,6 +360,20 @@ endforeach()
 if(NOT found_ids)
   message("f3d designs: skipped (none of ${wanted} under ${folders})")
   return()
+endif()
+# A slower machine (MITCAD_TEST_TIME_SCALE, mitcad#2683): SLOWER that many
+# times more, for the designs' time limits and their own-start time alike.
+# Once, here: a design's child gets the product as its SLOWER.
+set(time_scale "$ENV{MITCAD_TEST_TIME_SCALE}")
+if(NOT DEFINED DESIGN AND NOT time_scale STREQUAL "" AND NOT time_scale STREQUAL "1")
+  if(NOT time_scale MATCHES "^([1-9][0-9]?|100)$")
+    message(FATAL_ERROR "MITCAD_TEST_TIME_SCALE must be a whole number from 1 to 100, not \"${time_scale}\"")
+  endif()
+  if(NOT DEFINED SLOWER)
+    set(SLOWER 1)
+  endif()
+  math(EXPR SLOWER "${SLOWER} * ${time_scale}")
+  message("f3d designs: time scale ${time_scale} (MITCAD_TEST_TIME_SCALE): limits and own-start time ${SLOWER} times")
 endif()
 
 file(MAKE_DIRECTORY "${WORK}")
@@ -377,29 +425,27 @@ foreach(design IN LISTS designs)
   string(REPLACE "|" ";" fields "${design}")
   list(GET fields 0 id)
   list(GET fields 1 parametric)
-  list(GET fields 2 falling)
   set(inferred "")
   set(limit "")
   set(volumes "")
   list(LENGTH fields field_count)
-  if(field_count GREATER 3)
-    list(GET fields 3 inferred)
+  if(field_count GREATER 2)
+    list(GET fields 2 inferred)
   endif()
-  if(field_count GREATER 4)
-    list(GET fields 4 limit)
+  if(field_count GREATER 3)
+    list(GET fields 3 limit)
     if(limit AND DEFINED SLOWER)
       math(EXPR limit "${limit} * ${SLOWER}")
     endif()
   endif()
-  if(field_count GREATER 5)
-    list(GET fields 5 volumes)
+  if(field_count GREATER 4)
+    list(GET fields 4 volumes)
   endif()
   set(retried "")
-  if(field_count GREATER 6)
-    list(GET fields 6 retried)
+  if(field_count GREATER 5)
+    list(GET fields 5 retried)
   endif()
   string(REPLACE "," ";" parametric "${parametric}")
-  string(REPLACE "," ";" falling "${falling}")
   string(REPLACE "," ";" inferred "${inferred}")
   string(REPLACE "," ";" retried "${retried}")
   list(FIND found_ids "${id}" at)
@@ -447,14 +493,9 @@ foreach(design IN LISTS designs)
       list(APPEND problems "${id}: ${name} ${outcome}, not parametric")
     endif()
     if(outcome STREQUAL "fallback" AND NOT type STREQUAL "BaseFeature")
-      # An item whose name is not for the list (a comma in it, or the name
-      # of another design) is named by its place on the timeline, `#<i>`.
-      list(FIND falling "#${index}" by_index)
-      if(by_index GREATER -1)
-        list(APPEND fell "#${index}")
-      else()
-        list(APPEND fell "${name}")
-      endif()
+      # Named by its place on the timeline, `#<i>`: a name a user gave the
+      # item stays out of the test's lines.
+      list(APPEND fell "#${index}")
     endif()
     list(FIND retried "${name}" may_retry)
     if(may_retry EQUAL -1)
@@ -472,8 +513,11 @@ foreach(design IN LISTS designs)
       list(APPEND problems "${id}: ${name}'s inputs ${provenance}, not read")
     endif()
   endforeach()
-  if(NOT fell STREQUAL falling)
-    list(APPEND problems "${id}: falling back: '${fell}', expected '${falling}'")
+  # Fully parametric (mitcad#2739): a design whose items fall back goes to
+  # the lab queue.
+  if(fell)
+    string(REPLACE ";" ", " shown "${fell}")
+    list(APPEND problems "${id}: items fall back (not in the lab queue): ${shown}")
   endif()
   # The final bodies against those stored in the file, and the bodies the
   # file hides (mitcad#1175).

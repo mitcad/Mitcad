@@ -2363,6 +2363,7 @@ void SketchController::setConstruction(bool on) {
     qDebug().noquote() << QStringLiteral("Construction mode %1").arg(on ? QStringLiteral("on")
                                                                          : QStringLiteral("off"));
     emit optionsChanged();
+    emit constructionModeChanged();
     m_overlay->update();
   }
 }

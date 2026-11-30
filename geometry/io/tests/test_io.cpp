@@ -107,6 +107,7 @@
 #include <gp_Dir.hxx>
 
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 // windows.h (which OCCT headers such as Message_ProgressIndicator.hxx may
 // bring in on Windows) defines near and far as empty macros, which would
@@ -1836,7 +1837,8 @@ void test_abandoned_face() {
   std::printf("Endless face stopped: %.2f s; %s\n", seconds, report.line().c_str());
   CHECK(!done);
   CHECK(state.entered);
-  CHECK(seconds < mitcad::io::kMeshAbandonSeconds + 3.0);
+  CHECK(mitcad::test_time::within(seconds, mitcad::io::kMeshAbandonSeconds + 3.0,
+                                  "stopping the endless face's meshing"));
   CHECK(report.abandoned == 1);
   CHECK(report.line().find("; abandoned 1") != std::string::npos);
   // Its worker counts in the process's abandoned faces until it ends

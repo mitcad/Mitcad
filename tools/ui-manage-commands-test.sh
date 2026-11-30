@@ -4,8 +4,9 @@
 # check-all sources: app/resources/layout/default.json app/framework/Ribbon.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document.rs core/model-api/src/lib.rs tools/cli
 # check-all sources: tools/ui-scripts/manage-commands.mitcad-ui tools/ui-scripts/manage-commands.json
+# check-all sources: app/files/MainWindowLibraries.cpp app/files/LibraryDialogs.cpp
 # The Manage tab's Recompute All, Units… and Plastic Rules (mitcad#1982)
-# through the real UI, the shared input script
+# and its Libraries group's two dialogs (mitcad#2774) through the real UI, the shared input script
 # tools/ui-scripts/manage-commands.mitcad-ui (also run by
 # tools/ui-windows-manage-commands-test.ps1 and
 # tools/ui-macos-manage-commands-test.sh) on two boxes that mitcad-cli
@@ -36,5 +37,7 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Recompute All: 2 features, no undo step' 'Recompute All from Manage › Design'
 ui_expect_log 'Units dialog opened: mm' 'Units… from Manage › Design'
 ui_expect_log 'Added plastic feature (Plastic Rule)' 'Plastic Rules from Manage › Rules'
-ui_expect_log 'TestDriver: done' 'the Manage tab runs Recompute All, Units… and Plastic Rules'
+ui_expect_log "TestDriver: dialog 'Components in This Design'" 'Components in This Design… from Manage › Libraries'
+ui_expect_log "TestDriver: dialog 'Publish to Library'" 'Publish to Library… from Manage › Libraries'
+ui_expect_log 'TestDriver: done' 'the Manage tab runs Recompute All, Units…, Plastic Rules and the library dialogs'
 ui_finish 'UI Manage commands'

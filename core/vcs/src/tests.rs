@@ -651,6 +651,62 @@ fn unrecorded_uppercase_designs_protect_referenced_store_files() {
 }
 
 #[test]
+fn hidden_backup_design_retains_project_geometry() {
+    let scratch = Scratch::new("hidden-backup-store");
+    let (repo, mut doc, part) = project(&scratch);
+    let first = repo
+        .commit(std::slice::from_ref(&part), "First", &author())
+        .unwrap()
+        .commit
+        .unwrap();
+    let folder = repo.root().join(".backup");
+    fs::create_dir(&folder).unwrap();
+    let backup = folder.join("part.mitcad");
+    fs::copy(&part, &backup).unwrap();
+
+    // These designs cannot retain geometry in the enclosing store.
+    let nested = folder.join("subproject");
+    Project::init(&nested).unwrap();
+    for folder in [
+        nested,
+        repo.root().join(".git"),
+        repo.root().join(".mitcad"),
+    ] {
+        fs::write(folder.join("ignored.mitcad"), "not a design").unwrap();
+    }
+
+    let bolt = brep_file("6 bolt");
+    doc.command(r#"{"cmd": "delete_feature", "uid": "F3"}"#)
+        .unwrap();
+    doc.save_file(&part, FileFormat::Auto).unwrap();
+    let outcome = repo
+        .commit(std::slice::from_ref(&part), "Remove bolt", &author())
+        .unwrap();
+    assert!(outcome.removed.contains(&bolt));
+    assert!(outcome.deleted.is_empty(), "{outcome:?}");
+    let mut reopened = Document::load_design(&backup, MockKernel::default()).unwrap();
+    assert!(
+        reopened.load_warnings().is_empty(),
+        "{:?}",
+        reopened.load_warnings()
+    );
+    assert_eq!(bodies(&mut reopened).len(), 3);
+
+    fs::remove_file(&backup).unwrap();
+    repo.restore(&part, &first, None, &author()).unwrap();
+    doc.save_file(&part, FileFormat::Auto).unwrap();
+    let outcome = repo
+        .commit(
+            std::slice::from_ref(&part),
+            "Remove unreferenced bolt",
+            &author(),
+        )
+        .unwrap();
+    assert!(outcome.deleted.contains(&bolt), "{outcome:?}");
+    assert!(!repo.root().join(bolt).exists());
+}
+
+#[test]
 fn changes_and_renames_between_versions() {
     let scratch = Scratch::new("changes");
     let (repo, mut doc, part) = project(&scratch);

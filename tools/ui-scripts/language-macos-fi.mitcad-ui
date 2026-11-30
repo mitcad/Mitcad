@@ -3,7 +3,7 @@
 # apply when made; this window has no OK button.
 expect-ever '^Language: fi [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Aloitus Solidi Pinta Levyosat Rakenna 3D-tulostus Laser CNC Hallinta
+expect-ribbon-labels Aloitus Solidi Pinta Levyosat Kokoonpano Rakenna 3D-tulostus Laser CNC Hallinta
 
 command tools.search
 focus-widget commandSearchInput

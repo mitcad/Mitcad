@@ -25,6 +25,7 @@ pub mod assembly;
 pub use mitcad_cfb as cfb;
 pub mod dc;
 pub mod design;
+pub mod draft;
 pub mod features;
 pub mod groups;
 pub mod mesh;

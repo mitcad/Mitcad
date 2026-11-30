@@ -122,15 +122,29 @@ private:
 // tests a row's label column and its field's minimum against the form's
 // width without that spacing, and gives the field the width less it. The
 // minimum follows the buttons shown, the font and the style as they change.
+// With a widest text set, a value the line edit holds that is wider than the
+// sample counts instead, up to that widest text (mitcad#2759, GitHub
+// mitcad/Mitcad#835: a signed limit such as -1234.56 mm beside Turn
+// Roughing's label), so the form puts such a field under its label too
+// rather than cutting its digits; a longer text (a formula) counts as the
+// widest text, and the field's text scrolls as before.
 class ReadableFieldBox : public QWidget {
 public:
   explicit ReadableFieldBox(QWidget* parent = nullptr);
 
   // The line edit, the text it shows whole and the form the box is a field
-  // of (none: no spacing). A null line edit takes the minimum off.
-  void setReadable(QLineEdit* edit, const QString& text, QFormLayout* form);
+  // of (none: no spacing). A null line edit takes the minimum off. The
+  // widest text, where given, is the widest of the line edit's own values
+  // the minimum follows (none: only the sample counts).
+  void setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest = QString());
   QLineEdit* readableEdit() const { return m_edit; }
-  // The line edit's readable width for the text (0 without a line edit or
+  // The text the readable width is measured for: the sample, or the line
+  // edit's own text where it is wider, up to the widest text.
+  QString readableText() const;
+  // The widest text as measured: each of its digits the line edit's font's
+  // widest digit (the widest text itself without a line edit).
+  QString widestText() const;
+  // The line edit's readable width for that text (0 without a line edit or
   // while it is hidden).
   int readableWidth() const;
 
@@ -139,10 +153,16 @@ public:
 
 private:
   int formSpacing() const;
+  // The line edit's text changed: the minimum again where the text it is
+  // measured for changed.
+  void followText();
 
   QPointer<QLineEdit> m_edit;
   QString m_text;
+  QString m_widest;
+  QString m_measured;
   QPointer<QFormLayout> m_form;
+  QMetaObject::Connection m_textChanged;
 };
 
 } // namespace mitcad

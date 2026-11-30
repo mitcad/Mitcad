@@ -218,6 +218,8 @@ impl Context<'_> {
                 BindingKind::Translated { .. }
                     | BindingKind::Rotated { .. }
                     | BindingKind::TurnedDirection { .. }
+                    | BindingKind::MovedOut { .. }
+                    | BindingKind::TurnedVector { .. }
             )
         });
         Some(if pattern { "the pattern" } else { "the offset" }.to_owned())

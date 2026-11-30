@@ -260,6 +260,10 @@ pub(super) struct EditAnnotationCommand {
     /// A datum label's terminator (mitcad#1296); `null`: by its pick.
     #[serde(default, deserialize_with = "present")]
     terminator: Option<Option<Terminator>>,
+    /// Hidden on the sheet, or shown again (mitcad#2620): an annotation
+    /// on a view only.
+    #[serde(default)]
+    hidden: Option<bool>,
 }
 
 impl EditAnnotationCommand {
@@ -267,6 +271,31 @@ impl EditAnnotationCommand {
     /// `pattern`.
     fn has_pen(&self) -> bool {
         self.pen.is_some() || self.width.is_some() || self.pattern.is_some()
+    }
+
+    /// Whether it hides or shows the annotation and changes nothing else
+    /// (mitcad#2620).
+    fn only_hidden(&self) -> bool {
+        self.hidden.is_some()
+            && self.shift.is_none()
+            && self.slide.is_none()
+            && self.at.is_none()
+            && self.picks.is_none()
+            && self.along.is_none()
+            && self.format.is_none()
+            && self.tolerance.is_none()
+            && self.text.is_none()
+            && self.letter.is_none()
+            && self.frame.is_none()
+            && self.finish.is_none()
+            && self.weld.is_none()
+            && self.line_offset.is_none()
+            && self.text_offset.is_none()
+            && self.height.is_none()
+            && self.table.is_none()
+            && self.points.is_none()
+            && !self.has_pen()
+            && self.terminator.is_none()
     }
 }
 
@@ -1752,6 +1781,20 @@ fn inside_outline(q: P2, outline: &[Vec<P2>]) -> bool {
 }
 
 /// Its name in undo steps: a dimension, a centre mark, a note, ….
+/// The `drawing` query's entry of an annotation that is not drawn
+/// (mitcad#2620): hidden itself (`hidden`), or on a hidden view. Not laid
+/// out, so without a box: the sheet neither draws nor picks it, and it is
+/// selected from the Drawings card's rows.
+fn hidden_entry(annotation: &ViewAnnotation, view: u32) -> Value {
+    let mut entry = serde_json::to_value(annotation).unwrap_or(Value::Null);
+    entry["view"] = json!(view);
+    entry["broken"] = json!(false);
+    entry["hidden"] = json!(annotation.hidden);
+    entry["shown"] = json!(false);
+    entry["box"] = Value::Null;
+    entry
+}
+
 fn noun(kind: AnnotationType) -> &'static str {
     match kind {
         AnnotationType::CenterMark => "center mark",
@@ -2651,11 +2694,35 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         let id = c.annotation;
         // A line, an arc or a text drawn outside the model (mitcad#729).
         if let Some((si, view)) = old.find_sketch(id) {
+            if c.hidden.is_some() {
+                return Err(ApiError(
+                    "only an annotation on a view is hidden or shown again".to_owned(),
+                ));
+            }
             return self.edit_sketch_item(old, &c, si, view);
         }
         let (si, view_id) = old
             .find_annotation(id)
             .ok_or_else(|| ApiError(format!("{} has no annotation {id}", old.name)))?;
+        // Hidden or shown again, nothing else (mitcad#2620): its view is
+        // not worked out, so that one that cannot be drawn hides too.
+        if let (Some(hidden), Some(view_id)) = (c.hidden, view_id)
+            && c.only_hidden()
+        {
+            let mut changed = old.clone();
+            let annotation = changed.sheets[si]
+                .views
+                .iter_mut()
+                .filter(|v| v.id == view_id)
+                .flat_map(|v| v.annotations.iter_mut())
+                .find(|a| a.id == id)
+                .expect("found above");
+            annotation.hidden = hidden;
+            let verb = if hidden { "Hide" } else { "Show" };
+            let label = format!("{verb} {} {id} of {}", noun(annotation.kind), old.name);
+            self.set_drawing(old.uid, label, changed)?;
+            return Ok(json!({"drawing": old.uid, "annotation": id}));
+        }
         if c.points.is_some() || c.has_pen() {
             return Err(ApiError(format!(
                 "annotation {id} is drawn from its picks: it has no points or pen"
@@ -2673,7 +2740,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.weld.is_none()
             && c.height.is_none()
             && c.table.is_none()
-            && c.terminator.is_none();
+            && c.terminator.is_none()
+            && c.hidden.is_none();
         let Some(view_id) = view_id else {
             // A text note.
             let note = changed.sheets[si]
@@ -2694,6 +2762,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 || c.table.is_some()
                 || c.slide.is_some()
                 || c.terminator.is_some()
+                || c.hidden.is_some()
             {
                 return Err(ApiError(
                     "a text note has a text, a place and a height only".to_owned(),
@@ -2745,6 +2814,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             .find(|a| a.id == id)
             .expect("found above");
         let kind = annotation.kind;
+        // Hidden or shown again with other changes (mitcad#2620).
+        if let Some(hidden) = c.hidden {
+            annotation.hidden = hidden;
+        }
         if let Some(inputs) = &c.picks {
             let (picks, clicked) = self.picks_of(&view, inputs, kind.wants())?;
             annotation.picks = picks;
@@ -2962,7 +3035,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             return Err(ApiError(format!("{} has no sheet {si}", drawing.name)));
         }
         let evaluated = self.evaluate_views(drawing, si);
-        // The view given, else the smallest drawn one there.
+        // The view given, else the smallest drawn one there; a hidden view
+        // is not drawn (mitcad#2620).
         let id = match query.view {
             Some(id) => Some(id),
             None => {
@@ -2970,6 +3044,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 drawing.sheets[si]
                     .views
                     .iter()
+                    .filter(|v| !v.hidden)
                     .filter_map(|v| {
                         let i = *evaluated.index_of.get(&v.id)?;
                         let b = evaluated.views[i].sheet_box();
@@ -3220,7 +3295,14 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         // The holes' threads, once, when a hole table asks.
         let mut threads: Option<Vec<super::drawing::ThreadOf>> = None;
         for view in &sheet.views {
-            let drawn = self.view_at(drawing, si, evaluated, view.id);
+            // A hidden view (mitcad#2620) draws nothing of its own: no
+            // centre marks, retrieved dimensions or model items, and its
+            // annotations are listed without being laid out.
+            let drawn = if view.hidden {
+                Err(String::new())
+            } else {
+                self.view_at(drawing, si, evaluated, view.id)
+            };
             // Where the broken ones are listed: beside the view's box, or
             // its place.
             let mut broken_at = match &drawn {
@@ -3304,10 +3386,18 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 }
             }
             for annotation in &view.annotations {
+                // Hidden, or on a hidden view (mitcad#2620): listed, not
+                // drawn.
+                if annotation.hidden || view.hidden {
+                    out.entries.push(hidden_entry(annotation, view.id));
+                    continue;
+                }
                 // The entry keeps the note's text as written, its
                 // references (mitcad#2483) for its editor.
                 let mut entry = serde_json::to_value(annotation).unwrap_or(Value::Null);
                 entry["view"] = json!(view.id);
+                entry["hidden"] = json!(false);
+                entry["shown"] = json!(true);
                 // A leader note is drawn with its parameters' values.
                 let mut missing: Vec<String> = Vec::new();
                 let filled;
@@ -3490,6 +3580,13 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 let laid = annotate::lay_out_sketch(&shown, &map, defaults.text(None));
                 let mut entry = sketch_entry(item, Some(view.id), &laid);
                 entry["label"] = json!(shown.label());
+                // In a hidden view (mitcad#2620): listed, not drawn.
+                if view.hidden {
+                    entry["box"] = Value::Null;
+                    entry["shown"] = json!(false);
+                    out.entries.push(entry);
+                    continue;
+                }
                 note_missing_parameters(
                     &mut entry,
                     item.id(),

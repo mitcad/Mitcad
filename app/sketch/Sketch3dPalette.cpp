@@ -2,7 +2,9 @@
 #include "Sketch3dPalette.hpp"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
+#include <optional>
 #include <utility>
 
 #include <QAction>
@@ -26,6 +28,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QVariant>
 #include <QtLogging>
 
 #include "../framework/ChromeStyle.hpp"
@@ -50,6 +53,10 @@ constexpr int kEditColumns = 2;
 // The property that gives a list row's words the id of what they name
 // (mitcad#1652: the pointer over them paints it).
 constexpr const char kRowProperty[] = "sketch3dRow";
+
+// The property that gives an axis button its relation (mitcad#2662: the
+// pointer over it draws its guide in the view).
+constexpr const char kAxisProperty[] = "sketch3dAxis";
 
 QToolButton* choiceButton(const QString& text, const QString& tip) {
   auto* button = new QToolButton;
@@ -116,7 +123,8 @@ Sketch3dPalette::Sketch3dPalette(Sketch3dController& controller, CommandRegistry
   m_tools->setForegroundRole(QPalette::PlaceholderText);
   m_tools->setText(tr("Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet "
                       "rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension "
-                      "apply to the selection, and the relations and dimensions above (Parallel, Perpendicular, "
+                      "apply to the selection, Align lines along sets lines along X, Y or Z of the sketch's or "
+                      "the design's axes, and the relations and dimensions above (Parallel, Perpendicular, "
                       "Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do "
                       "not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it."));
   // Finish Sketch and Cancel Sketch, as the 2D palette has them
@@ -529,10 +537,16 @@ void Sketch3dPalette::refreshTool() {
   }
   if (!active) {
     m_toolShown = false;
+    m_toolHint->clear(); // the next tool's hint is logged again
     return;
   }
   m_toolTitle->setText(QStringLiteral("<b>%1</b>").arg(m_c.toolName().toHtmlEscaped()));
-  m_toolHint->setText(m_c.toolHint());
+  // The hint, with how Esc steps back and leaves the tool (mitcad#2721);
+  // logged as it changes, for UI tests.
+  if (const QString hint = m_c.toolHint(); hint != m_toolHint->text()) {
+    m_toolHint->setText(hint);
+    qDebug().noquote() << QStringLiteral("3D Sketch Palette hint: %1").arg(hint);
+  }
   const Placement& placement = m_c.placement();
   const auto check = [this](const QString& name, bool on) {
     if (QToolButton* button = m_controls.value(name)) {
@@ -701,6 +715,31 @@ void Sketch3dPalette::logToolLayout() {
 }
 
 bool Sketch3dPalette::eventFilter(QObject* watched, QEvent* event) {
+  // An axis button under the pointer (mitcad#2662): the view draws the
+  // direction it would align the selected lines along.
+  if (const QVariant axis = watched->property(kAxisProperty); axis.isValid()) {
+    const auto relation = static_cast<Relation3>(axis.toInt());
+    switch (event->type()) {
+    case QEvent::Enter:
+    case QEvent::HoverEnter:
+    case QEvent::MouseMove:
+    case QEvent::HoverMove:
+      if (m_c.axisGuide() != relation) {
+        m_c.setAxisGuide(relation);
+      }
+      break;
+    case QEvent::Leave:
+    case QEvent::HoverLeave:
+    case QEvent::Hide:
+      if (m_c.axisGuide() == relation) {
+        m_c.setAxisGuide(std::nullopt);
+      }
+      break;
+    default:
+      break;
+    }
+    return QWidget::eventFilter(watched, event);
+  }
   // A list row's words under the pointer (mitcad#1652): the view paints
   // what the row names and its source until the pointer leaves them.
   const QString row = watched->property(kRowProperty).toString();
@@ -1000,6 +1039,9 @@ void Sketch3dPalette::buildEdit() {
   QGridLayout* relations = grid(tr("Relations"));
   int index = 0;
   for (const Relation3 relation : allRelations()) {
+    if (isAxisRelation(relation)) {
+      continue; // in the rows of their frame above (mitcad#2662)
+    }
     QToolButton* made = button(relationKey(relation), relationName(relation), QString());
     connect(made, &QToolButton::clicked, this, [this, relation] { m_c.applyRelation(relation); });
     place(relations, made, index++);
@@ -1016,6 +1058,43 @@ void Sketch3dPalette::buildEdit() {
     connect(made, &QToolButton::clicked, this, [this, dimension] { m_c.applyDimension(dimension); });
     place(dimensions, made, index++);
   }
+
+  // Axis alignment (mitcad#2662: the SKETCH tab's Horizontal/Vertical is a
+  // 2D sketch's): the selected lines (and arcs' and circles' free normals)
+  // along X, Y or Z of the sketch's own frame, or of the design's where the
+  // sketch plane is tilted or turned. Last in the editing, right above the
+  // description of what is selected, which a new selection scrolls into
+  // the card's sight: at the top of a long card a line's selection
+  // scrolled it out of sight. Each row names its frame; the pointer over a
+  // button draws its direction through the selected lines in the view.
+  column->addWidget(new QLabel(tr("Align lines along")));
+  const auto axisRow = [this, column, &button](const QString& name, const std::array<Relation3, 3>& frameAxes,
+                                               QLabel** caption) {
+    auto* line = new QWidget;
+    line->setObjectName(QStringLiteral("sketch3dEdit ") + name);
+    auto* row = new QHBoxLayout(line);
+    row->setContentsMargins(0, 0, 0, 0);
+    *caption = new QLabel;
+    row->addWidget(*caption);
+    for (const Relation3 relation : frameAxes) {
+      const int axis = relationAxis(relation);
+      QToolButton* made = button(relationKey(relation), QString(QChar(QLatin1Char("XYZ"[axis]))), QString());
+      made->setProperty(kAxisProperty, static_cast<int>(relation));
+      made->setAttribute(Qt::WA_Hover);
+      made->setMouseTracking(true);
+      made->installEventFilter(this);
+      connect(made, &QToolButton::clicked, this, [this, relation] { m_c.applyRelation(relation); });
+      row->addWidget(made);
+    }
+    row->addStretch(1);
+    column->addWidget(line);
+    return line;
+  };
+  axisRow(QStringLiteral("sketch axes"), {Relation3::AlignX, Relation3::AlignY, Relation3::AlignZ},
+          &m_sketchAxesCaption);
+  m_designAxesRow = axisRow(QStringLiteral("design axes"), {Relation3::DesignX, Relation3::DesignY, Relation3::DesignZ},
+                            &m_designAxesCaption);
+  m_designAxesCaption->setText(tr("Design axes"));
   m_editBox->hide();
 
   // Every relation and dimension, and every linked reference.
@@ -1077,8 +1156,18 @@ void Sketch3dPalette::refreshEdit() {
   // selection takes none.
   for (const Relation3 relation : allRelations()) {
     const EditCommand edit = m_c.relationFor(relation);
-    set(m_editControls.value(relationKey(relation)), edit.valid(),
-        edit.valid() ? tr("%1: adds it to the selection").arg(relationName(relation)) : edit.problem);
+    const QString added = isAxisRelation(relation)
+                              ? tr("%1: the selection along %2").arg(relationName(relation), axisFrameWords(relation))
+                              : tr("%1: adds it to the selection").arg(relationName(relation));
+    set(m_editControls.value(relationKey(relation)), edit.valid(), edit.valid() ? added : edit.problem);
+  }
+  // The design's axes have a row of their own only where they are not
+  // the sketch's (mitcad#2662); else the sketch's row says it is both.
+  const bool designDiffers = m_c.model().designAxesDiffer();
+  m_designAxesRow->setVisible(designDiffers);
+  const QString sketchCaption = designDiffers ? tr("Sketch axes") : tr("Sketch and design axes");
+  if (m_sketchAxesCaption->text() != sketchCaption) {
+    m_sketchAxesCaption->setText(sketchCaption);
   }
   for (const Dimension3 dimension : allDimensions()) {
     const EditCommand edit = m_c.dimensionFor(dimension);
@@ -1551,6 +1640,10 @@ void Sketch3dPalette::logEditLayout() {
       lines << QStringLiteral("3D sketch %1 %2").arg(it.key(), place(it.value()));
     }
   }
+  // The axis rows and the frame each names (mitcad#2662).
+  lines << QStringLiteral("3D sketch axis rows: %1%2")
+               .arg(m_sketchAxesCaption->text(),
+                    m_designAxesRow->isVisible() ? QStringLiteral("; ") + m_designAxesCaption->text() : QString());
   // The selection's description (mitcad#1592).
   if (m_selection->isVisible()) {
     lines << QStringLiteral("3D sketch selection description %1").arg(place(m_selection));

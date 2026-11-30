@@ -722,7 +722,8 @@ mitcad#539), so that the corpus test shows which kind grows:
 The readable report adds the group to each fallback's line and the counts
 (`fallbacks by group: 1 missing in MitCad, 4 without a parametric
 counterpart, 0 other`); `freecad.corpus` prints them per file and in
-total.
+total. A file with any of them fails the corpus test unless it is in the
+corpus folder's lab queue (mitcad#2739, below).
 
 Translated, but measured off FreeCAD's stored shapes (mitcad#59; the
 check's limit is 1e-6, the reference models `pd_helix_more`,
@@ -949,17 +950,25 @@ Documents are kept outside the repository (`MITCAD_FCSTD_CORPUS`).
 The ctest `freecad.corpus` (`tools/cli/CMakeLists.txt`) imports every
 document and compares those with a dump; for models with a variant it
 changes a parameter in MitCad (`import-fcstd --set`) and compares with the
-variant FreeCAD recomputed after the same change. A file whose history
-fell back gets its fallbacks by group on its line (`fallbacks: 1 missing,
-4 no counterpart, 0 other`), and the last line has the totals. Each document is checked
+variant FreeCAD recomputed after the same change. Every document must
+come in fully parametric (mitcad#2739): no object and no feature of its
+history may fall back to FreeCAD's stored shape, nor in the changed
+import. A file whose history fell back fails, with its fallbacks by group
+on its line (`fallbacks: 1 missing, 4 no counterpart, 0 other`); the last
+line has the totals. The documents known to fall back are listed in the
+corpus folder's `lab-queue.txt` and skipped, with one line on them; a
+document leaves the queue when the import lab gets it fully parametric,
+with its narrow test
+([development.md](../../../docs/development.md#the-lab-queue-files-that-fall-back)). Each document is checked
 in a child process of its own, several at once (`mitcad_run_parallel`;
 `MITCAD_CORPUS_JOBS`, `MITCAD_CORPUS_MEMORY`, `MITCAD_CORPUS_TIMEOUT` as
 for the `.f3d` corpus; `MITCAD_CORPUS_JOBS=1` checks them one after
 another), and the lines come in the documents' order. The ctest
 `freecad.corpus_designs` (`tools/cli/fcstd-designs.cmake`, mitcad#997)
 checks single documents found by their content ids under those folders
-and the folders beside them (reported documents): no fallback (or as many
-as a document's entry allows, each with its reason, mitcad#1557), and the
+and the folders beside them (reported documents): no fallback (a document
+that falls back is in the lab queue by its content id; the count an entry
+could allow, mitcad#1557, went with mitcad#2739), and the
 Body's volume within the bounds it gives (FreeCAD's within 1e-6
 relative). A full run for
 numbers before and after a change:

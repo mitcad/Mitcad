@@ -5,7 +5,8 @@
 //! once, and the report names the bodies kept and replaced. The other base
 //! features that bring the bodies to a state keep them alike (mitcad#285).
 
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use mitcad_model::FilletSize;
 
@@ -272,6 +273,98 @@ fn the_application_asks_once_and_the_answer_holds() {
     assert_eq!(report.items[3].outcome, Outcome::Parametric);
     assert!(asked.lock().unwrap().is_empty());
     assert_eq!(report.retry_question, None);
+}
+
+/// Uses the same one-answer mailbox as the import worker and records every question.
+struct MonitoredQuestion {
+    monitor: Arc<RecomputeMonitor>,
+    questions: mpsc::Sender<String>,
+}
+
+impl AskUser for MonitoredQuestion {
+    fn ask(&self, question: &str) {
+        self.monitor.ask(question);
+        self.questions.send(question.to_owned()).unwrap();
+    }
+
+    fn answer(&self) -> Option<String> {
+        self.monitor.take_answer()
+    }
+}
+
+fn monitored_choice() -> (RetryChoice, Arc<RecomputeMonitor>, mpsc::Receiver<String>) {
+    let monitor = Arc::new(RecomputeMonitor::new());
+    let (questions, asked) = mpsc::channel();
+    let choice = RetryChoice::ask(Box::new(MonitoredQuestion {
+        monitor: Arc::clone(&monitor),
+        questions,
+    }));
+    (choice, monitor, asked)
+}
+
+#[test]
+fn concurrent_retries_share_one_answer_and_report_the_first_item() {
+    const TIMEOUT: Duration = Duration::from_secs(5);
+    let (choice, monitor, asked) = monitored_choice();
+    let choice = Arc::new(choice);
+    let answers = std::thread::scope(|scope| {
+        let (entered, waiting) = mpsc::channel();
+        let start_retry = |item: &'static str, question: &'static str| {
+            let choice = Arc::clone(&choice);
+            let mut entered = Some(entered.clone());
+            scope.spawn(move || {
+                let deadline = Instant::now() + TIMEOUT;
+                choice.decide(item, question, || {
+                    if let Some(entered) = entered.take() {
+                        entered.send(()).unwrap();
+                    }
+                    Instant::now() < deadline
+                })
+            })
+        };
+
+        // Both linked imports reach the pending decision before the user answers.
+        let first = start_retry("FirstFillet", "First linked import question");
+        waiting
+            .recv_timeout(TIMEOUT)
+            .expect("first retry is waiting");
+        let second = start_retry("SecondFillet", "Second linked import question");
+        waiting
+            .recv_timeout(TIMEOUT)
+            .expect("second retry is waiting");
+        monitor.answer("replace");
+
+        (first.join().unwrap(), second.join().unwrap())
+    });
+
+    assert_eq!(answers, (RetryBodies::Replace, RetryBodies::Replace));
+    let questions: Vec<_> = asked.try_iter().collect();
+    assert_eq!(questions, ["First linked import question"]);
+    let report = choice.asked().expect("the answer is reported");
+    assert_eq!(report.item, "FirstFillet");
+    assert_eq!(report.answer, RetryBodies::Replace);
+}
+
+#[test]
+fn an_abandoned_retry_leaves_the_same_question_for_a_later_retry() {
+    let (choice, monitor, asked) = monitored_choice();
+    assert_eq!(
+        choice.decide("FirstFillet", "First linked import question", || false),
+        RetryBodies::Keep
+    );
+    assert_eq!(choice.chosen(), None);
+
+    // The answer arrives after the first retry gave up and before the next.
+    monitor.answer("replace");
+    assert_eq!(
+        choice.decide("SecondFillet", "Second linked import question", || false),
+        RetryBodies::Replace
+    );
+    let questions: Vec<_> = asked.try_iter().collect();
+    assert_eq!(questions, ["First linked import question"]);
+    let report = choice.asked().expect("the answer is reported");
+    assert_eq!(report.item, "FirstFillet");
+    assert_eq!(report.answer, RetryBodies::Replace);
 }
 
 /// Extrude1 of the smaller rectangle on a kernel whose extrusions come out

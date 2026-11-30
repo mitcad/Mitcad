@@ -808,6 +808,18 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "welds",
         "Lists the design's welds with their kind, parts, size, side and process, their joint edges and welds, and their total length, filler volume and mass, with the totals of the welds that are built.",
     ),
+    (
+        "cam_setup_work",
+        "Gives the work zero, axes and stock a new or edited CAM setup would have with the fields given, or why those fields would be refused, without changing the design.",
+    ),
+    (
+        "cam_points_path",
+        "Gives the contour a lathe setup's points profile rows make, in work coordinates, or why the rows cannot make one, without changing the design.",
+    ),
+    (
+        "cam_auto_bottom",
+        "Gives the depth a milling contour or drilling operation cuts to with its Bottom left empty, and where that depth comes from, before the operation is added or changed.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

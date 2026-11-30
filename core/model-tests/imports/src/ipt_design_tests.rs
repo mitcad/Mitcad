@@ -453,10 +453,19 @@ fn sketches_and_work_planes_come_in_with_the_files_light_bulbs() {
                     sketch_bulbs_unknown: 0,
                     construction_bulbs: 2,
                     construction_bulbs_unknown: 0,
+                    hidden_by_file: 2 + usize::from(!used_shown),
+                    hidden_by_default: 0,
                     bulbs_set: 2 + usize::from(used_shown),
                     copied: 0,
                     copies_differ: 0,
                     carrier_planes: 0,
+                    // Sketch2, Work Plane2 and the used Sketch1 where the
+                    // file shows it.
+                    sketches_shown: 1 + usize::from(used_shown),
+                    sketches_shown_in_file: 1 + usize::from(used_shown),
+                    construction_shown: 1,
+                    construction_shown_in_file: 1,
+                    differ_from_file: 0,
                 }
             );
             assert!(

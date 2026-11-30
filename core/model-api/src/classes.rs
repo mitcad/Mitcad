@@ -868,6 +868,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_operations", Model),
     ("cam_toolpaths", Model),
     ("cam_post", Model),
+    ("cam_points_path", Model),
     ("cam_machines", Model),
     ("cam_dialects", Model),
     ("cam_library", FileIo),
@@ -968,6 +969,11 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("midsurface_patches", Model),
     // The design's welds (mitcad#2644).
     ("welds", Model),
+    // The work a CAM setup would have with the setup panel's fields
+    // (mitcad#2762).
+    ("cam_setup_work", Model),
+    // A CAM operation's Auto Bottom before it is kept (mitcad#2792).
+    ("cam_auto_bottom", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

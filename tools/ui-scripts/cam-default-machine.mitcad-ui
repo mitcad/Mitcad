@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: MIT
+# The default machine for new setups (mitcad#2805, app/COMMANDS.md
+# "Machines and Tools…"), the first input script of
+# tools/ui-cam-default-machine-test.sh, on
+# tools/ui-scripts/cam-default-machine.json (a router first, a lathe with a
+# turning tool, Setup 1 on the router; your library empty, no default):
+#
+#   1. Without a default New Setup chooses the design's first machine.
+#   2. Default for new setups ticked on the lathe: saved to your library,
+#      the box ticked for the lathe only.
+#   3. New Setup chooses the lathe (the design's copy) over the router
+#      first in the design, and adds nothing; editing Setup 1 keeps its
+#      router and adds nothing.
+#   4. A new, empty design: New Setup copies the lathe in with its tool
+#      and chooses it; Undo takes the copy out; New Setup copies it again,
+#      and a second New Setup reuses that copy.
+#   5. A machine of the design by the same id (a new lathe made in
+#      Machines and Tools…) stays: the copy comes in as lathe-2.
+#   6. Cleared: New Setup chooses the first machine again; ticked again on
+#      lathe-2, for the second script (the default gone from the library).
+wait-idle
+command view.fit
+wait-idle
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. No default: the design's first machine.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine router$'
+expect-no-log '^CAM default machine'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 2. Default for new setups on the lathe.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 2 machine\(s\): router 0 tool\(s\), lathe 1 tool\(s\)$'
+expect-widget-property camDefaultMachine checked false
+focus-widget camMachineList
+key Down
+expect-widget-property camDefaultMachine checked false
+focus-widget camDefaultMachine
+key space
+wait-log '^CAM default machine: lathe in your library, version 1$'
+expect-widget-property camDefaultMachine checked true
+focus-widget camMachineList
+key Up
+expect-widget-property camDefaultMachine checked false
+key Down
+expect-widget-property camDefaultMachine checked true
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+# 3. The design's copy chosen over its first machine, nothing added; an
+# edit keeps the setup's own machine.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine lathe$'
+expect-no-log '^CAM default machine added'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^CAM setup panel: editing on machine router$'
+expect-no-log '^CAM default machine added'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 4. A new, empty design: the lathe copied in with its tool, undoable.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+workspace MAKE
+wait-idle
+
+mark
+command make.cam_setup
+wait-log '^CAM default machine added: lathe from your library as lathe$'
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine lathe$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 1 machine\(s\): lathe 1 tool\(s\)$'
+expect-widget-property camDefaultMachine checked true
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+mark
+command edit.undo
+wait-log '^Undo: Set CAM Machine$'
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 0 machine\(s\)$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+mark
+command make.cam_setup
+wait-log '^CAM default machine added: lathe from your library as lathe$'
+wait-log '^CAM setup panel: machine lathe$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# The second New Setup reuses the copy.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine lathe$'
+expect-no-log '^CAM default machine added'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 5. A machine of the design by that id stays: a new lathe made in
+# Machines and Tools… once the copy is undone, then New Setup.
+mark
+command edit.undo
+wait-log '^Undo: Set CAM Machine$'
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 0 machine\(s\)$'
+button '.*' camNewMachine
+focus-dialog '^New Machine$'
+qt-choice camNewMachineKind 'Lathe'
+button '^OK$'
+wait-log '^CAM machine set: lathe \(new\)$'
+focus-dialog '^Edit Machine$'
+key Escape
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 1 machine\(s\): lathe 0 tool\(s\)$'
+expect-widget-property camDefaultMachine checked false
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+mark
+command make.cam_setup
+wait-log '^CAM default machine added: lathe from your library as lathe-2$'
+wait-log '^CAM setup panel: machine lathe-2$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machines dialog: 2 machine\(s\): lathe 0 tool\(s\), lathe-2 1 tool\(s\)$'
+expect-widget-property camDefaultMachine checked false
+focus-widget camMachineList
+key Down
+expect-widget-property camDefaultMachine checked true
+
+# 6. Cleared: the first machine again, nothing added.
+mark
+focus-widget camDefaultMachine
+key space
+wait-log '^CAM default machine: none$'
+expect-widget-property camDefaultMachine checked false
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine lathe$'
+expect-no-log '^CAM default machine added'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# Ticked again on lathe-2: saved as the library's lathe, its next version.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+focus-widget camMachineList
+key Down
+expect-widget-property camDefaultMachine checked false
+focus-widget camDefaultMachine
+key space
+wait-log '^CAM default machine: lathe in your library, version 2$'
+expect-widget-property camDefaultMachine checked true
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+expect-never 'TestDriver: FAIL|CAM machines: .* refused|CAM default machine not added|CAM setup refused'

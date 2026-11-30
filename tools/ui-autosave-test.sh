@@ -323,6 +323,30 @@ ui_focus_main
 ui_expect_new "Save conflict: cancelled" "cancelled"
 [ "$(sha256sum "$FILE")" = "$changed" ] || ui_fail "the file was written"
 echo "ok   the file is as the other program left it"
+
+# A compare failure must also require confirmation. If the test process
+# can read through mode 000, use an unreadable-as-a-file directory instead.
+mode=$(stat -c %a "$FILE") || ui_fail "could not inspect the original file mode"
+chmod 000 "$FILE" || ui_fail "could not make the original file unreadable"
+unreadable_directory=0
+if [ -r "$FILE" ]; then
+  mv "$FILE" "$FILE.before-compare" && mkdir "$FILE" || ui_fail "could not set up a failed comparison"
+  unreadable_directory=1
+fi
+ui_mark
+ui_step "save with the original unreadable (Ctrl+S)" ui_key ctrl+s
+focus_dialog '^MitCad$'
+ui_expect_new "Save conflict: $FILE could not be compared" "Save tells that it could not compare"
+ui_step "cancel (Esc)" ui_key Escape
+ui_focus_main
+ui_expect_new "Save conflict: cancelled" "cancelled the unreadable original's save"
+if [ "$unreadable_directory" = 1 ]; then
+  rmdir "$FILE" && mv "$FILE.before-compare" "$FILE" || ui_fail "the unreadable path was changed"
+fi
+chmod "$mode" "$FILE" || ui_fail "could not restore the original file mode"
+[ "$(sha256sum "$FILE")" = "$changed" ] || ui_fail "the unreadable file was written"
+echo "ok   the unreadable file was preserved"
+
 ui_mark
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 focus_dialog '^MitCad$'

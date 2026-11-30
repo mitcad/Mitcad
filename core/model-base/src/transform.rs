@@ -160,28 +160,102 @@ impl Transform {
 }
 
 /// Names the faces of a copy made by a pattern, mirror or copying move:
-/// every face name `n` becomes `<feature>:inst<index>(n)`. Instance 0 is
-/// the original.
+/// every face name `n` becomes `<feature>:inst<index>(n)`, or
+/// `<feature>:copy<cell>(n)` for a copy named by its cell in a grid
+/// ([`Cell`], mitcad#2694). Instance 0 is the original.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Instance {
     pub feature: FeatureUid,
     pub index: u32,
+    /// Where the copy lies in a grid of copies, for a pattern that names
+    /// its copies by their cells: the names then stay when the grid's
+    /// counts change. None: the copy is named by its element number.
+    pub cell: Option<Cell>,
 }
 
 impl Instance {
+    /// The copy numbered `index` made by `feature`, named by its number.
+    pub const fn new(feature: FeatureUid, index: u32) -> Self {
+        Self {
+            feature,
+            index,
+            cell: None,
+        }
+    }
+
+    /// The role of the copy's faces: `inst2`, or `copy2.1` by its cell.
+    pub fn role(&self) -> String {
+        match &self.cell {
+            Some(cell) => cell.role(),
+            None => format!("inst{}", self.index),
+        }
+    }
+
     /// `F9:inst2`, the part before the original name.
     pub fn prefix(&self) -> String {
-        format!("{}:inst{}", self.feature, self.index)
+        format!("{}:{}", self.feature, self.role())
     }
 
     /// The name of the copy of a face.
     pub fn face(&self, original: FaceName) -> FaceName {
         FaceName::new(
             self.feature,
-            &format!("inst{}", self.index),
+            &self.role(),
             Some(RoleKey::Face(Box::new(original))),
         )
     }
+}
+
+/// A copy's place in a grid of copies (mitcad#2694): its steps from the
+/// original along a pattern's first, second and third direction (a
+/// circular pattern's first and second axis), negative before the
+/// original. Its faces are named `copy<i>.<j>` (`copy<i>.<j>.<k>` when the
+/// third is not 0; a negative step `n<steps>`, as in `copyn1.2`), so that
+/// a reference to a face of copy (2, 1) finds that copy whatever the
+/// grid's counts are. The copies of the first row on the original's side
+/// (j = k = 0, i ≥ 0) keep the name `inst<i>`: their element number is
+/// their step, which no count changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Cell(pub [i32; 3]);
+
+impl Cell {
+    /// `copy2.1`, `copy2.1.3`, `copyn1.0`.
+    pub fn role(&self) -> String {
+        let steps = if self.0[2] != 0 { 3 } else { 2 };
+        let parts: Vec<String> = self.0[..steps]
+            .iter()
+            .map(|step| {
+                if *step < 0 {
+                    format!("n{}", step.unsigned_abs())
+                } else {
+                    step.to_string()
+                }
+            })
+            .collect();
+        format!("copy{}", parts.join("."))
+    }
+
+    /// The cell of a copy at these steps; None for a copy of the first row
+    /// on the original's side, which keeps its element number's name.
+    pub fn of(steps: [i32; 3]) -> Option<Self> {
+        (steps[1] != 0 || steps[2] != 0 || steps[0] < 0).then_some(Self(steps))
+    }
+}
+
+/// Whether a face role names a pattern's, mirror's or move's copy:
+/// `inst<k>` or `copy<cell>` ([`Instance::role`]).
+pub fn is_copy_role(role: &str) -> bool {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    if let Some(index) = role.strip_prefix("inst") {
+        return digits(index);
+    }
+    role.strip_prefix("copy").is_some_and(|cell| {
+        let steps: Vec<&str> = cell.split('.').collect();
+        (2..=3).contains(&steps.len())
+            && steps
+                .iter()
+                .all(|step| digits(step.strip_prefix('n').unwrap_or(step)))
+    })
 }
 
 /// A primitive solid on `frame`: the box's first corner, the base centre
@@ -333,15 +407,40 @@ mod tests {
     #[test]
     fn instances_wrap_face_names() {
         let original: FaceName = "F2:side(c1[c4,c2])".parse().unwrap();
-        let instance = Instance {
-            feature: FeatureUid(9),
-            index: 2,
-        };
-        let name = instance.face(original);
+        let instance = Instance::new(FeatureUid(9), 2);
+        let name = instance.face(original.clone());
         assert_eq!(name.to_string(), "F9:inst2(F2:side(c1[c4,c2]))");
         assert_eq!(instance.prefix(), "F9:inst2");
         let split: FaceName = "F9:inst1(F2:end(r{c5})#1)".parse().unwrap();
         assert_eq!(split.to_string(), "F9:inst1(F2:end(r{c5})#1)");
         assert!(split.features().contains(&FeatureUid(2)));
+
+        // Copies of a grid by their cells (mitcad#2694).
+        let cell = Instance {
+            cell: Cell::of([2, 1, 0]),
+            ..Instance::new(FeatureUid(9), 5)
+        };
+        assert_eq!(cell.prefix(), "F9:copy2.1");
+        let name = cell.face(original.clone());
+        assert_eq!(name.to_string(), "F9:copy2.1(F2:side(c1[c4,c2]))");
+        assert_eq!(name.to_string().parse::<FaceName>().unwrap(), name);
+        assert_eq!(Cell([2, 1, 3]).role(), "copy2.1.3");
+        assert_eq!(Cell([-1, 0, 0]).role(), "copyn1.0");
+        assert_eq!(Cell::of([2, 0, 0]), None);
+        assert_eq!(Cell::of([-2, 0, 0]), Some(Cell([-2, 0, 0])));
+        for role in ["inst2", "copy2.1", "copy2.1.3", "copyn1.0", "copy0.n2"] {
+            assert!(is_copy_role(role), "{role}");
+        }
+        for role in [
+            "inst",
+            "instx",
+            "copy2",
+            "copy",
+            "copy2.x",
+            "side",
+            "copy1.2.3.4",
+        ] {
+            assert!(!is_copy_role(role), "{role}");
+        }
     }
 }

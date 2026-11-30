@@ -6,9 +6,11 @@
 # the reference models), imported with mitcad-cli import-fcstd. Per
 # document: no fallback, and the volume of the last feature checked (the
 # Body's tip: all the Body's solids together) within the bounds given,
-# FreeCAD's stored volume within 1e-6 of it relative. An optional fourth
-# field allows that many fallbacks, each one whose reason the report states
-# (mitcad#1557: no parametric counterpart).
+# FreeCAD's stored volume within 1e-6 of it relative. No object and no
+# feature of the history may fall back to FreeCAD's stored shape: a document
+# known to fall back is listed by its id in the lab queue of the
+# MITCAD_FCSTD_CORPUS folders and skipped (lab-queue.cmake, mitcad#2739; the
+# fourth field that allowed fallbacks is gone).
 #
 # Skipped when none of the documents is found.
 #
@@ -16,7 +18,7 @@
 
 cmake_minimum_required(VERSION 3.24)
 
-# <id>|<least volume, mm3>|<greatest volume, mm3>[|<fallbacks allowed>]
+# <id>|<least volume, mm3>|<greatest volume, mm3>
 set(designs
     # A sleeve padded as two halves 4 mm apart (two solids), a threaded
     # hole drilled into one half, a hole through both from a binder's
@@ -35,11 +37,11 @@ set(designs
     # A reported assembly of 58 bodies in 32 components (FreeCAD 1.1):
     # clones of Bodies (linked copies placed by an expression), a threaded
     # hole at a face's circles mirrored, sketches on binders of features'
-    # faces, Fixed, Slider and Cylindrical joints (mitcad#1557). One base
-    # feature stays a fallback without a parametric counterpart: a Body
-    # starts from a union of scripted profiles. The last feature, a
-    # revolution: FreeCAD's volume 2460698.195 mm3.
-    "c903cbb0|2460695.735|2460700.656|1"
+    # faces, Fixed, Slider and Cylindrical joints (mitcad#1557). In the lab
+    # queue (mitcad#2739): one base feature falls back without a parametric
+    # counterpart, a Body starting from a union of scripted profiles. The
+    # last feature, a revolution: FreeCAD's volume 2460698.195 mm3.
+    "c903cbb0|2460695.735|2460700.656"
 )
 
 foreach(var CLI WORK)
@@ -66,12 +68,30 @@ if(NOT folders)
   return()
 endif()
 
+# The documents that fall back wait in the lab queue, not checked
+# (mitcad#2739).
+include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
+lab_queue_read(queued ${corpus})
 set(wanted "")
+set(left_out "")
+set(checked "")
 foreach(design IN LISTS designs)
   string(REPLACE "|" ";" fields "${design}")
   list(GET fields 0 id)
+  list(FIND queued "${id}" at)
+  if(at GREATER -1)
+    list(APPEND left_out "${id}")
+    continue()
+  endif()
   list(APPEND wanted "${id}")
+  list(APPEND checked "${design}")
 endforeach()
+set(designs "${checked}")
+lab_queue_line("FreeCAD designs" ${left_out})
+if(NOT wanted)
+  message("FreeCAD designs: no document to check")
+  return()
+endif()
 set(found_ids "")
 foreach(folder IN LISTS folders)
   file(GLOB_RECURSE files "${folder}/*.FCStd" "${folder}/*.fcstd")
@@ -103,11 +123,6 @@ foreach(design IN LISTS designs)
   list(GET fields 0 id)
   list(GET fields 1 least)
   list(GET fields 2 greatest)
-  list(LENGTH fields field_count)
-  set(allowed 0)
-  if(field_count GREATER 3)
-    list(GET fields 3 allowed)
-  endif()
   list(FIND found_ids "${id}" at)
   if(at EQUAL -1)
     message("not found ${id}")
@@ -120,11 +135,14 @@ foreach(design IN LISTS designs)
   set(problems "")
   if(NOT status EQUAL 0)
     string(APPEND problems "\n    the import failed (${status}): ${err}")
-  elseif(NOT summary MATCHES ", ${allowed} fallback,")
+  elseif(NOT summary MATCHES ", 0 fallback,"
+         OR (out MATCHES "fallbacks by group:" AND NOT out MATCHES
+             "fallbacks by group: 0 missing in MitCad, 0 without a parametric counterpart, 0 other"))
+    # Fully parametric: no object and no feature falls back.
     string(REGEX MATCHALL "\n  feature [^\n]*: fallback[^\n]*\n    note: [^\n]*" fallbacks "${out}")
     string(REPLACE ";" "" fallbacks "${fallbacks}")
     string(REPLACE "\n  feature" "\n    feature" fallbacks "${fallbacks}")
-    string(APPEND problems "\n    expected ${allowed} fallbacks:${fallbacks}")
+    string(APPEND problems "\n    falls back (not in the lab queue):${fallbacks}")
   endif()
   # The last feature checked: its volume, all the Body's solids.
   set(volume "")

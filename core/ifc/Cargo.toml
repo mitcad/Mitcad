@@ -23,3 +23,8 @@ mitcad-vec3 = { path = "../vec3" }
 # The inspector's JSON output and the decoded items' summaries.
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

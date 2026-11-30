@@ -265,9 +265,11 @@ fn light_bulbs_are_kept_where_they_differ_from_the_default() {
         sketch(3, Some(false)), // Sketch4: used and hidden: the default
         extrude(4, 3, "NewBodyFeatureOperation", "d2"),
         sketch(5, Some(true)), // Sketch6: unused and shown: the default
-        sketch(6, None),       // Sketch7: not known: the default
+        sketch(6, None),       // Sketch7: unknown and unused: shown
         plane(7, false),       // hidden: kept
         plane(8, true),        // shown: the default
+        sketch(9, None),       // Sketch10: unknown and used: hidden
+        extrude(10, 9, "NewBodyFeatureOperation", "d2"),
     ];
     let mut doc = Document::new(MockKernel::default());
     let report = import(&mut doc, &timeline_dump(items));
@@ -288,20 +290,34 @@ fn light_bulbs_are_kept_where_they_differ_from_the_default() {
     assert_eq!(
         report.light_bulbs,
         LightBulbReport {
-            sketch_bulbs: 5,
-            sketch_bulbs_unknown: 1,
+            sketch_bulbs: 6,
+            sketch_bulbs_unknown: 2,
             construction_bulbs: 2,
             construction_bulbs_unknown: 0,
+            hidden_by_file: 3,
+            hidden_by_default: 1,
             bulbs_set: 3,
             copied: 0,
             copies_differ: 0,
             carrier_planes: 0,
+            // Sketch1 and Sketch6 shown, as in the file (Sketch7 and
+            // Sketch10 not known), and Plane8.
+            sketches_shown: 2,
+            sketches_shown_in_file: 2,
+            construction_shown: 1,
+            construction_shown_in_file: 1,
+            differ_from_file: 0,
         }
     );
     assert!(
         report
             .text()
-            .contains("light bulbs: 5 sketches (1 unknown)")
+            .contains("light bulbs: 6 sketches (2 unknown)")
+    );
+    assert!(
+        report
+            .text()
+            .contains("3 hidden by the file, 1 hidden by default")
     );
     let uid = |name: &str| doc.features().find(|f| f.name == name).unwrap().uid;
     let shown = |doc: &Document<MockKernel>, name: &str| {
@@ -311,6 +327,7 @@ fn light_bulbs_are_kept_where_they_differ_from_the_default() {
     assert_eq!(shown(&doc, "Sketch6"), Some(true));
     assert_eq!(shown(&doc, "Sketch7"), Some(true));
     assert_eq!(shown(&doc, "Plane8"), Some(true));
+    assert_eq!(shown(&doc, "Sketch10"), Some(false));
     // A sketch that follows the default shows when its consumer goes.
     let extrude4 = uid("Extrude4");
     doc.delete_feature(extrude4, false).unwrap();
@@ -350,6 +367,8 @@ fn a_plane_made_to_carry_a_sketch_is_hidden() {
     assert_eq!(shown("Sketch1 plane"), Some(false), "{}", report.text());
     assert_eq!(shown("Sketch1"), Some(true));
     assert_eq!(report.light_bulbs.carrier_planes, 1);
+    assert_eq!(report.light_bulbs.hidden_by_file, 0);
+    assert_eq!(report.light_bulbs.hidden_by_default, 0);
     assert!(
         report
             .text()

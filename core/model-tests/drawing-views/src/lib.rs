@@ -39,6 +39,11 @@ mod model_weld_symbol_tests;
 // A section's extent: of the whole plane or limited to its line
 // (mitcad#2479).
 mod section_extent_tests;
+// Views and annotations hidden on a sheet, and the sheets' contents for
+// the Drawings card (mitcad#2620).
+mod hidden_items_tests;
 // ASME's radius and diameter callouts on a shoulder and short vertical
 // dimensions on an elbow (mitcad#2621).
 mod asme_leader_tests;
+// Cosmetic weld beads on drawing views (mitcad#2745).
+mod weld_bead_tests;

@@ -380,6 +380,7 @@ void MainWindow::enterSketch3d(const QString& uid, bool existing, const QString&
   m_mcpSketchEdited = false;
   endAnnotationPick();
   m_mode = Mode::Sketch;
+  m_viewer->useModelCameraProjection();
   m_documentSession->cancelBackgroundEvaluation(QStringLiteral("a sketch")); // mitcad#1267
   m_selection.clear();
   inputActivated(SelectFilter()); // hides the origin planes
@@ -424,7 +425,7 @@ void MainWindow::enterSketch3d(const QString& uid, bool existing, const QString&
     }
   }
   QStringList named;
-  for (const char* id : {"sketch.slot", "solid.extrude"}) {
+  for (const char* id : {"sketch.slot", "solid.extrude", "sketch.constraint.horizontal_vertical"}) {
     if (const CommandDef* def = m_registry->find(QString::fromLatin1(id))) {
       named << QStringLiteral("%1: %2").arg(def->id, sketch3dRefusal(*def));
     }
@@ -513,6 +514,11 @@ QString MainWindow::sketch3dRefusal(const CommandDef& def) const {
   if (def.mode == CommandDef::Mode::Sketch) {
     if (keptIn3dSketch(def.id)) {
       return QString();
+    }
+    // Where its 3D counterpart is (mitcad#2662): a 3D sketch has no
+    // horizontal or vertical, its lines align along an axis.
+    if (def.id == QStringLiteral("sketch.constraint.horizontal_vertical")) {
+      return tr("in a 3D sketch, Align lines along in the 3D Sketch Palette sets a line along X, Y or Z");
     }
     return tr("a 2D sketch tool does not apply to a 3D sketch");
   }

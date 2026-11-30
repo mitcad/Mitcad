@@ -200,6 +200,7 @@ QString ToolpathScene::log() const {
   int feed = 0;
   int entry = 0;
   int stale = 0;
+  int profile = 0;
   int shown = 0;
   for (const Group& group : groups) {
     const int count = static_cast<int>(group.segments.size() / 6);
@@ -223,6 +224,9 @@ QString ToolpathScene::log() const {
     case Look::Stale:
       stale += count;
       break;
+    case Look::Profile:
+      profile += count;
+      break;
     }
   }
   QString line = QStringLiteral("CAM toolpath overlay: %1 groups, %2 segments (rapid %3, feed %4, entry %5, stale %6)")
@@ -232,6 +236,9 @@ QString ToolpathScene::log() const {
                      .arg(feed)
                      .arg(entry)
                      .arg(stale);
+  if (profile > 0) {
+    line += QStringLiteral("; profile %1").arg(profile);
+  }
   if (tool) {
     line += QStringLiteral("; tool at %1, %2, %3")
                 .arg(shortNumber(tool->tip[0]), shortNumber(tool->tip[1]), shortNumber(tool->tip[2]));

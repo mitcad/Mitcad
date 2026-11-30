@@ -3,7 +3,7 @@
 # the English name, the language selector and a translated model refusal.
 expect-ever '^Language: uk [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Початок Тіла Поверхні 'Листові деталі' Побудова 3D-друк Лазер ЧПК Керування
+expect-ribbon-labels Початок Тіла Поверхні 'Листові деталі' Складання Побудова 3D-друк Лазер ЧПК Керування
 
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error Операція не існує$' 10

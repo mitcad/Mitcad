@@ -293,6 +293,538 @@
 <context>
     <name>Choice</name>
     <message>
+        <source>Wood - Pine</source>
+        <translation>Деревина — сосна</translation>
+    </message>
+    <message>
+        <source>Wood - Oak</source>
+        <translation>Деревина — дуб</translation>
+    </message>
+    <message>
+        <source>Wood - Birch</source>
+        <translation>Деревина — береза</translation>
+    </message>
+    <message>
+        <source>Plywood - birch</source>
+        <translation>Березова фанера</translation>
+    </message>
+    <message>
+        <source>MDF - raw</source>
+        <translation>МДФ без покриття</translation>
+    </message>
+    <message>
+        <source>Program start</source>
+        <translation>Запуск програми</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <comment>Constraint orientation: a tangent touching outside</comment>
+        <translation>Зовні</translation>
+    </message>
+    <message>
+        <source>Inside</source>
+        <comment>Constraint orientation: a tangent touching inside</comment>
+        <translation>Усередині</translation>
+    </message>
+    <message>
+        <source>Facing</source>
+        <comment>Constraint orientation: the faces face each other</comment>
+        <translation>Назустріч</translation>
+    </message>
+    <message>
+        <source>Same Way</source>
+        <comment>Constraint orientation: the faces point the same way</comment>
+        <translation>В один бік</translation>
+    </message>
+    <message>
+        <source>A body</source>
+        <translation>Тіло</translation>
+    </message>
+    <message>
+        <source>A bore</source>
+        <translation>Отвір</translation>
+    </message>
+    <message>
+        <source>A point picked</source>
+        <translation>Вибрана точка</translation>
+    </message>
+    <message>
+        <source>Front of the part</source>
+        <translation>Передній торець деталі</translation>
+    </message>
+    <message>
+        <source>Front of the stock</source>
+        <translation>Передній торець заготовки</translation>
+    </message>
+    <message>
+        <source>Back of the part</source>
+        <translation>Задній торець деталі</translation>
+    </message>
+    <message>
+        <source>A point or face picked</source>
+        <translation>Вибрана точка або грань</translation>
+    </message>
+    <message>
+        <source>Air Blast</source>
+        <translation>Обдув повітрям</translation>
+    </message>
+    <message>
+        <source>All systems</source>
+        <translation>Усі системи</translation>
+    </message>
+    <message>
+        <source>Along a Line</source>
+        <translation>Уздовж лінії</translation>
+    </message>
+    <message>
+        <source>Any bigger tool</source>
+        <translation>Будь-який більший інструмент</translation>
+    </message>
+    <message>
+        <source>Around the bodies</source>
+        <translation>Навколо тіл</translation>
+    </message>
+    <message>
+        <source>As above</source>
+        <translation>Як вище</translation>
+    </message>
+    <message>
+        <source>Auto: by the click</source>
+        <translation>Авто: за місцем клацання</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Автоматично</translation>
+    </message>
+    <message>
+        <source>Baseline</source>
+        <translation>Базова лінія</translation>
+    </message>
+    <message>
+        <source>Bodies and Components</source>
+        <translation>Тіла та компоненти</translation>
+    </message>
+    <message>
+        <source>All Visible</source>
+        <translation>Усі видимі</translation>
+    </message>
+    <message>
+        <source>Thinnest to Thickest</source>
+        <translation>Від найтоншої до найтовщої</translation>
+    </message>
+    <message>
+        <source>Minimum to Maximum</source>
+        <translation>Від мінімуму до максимуму</translation>
+    </message>
+    <message>
+        <source>Body</source>
+        <translation>Тіло</translation>
+    </message>
+    <message>
+        <source>Bore</source>
+        <translation>Отвір</translation>
+    </message>
+    <message>
+        <source>From model</source>
+        <translation>З моделі</translation>
+    </message>
+    <message>
+        <source>New profile</source>
+        <translation>Новий профіль</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Низ</translation>
+    </message>
+    <message>
+        <source>By Radius</source>
+        <translation>За радіусом</translation>
+    </message>
+    <message>
+        <source>By Shape</source>
+        <translation>За формою</translation>
+    </message>
+    <message>
+        <source>Centimeters</source>
+        <translation>Сантиметри</translation>
+    </message>
+    <message>
+        <source>Chord Tolerance</source>
+        <translation>Допуск хорди</translation>
+    </message>
+    <message>
+        <source>Climb</source>
+        <translation>Попутне</translation>
+    </message>
+    <message>
+        <source>Conventional</source>
+        <translation>Зустрічне</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Кількість</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Типово</translation>
+    </message>
+    <message>
+        <source>Die Formed</source>
+        <translation>Формування в матриці</translation>
+    </message>
+    <message>
+        <source>Distance and Distance</source>
+        <translation>Дві відстані</translation>
+    </message>
+    <message>
+        <source>Don&apos;t plunge</source>
+        <translation>Без врізання</translation>
+    </message>
+    <message>
+        <source>Edit materials…</source>
+        <translation>Редагувати матеріали…</translation>
+    </message>
+    <message>
+        <source>Explicit: y(x)</source>
+        <translation>Явна: y(x)</translation>
+    </message>
+    <message>
+        <source>Faces, Edges and Vertices</source>
+        <translation>Грані, ребра й вершини</translation>
+    </message>
+    <message>
+        <source>Feet</source>
+        <translation>Фути</translation>
+    </message>
+    <message>
+        <source>Flood</source>
+        <translation>Полив</translation>
+    </message>
+    <message>
+        <source>Folder only</source>
+        <translation>Лише папка</translation>
+    </message>
+    <message>
+        <source>Free on the face</source>
+        <translation>Вільний рух по грані</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation>Повний оберт</translation>
+    </message>
+    <message>
+        <source>Gaussian</source>
+        <translation>Гауссова</translation>
+    </message>
+    <message>
+        <source>Half-lap: both cut over their overlap</source>
+        <translation>Упівдерева: в обох елементах є виріз у зоні перекриття</translation>
+    </message>
+    <message>
+        <source>Helix</source>
+        <translation>Гвинтова лінія</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Висока</translation>
+    </message>
+    <message>
+        <source>Horizontal</source>
+        <translation>Горизонтальний</translation>
+    </message>
+    <message>
+        <source>Housing: a pocket in the member it meets</source>
+        <translation>З’єднання в паз: заглиблення в прилеглому елементі</translation>
+    </message>
+    <message>
+        <source>Inches</source>
+        <translation>Дюйми</translation>
+    </message>
+    <message>
+        <source>Keep Inside Box</source>
+        <translation>Залишити всередині паралелепіпеда</translation>
+    </message>
+    <message>
+        <source>Keep Inside Lasso</source>
+        <translation>Залишити всередині ласо</translation>
+    </message>
+    <message>
+        <source>Keep Values</source>
+        <translation>Зберегти значення</translation>
+    </message>
+    <message>
+        <source>Largest Principal</source>
+        <translation>Найбільша головна</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Ліворуч</translation>
+    </message>
+    <message>
+        <source>Legacy Tear Slot</source>
+        <translation>Застарілий проріз для розриву</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Довжина</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Низька</translation>
+    </message>
+    <message>
+        <source>Mean</source>
+        <translation>Середня</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Середній</translation>
+    </message>
+    <message>
+        <source>Meters</source>
+        <translation>Метри</translation>
+    </message>
+    <message>
+        <source>Middle of the stock&apos;s bottom</source>
+        <translation>Центр нижньої поверхні заготовки</translation>
+    </message>
+    <message>
+        <source>Middle of the stock&apos;s top</source>
+        <translation>Центр верхньої поверхні заготовки</translation>
+    </message>
+    <message>
+        <source>Millimeters</source>
+        <translation>Міліметри</translation>
+    </message>
+    <message>
+        <source>Mist</source>
+        <translation>Аерозоль</translation>
+    </message>
+    <message>
+        <source>No plates yet</source>
+        <translation>Платформ ще немає</translation>
+    </message>
+    <message>
+        <source>None (slicer&apos;s own)</source>
+        <translation>Немає (власні налаштування слайсера)</translation>
+    </message>
+    <message>
+        <source>Notch: a cut the other&apos;s size</source>
+        <translation>Виріз: виїмка за розміром іншого елемента</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Вимкнено</translation>
+    </message>
+    <message>
+        <source>On a Plane</source>
+        <translation>На площині</translation>
+    </message>
+    <message>
+        <source>On the Diameter</source>
+        <translation>На діаметрі</translation>
+    </message>
+    <message>
+        <source>On the Face</source>
+        <translation>На торці</translation>
+    </message>
+    <message>
+        <source>On the Line</source>
+        <translation>На лінії</translation>
+    </message>
+    <message>
+        <source>Other program…</source>
+        <translation>Інша програма…</translation>
+    </message>
+    <message>
+        <source>Outline</source>
+        <translation>Контур</translation>
+    </message>
+    <message>
+        <source>Parametric: x(t), y(t)</source>
+        <translation>Параметрична: x(t), y(t)</translation>
+    </message>
+    <message>
+        <source>Plain number</source>
+        <translation>Число без одиниці вимірювання</translation>
+    </message>
+    <message>
+        <source>Plunge</source>
+        <translation>Врізання</translation>
+    </message>
+    <message>
+        <source>Point Cloud</source>
+        <translation>Хмара точок</translation>
+    </message>
+    <message>
+        <source>Point Pairs</source>
+        <translation>Пари точок</translation>
+    </message>
+    <message>
+        <source>Polar: r(t)</source>
+        <translation>Полярна: r(t)</translation>
+    </message>
+    <message>
+        <source>Press Brake</source>
+        <translation>Гнуття на пресі</translation>
+    </message>
+    <message>
+        <source>Ramp</source>
+        <translation>Похиле врізання</translation>
+    </message>
+    <message>
+        <source>Remove Inside Box</source>
+        <translation>Вилучити всередині паралелепіпеда</translation>
+    </message>
+    <message>
+        <source>Remove Inside Lasso</source>
+        <translation>Видалити всередині ласо</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Правий</translation>
+    </message>
+    <message>
+        <source>Scale with Geometry</source>
+        <translation>Масштабувати разом із геометрією</translation>
+    </message>
+    <message>
+        <source>Selected point</source>
+        <translation>Обрана точка</translation>
+    </message>
+    <message>
+        <source>Sketch Curves and Points</source>
+        <translation>Криві та точки ескізу</translation>
+    </message>
+    <message>
+        <source>Slides</source>
+        <translation>Ковзання</translation>
+    </message>
+    <message>
+        <source>Smallest Principal</source>
+        <translation>Найменша головна</translation>
+    </message>
+    <message>
+        <source>Statistical</source>
+        <translation>Статистично</translation>
+    </message>
+    <message>
+        <source>Stock bottom, front left corner</source>
+        <translation>Нижній лівий передній кут заготовки</translation>
+    </message>
+    <message>
+        <source>Stock top, back left corner</source>
+        <translation>Заготовка: верхній задній лівий кут</translation>
+    </message>
+    <message>
+        <source>Stock top, back right corner</source>
+        <translation>Заготовка: верхній задній правий кут</translation>
+    </message>
+    <message>
+        <source>Stock top, front left corner</source>
+        <translation>Заготовка: верхній передній лівий кут</translation>
+    </message>
+    <message>
+        <source>Stock top, front right corner</source>
+        <translation>Заготовка: верхній передній правий кут</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; material (else PLA)</source>
+        <translation>Матеріал тіл. Типове значення — PLA</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s controller</source>
+        <translation>Система керування верстатом</translation>
+    </message>
+    <message>
+        <source>Tool geometry</source>
+        <translation>Геометрія інструмента</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Верх</translation>
+    </message>
+    <message>
+        <source>Turns</source>
+        <translation>Повороти</translation>
+    </message>
+    <message>
+        <source>Turns and slides</source>
+        <translation>Повороти та ковзання</translation>
+    </message>
+    <message>
+        <source>Vertical</source>
+        <translation>Вертикальний</translation>
+    </message>
+    <message>
+        <source>Where It Is</source>
+        <translation>Початкове положення</translation>
+    </message>
+    <message>
+        <source>XY Plane</source>
+        <translation>Площина XY</translation>
+    </message>
+    <message>
+        <source>YZ Plane</source>
+        <translation>Площина YZ</translation>
+    </message>
+    <message>
+        <source>ZX Plane</source>
+        <translation>Площина ZX</translation>
+    </message>
+    <message>
+        <source>Steel</source>
+        <translation>Сталь</translation>
+    </message>
+    <message>
+        <source>Stainless Steel</source>
+        <translation>Нержавіюча сталь</translation>
+    </message>
+    <message>
+        <source>Cast Iron</source>
+        <translation>Чавун</translation>
+    </message>
+    <message>
+        <source>Aluminum</source>
+        <translation>Алюміній</translation>
+    </message>
+    <message>
+        <source>Copper</source>
+        <translation>Мідь</translation>
+    </message>
+    <message>
+        <source>Brass</source>
+        <translation>Латунь</translation>
+    </message>
+    <message>
+        <source>Titanium</source>
+        <translation>Титан</translation>
+    </message>
+    <message>
+        <source>ABS Plastic</source>
+        <translation>Пластик ABS</translation>
+    </message>
+    <message>
+        <source>PLA Plastic</source>
+        <translation>Пластик PLA</translation>
+    </message>
+    <message>
+        <source>Polycarbonate</source>
+        <translation>Полікарбонат</translation>
+    </message>
+    <message>
+        <source>Glass</source>
+        <translation>Скло</translation>
+    </message>
+    <message>
+        <source>Water</source>
+        <translation>Вода</translation>
+    </message>
+    <message>
+        <source>Resin - Standard</source>
+        <translation>Стандартна смола</translation>
+    </message>
+    <message>
         <source>Hexagon</source>
         <translation>Шестикутник</translation>
     </message>
@@ -593,60 +1125,8 @@
         <translation>Бік 1</translation>
     </message>
     <message>
-        <source>Distance and Distance</source>
-        <translation>Дві відстані</translation>
-    </message>
-    <message>
-        <source>Scale with Geometry</source>
-        <translation>Масштабувати разом із геометрією</translation>
-    </message>
-    <message>
-        <source>Keep Values</source>
-        <translation>Зберегти значення</translation>
-    </message>
-    <message>
-        <source>Explicit: y(x)</source>
-        <translation>Явна: y(x)</translation>
-    </message>
-    <message>
-        <source>Parametric: x(t), y(t)</source>
-        <translation>Параметрична: x(t), y(t)</translation>
-    </message>
-    <message>
-        <source>Polar: r(t)</source>
-        <translation>Полярна: r(t)</translation>
-    </message>
-    <message>
-        <source>Plain number</source>
-        <translation>Число без одиниці вимірювання</translation>
-    </message>
-    <message>
-        <source>Length</source>
-        <translation>Довжина</translation>
-    </message>
-    <message>
-        <source>Left</source>
-        <translation>Ліворуч</translation>
-    </message>
-    <message>
         <source>Center</source>
         <translation>По центру</translation>
-    </message>
-    <message>
-        <source>Right</source>
-        <translation>Справа</translation>
-    </message>
-    <message>
-        <source>Baseline</source>
-        <translation>Базова лінія</translation>
-    </message>
-    <message>
-        <source>Top</source>
-        <translation>Зверху</translation>
-    </message>
-    <message>
-        <source>Bottom</source>
-        <translation>Знизу</translation>
     </message>
     <message>
         <source>Side 2</source>
@@ -1181,8 +1661,28 @@
         <translation>Зубчаста рейка</translation>
     </message>
     <message>
+        <source>Planetary</source>
+        <translation>Планетарна передача</translation>
+    </message>
+    <message>
+        <source>Gear Train</source>
+        <translation>Зубчастий ряд</translation>
+    </message>
+    <message>
+        <source>Bevel Pair</source>
+        <translation>Конічна пара</translation>
+    </message>
+    <message>
         <source>Ring</source>
         <translation>Вінець</translation>
+    </message>
+    <message>
+        <source>Sun</source>
+        <translation>Сонячне колесо</translation>
+    </message>
+    <message>
+        <source>Carrier</source>
+        <translation>Водило</translation>
     </message>
     <message>
         <source>Thread</source>
@@ -1499,18 +1999,6 @@
     <message>
         <source>Non Uniform</source>
         <translation>Нерівномірно</translation>
-    </message>
-    <message>
-        <source>Horizontal</source>
-        <translation>Горизонтальний</translation>
-    </message>
-    <message>
-        <source>Vertical</source>
-        <translation>Вертикальний</translation>
-    </message>
-    <message>
-        <source>Along a Line</source>
-        <translation>Уздовж лінії</translation>
     </message>
     <message>
         <source>Point to Point</source>
@@ -2463,6 +2951,14 @@
     <message>
         <source>Cycloid Rack</source>
         <translation>Циклоїдальна рейка</translation>
+    </message>
+    <message>
+        <source>Worm</source>
+        <translation>Черв’як</translation>
+    </message>
+    <message>
+        <source>Worm Wheel</source>
+        <translation>Черв’ячне колесо</translation>
     </message>
     <message>
         <source>Nylon</source>
@@ -3804,6 +4300,10 @@
         <translation>відтворено елементи: %1 (%2), перевірено: %3, параметри: %4</translation>
     </message>
     <message>
+        <source>transformed body copies: %1</source>
+        <translation>Перетворені копії тіл: %1</translation>
+    </message>
+    <message>
         <source>stored bodies: %1</source>
         <translation>збережені тіла: %1</translation>
     </message>
@@ -4143,10 +4643,6 @@
 </context>
 <context>
     <name>MainWindow</name>
-    <message>
-        <source>Program start</source>
-        <translation>Запуск програми</translation>
-    </message>
     <message>
         <source>Write the G-code of manual block %1, or remove the block.</source>
         <translation>Уведіть G-код ручного блока %1 або видаліть блок.</translation>
@@ -5674,10 +6170,6 @@
         <translation>менш поширений</translation>
     </message>
     <message>
-        <source>All systems</source>
-        <translation>Усі системи</translation>
-    </message>
-    <message>
         <source>square</source>
         <translation>квадратний</translation>
     </message>
@@ -6256,10 +6748,6 @@
     <message>
         <source>Auto: by the click (%1)</source>
         <translation>Авто: за місцем клацання (%1)</translation>
-    </message>
-    <message>
-        <source>Straight</source>
-        <translation>Прямий</translation>
     </message>
     <message>
         <source>Auto (%1)</source>
@@ -7044,10 +7532,6 @@
         <translation>%1, для ненесучої стіни: по 1 пласкій перемичці без підпірних стійок</translation>
     </message>
     <message>
-        <source>Auto: from the members</source>
-        <translation>Автоматично: за елементами конструкції</translation>
-    </message>
-    <message>
         <source>%1 × %2 at each junction, sized from the members</source>
         <translation>%1 × %2 на кожному стику, розміри визначено за елементами конструкції</translation>
     </message>
@@ -7600,18 +8084,6 @@
         <translation>%1 не підходить: %2</translation>
     </message>
     <message>
-        <source>Housing: a pocket in the member it meets</source>
-        <translation>З’єднання в паз: заглиблення в прилеглому елементі</translation>
-    </message>
-    <message>
-        <source>Half-lap: both cut over their overlap</source>
-        <translation>Упівдерева: в обох елементах є виріз у зоні перекриття</translation>
-    </message>
-    <message>
-        <source>Notch: a cut the other&apos;s size</source>
-        <translation>Виріз: виїмка за розміром іншого елемента</translation>
-    </message>
-    <message>
         <source>Connector</source>
         <translation>З’єднувач</translation>
     </message>
@@ -7906,14 +8378,6 @@
     <message>
         <source>A component&apos;s end cut: a miter&apos;s angle and the axis it turns about</source>
         <translation>Торцевий зріз компонента: кут косого зрізу та вісь, навколо якої його нахилено</translation>
-    </message>
-    <message>
-        <source>As it is</source>
-        <translation>Як є</translation>
-    </message>
-    <message>
-        <source>A bore</source>
-        <translation>Отвір</translation>
     </message>
     <message>
         <source>None</source>
@@ -8885,12 +9349,212 @@
         <translation>Зубчасті колеса</translation>
     </message>
     <message>
+        <source>Gear Drive</source>
+        <translation>Зубчаста передача</translation>
+    </message>
+    <message>
+        <source>As many as the pinion</source>
+        <translation>Стільки ж, як у шестерні</translation>
+    </message>
+    <message>
+        <source>Type the module of the gears.</source>
+        <translation>Введіть модуль зубчастих коліс.</translation>
+    </message>
+    <message>
+        <source>Type the face width of the gears.</source>
+        <translation>Введіть ширину зубчастого вінця коліс.</translation>
+    </message>
+    <message>
+        <source>Type the helix angle.</source>
+        <translation>Введіть кут нахилу зубців.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the sun.</source>
+        <translation>Введіть кількість зубців сонячного колеса.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the planets.</source>
+        <translation>Введіть кількість зубців сателітів.</translation>
+    </message>
+    <message>
+        <source>Type the number of planets.</source>
+        <translation>Введіть кількість сателітів.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the gears in order, such as 20, 40, 30.</source>
+        <translation>Введіть кількість зубців коліс по черзі, наприклад 20, 40, 30.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the pinion.</source>
+        <translation>Введіть кількість зубців шестерні.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of both bevel gears.</source>
+        <translation>Введіть кількість зубців обох конічних коліс.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Ring of %n teeth, center distance %1</source>
+        <translation>
+            <numerusform>Вінець на %n зубець, міжосьова відстань %1</numerusform>
+            <numerusform>Вінець на %n зубці, міжосьова відстань %1</numerusform>
+            <numerusform>Вінець на %n зубців, міжосьова відстань %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Ratio %1 : 1, the ring driving the carrier; the sun fixed</source>
+        <translation>Передавальне число %1 : 1, вінець обертає водило; сонячне колесо нерухоме</translation>
+    </message>
+    <message>
+        <source>Ratio %1 : 1, the sun driving the ring the other way; the carrier fixed</source>
+        <translation>Передавальне число %1 : 1, сонячне колесо обертає вінець у протилежний бік; водило нерухоме</translation>
+    </message>
+    <message>
+        <source>Ratio %1 : 1, the sun driving the carrier; the ring fixed</source>
+        <translation>Передавальне число %1 : 1, сонячне колесо обертає водило; вінець нерухомий</translation>
+    </message>
+    <message>
+        <source>With the ring fixed %1 : 1, the sun fixed %2 : 1, the carrier fixed %3 : 1</source>
+        <translation>Вінець нерухомий %1 : 1, сонячне колесо нерухоме %2 : 1, водило нерухоме %3 : 1</translation>
+    </message>
+    <message>
+        <source>Ratio %1 : 1, the output turning the other way</source>
+        <translation>Передавальне число %1 : 1, вихід обертається в протилежний бік</translation>
+    </message>
+    <message>
+        <source>Ratio %1 : 1, the output turning the same way</source>
+        <translation>Передавальне число %1 : 1, вихід обертається в той самий бік</translation>
+    </message>
+    <message>
+        <source>Center distances %1</source>
+        <translation>Міжосьові відстані %1</translation>
+    </message>
+    <message>
+        <source>Pitch diameter %1, rack travel %2 per turn</source>
+        <translation>Ділильний діаметр %1, хід рейки %2 за оберт</translation>
+    </message>
+    <message numerus="yes">
+        <source>Rack of %n teeth, %1 long</source>
+        <translation>
+            <numerusform>Рейка на %n зубець, довжина %1</numerusform>
+            <numerusform>Рейка на %n зубці, довжина %1</numerusform>
+            <numerusform>Рейка на %n зубців, довжина %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Ratio %1 : 1, pitch angles %2 and %3</source>
+        <translation>Передавальне число %1 : 1, кути ділильних конусів %2 і %3</translation>
+    </message>
+    <message>
+        <source>Cone distance %1</source>
+        <translation>Довжина твірної конуса %1</translation>
+    </message>
+    <message>
+        <source>Places a planetary set, gear train, rack and pinion or bevel pair</source>
+        <translation>Розміщує планетарну передачу, зубчастий ряд, рейку з шестернею або конічну пару</translation>
+    </message>
+    <message>
         <source>Module</source>
         <translation>Модуль</translation>
     </message>
     <message>
+        <source>Sun Teeth</source>
+        <translation>Зубці сонячного колеса</translation>
+    </message>
+    <message>
+        <source>Planet Teeth</source>
+        <translation>Зубці сателіта</translation>
+    </message>
+    <message>
+        <source>Planets</source>
+        <translation>Сателіти</translation>
+    </message>
+    <message>
+        <source>How many planets, spaced evenly round the sun</source>
+        <translation>Кількість сателітів, рівномірно розміщених навколо сонячного колеса</translation>
+    </message>
+    <message>
+        <source>The member held still; the other two turn</source>
+        <translation>Нерухома ланка; дві інші обертаються</translation>
+    </message>
+    <message>
         <source>Teeth</source>
         <translation>Зуби</translation>
+    </message>
+    <message>
+        <source>The teeth of the gears in order, such as 20, 40, 30</source>
+        <translation>Кількість зубців коліс по черзі, наприклад 20, 40, 30</translation>
+    </message>
+    <message>
+        <source>Compound stages</source>
+        <translation>Багатоступенева</translation>
+    </message>
+    <message>
+        <source>The teeth in pairs: the driven gear of a stage and the driving gear of the next share a shaft</source>
+        <translation>Кількість зубців парами: ведене колесо ступеня і ведуче колесо наступного сидять на одному валу</translation>
+    </message>
+    <message>
+        <source>Pinion Teeth</source>
+        <translation>Зубці шестерні</translation>
+    </message>
+    <message>
+        <source>Rack Teeth</source>
+        <translation>Зубці рейки</translation>
+    </message>
+    <message>
+        <source>Empty: as many as the pinion has</source>
+        <translation>Порожньо: стільки ж, скільки в шестерні</translation>
+    </message>
+    <message>
+        <source>First Teeth</source>
+        <translation>Зубці першого</translation>
+    </message>
+    <message>
+        <source>Second Teeth</source>
+        <translation>Зубці другого</translation>
+    </message>
+    <message>
+        <source>Helical teeth</source>
+        <translation>Косі зубці</translation>
+    </message>
+    <message>
+        <source>The hands are set so that every mesh works</source>
+        <translation>Напрямки нахилу задаються так, щоб кожне зачеплення працювало</translation>
+    </message>
+    <message>
+        <source>Sun Bore</source>
+        <translation>Отвір сонячного колеса</translation>
+    </message>
+    <message>
+        <source>Empty: no bore</source>
+        <translation>Порожньо: без отвору</translation>
+    </message>
+    <message>
+        <source>Bores</source>
+        <translation>Отвори</translation>
+    </message>
+    <message>
+        <source>Planet Bore</source>
+        <translation>Отвір сателіта</translation>
+    </message>
+    <message>
+        <source>Empty: no bore; a bore puts pins of its diameter on the carrier</source>
+        <translation>Порожньо: без отвору; отвір додає на водило пальці його діаметра</translation>
+    </message>
+    <message>
+        <source>Contact set</source>
+        <translation>Набір контактів</translation>
+    </message>
+    <message>
+        <source>Motions stop where the teeth would pass through each other</source>
+        <translation>Рух зупиняється там, де зубці пройшли б один крізь одного</translation>
+    </message>
+    <message>
+        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
+        <translation>Виберіть місце для передачі: площину, грань або вал.</translation>
+    </message>
+    <message>
+        <source>%1: OK makes its components again</source>
+        <translation>%1: OK створює його компоненти заново</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -9522,14 +10186,6 @@
         <translation>Лінія ескізу, координатна або допоміжна вісь, пряме ребро чи циліндрична грань</translation>
     </message>
     <message>
-        <source>Full</source>
-        <translation>Повний оберт</translation>
-    </message>
-    <message>
-        <source>To Object</source>
-        <translation>До об’єкта</translation>
-    </message>
-    <message>
         <source>Right-handed about the axis; negative turns the other way</source>
         <translation>За правилом правої руки навколо осі. Від’ємне значення змінює напрямок обертання</translation>
     </message>
@@ -10094,10 +10750,6 @@
         <translation>Зубчасте колесо</translation>
     </message>
     <message>
-        <source>A gear, ring or rack with involute or cycloidal teeth, or a bevel gear</source>
-        <translation>Зубчасте колесо, вінець або рейка з евольвентними чи циклоїдними зубцями або конічне зубчасте колесо</translation>
-    </message>
-    <message>
         <source>Mesh With</source>
         <translation>У зачепленні з</translation>
     </message>
@@ -10140,6 +10792,22 @@
     <message>
         <source>Backlash</source>
         <translation>Бічний зазор</translation>
+    </message>
+    <message>
+        <source>Spur, helical, ring, rack, bevel and cycloidal gears, worms and worm wheels</source>
+        <translation>Прямозубі, косозубі, внутрішні, рейкові, конічні й циклоїдальні зубчасті колеса, черв’яки та черв’ячні колеса</translation>
+    </message>
+    <message>
+        <source>Lead Angle</source>
+        <translation>Кут підйому витка</translation>
+    </message>
+    <message>
+        <source>Mesh Angle</source>
+        <translation>Кут положення зачеплення</translation>
+    </message>
+    <message>
+        <source>Wheel Width</source>
+        <translation>Ширина колеса</translation>
     </message>
     <message>
         <source>Profile Shift</source>
@@ -10220,6 +10888,10 @@
     <message>
         <source>pitch angle %1</source>
         <translation>кут ділильного конуса %1</translation>
+    </message>
+    <message>
+        <source>ratio %1</source>
+        <translation>передатне число %1</translation>
     </message>
     <message>
         <source>undercut</source>
@@ -10734,16 +11406,8 @@
         <translation>Фільтр вибору</translation>
     </message>
     <message>
-        <source>Faces, Edges and Vertices</source>
-        <translation>Грані, ребра й вершини</translation>
-    </message>
-    <message>
         <source>Bodies</source>
         <translation>Тіла</translation>
-    </message>
-    <message>
-        <source>Sketch Curves and Points</source>
-        <translation>Криві та точки ескізу</translation>
     </message>
     <message>
         <source>Selection 1</source>
@@ -10884,10 +11548,6 @@
     <message>
         <source>Angle: check the value.</source>
         <translation>Кут: перевірте значення.</translation>
-    </message>
-    <message>
-        <source>The bodies&apos; material (else PLA)</source>
-        <translation>Матеріал тіл. Типове значення — PLA</translation>
     </message>
     <message>
         <source>Angle: between 0° and 90°.</source>
@@ -11306,22 +11966,6 @@
         <translation>Грані, забарвлені за кривиною, щоб знайти опуклості, западини та плоскі ділянки</translation>
     </message>
     <message>
-        <source>Gaussian</source>
-        <translation>Гауссова</translation>
-    </message>
-    <message>
-        <source>Mean</source>
-        <translation>Середня</translation>
-    </message>
-    <message>
-        <source>Largest Principal</source>
-        <translation>Найбільша головна</translation>
-    </message>
-    <message>
-        <source>Smallest Principal</source>
-        <translation>Найменша головна</translation>
-    </message>
-    <message>
         <source>Gaussian: the two principal curvatures multiplied (1/mm²); mean, largest or smallest: in 1/mm</source>
         <translation>Гауссова кривина: добуток двох головних кривин (1/mm²). Середня, найбільша й найменша кривини вимірюються в 1/mm</translation>
     </message>
@@ -11518,10 +12162,6 @@
         <translation>Вимірює найменшу відстань між двома наборами об’єктів і порівнює її з допустимим зазором. Вимір зберігається й оновлюється</translation>
     </message>
     <message>
-        <source>Bodies and Components</source>
-        <translation>Тіла та компоненти</translation>
-    </message>
-    <message>
         <source>Bodies and components measured from: a click adds or removes one</source>
         <translation>Тіла й компоненти, від яких вимірюється відстань. Клацніть об’єкт, щоб додати його до вибору або вилучити</translation>
     </message>
@@ -11594,14 +12234,6 @@
         <translation>Перешкоди</translation>
     </message>
     <message>
-        <source>All Visible</source>
-        <translation>Усі видимі</translation>
-    </message>
-    <message>
-        <source>Selected</source>
-        <translation>Вибрані</translation>
-    </message>
-    <message>
         <source>What is in the tool&apos;s way besides the checked bodies</source>
         <translation>Що, крім перевірюваних тіл, заважає інструменту</translation>
     </message>
@@ -11648,14 +12280,6 @@
     <message>
         <source>Color Scale</source>
         <translation>Шкала кольорів</translation>
-    </message>
-    <message>
-        <source>Thinnest to Thickest</source>
-        <translation>Від найтоншої до найтовщої</translation>
-    </message>
-    <message>
-        <source>Minimum to Maximum</source>
-        <translation>Від мінімуму до максимуму</translation>
     </message>
     <message>
         <source>What the colors run between: the walls found, or the limits</source>
@@ -11852,22 +12476,6 @@
     <message>
         <source>Fixed</source>
         <translation>Фіксований</translation>
-    </message>
-    <message>
-        <source>Turns</source>
-        <translation>Повороти</translation>
-    </message>
-    <message>
-        <source>Turns and slides</source>
-        <translation>Повороти та ковзання</translation>
-    </message>
-    <message>
-        <source>Slides</source>
-        <translation>Ковзання</translation>
-    </message>
-    <message>
-        <source>Free on the face</source>
-        <translation>Вільний рух по грані</translation>
     </message>
     <message>
         <source>A mount frame&apos;s name is letters, digits, _ - + and . (1 to 64).</source>
@@ -12162,26 +12770,6 @@
         <translation>Грані спрямовані назустріч або в один бік. Для дотичності — зовнішній або внутрішній дотик</translation>
     </message>
     <message>
-        <source>Outside</source>
-        <comment>Constraint orientation: a tangent touching outside</comment>
-        <translation>Зовні</translation>
-    </message>
-    <message>
-        <source>Inside</source>
-        <comment>Constraint orientation: a tangent touching inside</comment>
-        <translation>Усередині</translation>
-    </message>
-    <message>
-        <source>Facing</source>
-        <comment>Constraint orientation: the faces face each other</comment>
-        <translation>Торцеве фрезерування</translation>
-    </message>
-    <message>
-        <source>Same Way</source>
-        <comment>Constraint orientation: the faces point the same way</comment>
-        <translation>В один бік</translation>
-    </message>
-    <message>
         <source>Suppress</source>
         <translation>Вимкнути</translation>
     </message>
@@ -12356,10 +12944,6 @@
     <message>
         <source>No material of its own</source>
         <translation>Без власного матеріалу</translation>
-    </message>
-    <message>
-        <source>As above</source>
-        <translation>Як вище</translation>
     </message>
     <message>
         <source>Default</source>
@@ -14030,10 +14614,6 @@
         <translation>Копіює операції, тіла або компоненти у вибрані точки</translation>
     </message>
     <message>
-        <source>Features</source>
-        <translation>Операції</translation>
-    </message>
-    <message>
         <source>Component occurrences in the browser, or bodies they place</source>
         <translation>Екземпляри компонентів у дереві моделі або тіла, розміщені в цих екземплярах</translation>
     </message>
@@ -14050,10 +14630,6 @@
         <translation>Якір</translation>
     </message>
     <message>
-        <source>Selected point</source>
-        <translation>Обрана точка</translation>
-    </message>
-    <message>
         <source>Additional options</source>
         <translation>Додаткові параметри</translation>
     </message>
@@ -14064,18 +14640,6 @@
     <message>
         <source>Anchor Point</source>
         <translation>Опорна точка</translation>
-    </message>
-    <message>
-        <source>Adjust</source>
-        <translation>З коригуванням</translation>
-    </message>
-    <message>
-        <source>Identical</source>
-        <translation>Однакові</translation>
-    </message>
-    <message>
-        <source>Optimized</source>
-        <translation>Оптимізовано</translation>
     </message>
     <message>
         <source>Select sources in the active component&apos;s displayed occurrence, or use Components.</source>
@@ -14518,10 +15082,6 @@
         <translation>«Нові правила»: власні правила, створені разом із гранню. Можна також використати правила моделі.</translation>
     </message>
     <message>
-        <source>New Rules</source>
-        <translation>Нові правила</translation>
-    </message>
-    <message>
         <source>A wall bent up along a straight edge of the sheet</source>
         <translation>Згинає стінку вздовж прямого ребра листа</translation>
     </message>
@@ -14628,10 +15188,6 @@
     <message>
         <source>Select a straight edge of a flat face of the sheet.</source>
         <translation>Виберіть пряме ребро плоскої грані листової деталі.</translation>
-    </message>
-    <message>
-        <source>Legacy Tear Slot</source>
-        <translation>Застарілий проріз для розриву</translation>
     </message>
     <message>
         <source>Pick a corner where two of the flange&apos;s edges meet.</source>
@@ -14862,6 +15418,14 @@
         <translation>Виберіть грань, що залишається на місці.</translation>
     </message>
     <message>
+        <source>Select the profiles to cut.</source>
+        <translation>Виберіть профілі для вирізання.</translation>
+    </message>
+    <message>
+        <source>Select the sheet to cut.</source>
+        <translation>Виберіть лист для вирізання.</translation>
+    </message>
+    <message>
         <source>Select the plane and the flat faces to trim.</source>
         <translation>Виберіть площину та плоскі грані, які потрібно обрізати.</translation>
     </message>
@@ -14874,10 +15438,6 @@
         <translation>Вирізає профілі на всю товщину листа або обрізає плоскі грані до площини</translation>
     </message>
     <message>
-        <source>What cuts the sheet: sketch profiles, or a plane that trims flat faces square</source>
-        <translation>Чим розрізається лист: профілями ескізу або площиною, що обрізає плоскі грані під прямим кутом</translation>
-    </message>
-    <message>
         <source>The plane the faces are trimmed to</source>
         <translation>Площина, до якої обрізаються грані</translation>
     </message>
@@ -14888,14 +15448,6 @@
     <message>
         <source>Off: removes what lies on the side the plane&apos;s normal points to</source>
         <translation>Вимкнено: вилучає те, що лежить з боку, куди спрямована нормаль площини</translation>
-    </message>
-    <message>
-        <source>Press Brake</source>
-        <translation>Гнуття на пресі</translation>
-    </message>
-    <message>
-        <source>Die Formed</source>
-        <translation>Формування в матриці</translation>
     </message>
     <message>
         <source>Chord Tolerance</source>
@@ -15058,8 +15610,8 @@
         <translation>Спряжити з</translation>
     </message>
     <message>
-        <source>A face of a shaft&apos;s spline whose sizes the bore&apos;s spline takes</source>
-        <translation>Грань шліців вала, розміри яких беруть шліци отвору</translation>
+        <source>A face of a shaft&apos;s spline, in this component or another, whose sizes the bore&apos;s spline takes</source>
+        <translation>Грань шліців вала в цьому або іншому компоненті, розміри яких беруть шліци отвору</translation>
     </message>
     <message>
         <source>Reference Diameter</source>
@@ -15256,6 +15808,22 @@
     <message>
         <source>Cuts a relief where two bends that leave one flat face meet</source>
         <translation>Створює розвантажувальний виріз у місці стику двох згинів, які виходять з однієї плоскої грані</translation>
+    </message>
+    <message>
+        <source>Profiles: square to the material; Straight: along the sketch&apos;s normal; To Plane: trims flat faces</source>
+        <translation>Профілі: перпендикулярно до матеріалу; Прямий: уздовж нормалі ескізу; До площини: обрізає плоскі грані</translation>
+    </message>
+    <message>
+        <source>The sheet-metal body to cut, or one of its faces</source>
+        <translation>Тіло з листового металу для вирізання або одна з його граней</translation>
+    </message>
+    <message>
+        <source>How far the cut reaches along the sketch&apos;s normal: All, or a Distance</source>
+        <translation>Як далеко сягає виріз уздовж нормалі ескізу: Усі або Відстань</translation>
+    </message>
+    <message>
+        <source>On: cuts against the sketch&apos;s normal</source>
+        <translation>Увімкнено: вирізає проти нормалі ескізу</translation>
     </message>
     <message>
         <source>Perforate</source>
@@ -15490,8 +16058,28 @@
         <translation>Вісь y ескізу</translation>
     </message>
     <message>
-        <source>Round</source>
-        <translation>Заокруглений</translation>
+        <source>Copies turned the other way round</source>
+        <translation>Копії повернуто в інший бік</translation>
+    </message>
+    <message>
+        <source>Radial Quantity</source>
+        <translation>Кількість у радіальному напрямку</translation>
+    </message>
+    <message>
+        <source>Rows outward from the center, the first row included</source>
+        <translation>Ряди назовні від центру, включно з першим</translation>
+    </message>
+    <message>
+        <source>Radial Spacing</source>
+        <translation>Радіальний крок</translation>
+    </message>
+    <message>
+        <source>The distance between the rows, along the line from the center</source>
+        <translation>Відстань між рядами вздовж лінії від центру</translation>
+    </message>
+    <message>
+        <source>The radial quantity must be at least 1.</source>
+        <translation>Кількість у радіальному напрямку має бути щонайменше 1.</translation>
     </message>
     <message>
         <source>A line, or the sketch&apos;s x or y axis; the x axis when none is picked</source>
@@ -18870,6 +19458,10 @@
         <translation>&lt;br&gt;Компоненти з історією моделі. Відтворено: %1, імпортовано як збережені тіла: %2.</translation>
     </message>
     <message>
+        <source>&lt;br&gt;Components imported as transformed body copies: %1.</source>
+        <translation>&lt;br&gt;Компонентів імпортовано як перетворені копії тіл: %1.</translation>
+    </message>
+    <message>
         <source>&lt;br&gt;The components&apos; stored bodies only (their design history not replayed).</source>
         <translation>&lt;br&gt;Імпортовано лише збережені тіла компонентів. Історію моделі не відтворено.</translation>
     </message>
@@ -19428,10 +20020,6 @@
     <message>
         <source>Slicer Program</source>
         <translation>Програма-слайсер</translation>
-    </message>
-    <message>
-        <source>Folder only</source>
-        <translation>Лише папка</translation>
     </message>
     <message>
         <source>Unknown design</source>
@@ -22038,6 +22626,10 @@ Kept together, the components get: %2</source>
         <translation>Прокручування двома пальцями</translation>
     </message>
     <message>
+        <source>Pointer move</source>
+        <translation>Рух вказівника</translation>
+    </message>
+    <message>
         <source>Pinch: Zoom</source>
         <translation>Зведення й розведення пальців: масштабування</translation>
     </message>
@@ -22144,6 +22736,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Mouse wheel</source>
         <translation>Колесо миші</translation>
+    </message>
+    <message>
+        <source>%1 + pointer move</source>
+        <translation>%1 + рух вказівника</translation>
+    </message>
+    <message>
+        <source>%1 + %2 + pointer move up or down</source>
+        <translation>%1 + %2 + рух вказівника вгору або вниз</translation>
     </message>
     <message>
         <source>%1 + two-finger scroll</source>
@@ -22322,10 +22922,6 @@ Kept together, the components get: %2</source>
         <translation>Скручування</translation>
     </message>
     <message>
-        <source>Rectangular</source>
-        <translation>Прямокутний</translation>
-    </message>
-    <message>
         <source>Outline</source>
         <translation>Контур</translation>
     </message>
@@ -22444,18 +23040,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Some Flex types of the library could not be read.</source>
         <translation>Не вдалося прочитати деякі типи гнучких елементів із бібліотеки.</translation>
-    </message>
-    <message>
-        <source>XY Plane</source>
-        <translation>Площина XY</translation>
-    </message>
-    <message>
-        <source>YZ Plane</source>
-        <translation>Площина YZ</translation>
-    </message>
-    <message>
-        <source>ZX Plane</source>
-        <translation>Площина ZX</translation>
     </message>
     <message>
         <source>Let It Hang</source>
@@ -22912,26 +23496,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>Extend to Meet: click the first line or arc on the part to keep.</source>
         <translation>Подовжити до перетину: клацніть першу лінію або дугу на ділянці, яку треба зберегти.</translation>
-    </message>
-    <message>
-        <source>Millimeters</source>
-        <translation>Міліметри</translation>
-    </message>
-    <message>
-        <source>Centimeters</source>
-        <translation>Сантиметри</translation>
-    </message>
-    <message>
-        <source>Meters</source>
-        <translation>Метри</translation>
-    </message>
-    <message>
-        <source>Inches</source>
-        <translation>Дюйми</translation>
-    </message>
-    <message>
-        <source>Feet</source>
-        <translation>Фути</translation>
     </message>
     <message>
         <source>%1 of %2 points of %4 measured from %3 faces of %5</source>
@@ -23514,14 +24078,6 @@ Kept together, the components get: %2</source>
         <translation>Суміщає хмару точок із тілом або іншою хмарою за парами точок і найкращою відповідністю</translation>
     </message>
     <message>
-        <source>Where It Is</source>
-        <translation>Початкове положення</translation>
-    </message>
-    <message>
-        <source>By Shape</source>
-        <translation>За формою</translation>
-    </message>
-    <message>
         <source>The scanned points to move</source>
         <translation>Скановані точки для переміщення</translation>
     </message>
@@ -23644,30 +24200,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>A point of the cloud, then where it belongs on the target; three pairs or more</source>
         <translation>Точка з хмари, потім відповідна точка на цілі. Потрібно щонайменше три пари</translation>
-    </message>
-    <message>
-        <source>Statistical</source>
-        <translation>Статистично</translation>
-    </message>
-    <message>
-        <source>By Radius</source>
-        <translation>За радіусом</translation>
-    </message>
-    <message>
-        <source>Keep Inside Lasso</source>
-        <translation>Залишити всередині ласо</translation>
-    </message>
-    <message>
-        <source>Remove Inside Lasso</source>
-        <translation>Видалити всередині ласо</translation>
-    </message>
-    <message>
-        <source>Keep Inside Box</source>
-        <translation>Залишити всередині паралелепіпеда</translation>
-    </message>
-    <message>
-        <source>Remove Inside Box</source>
-        <translation>Вилучити всередині паралелепіпеда</translation>
     </message>
     <message>
         <source>The scanned points to clean; they are kept, hidden</source>
@@ -24615,6 +25147,14 @@ Kept together, the components get: %2</source>
         <source>Program</source>
         <translation>Програма</translation>
     </message>
+    <message>
+        <source>Components</source>
+        <translation>Компоненти</translation>
+    </message>
+    <message>
+        <source>Publish</source>
+        <translation>Опублікувати</translation>
+    </message>
 </context>
 <context>
     <name>RibbonName</name>
@@ -24649,6 +25189,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Cut Sheet</source>
         <translation>Лист розкрою</translation>
+    </message>
+    <message>
+        <source>Assembly</source>
+        <translation>Складання</translation>
     </message>
     <message>
         <source>Create</source>
@@ -24861,6 +25405,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Cutting</source>
         <translation>Розкрій</translation>
+    </message>
+    <message>
+        <source>Libraries</source>
+        <translation>Бібліотеки</translation>
     </message>
     <message>
         <source>Project / Include</source>
@@ -25318,6 +25866,14 @@ Kept together, the components get: %2</source>
         <translation>У площині</translation>
     </message>
     <message>
+        <source>Design %1</source>
+        <translation>Модель %1</translation>
+    </message>
+    <message>
+        <source>Sketch %1</source>
+        <translation>Ескіз %1</translation>
+    </message>
+    <message>
         <source>Delta X</source>
         <translation>Delta X</translation>
     </message>
@@ -25474,6 +26030,18 @@ Kept together, the components get: %2</source>
         <translation>Від’єднати</translation>
     </message>
     <message>
+        <source>Align Design X</source>
+        <translation>Вирівняти за X моделі</translation>
+    </message>
+    <message>
+        <source>Align Design Y</source>
+        <translation>Вирівняти за Y моделі</translation>
+    </message>
+    <message>
+        <source>Align Design Z</source>
+        <translation>Вирівняти за Z моделі</translation>
+    </message>
+    <message>
         <source>Radius</source>
         <translation>Радіус</translation>
     </message>
@@ -25546,6 +26114,10 @@ Kept together, the components get: %2</source>
         <translation>Жодну з вибраних точок не зафіксовано.</translation>
     </message>
     <message>
+        <source>The design&apos;s axis is not known in this sketch.</source>
+        <translation>Вісь моделі в цьому ескізі невідома.</translation>
+    </message>
+    <message>
         <source>Select lines, or arcs and circles whose normal is free.</source>
         <translation>Виберіть лінії або дуги й кола з вільною нормаллю.</translation>
     </message>
@@ -25590,6 +26162,10 @@ Kept together, the components get: %2</source>
         <translation>Виберіть лінію, дугу, коло або сплайн, щоб нанести розмір.</translation>
     </message>
     <message>
+        <source>%1, along %2</source>
+        <translation>%1, уздовж %2</translation>
+    </message>
+    <message>
         <source>driven</source>
         <translation>довідковий</translation>
     </message>
@@ -25606,6 +26182,18 @@ Kept together, the components get: %2</source>
         <translation>%1; %2</translation>
     </message>
     <message>
+        <source>%1, Delta %2</source>
+        <translation>%1, Delta %2</translation>
+    </message>
+    <message>
+        <source>%1°</source>
+        <translation>%1°</translation>
+    </message>
+    <message>
+        <source>(%1)</source>
+        <translation>(%1)</translation>
+    </message>
+    <message>
         <source>projected onto the sketch plane</source>
         <translation>спроєктовано на площину ескізу</translation>
     </message>
@@ -25616,6 +26204,18 @@ Kept together, the components get: %2</source>
     <message>
         <source>its point slides on the face</source>
         <translation>точка ковзає по грані</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s %1 axis</source>
+        <translation>вісь %1 ескізу</translation>
+    </message>
+    <message>
+        <source>the design&apos;s %1 axis</source>
+        <translation>вісь %1 моделі</translation>
+    </message>
+    <message>
+        <source>a direction</source>
+        <translation>напрямок</translation>
     </message>
     <message>
         <source>failed: %1</source>
@@ -25712,6 +26312,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>In-plane Fix</source>
         <translation>Фіксація в площині</translation>
+    </message>
+    <message>
+        <source>Direction alignment</source>
+        <translation>Вирівнювання за напрямком</translation>
+    </message>
+    <message>
+        <source>Normal direction</source>
+        <translation>Напрямок нормалі</translation>
     </message>
     <message>
         <source>Offset</source>
@@ -26506,6 +27114,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Trackpad (two-finger scroll pans, pinch zooms, Shift orbits)</source>
         <translation>Трекпад (прокручування двома пальцями панорамує, зведення пальців змінює масштаб, Shift обертає навколо моделі)</translation>
+    </message>
+    <message>
+        <source>Move without a click: Shift pans, Alt orbits, Ctrl + Shift zooms</source>
+        <translation>Рух без клацання: Shift — панорамування, Alt — орбіта, Ctrl + Shift — масштабування</translation>
     </message>
     <message>
         <source>Custom</source>
@@ -29040,6 +29652,14 @@ Kept together, the components get: %2</source>
         <source>not generated yet: Generate computes its toolpath</source>
         <translation>ще не створено. Команда «Обчислити» обчислить траєкторію</translation>
     </message>
+    <message numerus="yes">
+        <source>%1: points profile, %n point(s)</source>
+        <translation>
+            <numerusform>%1: профіль за точками, %n точка</numerusform>
+            <numerusform>%1: профіль за точками, %n точки</numerusform>
+            <numerusform>%1: профіль за точками, %n точок</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Annotations</source>
         <translation>Анотації</translation>
@@ -29792,6 +30412,14 @@ Kept together, the components get: %2</source>
         <translation>Цей проєкт</translation>
     </message>
     <message>
+        <source>Default for new setups</source>
+        <translation>Типовий для нових установів</translation>
+    </message>
+    <message>
+        <source>New setups start with this machine, saved to your library and copied into each design</source>
+        <translation>Нові установи починаються з цього верстата: його збережено у вашій бібліотеці, і він копіюється в кожну модель</translation>
+    </message>
+    <message>
         <source>Shank</source>
         <translation>Хвостовик</translation>
     </message>
@@ -30090,6 +30718,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Chuck Length</source>
         <translation>Довжина патрона</translation>
+    </message>
+    <message>
+        <source>Tool change position by G30</source>
+        <translation>Положення зміни інструмента за G30</translation>
+    </message>
+    <message>
+        <source>The program goes to the controller&apos;s G30 position to change tools and at the end</source>
+        <translation>Для зміни інструмента й наприкінці програма переходить у положення G30 контролера</translation>
     </message>
     <message>
         <source>C axis and live tools</source>
@@ -30512,6 +31148,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>your library</source>
         <translation>ваша бібліотека</translation>
+    </message>
+    <message>
+        <source>Could not save the machine to your library</source>
+        <translation>Не вдалося зберегти верстат у вашій бібліотеці</translation>
     </message>
     <message>
         <source>Could not add the tool</source>
@@ -31570,10 +32210,6 @@ Click: %2</source>
     <message>
         <source>%1 holds no file MitCad imports.</source>
         <translation>У %1 немає файлів, які MitCad може імпортувати.</translation>
-    </message>
-    <message>
-        <source>Could not unpack the files of %1.</source>
-        <translation>Не вдалося розпакувати файли з %1.</translation>
     </message>
     <message>
         <source>Files in %1</source>
@@ -34634,6 +35270,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>MitCad</translation>
     </message>
     <message>
+        <source>Could not compare %1 with the file the recovered design was opened from.</source>
+        <translation>Не вдалося порівняти %1 з файлом, з якого було відкрито відновлену модель.</translation>
+    </message>
+    <message>
         <source>%1 has changed since the recovered design was opened from it.</source>
         <translation>Файл %1 змінився після відкриття з нього відновленої моделі.</translation>
     </message>
@@ -35758,10 +36398,6 @@ Inserts the saved design.</source>
         <translation>Платформа</translation>
     </message>
     <message>
-        <source>No plates yet</source>
-        <translation>Платформ ще немає</translation>
-    </message>
-    <message>
         <source>Add Plate</source>
         <translation>Додати платформу</translation>
     </message>
@@ -35994,10 +36630,6 @@ Inserts the saved design.</source>
         <translation>Матеріал</translation>
     </message>
     <message>
-        <source>Edit materials…</source>
-        <translation>Редагувати матеріали…</translation>
-    </message>
-    <message>
         <source>Current</source>
         <translation>Поточні</translation>
     </message>
@@ -36024,14 +36656,6 @@ Inserts the saved design.</source>
     <message>
         <source>Format</source>
         <translation>Формат</translation>
-    </message>
-    <message>
-        <source>STL</source>
-        <translation>STL</translation>
-    </message>
-    <message>
-        <source>3MF</source>
-        <translation>3MF</translation>
     </message>
     <message>
         <source>Printer</source>
@@ -36114,10 +36738,6 @@ Inserts the saved design.</source>
         <translation>Немає</translation>
     </message>
     <message>
-        <source>The machine&apos;s controller</source>
-        <translation>Система керування верстатом</translation>
-    </message>
-    <message>
         <source>%1: check the value.</source>
         <translation>%1: перевірте значення.</translation>
     </message>
@@ -36196,6 +36816,22 @@ Inserts the saved design.</source>
     <message>
         <source>This operation cuts with a flat or bull nose end mill: choose one as the Tool.</source>
         <translation>Для цієї операції потрібна кінцева фреза з плоским торцем або заокругленими кутами. Виберіть її у полі «Інструмент».</translation>
+    </message>
+    <message>
+        <source>%1 reaches the picked floor at %2.</source>
+        <translation>%1 сягає вказаного дна на %2.</translation>
+    </message>
+    <message>
+        <source>%1 reaches the blind hole bottom at %2.</source>
+        <translation>%1 сягає дна глухого отвору на %2.</translation>
+    </message>
+    <message>
+        <source>%1 cuts out to the stock bottom at %2.</source>
+        <translation>%1 вирізає до низу заготовки на %2.</translation>
+    </message>
+    <message>
+        <source>%1 keeps using the stock bottom at %2.</source>
+        <translation>%1 і далі використовує низ заготовки на %2.</translation>
     </message>
     <message>
         <source>A sketch text cannot be an outline: in its sketch, Explode Text in the text&apos;s context menu turns it into sketch curves to pick.</source>
@@ -36338,38 +36974,6 @@ Inserts the saved design.</source>
         <translation>Створює установ ЧПК: тіла, заготовка, нуль деталі й верстат</translation>
     </message>
     <message>
-        <source>Stock top, front left corner</source>
-        <translation>Заготовка: верхній передній лівий кут</translation>
-    </message>
-    <message>
-        <source>Stock top, front right corner</source>
-        <translation>Заготовка: верхній передній правий кут</translation>
-    </message>
-    <message>
-        <source>Stock top, back left corner</source>
-        <translation>Заготовка: верхній задній лівий кут</translation>
-    </message>
-    <message>
-        <source>Stock top, back right corner</source>
-        <translation>Заготовка: верхній задній правий кут</translation>
-    </message>
-    <message>
-        <source>Middle of the stock&apos;s top</source>
-        <translation>Центр верхньої поверхні заготовки</translation>
-    </message>
-    <message>
-        <source>Stock bottom, front left corner</source>
-        <translation>Нижній лівий передній кут заготовки</translation>
-    </message>
-    <message>
-        <source>Middle of the stock&apos;s bottom</source>
-        <translation>Центр нижньої поверхні заготовки</translation>
-    </message>
-    <message>
-        <source>A point picked</source>
-        <translation>Вибрана точка</translation>
-    </message>
-    <message>
         <source>Name</source>
         <translation>Назва</translation>
     </message>
@@ -36384,14 +36988,6 @@ Inserts the saved design.</source>
     <message>
         <source>Stock</source>
         <translation>Заготовка</translation>
-    </message>
-    <message>
-        <source>Around the bodies</source>
-        <translation>Навколо тіл</translation>
-    </message>
-    <message>
-        <source>A body</source>
-        <translation>Тіло</translation>
     </message>
     <message>
         <source>Stock Body</source>
@@ -36410,12 +37006,12 @@ Inserts the saved design.</source>
         <translation>Точка, де X, Y і Z дорівнюють нулю для верстата</translation>
     </message>
     <message>
-        <source>Zero Point</source>
-        <translation>Нульова точка</translation>
+        <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
+        <translation>Місце вздовж осі шпинделя, де Z дорівнює нулю. X дорівнює нулю на осі</translation>
     </message>
     <message>
-        <source>A vertex, a point or a circular edge&apos;s center</source>
-        <translation>Вершина, точка або центр кругового ребра</translation>
+        <source>Zero Point</source>
+        <translation>Нульова точка</translation>
     </message>
     <message>
         <source>Z Axis</source>
@@ -36464,6 +37060,38 @@ Inserts the saved design.</source>
     <message>
         <source>Program Units</source>
         <translation>Одиниці програми</translation>
+    </message>
+    <message>
+        <source>Your default machine for new setups is no longer in your library, so none was added. Machines and Tools… sets another.</source>
+        <translation>Вашого типового верстата для нових установів більше немає у вашій бібліотеці, тому верстат не додано. Інший можна задати в «Верстати й інструменти…».</translation>
+    </message>
+    <message>
+        <source>Could not copy your default machine for new setups into the design: %1</source>
+        <translation>Не вдалося скопіювати ваш типовий верстат для нових установів у модель: %1</translation>
+    </message>
+    <message>
+        <source>Cut depth in work Z or on the live-tool diameter, with Auto from the picks</source>
+        <translation>Глибина різання в робочій координаті Z або за діаметром приводного інструмента; «Авто» визначає її за вказаною геометрією</translation>
+    </message>
+    <message>
+        <source>On a mill, Auto uses the picked floor or the stock bottom for an outside cutout</source>
+        <translation>На фрезерному верстаті «Авто» використовує вказане дно або низ заготовки для зовнішнього вирізу</translation>
+    </message>
+    <message>
+        <source>On a mill, Auto needs a blind hole with a clear depth</source>
+        <translation>На фрезерному верстаті «Авто» потребує глухого отвору з чіткою глибиною</translation>
+    </message>
+    <message>
+        <source>Use picks to resolve Bottom</source>
+        <translation>Визначати «Дно» за вказаною геометрією</translation>
+    </message>
+    <message>
+        <source>Lets Auto find the depth from the selected geometry</source>
+        <translation>Дозволяє режиму «Авто» визначити глибину за вибраною геометрією</translation>
+    </message>
+    <message>
+        <source>This saved operation uses the stock bottom while Bottom is empty.</source>
+        <translation>Ця збережена операція використовує низ заготовки, поки «Дно» порожнє.</translation>
     </message>
     <message>
         <source>Millimeters</source>
@@ -36618,32 +37246,12 @@ Inserts the saved design.</source>
         <translation>Приводний інструмент</translation>
     </message>
     <message>
-        <source>On the Face</source>
-        <translation>На торці</translation>
-    </message>
-    <message>
-        <source>On the Diameter</source>
-        <translation>На діаметрі</translation>
-    </message>
-    <message>
         <source>On the main spindle after the sub-spindle&apos;s operations: Generate refuses it.</source>
         <translation>Генерація програми відхиляє операцію головного шпинделя, якщо вона йде після операцій протишпинделя.</translation>
     </message>
     <message>
         <source>Side</source>
         <translation>Бік</translation>
-    </message>
-    <message>
-        <source>Outside</source>
-        <translation>Зовні</translation>
-    </message>
-    <message>
-        <source>Inside</source>
-        <translation>Усередині</translation>
-    </message>
-    <message>
-        <source>On the Line</source>
-        <translation>На лінії</translation>
     </message>
     <message>
         <source>Which side of the outline the tool runs on</source>
@@ -36660,10 +37268,6 @@ Inserts the saved design.</source>
     <message>
         <source>Bigger Tool</source>
         <translation>Більший інструмент</translation>
-    </message>
-    <message>
-        <source>Any bigger tool</source>
-        <translation>Будь-який більший інструмент</translation>
     </message>
     <message>
         <source>The tool that cleared the area before</source>
@@ -36714,6 +37318,14 @@ Inserts the saved design.</source>
         <translation>Максимальна глибина проходу. Порожнє поле — за довжиною канавок або діаметром</translation>
     </message>
     <message>
+        <source>Pick the work zero: a vertex, a circular edge&apos;s center or a flat face across the spindle axis.</source>
+        <translation>Виберіть нуль деталі: вершину, центр колового ребра або плоску грань, перпендикулярну до осі шпинделя.</translation>
+    </message>
+    <message>
+        <source>Origin Z</source>
+        <translation>Координата Z початку</translation>
+    </message>
+    <message>
         <source>Stock added on the four sides of the bodies; on a lathe, on the radius</source>
         <translation>Припуск із чотирьох боків тіл. На токарному верстаті задається за радіусом</translation>
     </message>
@@ -36742,16 +37354,28 @@ Inserts the saved design.</source>
         <translation>Довжина заготовки-прутка від його торця в бік патрона замість нижнього припуску</translation>
     </message>
     <message>
+        <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
+        <translation>Вершина, точка або центр колового ребра. На токарному верстаті також плоска грань, перпендикулярна до осі</translation>
+    </message>
+    <message>
+        <source>The Z the work zero&apos;s place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it</source>
+        <translation>Значення Z у місці нуля деталі: 0 робить це місце Z 0; -50 розміщує Z 0 на 50 mm перед ним</translation>
+    </message>
+    <message>
+        <source>Reverse Z</source>
+        <translation>Зворотний напрямок Z</translation>
+    </message>
+    <message>
+        <source>Turns the part from its other end, as after turning it round in the chuck</source>
+        <translation>Обточує деталь з іншого торця, як після її перевертання в патроні</translation>
+    </message>
+    <message>
         <source>Spun target</source>
         <translation>Тіло обертання як ціль</translation>
     </message>
     <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>Обточує тіла до форми, утвореної обертанням навколо осі. Елементи під іншими кутами залишаються для фрезерування</translation>
-    </message>
-    <message>
-        <source>On a Plane</source>
-        <translation>На площині</translation>
     </message>
     <message>
         <source>Where the lathe&apos;s live tool cuts: the part&apos;s face, its diameter, or a plane with the Y axis</source>
@@ -36780,10 +37404,6 @@ Inserts the saved design.</source>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
         <translation>Початок різання по осі Z деталі (для обробки на діаметрі — значення діаметра). Порожнє поле — верх заготовки</translation>
-    </message>
-    <message>
-        <source>How deep the cut goes, in the work&apos;s Z (a diameter on the diameter); empty: from what is picked</source>
-        <translation>Кінець різання по осі Z деталі (для обробки на діаметрі — значення діаметра). Порожнє поле — за вибраною геометрією</translation>
     </message>
     <message>
         <source>The height between levels; empty: a tenth of the diameter</source>
@@ -36830,14 +37450,6 @@ Inserts the saved design.</source>
         <translation>Напрямок</translation>
     </message>
     <message>
-        <source>Climb</source>
-        <translation>Попутне</translation>
-    </message>
-    <message>
-        <source>Conventional</source>
-        <translation>Зустрічне</translation>
-    </message>
-    <message>
         <source>Climb or conventional milling</source>
         <translation>Попутне або зустрічне фрезерування</translation>
     </message>
@@ -36846,32 +37458,8 @@ Inserts the saved design.</source>
         <translation>Шпиндель</translation>
     </message>
     <message>
-        <source>Clockwise</source>
-        <translation>За годинниковою стрілкою</translation>
-    </message>
-    <message>
-        <source>Counterclockwise</source>
-        <translation>Проти годинникової стрілки</translation>
-    </message>
-    <message>
         <source>Coolant</source>
         <translation>Охолодження</translation>
-    </message>
-    <message>
-        <source>Off</source>
-        <translation>Вимкнено</translation>
-    </message>
-    <message>
-        <source>Flood</source>
-        <translation>Полив</translation>
-    </message>
-    <message>
-        <source>Mist</source>
-        <translation>Аерозоль</translation>
-    </message>
-    <message>
-        <source>Air Blast</source>
-        <translation>Обдув повітрям</translation>
     </message>
     <message>
         <source>Entry</source>
@@ -36880,14 +37468,6 @@ Inserts the saved design.</source>
     <message>
         <source>Plunge</source>
         <translation>Врізання</translation>
-    </message>
-    <message>
-        <source>Ramp</source>
-        <translation>Похиле врізання</translation>
-    </message>
-    <message>
-        <source>Helix</source>
-        <translation>Гвинтова лінія</translation>
     </message>
     <message>
         <source>How the tool goes down into the material</source>
@@ -36968,6 +37548,14 @@ Inserts the saved design.</source>
     <message>
         <source>No toolpath to play back: Generate computes them.</source>
         <translation>Немає траєкторій для відтворення. Спочатку обчисліть їх командою «Згенерувати».</translation>
+    </message>
+    <message>
+        <source>Could not simulate any toolpaths. %1</source>
+        <translation>Не вдалося змоделювати жодну траєкторію інструмента. %1</translation>
+    </message>
+    <message>
+        <source>Could not simulate every toolpath. %1</source>
+        <translation>Не вдалося змоделювати всі траєкторії інструмента. %1</translation>
     </message>
     <message>
         <source>%1, move %2 of %3</source>
@@ -37058,22 +37646,6 @@ Inserts the saved design.</source>
     <message>
         <source>Refinement</source>
         <translation>Уточнення</translation>
-    </message>
-    <message>
-        <source>Low</source>
-        <translation>Низька</translation>
-    </message>
-    <message>
-        <source>Medium</source>
-        <translation>Середній</translation>
-    </message>
-    <message>
-        <source>High</source>
-        <translation>Висока</translation>
-    </message>
-    <message>
-        <source>Custom</source>
-        <translation>Власний</translation>
     </message>
     <message>
         <source>Deviation</source>
@@ -40080,6 +40652,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>Точки та криві 3D-ескізу розміщені в просторі. %1 повертає до моделі.</translation>
     </message>
     <message>
+        <source>in a 3D sketch, Align lines along in the 3D Sketch Palette sets a line along X, Y or Z</source>
+        <translation>у 3D-ескізі «Вирівняти лінії вздовж» на палітрі 3D-ескізу спрямовує лінію вздовж X, Y або Z</translation>
+    </message>
+    <message>
         <source>a 2D sketch tool does not apply to a 3D sketch</source>
         <translation>інструмент 2D-ескізу не можна застосувати в 3D-ескізі</translation>
     </message>
@@ -40502,6 +41078,10 @@ Delete all the same? Those changes are lost.</source>
         <translation>Додає нарізання різьби за кілька проходів на токарному верстаті</translation>
     </message>
     <message>
+        <source>Points: %1</source>
+        <translation>Точки: %1</translation>
+    </message>
+    <message>
         <source>Z From</source>
         <translation>Початкова Z</translation>
     </message>
@@ -40582,28 +41162,140 @@ Delete all the same? Those changes are lost.</source>
         <translation>Кінцева межа Z</translation>
     </message>
     <message>
-        <source>A setup on a lathe the operation belongs to</source>
-        <translation>Установ на токарному верстаті, до якого належить операція</translation>
+        <source>Limit X</source>
+        <translation>Межа X</translation>
     </message>
     <message>
-        <source>Bore</source>
-        <translation>Отвір</translation>
+        <source>Point %1 X</source>
+        <translation>Точка %1, X</translation>
+    </message>
+    <message>
+        <source>Point %1 Z</source>
+        <translation>Точка %1, Z</translation>
+    </message>
+    <message>
+        <source>Point %1 Angle</source>
+        <translation>Точка %1, кут</translation>
+    </message>
+    <message>
+        <source>Point %1 Corner: give its size after R or C, such as R2 or C1.</source>
+        <translation>Точка %1, скруглення/фаска: задайте розмір після R або C, наприклад R2 або C1.</translation>
+    </message>
+    <message>
+        <source>Points Profile</source>
+        <translation>Профіль за точками</translation>
+    </message>
+    <message>
+        <source>Points that Turn Roughing and Turn Finishing follow in place of the model</source>
+        <translation>Точки, за якими виконуються «Чорнове точіння» і «Чистове точіння» замість моделі</translation>
+    </message>
+    <message>
+        <source>The lathe setup that keeps the profile</source>
+        <translation>Токарний установ, у якому зберігається профіль</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Профіль</translation>
+    </message>
+    <message>
+        <source>A new profile, or one of the setup&apos;s to change</source>
+        <translation>Новий профіль або наявний профіль установу для зміни</translation>
+    </message>
+    <message>
+        <source>Empty: Profile and a number</source>
+        <translation>Якщо поле порожнє: «Профіль» і номер</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Точки</translation>
+    </message>
+    <message>
+        <source>X ⌀</source>
+        <translation>X ⌀</translation>
+    </message>
+    <message>
+        <source>The diameter; empty: from Z and the angle</source>
+        <translation>Діаметр. Якщо поле порожнє, визначається за Z і кутом</translation>
+    </message>
+    <message>
+        <source>Z</source>
+        <translation>Z</translation>
+    </message>
+    <message>
+        <source>From the work zero, minus towards the chuck; empty: from X and the angle</source>
+        <translation>Від нуля деталі, мінус — у бік патрона. Якщо поле порожнє, визначається за X і кутом</translation>
+    </message>
+    <message>
+        <source>The line&apos;s angle from the point before, for an empty X or Z: 180° to the chuck, 90° out, 270° in</source>
+        <translation>Кут лінії від попередньої точки, якщо X або Z порожнє: 180° — до патрона, 90° — назовні, 270° — всередину</translation>
+    </message>
+    <message>
+        <source>Corner</source>
+        <translation>Скруглення/фаска</translation>
+    </message>
+    <message>
+        <source>A radius (R2, or 2) or a chamfer (C1) at this point&apos;s corner; empty: a sharp corner</source>
+        <translation>Радіус (R2 або 2) чи фаска (C1) у куті цієї точки. Якщо поле порожнє, кут гострий</translation>
+    </message>
+    <message>
+        <source>Add Point</source>
+        <translation>Додати точку</translation>
+    </message>
+    <message>
+        <source>Point %1</source>
+        <translation>Точка %1</translation>
+    </message>
+    <message>
+        <source>Save as a new profile</source>
+        <translation>Зберегти як новий профіль</translation>
+    </message>
+    <message>
+        <source>Keeps the chosen profile as it was and saves these points as a new profile</source>
+        <translation>Залишає вибраний профіль без змін і зберігає ці точки як новий профіль</translation>
+    </message>
+    <message>
+        <source>Remove this profile</source>
+        <translation>Вилучити цей профіль</translation>
+    </message>
+    <message>
+        <source>Takes the profile out of the setup</source>
+        <translation>Вилучає профіль з установу</translation>
+    </message>
+    <message>
+        <source>A points profile needs two points at least.</source>
+        <translation>Профіль за точками має містити щонайменше дві точки.</translation>
+    </message>
+    <message>
+        <source>%1 copy</source>
+        <translation>Копія %1</translation>
+    </message>
+    <message>
+        <source>%1 copy %2</source>
+        <translation>Копія %2 від %1</translation>
+    </message>
+    <message>
+        <source>Profile %1</source>
+        <translation>Профіль %1</translation>
+    </message>
+    <message>
+        <source>A setup on a lathe the operation belongs to</source>
+        <translation>Установ на токарному верстаті, до якого належить операція</translation>
     </message>
     <message>
         <source>The outside diameters or the bore</source>
         <translation>Зовнішні діаметри або діаметр отвору</translation>
     </message>
     <message>
-        <source>Don&apos;t plunge</source>
-        <translation>Без врізання</translation>
+        <source>Geometry</source>
+        <translation>Геометрія</translation>
     </message>
     <message>
-        <source>Tool geometry</source>
-        <translation>Геометрія інструмента</translation>
+        <source>The contour it follows: the model&apos;s section, or a points profile of the setup</source>
+        <translation>Контур обробки: переріз моделі або профіль за точками з установу</translation>
     </message>
     <message>
-        <source>Free</source>
-        <translation>Вільне врізання</translation>
+        <source>Confirms the operation, opens its points profile, then this operation again</source>
+        <translation>Підтверджує операцію, відкриває її профіль за точками, а потім знову цю операцію</translation>
     </message>
     <message>
         <source>How the passes go into undercuts: walls falling towards the chuck</source>
@@ -40644,6 +41336,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the cut ends towards the chuck, in the work&apos;s Z</source>
         <translation>Кінець різання з боку патрона в координаті Z деталі</translation>
+    </message>
+    <message>
+        <source>No limit</source>
+        <translation>Без межі</translation>
+    </message>
+    <message>
+        <source>The diameter not cut past: the tool runs along it where the part goes past it</source>
+        <translation>Діаметр, за який різання не заходить: там, де деталь виходить за нього, інструмент іде вздовж нього</translation>
+    </message>
+    <message>
+        <source>The diameter facing stops at, short of the center</source>
+        <translation>Діаметр, на якому торцеве точіння зупиняється, не доходячи до центра</translation>
     </message>
     <message>
         <source>Groove</source>
@@ -41180,6 +41884,18 @@ Delete all the same? Those changes are lost.</source>
             <numerusform>%n його файли не знайдено.</numerusform>
             <numerusform>%n його файлів не знайдено.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>close %1 first</source>
+        <translation>спочатку закрийте %1</translation>
+    </message>
+    <message>
+        <source>Measures the design as rolled back for the edit, without the preview of %1.</source>
+        <translation>Вимірює модель у стані, відкоченому для редагування, без попереднього перегляду %1.</translation>
+    </message>
+    <message>
+        <source>Measures the design as it is, without the preview of %1.</source>
+        <translation>Вимірює модель у поточному стані, без попереднього перегляду %1.</translation>
     </message>
 </context>
 <context>
@@ -42288,6 +43004,14 @@ Click for this session&apos;s messages.</source>
         <translation>Прокручування трекпадом двома пальцями з натиснутою клавішею обертання повертає вигляд у зворотному напрямку</translation>
     </message>
     <message>
+        <source>Keep zoom on face views</source>
+        <translation>Зберігати масштаб у виглядах на грані</translation>
+    </message>
+    <message>
+        <source>The cube&apos;s faces, the standard face views and Look At turn the view without fitting it</source>
+        <translation>Грані куба орієнтації, стандартні вигляди на грані й «Дивитися прямо» повертають вигляд, не вміщуючи модель у вікно</translation>
+    </message>
+    <message>
         <source>Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits.</source>
         <translation>Обмежене обертання утримує вісь Z вертикально. Масштабування відбувається відносно вказівника, якщо цей режим увімкнено. Коліщатко й зведення пальців змінюють масштаб, обертання пальців повертає вигляд, подвійний дотик двома пальцями вміщує модель.</translation>
     </message>
@@ -42304,8 +43028,16 @@ Click for this session&apos;s messages.</source>
         <translation> (зарезервовано)</translation>
     </message>
     <message>
+        <source>Reserved for showing what a click would select</source>
+        <translation>Зарезервовано для показу того, що буде вибрано клацанням</translation>
+    </message>
+    <message>
         <source>Reserved for selection and component movement</source>
         <translation>Зарезервовано для вибору й переміщення компонентів</translation>
+    </message>
+    <message>
+        <source>Moves the view while the keys are held and every pointer button is up</source>
+        <translation>Рухає вигляд, поки клавіші утримуються, а всі кнопки вказівника відпущено</translation>
     </message>
     <message>
         <source>Reset</source>
@@ -46947,6 +47679,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Surface: surfaces made, trimmed, stitched and thickened</source>
         <translation>Поверхні: створення, обрізання, зшивання та потовщення поверхонь</translation>
+    </message>
+    <message>
+        <source>Assembly: components, joints, constraints, motion and exploded views</source>
+        <translation>Складання: компоненти, з’єднання, обмеження, рух і рознесені вигляди</translation>
     </message>
     <message>
         <source>Manage: the design&apos;s parameters, configurations, materials and rules</source>
@@ -52365,6 +53101,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         </translation>
     </message>
     <message>
+        <source>Hidden: it and its annotations are not on the sheet.</source>
+        <translation>Приховано: вигляд і його анотації не відображаються на аркуші.</translation>
+    </message>
+    <message>
         <source>Each bend line&apos;s direction, angle and inside radius</source>
         <translation>Напрям, кут і внутрішній радіус для кожної лінії згину</translation>
     </message>
@@ -52539,6 +53279,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The sheet</source>
         <translation>Аркуш</translation>
+    </message>
+    <message>
+        <source>Hidden: it is not on the sheet.</source>
+        <translation>Приховано: об’єкт не відображається на аркуші.</translation>
+    </message>
+    <message>
+        <source>Its view is hidden: it is not on the sheet.</source>
+        <translation>Його вигляд приховано: об’єкт не відображається на аркуші.</translation>
     </message>
     <message>
         <source>Horizontal</source>
@@ -52757,8 +53505,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Повернути на 90° праворуч</translation>
     </message>
     <message>
+        <source>Hide</source>
+        <translation>Приховати</translation>
+    </message>
+    <message>
         <source>Reset Label Position</source>
         <translation>Скинути положення позначки</translation>
+    </message>
+    <message>
+        <source>Show on Sheet</source>
+        <translation>Показати на аркуші</translation>
+    </message>
+    <message>
+        <source>Draws it on the sheet again, as it was</source>
+        <translation>Знову відображає об’єкт на аркуші таким, яким він був</translation>
     </message>
     <message>
         <source>Add Copy</source>
@@ -52815,6 +53575,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Center Marks</source>
         <translation>Позначки центрів</translation>
+    </message>
+    <message>
+        <source>Hide View</source>
+        <translation>Приховати вигляд</translation>
     </message>
     <message>
         <source>Add Sheet</source>
@@ -53400,6 +54164,30 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>%1 (%2)</translation>
     </message>
     <message>
+        <source>Base View</source>
+        <translation>Базовий вигляд</translation>
+    </message>
+    <message>
+        <source>Projected View</source>
+        <translation>Проєкційний вигляд</translation>
+    </message>
+    <message>
+        <source>Section View</source>
+        <translation>Розріз</translation>
+    </message>
+    <message>
+        <source>Detail View</source>
+        <translation>Місцевий вигляд</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2-%2)</source>
+        <translation>%1 (%2-%2)</translation>
+    </message>
+    <message>
         <source>%1: a cut sheet</source>
         <translation>%1: лист розкрою</translation>
     </message>
@@ -53410,6 +54198,62 @@ Signing out also signs out the other Codex programs on this computer that use th
             <numerusform>%1: %n аркуші</numerusform>
             <numerusform>%1: %n аркушів</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Frame</source>
+        <translation>Рамка</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s frame: Edit Title Block sets whether it is drawn</source>
+        <translation>Рамка аркуша: «Редагувати основний напис» визначає, чи вона відображається</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s frame is not drawn: Edit Title Block draws it</source>
+        <translation>Рамка аркуша не відображається: «Редагувати основний напис» вмикає її</translation>
+    </message>
+    <message>
+        <source>Title Block</source>
+        <translation>Основний напис</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s title block: a click edits it on the sheet</source>
+        <translation>Основний напис аркуша: клацання відкриває його редагування на аркуші</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s title block is not drawn: Edit Title Block draws it</source>
+        <translation>Основний напис аркуша не відображається: «Редагувати основний напис» вмикає його</translation>
+    </message>
+    <message>
+        <source>Show it on the sheet again</source>
+        <translation>Знову показати на аркуші</translation>
+    </message>
+    <message>
+        <source>Hide it on the sheet, with its annotations</source>
+        <translation>Приховати на аркуші разом з анотаціями</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Hide it on the sheet</source>
+        <translation>Приховати на аркуші</translation>
+    </message>
+    <message>
+        <source>%1: its view is hidden</source>
+        <translation>%1: його вигляд приховано</translation>
+    </message>
+    <message>
+        <source>Edit Title Block</source>
+        <translation>Редагувати основний напис</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Показати</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation>Приховати</translation>
     </message>
 </context>
 <context>
@@ -54532,8 +55376,8 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Заокруглення: клацніть другу лінію, яка стикається з %1.</translation>
     </message>
     <message>
-        <source>Fillet: click a corner where two lines meet, or the two lines; with a Radius typed the click rounds it at once. Esc ends the tool.</source>
-        <translation>Заокруглення: клацніть кут стику двох ліній або обидві лінії. Якщо радіус уже введено, клацання одразу створює заокруглення. Esc завершує команду.</translation>
+        <source>Fillet: click a corner where two lines meet, or the two lines; with a Radius typed the click rounds it at once.</source>
+        <translation>Заокруглення: клацніть кут, де сходяться дві лінії, або ці дві лінії; якщо введено радіус, клацання одразу заокруглює кут.</translation>
     </message>
     <message>
         <source>Corner %1</source>
@@ -54650,10 +55494,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Line: click its start. A point of the sketch, the origin, a vertex or an edge snaps.</source>
         <translation>Лінія: клацніть початкову точку. Доступна прив’язка до точки ескізу, початку координат, вершини або ребра.</translation>
-    </message>
-    <message>
-        <source>Line: click its end, or type the values and press Enter. A double-click or Esc ends the chain.</source>
-        <translation>Лінія: клацніть кінцеву точку або введіть значення й натисніть Enter. Подвійне клацання або Esc завершує ланцюжок.</translation>
     </message>
     <message>
         <source>3-Point Arc: click its start.</source>
@@ -54802,6 +55642,50 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>a polygon has 3 to 256 sides</source>
         <translation>багатокутник має від 3 до 256 сторін</translation>
+    </message>
+    <message>
+        <source>Line: click its end, or type the values and press Enter. A double-click ends the chain.</source>
+        <translation>Лінія: клацніть її кінець або введіть значення й натисніть Enter. Подвійне клацання завершує ланцюжок.</translation>
+    </message>
+    <message>
+        <source>stops picking the normal</source>
+        <translation>припиняє вибір нормалі</translation>
+    </message>
+    <message>
+        <source>drops the picked corner</source>
+        <translation>скасовує вибраний кут</translation>
+    </message>
+    <message>
+        <source>drops the picked line</source>
+        <translation>скасовує вибрану лінію</translation>
+    </message>
+    <message>
+        <source>ends the chain and the tool waits for a new start</source>
+        <translation>завершує ланцюжок, і інструмент чекає нового початку</translation>
+    </message>
+    <message>
+        <source>drops the points placed</source>
+        <translation>скасовує розміщені точки</translation>
+    </message>
+    <message>
+        <source>Esc leaves the tool and returns to selecting sketch geometry.</source>
+        <translation>Esc закриває інструмент і повертає до вибору геометрії ескізу.</translation>
+    </message>
+    <message>
+        <source>Esc %1; the next Esc leaves the tool and returns to selecting sketch geometry.</source>
+        <translation>Esc %1; наступне натискання Esc закриває інструмент і повертає до вибору геометрії ескізу.</translation>
+    </message>
+    <message>
+        <source>Each Esc steps back once: it %1, then leaves the tool and returns to selecting sketch geometry.</source>
+        <translation>Кожне натискання Esc повертає на крок назад: воно %1, потім закриває інструмент і повертає до вибору геометрії ескізу.</translation>
+    </message>
+    <message>
+        <source>, then </source>
+        <translation>, потім </translation>
+    </message>
+    <message>
+        <source>In a field, Esc takes the typed value back first.</source>
+        <translation>У полі Esc спочатку скасовує введене значення.</translation>
     </message>
     <message>
         <source>Text: type the text and press Enter.</source>
@@ -55047,6 +55931,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Площина</translation>
     </message>
     <message>
+        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
+        <translation>Команди «Точка», «Лінія», дуги та сплайни на вкладці «Ескіз» будують у просторі, а «Заокруглення ескізу» заокруглює кути між лініями. До вибраних елементів застосовуються «Збіг», «Дотичність», «Рівність», «Зафіксувати», «Середина», «Розмір ескізу», а також наведені вище зв’язки й розміри, зокрема «Паралельність», «Перпендикулярність», «Кут», «Симетрія», «Концентричність», «Кривина» та «На площині»; «Вирівняти лінії вздовж» спрямовує лінії вздовж X, Y або Z осей ескізу чи моделі. Інші команди 2D-ескізу не застосовуються до 3D-ескізу. Перетягніть точку, криву або маркер дотичної, щоб перемістити його.</translation>
+    </message>
+    <message>
         <source>Place points on the XY plane through the anchor</source>
         <translation>Розміщувати точки на площині XY, що проходить через опорну точку</translation>
     </message>
@@ -55269,6 +56157,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Розміри</translation>
     </message>
     <message>
+        <source>Align lines along</source>
+        <translation>Вирівняти лінії вздовж</translation>
+    </message>
+    <message>
+        <source>Design axes</source>
+        <translation>Осі моделі</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;Relations and dimensions&lt;/b&gt;</source>
         <translation>&lt;b&gt;Зв’язки й розміри&lt;/b&gt;</translation>
     </message>
@@ -55277,8 +56173,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>&lt;b&gt;Зв’язані посилання&lt;/b&gt;</translation>
     </message>
     <message>
+        <source>%1: the selection along %2</source>
+        <translation>%1: вибране вздовж %2</translation>
+    </message>
+    <message>
         <source>%1: adds it to the selection</source>
         <translation>%1: додає до вибору</translation>
+    </message>
+    <message>
+        <source>Sketch axes</source>
+        <translation>Осі ескізу</translation>
+    </message>
+    <message>
+        <source>Sketch and design axes</source>
+        <translation>Осі ескізу та моделі</translation>
     </message>
     <message>
         <source>%1: dimensions the selection</source>
@@ -55339,10 +56247,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Rotate</source>
         <translation>Повернути</translation>
-    </message>
-    <message>
-        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
-        <translation>Команди «Точка», «Лінія», дуги та сплайни на вкладці «Ескіз» будують у просторі, а «Заокруглення ескізу» заокруглює кути між лініями. До вибраних елементів застосовуються «Збіг», «Дотичність», «Рівність», «Зафіксувати», «Середина», «Розмір ескізу», а також наведені вище зв’язки й розміри, зокрема «Паралельність», «Перпендикулярність», «Кут», «Симетрія», «Концентричність», «Кривина» та «На площині». Інші команди 2D-ескізу не застосовуються до 3D-ескізу. Перетягніть точку, криву або маркер дотичної, щоб перемістити його.</translation>
     </message>
     <message>
         <source>Type an angle and press Enter to rotate the plane about the manipulator&apos;s %1 axis</source>

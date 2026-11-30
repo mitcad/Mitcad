@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include "FontFiles.hpp"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QLabel>
@@ -166,16 +169,24 @@ QImage fontPreview(const QString& choice) {
   const QString family = file.isEmpty() ? choice : fontFileFamily(file);
   QImage image;
   if (!family.isEmpty()) {
+    // A mask (mitcad#2758): the chooser draws its coverage in the text's
+    // colour of the theme in effect (maskIcon), so one image per font
+    // serves either theme. The sample fills the square's width at most.
+    const QString sample = QStringLiteral("Ag");
     image = QImage(96, 96, QImage::Format_ARGB32_Premultiplied);
     image.setDevicePixelRatio(2.0);
     image.fill(Qt::transparent);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::TextAntialiasing);
     QFont font(family);
-    font.setPixelSize(30);
+    font.setPixelSize(34);
+    const qreal wide = QFontMetricsF(font).horizontalAdvance(sample);
+    if (wide > 46.0) {
+      font.setPixelSize(std::max(8, static_cast<int>(34.0 * 46.0 / wide)));
+    }
     painter.setFont(font);
-    painter.setPen(QColor(60, 60, 60));
-    painter.drawText(QRectF(0, 0, 48, 48), Qt::AlignCenter, QStringLiteral("Ag"));
+    painter.setPen(Qt::black);
+    painter.drawText(QRectF(0, 0, 48, 48), Qt::AlignCenter, sample);
   }
   previews.insert(choice, image);
   return image;

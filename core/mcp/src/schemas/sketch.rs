@@ -729,8 +729,11 @@ fn planar(name: &str) -> Option<Value> {
                 "sketch": sketch(),
                 "entities": ids("The originals (p<n>, c<n>)"),
                 "center": point("The centre: an existing point, or a new point (fixed when its coordinates are numbers, held by dimensions when one is an expression)"),
-                "count": {"type": "integer", "minimum": 2, "maximum": 1000, "description": "Instances, the originals included"},
-                "angle": value_input("The angle; default a full turn")
+                "count": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Instances turned about the centre, the originals included; at least 2 without radial rows"},
+                "angle": value_input("The angle; default a full turn; negative: clockwise"),
+                "symmetric": {"type": "boolean", "default": false, "description": "The originals in the middle of an odd count, the others turned to both sides over the angle in all"},
+                "radial_count": {"type": "integer", "minimum": 1, "default": 1, "description": "Rows outward along each turned direction, the first row included"},
+                "radial_spacing": value_input("The distance between radial rows (positive), along the line from the centre through the middle of the originals; needed for more than one row")
             },
             "required": ["sketch", "entities", "center", "count"],
             "examples": [{"cmd": "sketch.circular_pattern", "sketch": "F1", "entities": ["c5"], "center": ["w/2", 0], "count": 6}]
@@ -760,7 +763,10 @@ fn planar(name: &str) -> Option<Value> {
                 "direction": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A rectangular pattern's first direction"},
                 "direction2": {"type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A rectangular pattern's second direction; null: a quarter turn from the first"},
                 "center": point("A circular pattern's centre"),
-                "entities": ids("The originals")
+                "entities": ids("The originals"),
+                "symmetric": {"type": ["boolean", "array"], "description": "The originals in the middle (an odd count): a circular pattern's true or false, a rectangular pattern's [bool, bool]"},
+                "radial_count": {"type": "integer", "minimum": 1, "description": "A circular pattern's rows outward"},
+                "radial_spacing": value_input("A circular pattern's distance between radial rows")
             },
             "required": ["sketch", "pattern"],
             "examples": [{"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": "k5", "count": 8}]
@@ -774,7 +780,8 @@ fn planar(name: &str) -> Option<Value> {
                 "linked": flag(false, "Follows its source when the model changes"),
                 "occurrence": text("Another component's geometry: the occurrence path that shows it"),
                 "context": text("Where the active component is seen"),
-                "section": flag(false, "Where the sketch's plane cuts the source instead")
+                "section": flag(false, "Where the sketch's plane cuts the source instead"),
+                "construction": flag(false, "The new curves are construction geometry")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]

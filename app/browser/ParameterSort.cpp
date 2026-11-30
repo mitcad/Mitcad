@@ -115,7 +115,9 @@ ParameterSortKey parameterSortKey(const QJsonObject& parameter, ParameterColumn 
   case ParameterColumn::Unit:
     return textKey(unit);
   case ParameterColumn::Expression:
-    return textKey(parameter.value(QStringLiteral("expression")).toString());
+    // As the cell shows it: `10` of `10 mm` in millimetres (mitcad#2672).
+    return textKey(parameter.value(QStringLiteral("shown_expression"))
+                       .toString(parameter.value(QStringLiteral("expression")).toString()));
   case ParameterColumn::Comment:
     return textKey(parameter.value(QStringLiteral("comment")).toString());
   case ParameterColumn::Value: {

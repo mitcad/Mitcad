@@ -113,7 +113,8 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
                        name == QLatin1String("capture-view-point") || name == QLatin1String("expect-view-point") ||
                        name == QLatin1String("capture-view-place") || name == QLatin1String("click-view-point") ||
                        name == QLatin1String("drag-view-point") || name == QLatin1String("tooltip-view-point") ||
-                       name == QLatin1String("drag-logged-to-view-point");
+                       name == QLatin1String("drag-logged-to-view-point") ||
+                       name == QLatin1String("wheel-view-point");
   if (!matches) {
     return false;
   }
@@ -305,6 +306,30 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
+  if (name == QLatin1String("wheel-view-point")) {
+    // wheel-view-point <x,y,z> <notches> (mitcad#2684): the wheel turned
+    // at the model point's place in the view (positive: zoom in), so that
+    // a zoom about the cursor keeps the point where it is.
+    const std::optional<gp_Pnt> point = pointArg(a.at(0));
+    bool okNotches = false;
+    const int notches = a.at(1).toInt(&okNotches);
+    if (!point || !okNotches || notches == 0) {
+      fail(line, QStringLiteral("wheel-view-point <x,y,z> <notches>"));
+      return true;
+    }
+    view->settleCamera();
+    const QPointF place = view->toWidgetF(*point);
+    if (!QRectF(view->rect()).contains(place)) {
+      fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(0), placeText(place)));
+      return true;
+    }
+    const QPoint at = view->mapTo(topWindow(), place.toPoint());
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 at %2").arg(name, placeText(place));
+    queue([this, at] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+    queue([this, at, notches] { sendWheel(at, notches, Qt::NoModifier); });
+    return true;
+  }
+
   // click-view-point <x,y,z> [button] [mods], drag-view-point <x,y,z> <dx>
   // <dy> [button] [mods]: at the model point's place in the view.
   const bool drag = name == QLatin1String("drag-view-point");
@@ -357,6 +382,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"tooltip-view-point", 1, 1, TestDriver::kInputOfMain},
     // A design dragged from the Projects panel onto the view (mitcad#2428).
     {"drag-logged-to-view-point", 2, 2, TestDriver::kInputOfMain},
+    // The wheel at a model point (mitcad#2684).
+    {"wheel-view-point", 2, 2, TestDriver::kInputOfMain},
 };
 
 } // namespace

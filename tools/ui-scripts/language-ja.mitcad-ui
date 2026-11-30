@@ -3,7 +3,7 @@
 # English command name, and the language's name in the preferences.
 expect-ever '^Language: ja [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels スタート ソリッド サーフェス 板材 建築 3Dプリント レーザー CNC 管理
+expect-ribbon-labels スタート ソリッド サーフェス 板材 アセンブリ 建築 3Dプリント レーザー CNC 管理
 
 # The model's refusal in plain Japanese, with the feature id removed.
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'

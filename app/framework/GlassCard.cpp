@@ -141,7 +141,7 @@ void CapsuleButton::paintEvent(QPaintEvent*) {
     }
     painter.setPen(Qt::NoPen);
     painter.setBrush(fill);
-    text = pal.color(QPalette::HighlightedText);
+    text = accentTextColor(pal); // AccentText (mitcad#2727), not the platform's white
   } else {
     // The same grey tints as the card's other controls (the toggles).
     const int alpha = isDown() ? 90 : (underMouse() && isEnabled() ? 55 : 25);

@@ -400,9 +400,10 @@ target_sources(mitcad_geometry PRIVATE
   src/cored_dressup.cpp
   src/cored_dressup.hpp)
 # Boxes over the trimmed faces, not their surfaces' parameter rectangles
-# (mitcad#2020): bounding_box, the faces' boxes, drawing views' boxes.
+# (mitcad#2020): bounding_box, the faces' boxes, drawing views' boxes. Made
+# in the analysis library (mitcad#2668, analysis/src/trimmed_box.cpp), whose
+# own boxes share them; this header names them here.
 target_sources(mitcad_geometry PRIVATE
-  src/trimmed_box.cpp
   include/mitcad/geometry/trimmed_box.hpp)
 
 # Pieces of a face a dressup takes away, left between its own faces, closed
@@ -703,7 +704,7 @@ if(BUILD_TESTING)
   # file. A new patch test adds its file and edits no list here.
   file(GLOB MITCAD_PORT_PATCH_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/port/p*.cpp)
   add_executable(test_port_patches tests/port/main.cpp tests/port/port_test.hpp ${MITCAD_PORT_PATCH_TESTS})
-  target_link_libraries(test_port_patches PRIVATE mitcad_geometry mitcad_warnings)
+  target_link_libraries(test_port_patches PRIVATE mitcad_geometry mitcad_warnings mitcad_test_time_scale)
   foreach(test_file IN LISTS MITCAD_PORT_PATCH_TESTS)
     get_filename_component(test_stem ${test_file} NAME_WE)
     string(SUBSTRING ${test_stem} 1 4 test_part)
@@ -740,3 +741,9 @@ endif()
 target_sources(mitcad_geometry PRIVATE
   src/sheet_face_grid.cpp
   include/mitcad/geometry/sheet_face_grid.hpp)
+
+# Fillets and chamfers of edges with a corner inside them (a spline
+# offset's cut fold): the creased faces split there first (mitcad#2736).
+target_sources(mitcad_geometry PRIVATE
+  src/edge_corner_split.cpp
+  src/edge_corner_split.hpp)

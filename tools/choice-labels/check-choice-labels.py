@@ -8,10 +8,17 @@ label in the context `Choice` (`choiceLabel()`, app/framework/CommandPanel.cpp),
 and lupdate puts a label into the catalogues only when some source marks it
 `QT_TRANSLATE_NOOP("Choice", "...")`. This scan finds every label given as a
 literal in a fixed choice list and reports each one that no source marks so.
-A label its definition translates itself (`tr("...")`, `X::tr(...)`,
-`QCoreApplication::translate(...)`) needs no mark; a label made at run time
-(a variable, a function's result) is not a fixed text and is not read; a
-label without a letter (`"0.5"`) has nothing to translate.
+A fixed label its definition translates in a context of its own
+(`tr("...")`, `QObject::tr(...)`, `Text::tr(...)`,
+`QCoreApplication::translate("Other", ...)`) is reported too (mitcad#2737):
+the panel shows a label whose translation differs from its English as it
+is, but one a language spells as the English (French "Horizontal") looks
+like an English label and is looked up in `Choice` again, where it is
+missing. `QCoreApplication::translate("Choice", ...)` (a label with a
+disambiguation) is in the panel's context and passes. A label made at run
+time (a variable, a function's result, `tr("%1 mm").arg(...)`) is not a
+fixed text and is not read; a label without a letter (`"0.5"`) has nothing
+to translate.
 
 The fixed choice lists it reads:
 - a variable of the type `Choices`: its initializer;
@@ -32,12 +39,20 @@ are not the user's.
   check-choice-labels.py FOLDER... [--exclude PATH]...
       scans the C++ and Objective-C++ sources under the folders (marks are
       read from every scanned file); prints each unmarked label as
-      `file:line: ...` and exits 1 when there is one.
+      `file:line: ...` and exits 1 when there is one (an unmarked label, or
+      one translated in a context of its own).
   check-choice-labels.py FOLDER... --list
       lists every literal choice label found, marked or not.
+  check-choice-labels.py FOLDER... --labels FILE
+      writes every text the panel looks up in `Choice` that the sources
+      name (the literal labels of the fixed choice lists, the texts marked
+      QT_TRANSLATE_NOOP("Choice", ...) and those translated with
+      translate("Choice", ...)), one a line, sorted, a disambiguation after
+      a tab: the list app.unit's test choice_label_catalogues looks up in
+      every catalogue (the build writes it; exits 0).
   check-choice-labels.py --self-test
       runs the scan on planted sources: it must report exactly the planted
-      unmarked labels.
+      unmarked labels and those translated in another context.
 
 Run with `python3 -I`; it needs no build (the ctest repo.choice-labels).
 """
@@ -90,7 +105,18 @@ LABEL_FORMS = [
 ]
 # A label its definition translates.
 TRANSLATED = re.compile(r"^(?:(?:\w+::)*(?:tr|trUtf8|translate)|qtTrId|qApp\s*->\s*translate)\s*\(")
+# A fixed label its definition translates in a context of its own (its
+# class's tr(), `QObject::tr(...)`, `QCoreApplication::translate("Other",
+# ...)`), the whole label that call (not a text made from it, such as
+# `tr("%1 mm").arg(...)`): the literal text (group 1 of tr(), group 4 of
+# translate()) and the context translate() names (group 3).
+OTHER_CONTEXT = re.compile(r"^(?:(?:\w+::)*(?:tr|trUtf8)\s*\(\s*" + LITERALS + r"\s*(?:,\s*" + LITERALS +
+                           r"\s*)?\)|(?:(?:\w+::)*translate|qApp\s*->\s*translate)\s*\(\s*(" + LITERAL +
+                           r")\s*,\s*" + LITERALS + r"\s*(?:,[^;]*)?\))$", re.S)
 MARK = re.compile(r'QT_TRANSLATE_NOOP3?\s*\(\s*"Choice"\s*,\s*' + LITERALS)
+# A text translated in the context Choice where it is used: its literal
+# (group 1) and its disambiguation (group 2), if any.
+CHOICE_CALL = re.compile(r'\btranslate\s*\(\s*"Choice"\s*,\s*' + LITERALS + r"\s*(?:,\s*" + LITERALS + r")?\s*[,)]")
 STRING_PIECE = re.compile(LITERAL)
 LETTER = re.compile(r"[^\W\d_]")
 # What may stand before the R of a raw string: nothing of a name, or an
@@ -216,6 +242,7 @@ class Lists:
         self.spans = []  # (start, end, owner)
         self.uses = []  # (name, member access, owner)
         self.declared = set()  # names of general-typed lists and functions
+        self.own = set()  # names of the Choices-typed lists and functions
 
     def made_here(self, start, owner):
         """A list made in place at start: its span kept, or False."""
@@ -262,6 +289,8 @@ def regions(shape):
         owner = None if m.group(1) else m.group(3)
         if not m.group(1):
             lists.declared.add(m.group(3))
+        else:
+            lists.own.add(m.group(3))
         if m.group(4) == "{":
             lists.spans.append((m.end() - 1, matching(shape, m.end() - 1), owner))
         else:
@@ -273,6 +302,8 @@ def regions(shape):
             owner = None if m.group(1) else m.group(3)
             if not m.group(1):
                 lists.declared.add(m.group(3))
+            else:
+                lists.own.add(m.group(3))
             lists.body(body.end() - 1, matching(shape, body.end() - 1), owner)
     for m in LAMBDA.finditer(shape):
         lists.body(m.end() - 1, matching(shape, m.end() - 1), None)
@@ -337,8 +368,9 @@ def used_lists(parsed):
     """(file, name) of each general-typed list or function that is used as
     choices, through the uses that count (a use inside such a list counts
     when that list does). A plain name used in a file means the file's own
-    list of that name when it has one, else the one other file's that
-    declares it; a member (`table.fits`) means any file's."""
+    list of that name when it has one (of the general type or `Choices`),
+    else the one other file's that declares it; a member (`table.fits`)
+    means any file's."""
     declared = {}
     for name, lists in parsed:
         for d in lists.declared:
@@ -355,6 +387,8 @@ def used_lists(parsed):
                     targets = files
                 elif name in files:
                     targets = {name}
+                elif use in lists.own:
+                    targets = set()
                 else:
                     targets = files if len(files) == 1 else set()
                 used |= {(f, use) for f in targets}
@@ -362,9 +396,26 @@ def used_lists(parsed):
             return used
 
 
+def other_context(part):
+    """The literal text of a label its definition translates in a context
+    other than "Choice" (other_context), or None."""
+    m = OTHER_CONTEXT.match(part.strip())
+    if not m:
+        return None
+    if m.group(1) is not None:
+        literals = m.group(1)
+    elif m.group(3)[1:-1] == "Choice":
+        return None
+    else:
+        literals = m.group(4)
+    return "".join(p[1:-1] for p in STRING_PIECE.findall(literals))
+
+
 def labels(code, shape, lists, name, used):
-    """The (offset, label) of every literal label of a fixed choice list in a
-    file that its definition does not translate itself."""
+    """The (offset, label, translated) of every literal label of a fixed
+    choice list in a file: those its definition does not translate itself
+    (translated False), and those it translates in a context of its own
+    (translated True), which the panel then looks up in "Choice" again."""
     seen = set()
     found = []
     for start, end, owner in lists.spans:
@@ -375,18 +426,23 @@ def labels(code, shape, lists, name, used):
                 continue
             seen.add(offset)
             if TRANSLATED.match(part):
+                text = other_context(part)
+                if text is not None and LETTER.search(text):
+                    found.append((offset, text, True))
                 continue
             text = label_text(part)
             if text is None or not LETTER.search(text):
                 continue
-            found.append((offset, text))
+            found.append((offset, text, False))
     return found
 
 
 def scan(files, every=False):
-    """files: (name, text) pairs. The (name, line, label) of every literal
-    choice label no file marks, in file and line order; every: of every
-    literal choice label, with whether it is marked."""
+    """files: (name, text) pairs. The (name, line, label, problem) of every
+    literal choice label no file marks (problem UNMARKED) and of every one
+    its definition translates in a context other than "Choice" (problem
+    CONTEXT), in file and line order; every: (name, line, label, state) of
+    every literal choice label, its state "marked", UNMARKED or CONTEXT."""
     parsed = []
     marked = set()
     for name, text in files:
@@ -396,12 +452,41 @@ def scan(files, every=False):
     used = used_lists([(name, lists) for name, _, _, _, lists in parsed])
     found = []
     for name, text, code, shape, lists in parsed:
-        for offset, label in labels(code, shape, lists, name, used):
+        for offset, label, translated in labels(code, shape, lists, name, used):
             line = text.count("\n", 0, offset) + 1
-            if every:
-                found.append((name, line, label, label in marked))
+            if translated:
+                found.append((name, line, label, CONTEXT))
             elif label not in marked:
-                found.append((name, line, label))
+                found.append((name, line, label, UNMARKED))
+            elif every:
+                found.append((name, line, label, "marked"))
+    return sorted(found)
+
+
+UNMARKED = "UNMARKED"
+CONTEXT = "CONTEXT"
+
+
+def unescaped(literals):
+    """The text of C string literals (concatenated), their escapes read."""
+    text = "".join(p[1:-1] for p in STRING_PIECE.findall(literals))
+    return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), text)
+
+
+def looked_up(files):
+    """files: (name, text) pairs. The sorted (text, disambiguation) of every
+    text the panel looks up in Choice that the sources name: the literal
+    labels of the fixed choice lists, the marked texts and the texts
+    translated with translate("Choice", ...)."""
+    found = set()
+    for name, _, label, _ in scan(files, every=True):
+        found.add((re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), label), ""))
+    for _, text in files:
+        code, _ = masked(text)
+        for m in MARK.finditer(code):
+            found.add((unescaped(m.group(1)), ""))
+        for m in CHOICE_CALL.finditer(code):
+            found.add((unescaped(m.group(1)), unescaped(m.group(2)) if m.group(2) else ""))
     return sorted(found)
 
 
@@ -480,6 +565,18 @@ const QList<QPair<QString, QString>> kShown{{tr("Sheet metal"), QStringLiteral("
 const QList<QPair<QString, QString>> kSlots = {{QStringLiteral("a_inset"), QStringLiteral("inset")}};
 QList<QPair<QString, QString>> unitsOf() { return {{QStringLiteral("mm"), QStringLiteral("mm")}}; }
 ''',
+    "contexts.cpp": '''
+struct Text {
+  Q_DECLARE_TR_FUNCTIONS(Panel)
+};
+Choices sidesOf(const State& state) {
+  return {{QStringLiteral("a"), Text::tr("Other Context Text")},
+          {QStringLiteral("b"), QCoreApplication::translate("Panel", "Other Context Named")},
+          {QStringLiteral("c"), QCoreApplication::translate("Choice", "In Choice", "a disambiguation")},
+          {QStringLiteral("d"), tr("%1 mm").arg(state.size())},
+          {QStringLiteral("e"), QObject::tr("Formatted %1").arg(1)}};
+}
+''',
     "sizes.hpp": '''
 struct Table {
   QVector<QPair<QString, QString>> fits{{QStringLiteral("fine"), QStringLiteral("Unmarked Member")},
@@ -494,16 +591,20 @@ void define(Command& def) {
 ''',
 }
 PLANTED_EXPECTED = [
-    ("commands.cpp", 6, "Unmarked Three"),
-    ("commands.cpp", 10, "Unmarked Bare"),
-    ("commands.cpp", 14, "Unmarked In Function"),
-    ("commands.cpp", 18, "Unmarked Made Pair"),
-    ("commands.cpp", 24, "Unmarked Inline"),
-    ("commands.cpp", 30, "Unmarked In Lambda"),
-    ("commands.cpp", 34, "Unmarked Assigned"),
-    ("commands.cpp", 35, "Unmarked Appended"),
-    ("sizes.hpp", 3, "Unmarked Member"),
-    ("units.cpp", 2, "Unmarked Unit"),
+    ("commands.cpp", 6, "Unmarked Three", UNMARKED),
+    ("commands.cpp", 7, "Translated Itself", CONTEXT),
+    ("commands.cpp", 8, "Translated Too", CONTEXT),
+    ("commands.cpp", 10, "Unmarked Bare", UNMARKED),
+    ("commands.cpp", 14, "Unmarked In Function", UNMARKED),
+    ("commands.cpp", 18, "Unmarked Made Pair", UNMARKED),
+    ("commands.cpp", 24, "Unmarked Inline", UNMARKED),
+    ("commands.cpp", 30, "Unmarked In Lambda", UNMARKED),
+    ("commands.cpp", 34, "Unmarked Assigned", UNMARKED),
+    ("commands.cpp", 35, "Unmarked Appended", UNMARKED),
+    ("contexts.cpp", 6, "Other Context Text", CONTEXT),
+    ("contexts.cpp", 7, "Other Context Named", CONTEXT),
+    ("sizes.hpp", 3, "Unmarked Member", UNMARKED),
+    ("units.cpp", 2, "Unmarked Unit", UNMARKED),
 ]
 
 
@@ -513,18 +614,37 @@ def self_test():
         print("choice labels self-test failed")
         print("  expected:")
         for item in PLANTED_EXPECTED:
-            print("    %s:%d: %s" % item)
+            print("    %s:%d: %s (%s)" % item)
         print("  found:")
         for item in found:
-            print("    %s:%d: %s" % item)
+            print("    %s:%d: %s (%s)" % item)
         return 1
     # A label marked nowhere fails the scan; marking it passes it.
     lone = [("a.cpp", 'const Choices kA = {{QStringLiteral("a"), QStringLiteral("Lone")}};\n')]
-    if scan(lone) != [("a.cpp", 1, "Lone")]:
+    mark = [("b.cpp", 'QT_TRANSLATE_NOOP("Choice", "Lone")\n')]
+    if scan(lone) != [("a.cpp", 1, "Lone", UNMARKED)]:
         print("choice labels self-test failed: an unmarked label passed")
         return 1
-    if scan(lone + [("b.cpp", 'QT_TRANSLATE_NOOP("Choice", "Lone")\n')]):
+    if scan(lone + mark):
         print("choice labels self-test failed: a marked label was reported")
+        return 1
+    # A label translated in the wrong context fails (mitcad#2737), marked in
+    # Choice or not; given in English and marked, it passes.
+    wrong = [("a.cpp", 'const Choices kA = {{QStringLiteral("a"), QObject::tr("Lone")}};\n')]
+    if scan(wrong) != [("a.cpp", 1, "Lone", CONTEXT)] or scan(wrong + mark) != [("a.cpp", 1, "Lone", CONTEXT)]:
+        print("choice labels self-test failed: a label translated in another context passed")
+        return 1
+    # What the panel looks up in Choice: the planted lists' labels, the
+    # marks, a translate("Choice", ...) with its disambiguation; not a text
+    # made at run time.
+    listed = looked_up(sorted(PLANTED.items()))
+    for wanted in [("Marked One", ""), ("Marked Two", ""), ("Unmarked Three", ""), ("Translated Too", ""),
+                   ("In Choice", "a disambiguation")]:
+        if wanted not in listed:
+            print("choice labels self-test failed: %r is not in the looked-up texts" % (wanted,))
+            return 1
+    if any(text.startswith("%1") or text.startswith("Formatted") for text, _ in listed):
+        print("choice labels self-test failed: a text made at run time is in the looked-up texts")
         return 1
     print("choice labels self-test passed: %d planted labels found" % len(found))
     return 0
@@ -536,6 +656,7 @@ def main():
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--labels", metavar="FILE")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
@@ -545,20 +666,29 @@ def main():
         if not os.path.isdir(folder):
             parser.error("not a folder: " + folder)
     files = list(sources(args.folders, args.exclude))
-    if args.list:
-        for name, line, label, marked in scan(files, every=True):
-            print('%s:%d: %s "%s"' % (name, line, "marked" if marked else "UNMARKED", label))
+    if args.labels:
+        rows = ["%s\t%s" % pair if pair[1] else pair[0] for pair in looked_up(files)]
+        with open(args.labels, "w", encoding="utf-8", newline="\n") as f:
+            f.write("".join(row.replace("\n", " ") + "\n" for row in rows))
         return 0
-    unmarked = scan(files)
-    for name, line, label in unmarked:
-        print('%s:%d: the choice label "%s" is not marked QT_TRANSLATE_NOOP("Choice", "%s") '
-              "(app/framework/CommandPanel.cpp, kChoiceNames) nor translated by its own tr()"
-              % (name, line, label, label))
-    if unmarked:
-        print("%d unmarked choice label(s) in %d files (docs/translations.md, Fixed choices)"
-              % (len(unmarked), len(files)))
+    if args.list:
+        for name, line, label, state in scan(files, every=True):
+            print('%s:%d: %s "%s"' % (name, line, state, label))
+        return 0
+    found = scan(files)
+    for name, line, label, problem in found:
+        if problem == CONTEXT:
+            print('%s:%d: the choice label "%s" is translated in a context of its own, while the panel '
+                  'looks it up in "Choice" (a translation spelt as the English is not seen as one): give '
+                  'it in English and mark it QT_TRANSLATE_NOOP("Choice", "%s")' % (name, line, label, label))
+        else:
+            print('%s:%d: the choice label "%s" is not marked QT_TRANSLATE_NOOP("Choice", "%s") '
+                  "(app/framework/CommandPanel.cpp, kChoiceNames)" % (name, line, label, label))
+    if found:
+        print("%d choice label(s) unmarked or translated in another context, in %d files "
+              "(docs/translations.md, Fixed choices)" % (len(found), len(files)))
         return 1
-    print("choice labels: every literal label in %d files is marked" % len(files))
+    print("choice labels: every literal label in %d files is marked in the context Choice" % len(files))
     return 0
 
 

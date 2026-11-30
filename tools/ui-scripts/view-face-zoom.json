@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Turning straight onto a face, fitted or at the view's zoom (mitcad#2684, tools/ui-view-face-zoom-test.sh): a 30 mm cube (F1.b0, x, y and z from 0 to 30) whose top edge at x 30 is bevelled by 20 (Chamfer1, F2). The bevel F2:chamfer(E{F1:side1|F1:top}) is an oblique planar face through (22, 15, 18), its normal (1, 0, 1) / sqrt(2)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 30, "width": 30, "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F1.b0", "edges": ["E{F1:side1|F1:top}"],
+    "size": {"type": "equal_distance", "distance": 20}}},
+  {"expect": {"feature": "F2", "status": "ok"}}
+]

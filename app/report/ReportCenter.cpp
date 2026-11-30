@@ -39,6 +39,7 @@
 
 #include <Standard_Version.hxx>
 
+#include "files/RecentDesigns.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -491,14 +492,29 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
     extra.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("mitcad-report/screenshot.png")},
                              {QStringLiteral("path"), screenshotFile}});
   }
-  // The log of this run, as far as the ring keeps it.
+  // The bundled run log is always redacted. The separately requested
+  // session logs below still come from disk.
+  std::vector<mcp::LogLine> ringLines = mcp::logLines(0, kZipLogLines);
+  QStringList knownFiles = QSettings().value(recent::recentFilesKey()).toStringList();
+  for (const mcp::LogLine& line : ringLines) {
+    if (line.text.startsWith(QLatin1String("Opened ")) || line.text.startsWith(QLatin1String("Saved "))) {
+      // Also cover paths since dropped from the menu during this run.
+      const QString path = line.text.mid(line.text.indexOf(QLatin1Char(' ')) + 1);
+      if (QDir::isAbsolutePath(path)) {
+        knownFiles << path;
+      }
+    }
+  }
+  const report::DesignZipLogMasker masker(knownFiles);
   QStringList lines;
-  for (const mcp::LogLine& line : mcp::logLines(0, kZipLogLines)) {
+  for (mcp::LogLine& line : ringLines) {
+    line.text = masker.maskMessage(line.text);
     lines << mcp::formatLogLine(line);
   }
   if (!lines.isEmpty()) {
+    const QString text = report::mask(lines.join(QLatin1Char('\n')), report::currentMaskContext());
     extra.append(QJsonObject{{QStringLiteral("name"), QStringLiteral("mitcad-report/log.txt")},
-                             {QStringLiteral("text"), lines.join(QLatin1Char('\n')) + QLatin1Char('\n')}});
+                             {QStringLiteral("text"), text + QLatin1Char('\n')}});
   }
   // The session logs asked for (mitcad#1896), as they are on disk.
   for (const QString& log : sessionLogs) {

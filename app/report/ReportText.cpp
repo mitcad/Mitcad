@@ -247,6 +247,104 @@ QString mask(const QString& text, const MaskContext& context) {
   return result;
 }
 
+DesignZipLogMasker::DesignZipLogMasker(const QStringList& files) {
+  QStringList filePatterns;
+  QStringList tabPatterns;
+  for (const QString& path : files) {
+    const QString file = baseName(path);
+    const QRegularExpressionMatch extension = kExtension.match(file);
+    if (extension.hasMatch() && extension.capturedStart() > 0) {
+      const QString stem = QRegularExpression::escape(file.left(extension.capturedStart()));
+      tabPatterns << stem;
+      filePatterns << stem + QStringLiteral("(?=%1(?![\\w-]))").arg(QRegularExpression::escape(extension.captured()));
+    } else if (!file.isEmpty()) {
+      tabPatterns << QRegularExpression::escape(file);
+    }
+  }
+  const auto names = [](QStringList patterns) {
+    patterns.removeDuplicates();
+    std::sort(patterns.begin(), patterns.end(),
+              [](const QString& a, const QString& b) { return a.size() > b.size(); });
+    return patterns.isEmpty()
+               ? QRegularExpression()
+               : QRegularExpression(QStringLiteral(R"((?<![\w.-])(?:%1)(?![\w-]))").arg(patterns.join(QLatin1Char('|'))),
+                                    QRegularExpression::UseUnicodePropertiesOption);
+  };
+  m_files = names(filePatterns);
+  m_tabNames = names(tabPatterns);
+}
+
+QString DesignZipLogMasker::maskMessage(const QString& message) const {
+  // These labels and entries can name designs without their folders.
+  static const QRegularExpression names(
+      QStringLiteral(R"(\A(?:Recent files:|Report design zip (?:missing|left_out):|)"
+                     R"(Project indicator:|Project: (?:local|cloud|no versions)(?= )))"));
+  const QRegularExpressionMatch named = names.match(message);
+  if (named.hasMatch()) {
+    return named.captured() + QStringLiteral(" <redacted>");
+  }
+  if (message.startsWith(QLatin1String("Report design zip removed:"))) {
+    return QStringLiteral("Report design zip removed: <file>.zip");
+  }
+  if (message.startsWith(QLatin1String("Report design zip:"))) {
+    return QStringLiteral("Report design zip: <path>/<file>.zip");
+  }
+  if (message.startsWith(QLatin1String("Libraries in "))) {
+    return QStringLiteral("Libraries in <path>");
+  }
+
+  qsizetype end = message.size();
+  if (message.startsWith(QLatin1String("UI not responding for "))) {
+    const qsizetype lastLine = message.indexOf(QLatin1String("; last line: "));
+    if (lastLine >= 0) {
+      // The watchdog can echo a shortened copy of any earlier message.
+      end = lastLine;
+    }
+  }
+  QString text = message.left(end);
+  if (end != message.size()) {
+    text += QLatin1Char(')');
+  }
+
+  // Unquoted log fields do not tell us where a path with spaces or
+  // punctuation ends. Keep the words before it and an ending extension,
+  // discarding the rest of the payload, including any later paths.
+  static const QRegularExpression pathStart(
+      QStringLiteral(R"((?<![\w.~:/\\-])(?:[A-Za-z]:[\\/]|\\\\|//|file://|~/|/(?![\/\s])))"),
+      QRegularExpression::CaseInsensitiveOption);
+  const QRegularExpressionMatch path = pathStart.match(text);
+  QString replacement;
+  if (path.hasMatch()) {
+    qsizetype from = path.capturedStart();
+    QString tail = text.mid(from).trimmed();
+    const QChar quote = from > 0 ? text.at(from - 1) : QChar();
+    if (quote == QLatin1Char('"') || quote == QLatin1Char('\'')) {
+      --from;
+      if (tail.endsWith(quote)) {
+        tail.chop(1);
+      }
+    }
+    text.truncate(from);
+    replacement = QStringLiteral("<path>");
+    const QRegularExpressionMatch extension = kExtension.match(tail);
+    if (extension.hasMatch()) {
+      replacement += QStringLiteral("/<file>.") + extension.captured(1);
+    }
+  }
+
+  // Tab labels use the stem. Elsewhere match only complete file names,
+  // so a design called Open does not remove the Open event's name.
+  if (text.startsWith(QLatin1String("Document tabs shown:")) || text.startsWith(QLatin1String("Title row tabs:"))) {
+    if (!m_tabNames.pattern().isEmpty()) {
+      const qsizetype payload = text.indexOf(QLatin1Char(':')) + 1;
+      text = text.left(payload) + text.mid(payload).replace(m_tabNames, QStringLiteral("<file>"));
+    }
+  } else if (!m_files.pattern().isEmpty()) {
+    text.replace(m_files, QStringLiteral("<file>"));
+  }
+  return text + replacement;
+}
+
 // ---------------------------------------------------------------------------
 // Crash reports
 

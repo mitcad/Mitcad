@@ -12,6 +12,7 @@
 #include "UnitTests.hpp"
 #include "sketch/Sketch3dEdit.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -368,7 +369,140 @@ void sampleAndTextTests() {
   }
   CHECK(relationName(Relation3::ReleaseFromPlane) == QStringLiteral("Release from Plane"));
   CHECK(dimensionKey(Dimension3::DeltaZ) == QStringLiteral("delta_z"));
-  CHECK(allRelations().size() == 22 && allDimensions().size() == 10);
+  CHECK(allRelations().size() == 25 && allDimensions().size() == 10);
+}
+
+// A sketch on a plane tilted 30° about the design's X (mitcad#2662): its y
+// axis rises along the design's Z, its normal leans back. A line c3 from
+// p1 to p2, a free circle c5 about p4; an alignment along the sketch's Y
+// and one along the design's Z saved.
+const char* const kTilted = R"({
+  "uid": "F4", "name": "3DSketch2", "type": "spatial_sketch", "support": "face",
+  "frame": {"origin": [0, 0, 0], "x_axis": [1, 0, 0], "y_axis": [0, 0.8660254037844387, 0.5],
+            "normal": [0, -0.5, 0.8660254037844387]},
+  "points": [
+    {"id": "p1", "at": [0, 0, 0]},
+    {"id": "p2", "at": [10, 5, 3]},
+    {"id": "p4", "at": [20, 0, 0]},
+    {"id": "p6", "at": [0, 10, 0]},
+    {"id": "p7", "at": [0, 15, 8.660254037844387]}
+  ],
+  "curves": [
+    {"id": "c3", "type": "line", "start": "p1", "end": "p2", "geometry": {"start": [0, 0, 0], "end": [10, 5, 3]}},
+    {"id": "c5", "type": "circle", "center": "p4", "geometry": {"normal": [0, 0, 1], "radius": 5}},
+    {"id": "c8", "type": "line", "start": "p6", "end": "p7",
+     "geometry": {"start": [0, 10, 0], "end": [0, 15, 8.660254037844387]}}
+  ],
+  "constraints": [
+    {"id": "k9", "type": "align", "line": "c3", "axis": "y", "sense": "positive"},
+    {"id": "k10", "type": "align_along", "line": "c8", "direction": [0, 0.5, 0.8660254037844387],
+     "sense": "positive"}
+  ],
+  "dimensions": [
+    {"id": "k11", "type": "length", "line": "c8", "value": "d3", "driven": false, "expression": "10 mm",
+     "measured": 10}
+  ],
+  "evaluated": true,
+  "status": {"dof": 6, "fully_constrained": false, "redundant": []}
+})";
+
+void axisTests() {
+  const Sketch3dModel flat = model();
+  CHECK(!flat.designAxesDiffer());
+  const Sketch3dModel m = Sketch3dModel::read(QJsonDocument::fromJson(QByteArray(kTilted)).object());
+  CHECK(m.designAxesDiffer());
+  // The design's Z in the sketch's coordinates: along its y and normal.
+  CHECK(same(m.designAxes[2], {0.0, 0.5, 0.8660254037844387}, 1e-12));
+  CHECK(isAxisRelation(Relation3::AlignY) && isAxisRelation(Relation3::DesignZ) &&
+        !isAxisRelation(Relation3::Parallel));
+  CHECK(isDesignAxis(Relation3::DesignX) && !isDesignAxis(Relation3::AlignX));
+  CHECK(relationAxis(Relation3::DesignY) == 1 && relationAxis(Relation3::Equal) == -1);
+  CHECK(relationKey(Relation3::DesignZ) == QStringLiteral("align_design_z"));
+  CHECK(relationName(Relation3::DesignX) == QStringLiteral("Align Design X"));
+  CHECK(axisFrameWords(Relation3::AlignY) == QStringLiteral("the sketch's Y axis"));
+  CHECK(axisFrameWords(Relation3::DesignZ) == QStringLiteral("the design's Z axis"));
+
+  // Along the design's Z: an `align_along` with that direction, in the
+  // sense the line runs; a free circle's normal along it either way.
+  EditCommand edit = relationCommand(m, QStringLiteral("F4"), Relation3::DesignZ, selectionOf({}, {"c3"}));
+  CHECK(edit.valid());
+  CHECK(constraintOf(edit).value(QStringLiteral("type")).toString() == QStringLiteral("align_along"));
+  CHECK(same(xyz(constraintOf(edit).value(QStringLiteral("direction"))), {0.0, 0.5, 0.8660254037844387}, 1e-12));
+  CHECK(constraintOf(edit).value(QStringLiteral("sense")).toString() == QStringLiteral("positive"));
+  edit = relationCommand(m, QStringLiteral("F4"), Relation3::DesignY, selectionOf({}, {"c3", "c5"}));
+  CHECK(edit.commands.size() == 2);
+  if (edit.commands.size() == 2) {
+    const QJsonObject line = edit.commands.at(0).toObject().value(QStringLiteral("constraint")).toObject();
+    const QJsonObject circle = edit.commands.at(1).toObject().value(QStringLiteral("constraint")).toObject();
+    // The design's Y is (0, 0.866, -0.5) here: c3 runs with it.
+    CHECK(line.value(QStringLiteral("type")).toString() == QStringLiteral("align_along"));
+    CHECK(line.value(QStringLiteral("sense")).toString() == QStringLiteral("positive"));
+    CHECK(circle.value(QStringLiteral("type")).toString() == QStringLiteral("normal_along"));
+    CHECK(!circle.contains(QStringLiteral("sense")));
+    CHECK(same(xyz(circle.value(QStringLiteral("direction"))), {0.0, 0.8660254037844387, -0.5}, 1e-12));
+  }
+  // The design's X is the sketch's x here: a plain `align` along x.
+  edit = relationCommand(m, QStringLiteral("F4"), Relation3::DesignX, selectionOf({}, {"c3"}));
+  CHECK(constraintOf(edit).value(QStringLiteral("type")).toString() == QStringLiteral("align"));
+  CHECK(constraintOf(edit).value(QStringLiteral("axis")).toString() == QStringLiteral("x"));
+  // Align Y stays the sketch's own y on a tilted plane.
+  edit = relationCommand(m, QStringLiteral("F4"), Relation3::AlignY, selectionOf({}, {"c3"}));
+  CHECK(constraintOf(edit).value(QStringLiteral("type")).toString() == QStringLiteral("align"));
+  CHECK(constraintOf(edit).value(QStringLiteral("axis")).toString() == QStringLiteral("y"));
+  CHECK(!relationCommand(m, QStringLiteral("F4"), Relation3::DesignZ, selectionOf({"p1"}, {})).valid());
+
+  // The saved alignments name their frame.
+  const Sketch3dItem* sketchAxis = m.item(QStringLiteral("k9"));
+  const Sketch3dItem* designAxis = m.item(QStringLiteral("k10"));
+  CHECK(sketchAxis != nullptr && designAxis != nullptr);
+  if (sketchAxis != nullptr && designAxis != nullptr) {
+    CHECK(itemWords(m, *sketchAxis, QStringLiteral("mm"), 1.0).contains(QStringLiteral("along the sketch's Y axis")));
+    CHECK(itemWords(m, *designAxis, QStringLiteral("mm"), 1.0).contains(QStringLiteral("along the design's Z axis")));
+    CHECK(itemWords(m, *designAxis, QStringLiteral("mm"), 1.0).startsWith(QStringLiteral("Direction alignment 1")));
+  }
+
+  // The guide through the selected line's middle along the candidate.
+  std::vector<AxisGuide> guides = axisGuides(m, Relation3::DesignZ, selectionOf({}, {"c3", "c5"}));
+  CHECK(guides.size() == 2);
+  if (guides.size() == 2) {
+    CHECK(guides[0].curve == QStringLiteral("c3") && same(guides[0].through, {5.0, 2.5, 1.5}));
+    CHECK(same(guides[0].along, {0.0, 0.5, 0.8660254037844387}, 1e-12));
+    CHECK(guides[1].curve == QStringLiteral("c5") && same(guides[1].through, {20.0, 0.0, 0.0}));
+  }
+  guides = axisGuides(m, Relation3::AlignX, selectionOf({}, {"c3"}));
+  CHECK(guides.size() == 1 && same(guides.front().along, {1.0, 0.0, 0.0}));
+  CHECK(axisGuides(m, Relation3::Parallel, selectionOf({}, {"c3"})).empty());
+}
+
+// The saved dimensions' labels beside what they measure (mitcad#2662): the
+// palette's name and value, a driven one in brackets, in the document's
+// unit.
+void labelTests() {
+  const Sketch3dModel m = model();
+  std::vector<DimensionLabel> labels = dimensionLabels(m, QStringLiteral("mm"), 1.0);
+  CHECK(labels.size() == 2);
+  if (labels.size() == 2) {
+    CHECK(labels[0].id == QStringLiteral("k5") && labels[0].text == QStringLiteral("Length 1: 30.00 mm"));
+    CHECK(same(labels[0].at, {40.0, 15.0, 0.0})); // the line's middle
+    CHECK(!labels[0].driven);
+    CHECK(labels[1].id == QStringLiteral("k6") && labels[1].text == QStringLiteral("Offset 1, Delta Z: (20.00 mm)"));
+    CHECK(same(labels[1].at, {0.0, 20.0, 10.0})); // between its points
+    CHECK(labels[1].driven);
+  }
+  // The same values as the palette's rows, in inches.
+  labels = dimensionLabels(m, QStringLiteral("in"), 25.4);
+  CHECK(labels.size() == 2 && labels[0].text == QStringLiteral("Length 1: 1.18 in"));
+  for (const Sketch3dItem& item : m.items) {
+    if (!item.dimension) {
+      continue;
+    }
+    const QString words = itemWords(m, item, QStringLiteral("in"), 25.4);
+    CHECK(std::any_of(labels.begin(), labels.end(), [&](const DimensionLabel& label) {
+      QString value = label.text.mid(label.text.lastIndexOf(QStringLiteral(": ")) + 2);
+      value.remove(QLatin1Char('(')).remove(QLatin1Char(')'));
+      return label.id == item.id && words.contains(value);
+    }));
+  }
 }
 
 } // namespace
@@ -379,6 +513,8 @@ int sketch3dEditTests() {
   dimensionTests();
   deleteAndDragTests();
   sampleAndTextTests();
+  axisTests();
+  labelTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketch3dEditTests);

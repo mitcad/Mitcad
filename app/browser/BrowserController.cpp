@@ -870,6 +870,8 @@ bool BrowserController::visibilityInEveryMode(const BrowserNode& node) {
   case BrowserNode::Type::Decal:
   // mitcad#1013: a CAM setup's toolpaths, the window's display state.
   case BrowserNode::Type::CamSetup:
+  // mitcad#2767: a lathe setup's points profile, as its setup.
+  case BrowserNode::Type::CamPointsProfile:
   // mitcad#1802: a folder of a Bodies folder, its bodies' light bulbs.
   case BrowserNode::Type::BodyFolder:
   // mitcad#2103: a folder of a component's occurrences, theirs.
@@ -909,6 +911,26 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     commands.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), node.uid.toInt()},
                                            {QStringLiteral("changes"), QJsonObject{{QStringLiteral("visible"), show}}}}));
     break;
+  case BrowserNode::Type::CamPointsProfile: {
+    // Its faint contour in the view (mitcad#2767): the profile's `visible`
+    // in its setup, display state (no toolpath goes out of date), one undo
+    // step.
+    const int setup = node.camSetup.toInt();
+    const int id = node.uid.section(QLatin1Char(':'), 1).toInt();
+    QJsonObject lathe = m_snapshot.camSetup(setup).value(QStringLiteral("lathe")).toObject();
+    QJsonArray profiles = lathe.value(QStringLiteral("profiles")).toArray();
+    for (int i = 0; i < profiles.size(); ++i) {
+      QJsonObject profile = profiles.at(i).toObject();
+      if (profile.value(QStringLiteral("id")).toInt() == id) {
+        profile.insert(QStringLiteral("visible"), show);
+        profiles.replace(i, profile);
+      }
+    }
+    lathe.insert(QStringLiteral("profiles"), profiles);
+    commands.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), setup},
+                                           {QStringLiteral("changes"), QJsonObject{{QStringLiteral("lathe"), lathe}}}}));
+    break;
+  }
   case BrowserNode::Type::Origin:
     // Shown: the light bulb and View › Show › Origins both on, one undo step
     // (mitcad#1642); either alone drew nothing. Hidden: the light bulb off.
@@ -1300,12 +1322,22 @@ bool BrowserController::isolateItems(const Selection& items) {
   if (targets.isEmpty()) {
     return false;
   }
-  m_host.setIsolation(targets);
   QStringList described;
   for (const SelectionItem& target : targets) {
     described << target.logDescription();
   }
-  qDebug().noquote() << QStringLiteral("Isolated %1").arg(described.join(QStringLiteral(", ")));
+  // As a light bulb (mitcad#2769, GitHub mitcad/Mitcad#823): in every mode,
+  // during a command outside its undo range, the preview and the picks
+  // following what is shown. Logged only once the change applied; a
+  // refusal says its reason where it is refused.
+  const QString during = m_host.activeCommandName();
+  if (!m_host.runVisibilityCommands(QJsonArray{isolationCommand(targets)}, QString())) {
+    qDebug().noquote() << QStringLiteral("Isolate %1 refused").arg(described.join(QStringLiteral(", ")));
+    return true;
+  }
+  qDebug().noquote() << (during.isEmpty() ? QStringLiteral("Isolated %1").arg(described.join(QStringLiteral(", ")))
+                                          : QStringLiteral("Isolated %1 (during %2)")
+                                                .arg(described.join(QStringLiteral(", ")), during));
   return true;
 }
 
@@ -1313,8 +1345,13 @@ bool BrowserController::unisolate() {
   if (m_host.isolation().isEmpty()) {
     return false;
   }
-  m_host.setIsolation({});
-  qDebug().noquote() << "Unisolated";
+  const QString during = m_host.activeCommandName();
+  if (!m_host.runVisibilityCommands(QJsonArray{isolationCommand({})}, QString())) {
+    qDebug().noquote() << "Unisolate refused";
+    return true;
+  }
+  qDebug().noquote() << (during.isEmpty() ? QStringLiteral("Unisolated")
+                                          : QStringLiteral("Unisolated (during %1)").arg(during));
   return true;
 }
 
@@ -1566,6 +1603,9 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
     break;
   case BrowserNode::Type::CamManualCode: // mitcad#2506: its setup's panel, which lists the blocks
     m_host.editCamSetup(node.camSetup.toInt());
+    break;
+  case BrowserNode::Type::CamPointsProfile: // mitcad#2767: Points Profile on it
+    m_host.editCamPointsProfile(node.camSetup.toInt(), node.uid.section(QLatin1Char(':'), 1).toInt());
     break;
   default:
     break;
@@ -3827,6 +3867,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup] { m_host.editCamSetup(setup); });
     menu.separator();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+    break;
+  }
+  // A lathe setup's points profile (mitcad#2767): Edit opens Points
+  // Profile on it (Save as a new profile there copies it); its eye's Show
+  // or Hide.
+  case BrowserNode::Type::CamPointsProfile: {
+    const int setup = node.camSetup.toInt();
+    const int id = node.uid.section(QLatin1Char(':'), 1).toInt();
+    menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup, id] { m_host.editCamPointsProfile(setup, id); });
+    menu.separator();
+    visibility();
     break;
   }
   // A folder of bodies or of components (mitcad#2103): its eye's Show or

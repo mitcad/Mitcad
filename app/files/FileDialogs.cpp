@@ -215,6 +215,16 @@ QStringList existingPlateFiles(const QString& path, const QVector<QPair<QString,
 
 } // namespace
 
+bool confirmExportOverwrite(QWidget* parent, const QStringList& files) {
+  if (files.isEmpty()) {
+    return true;
+  }
+  const QString message = files.size() == 1 ? QObject::tr("%1 exists. Replace it?").arg(files.front())
+                                          : QObject::tr("%1 exist. Replace them?").arg(files.join(QStringLiteral(", ")));
+  return sheetQuestion(parent, QObject::tr("Export"), message, QMessageBox::Yes | QMessageBox::No,
+                       QMessageBox::No) == QMessageBox::Yes;
+}
+
 QString exportTypeKey(int index) {
   if (index < 0 || index >= kTypeCount) {
     return QString();
@@ -587,16 +597,12 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
       // The plates' files beside the path (mitcad#1679), named as the
       // export names them.
       const QStringList existing = existingPlateFiles(choice.path, plates.plates);
-      if (!existing.isEmpty() &&
-          sheetQuestion(&dialog, QObject::tr("Export"),
-                        QObject::tr("%1 exist. Replace them?").arg(existing.join(QStringLiteral(", ")))) !=
-              QMessageBox::Yes) {
+      if (!confirmExportOverwrite(&dialog, existing)) {
         continue;
       }
-    } else if (QFileInfo::exists(choice.path) &&
-               sheetQuestion(&dialog, QObject::tr("Export"),
-                             QObject::tr("%1 exists. Replace it?").arg(QFileInfo(choice.path).fileName())) !=
-                   QMessageBox::Yes) {
+    } else if (choice.format != QStringLiteral("urdf") && choice.format != QStringLiteral("gltf") &&
+               QFileInfo::exists(choice.path) &&
+               !confirmExportOverwrite(&dialog, {QFileInfo(choice.path).fileName()})) {
       continue;
     }
     qDebug().noquote() << QStringLiteral("Export dialog: %1 to %2%3")
@@ -2303,11 +2309,18 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
   // An assembly's parts with their design history (mitcad#507).
   if (isIamImport(result)) {
     const QJsonObject parts = design.value(QStringLiteral("parts")).toObject();
-    summary += design.value(QStringLiteral("history")).toBool()
-                   ? QObject::tr("<br>Components with their design history: %1 replayed, %2 as their stored bodies.")
-                         .arg(parts.value(QStringLiteral("replayed")).toInt())
-                         .arg(parts.value(QStringLiteral("as_bodies")).toInt())
-                   : QObject::tr("<br>The components' stored bodies only (their design history not replayed).");
+    if (design.value(QStringLiteral("history")).toBool()) {
+      const int copied = parts.value(QStringLiteral("copied_after_replay")).toInt();
+      const int stored = std::max(0, parts.value(QStringLiteral("as_bodies")).toInt() - copied);
+      summary += QObject::tr("<br>Components with their design history: %1 replayed, %2 as their stored bodies.")
+                     .arg(parts.value(QStringLiteral("replayed")).toInt())
+                     .arg(stored);
+      if (copied > 0) {
+        summary += QObject::tr("<br>Components imported as transformed body copies: %1.").arg(copied);
+      }
+    } else {
+      summary += QObject::tr("<br>The components' stored bodies only (their design history not replayed).");
+    }
   }
   // Stopped by the user (T1e).
   const QString stop = importStop(result);
@@ -2340,6 +2353,19 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
   auto* label = new QLabel(summary);
   label->setWordWrap(true);
   layout->addWidget(label);
+  const QJsonObject lightBulbs = (iptHistory ? replay : design).value(QStringLiteral("light_bulbs")).toObject();
+  if (lightBulbs.contains(QStringLiteral("hidden_by_file")) &&
+      (lightBulbs.value(QStringLiteral("sketch_bulbs")).toInt() > 0 ||
+       lightBulbs.value(QStringLiteral("construction_bulbs")).toInt() > 0)) {
+    const QString visibility = mitcad::modelMessage(
+        QStringLiteral("  visibility: %1 hidden by the file, %2 hidden by default")
+            .arg(lightBulbs.value(QStringLiteral("hidden_by_file")).toInt())
+            .arg(lightBulbs.value(QStringLiteral("hidden_by_default")).toInt()));
+    auto* visibilityLabel = new QLabel(visibility.trimmed());
+    visibilityLabel->setObjectName(QStringLiteral("importReportVisibility"));
+    visibilityLabel->setWordWrap(true);
+    layout->addWidget(visibilityLabel);
+  }
   // The rows shown by their status (mitcad#1893).
   auto* filterRow = new QHBoxLayout;
   auto* filterLabel = new QLabel(QObject::tr("&Show:"));

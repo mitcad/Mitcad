@@ -38,7 +38,8 @@ Contents:
 11. [Icons](#11-icons): their style and sizes.
 12. [The top bar](#12-the-top-bar).
 13. [The toolbar panel](#13-the-toolbar-panel): the workspace block, the
-    tabs, the groups, a tab's own groups, one height.
+    tabs, the groups, a tab's own groups, one height; what goes on the
+    toolbar and what in the Tools menu.
 14. [Cards](#14-cards).
 15. [The bottom bar](#15-the-bottom-bar).
 16. [Buttons, pills, chips and toggles](#16-buttons-pills-chips-and-toggles).
@@ -217,6 +218,12 @@ not a level of its own, and MitCad has no separate assembly file.
 | **Driven dimension** | A sketch dimension that measures and does not drive; a dimension that would over-constrain the sketch is added as one. Not a *reference dimension*. | `Dimension` without a value (`driven` in the JSON) |
 | **Solve states** | **Fully constrained** (no degrees of freedom left), **N degrees of freedom**, **redundant constraints** (more than needed, consistent), **conflicting constraints** (they cannot all hold). Not *fully defined*, and not *over-constrained*, which does not say which of the last two is meant. | the solve status (`dof`, `fully_constrained`, `redundant`, `conflicts`; `core/model-api/src/sketch.rs`), `SketchPalette` |
 
+In a 2D sketch, constraint symbols keep a fixed size as the view zooms.
+Their rows stay close to the points or curves they belong to and leave
+space for each symbol and dimension label to be selected individually.
+When crowding moves a row farther away, a dotted leader connects it to
+its point or curve and passes under the other labels and symbols.
+
 ### Configurations
 
 The configuration words were decided by the owner on 2 November 2026
@@ -277,6 +284,7 @@ platform requires it (a system menu item such as *Show Sidebar*).
 | **Toolbar**, **tab**, **group** | The strip of tabs (the Solid tab) and their groups (the Assemble group) of commands. Not "ribbon" in user-facing text; *Ribbon* stays the class name. | `Ribbon` |
 | **Make tabs** (**3D Print tab**, **Laser tab**, **CNC tab**) | The tabs of everything about making a design, one per manufacturing method (mitcad#1049; one Make tab until the owner's split of 18.11.2026): the tabs of the **Make** workspace, in the Floating toolbar panel (mitcad#1990) and in the Docked tab row with its selector (mitcad#2082). Each starts with its method's groups (3D Print: **Slice**, with *Send to Slicer*, the page's most important button, first on the tab (the owner, 18.11.2026), **Printers**, **Prepare**; Laser: **Export**; CNC: **Setup**, **2D Milling**, **3D Milling**, **Turning**, **Toolpath**), then the same **Materials**, **Annotate** and the Solid tab's **Inspect** group (mitcad#1975). A group without commands is not shown. *Send to Slicer* is the command once called *3D Print*; *3D Print* is the tab's name. | `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC` in `app/resources/layout/default.json`, `MainWindowMake.cpp` |
 | **Surface tab**, **Sheet Parts tab** | The tabs of surface modeling and of sheet parts, after the Solid tab (mitcad#1975; groups of the Solid tab before). The Sheet Parts tab holds one sheet-parts system whose material and process decide the folds, joints and output (mitcad#1939): sheet metal, board (cardboard, corrugated board, folding carton) and laser-cut sheet such as plywood; it was the Sheet Metal tab until mitcad#2602. Not *Sheet Metal tab*, which names one of its materials only, and not *Sheet tab* (a *sheet* is not a body of open faces in user text, see **Body**). Commands keep their names where they mean metal (*Convert to Sheet Metal*, *sheet metal body*). Each starts with Create Sketch and ends with the Solid tab's **Construct** and **Select** groups. | `SURFACE`, `SHEET PARTS` in `app/resources/layout/default.json` |
+| **Assembly tab** | The tab of assembly work, after the Sheet Parts tab (mitcad#2690, GitHub #773; the Solid tab's **Assemble** group before): the **Assemble** group (New Component, joints, constraints, motion, Explode), then the Solid tab's **Select** group. The tab is *Assembly*, its group *Assemble*; an assembly command has its home here and no second place on the Solid tab. | `ASSEMBLY` in `app/resources/layout/default.json` |
 | **Manage tab** | The tab of what belongs to the whole design rather than to its shapes, after the Make tabs (mitcad#1975): **Parameters**, **Configurations**, **Materials**, **Rules**, **Design**. A command that edits the design's parameters, configurations, materials, appearances, rules or settings has its home here and may also show where it is used. | `MANAGE` in `app/resources/layout/default.json` |
 | **Second place** | A command shown in more than one place on the toolbar (mitcad#1975: Create Sketch on Solid, Surface and Sheet Parts; Material on Solid › Modify and the three Make tabs). One command, one shortcut; its first place that is not marked a repeat is its home (`CommandLayout::home`). No two commands share a label on one tab. | `"repeat"` in the layout file |
 | **Layout** | The window's arrangement: the **Floating layout** (the default) or the **Docked layout**. *Chrome* is a developer word. | `chromeStyle()`, `FloatingLayout` |
@@ -445,6 +453,11 @@ label.
     written: {}`); `repo.model-messages` refuses a count before a
     bracketed plural in them (mitcad#1759,
     [translations](translations.md#the-models-messages)).
+13. **Mnemonics** (mitcad#2727). Labels and buttons keep their `&` for
+    Windows and Linux, where the letter is underlined as the style shows
+    it; on macOS, which has no mnemonic convention and where Qt takes no
+    Alt shortcuts, no letter is underlined (the application's style
+    answers `SH_UnderlineShortcut` with 0).
 
 ## 3. Messages and severity
 
@@ -909,7 +922,7 @@ dynamic value.
 | View | `Body`, `Edge`, `HiddenEdge`, `Thread`, `BuildVolume`, `PrintBed`, `SectionCap`, `DatumPlane`, `DatumAxis`, `ProfileFill` | | the view's own objects; Simulate's machine parts (a lathe's sub-spindle, mitcad#2405; its zones and its turret's body, mitcad#2412) as thin lines in `Edge`, apart from the tool's `Handle` | |
 | Sketch | `SketchFree`, `SketchFixed`, `SketchCenterline`, `SketchConstruction`, `SketchProjected`, `SketchInactive`, `SketchDriven`, `SketchDimension`, `SketchAxis`, `SketchPicked`, `SketchPreview`, `SketchGuide`, `SketchTrim`, `SketchHalo` | one value for the view and the overlay, by the background | the sketch's states | |
 | Domain | `Component0`–`Component7` | #e0892a, #3aa35b, #8e5bd0, #2aa7a7, #5560c8, #8d6e63, #c45a9a, #3d8bd9 | the components: timeline bands, section caps, Component Colors (no red, no olive) | |
-| | `AxisX`, `AxisY`, `AxisZ` | #e84f4f, #4cb05e, #3f8cff | the axes: view cube, joint triad, Free Move's arrows and rings (mitcad#1581) | |
+| | `AxisX`, `AxisY`, `AxisZ` | #e84f4f, #4cb05e, #3f8cff | the axes: view cube, joint triad, Free Move's arrows and rings (mitcad#1581), the CAM setups' work zero arrows (mitcad#2762) | |
 | | `JointA`, `JointB`, `JointOrigin` | #f28c28, #2ab57d, #17a2b8 | a joint's sides and motion origin | |
 | | `PrintOverhang`, `PrintThin`, `PrintGap` | #7e3fd0 / #b48cff, #c2188b / #ff6ec7, #00897b / #4dd0c0 | Print Analysis' categories (violet, magenta, teal: narrow gaps, mitcad#1519), by the view's background, with the legend; `PrintThin` also Minimum Radius' marker and its faces under the limit (mitcad#2518: the place that is too tight, as a thin wall is) | |
 | | `RuleFrame` … `RuleAction`, `RuleText` | see [configurations.md](configurations.md) | the rule blocks' categories under white text | |
@@ -925,6 +938,7 @@ dynamic value.
 | Formula | `FormulaName`, `FormulaFunction`, `FormulaKeyword`, `FormulaNumber`, `FormulaUnit`, `FormulaOperator`, `FormulaString` | #0a559f / #86bdff, #6238b5 / #c9b1ff, #961e74 / #f59ad9, #00636c / #4fd1d9, #87420e / #f2a96a, #505664 / #b0b6c0, #505d00 / #c8d46a | the Formula Editor's text by its tokens' kinds (mitcad#2179): names, functions, `LET` and the constants (bold), numbers, units, operators and brackets, quoted texts; texts at least 4.5:1 on the fields and on the two fills below, none of them a status hue. An unknown name is `ErrorText` with the `ErrorBorder` wavy underline (a word or mark beside the color) | |
 | | `FormulaLine`, `FormulaBracket` | #dde3ec / #23272e, #d3e2f7 / #2b3b55 | the line with the caret and the bracket at the caret with its match, fills under the text | |
 | Domain | `ContinuityNone`, `ContinuityG0`, `ContinuityG1`, `ContinuityG2` | #b5179e / #e27ad3, #7b4fd0 / #b398f2, #2166ac / #6b9be0, #00897b / #4dd0c0 | Continuity Analysis' classes (mitcad#2521): an edge drawn magenta where its faces do not touch, violet where they touch (G0), blue where they are tangent (G1), teal where they are curvature continuous (G2); by the view's background, with the legend in the panel; none of the status hues, each at least 30° in hue from the next | |
+| Neutral | `FieldBorder` | #6b717a / #80858f | the 1 px frame of a text field, a spin box and a text edit, the 1 px ring of a check box and the 1.5 px ring of a radio button (a 1 px antialiased circle covers no pixel whole) under Qt's portable style (mitcad#2727, `IconSizeStyle`), at least 3:1 on the field's fill and the chrome's surfaces; the style's own outline (the window's colour darkened) read 1.1:1 on a dark window. A focused field keeps the style's focus ring, an indicator the keyboard moved to takes the accent | |
 
 The table's order is the enum's; `allColorRoles`, `colorRoleName`,
 `colorRoleUse` and `colorRolePartner` list it for the checks. A new role
@@ -952,6 +966,15 @@ a status hue. Inspect › Curvature Comb draws the same lines as the
 inspection's shape, with each inflection a labelled marker. In sketch
 mode it is drawn under the selection's highlights, so that a selected
 curve stays in the selection's colour.
+
+**A trim's kept side** (mitcad#2733): a command that trims a body to a
+plane or a tool and whose preview is its result (Sheet Cut's To Plane)
+shows the trimmed body and no marker of the side kept: what remains is
+the marker, and Flip swaps it in the preview. Where only one side can be
+kept (a face's bend lies on the other), the other side is refused with
+its reason in the panel's message, not drawn. A command that previews
+its tool instead shows the material it takes away in `PreviewRemove`
+(red), as a cut does.
 
 ## 5. The checks
 
@@ -1350,6 +1373,23 @@ so Text size scales them all.
   backdrop they stand on (`IconBackdrop`); one stroke weight across a
   row. A command without an icon gets one drawn in this style, never
   third-party art.
+- **Sketches** (mitcad#2785, GitHub mitcad/Mitcad#715): a sketch feature
+  is told apart from the solid features by shape and hue, so that it is
+  found in a long timeline even with the colours muted. A 2D sketch
+  (`sketch`, `sketch-locked`) is a flat sheet seen face on (never the
+  solids' dimetric view) with an open drawn contour and its end points; a
+  3D sketch (`sketch-3d`, `sketch-3d-locked`) a route rising out of a plane
+  that lies in depth; Finish Sketch the sheet with the success's check.
+  Their sheet, plane and contour are the icon role `SketchAccent`
+  (source #a040d0): violet, #922fc0 / #d08cff, the sheet a 14 % / 24 %
+  tint of it, at least 3:1 on the surfaces and the hovered fill, at least
+  45° of hue from the action's and the selection's blue, the construction
+  amber, the status hues and the search's teal. No other icon uses it; the
+  sketch tools inside a sketch keep the sketch blue (`Sketch`). The
+  contour leaves the lower right corner free for the lock and the
+  Browser's status badge; the timeline's badge (upper right) covers at
+  most the contour's upper end point, and the sheet and the rest of the
+  contour stay in sight.
 - **Exception** (owner 21.11.2026, mitcad#2159): the top bar's Discord
   pill (`DiscordButton`) shows Discord's official logo mark in white on
   Discord's blurple, unchanged, as Discord's brand guidelines allow for
@@ -1482,7 +1522,7 @@ user's state back. The panel is never moved to another edge of the window
 or floated (declined on GitHub mitcad/Mitcad#571).
 
 The workspaces: **Design** (the
-Solid, Surface, Sheet Parts, Build and Manage tabs), **Make** (a tab per
+Solid, Surface, Sheet Parts, Assembly, Build and Manage tabs), **Make** (a tab per
 manufacturing method: 3D Print, Laser and CNC; its entry in the list
 reads "3D Print · Laser · CNC"), **Render** (its stages) and
 **Drawing** (an open drawing's tab). A model workspace opens on the tab
@@ -1569,6 +1609,29 @@ Docked tab row before the selector came there).
      (another may fold for it). Start and the shown tab never fold, and
      the row never scrolls: every tab is in sight or in the »'s menu.
 
+### The toolbar and the Tools menu
+
+(The owner, 29.11.2026, mitcad#2774.) **The toolbar panel holds commands
+that start from the open design.** Such a command may reach into the
+user's libraries from the design's side: it works on this design, or
+picks for it from a library. **The libraries themselves, where they come
+from, and program-wide settings are in the Tools menu** (and
+Preferences), not on the toolbar, because they belong to the program and
+work with no design open.
+
+- On the toolbar: Manage › Materials (**Edit Materials…**, **Edit
+  Appearances…**), Manage › Libraries (**Components in This Design…**,
+  **Publish to Library…**), 3D Print › Printers (**Printers…**,
+  **Processes…**), CNC › Setup (**Machines and Tools…**), Solid ›
+  Insert (**Insert from Library**).
+- In the Tools menu only: Tools › Libraries' **Browse Components…**,
+  **Material Library…**, **Printer Library…**, **Process Library…** and
+  **Library Sources…**; **Tools › Preferences…**, the shortcuts, the
+  macros.
+- A design-side command on the toolbar keeps its Tools menu entry when
+  it has one (Components in This Design… and Publish to Library… are in
+  both); an app-wide one does not get a toolbar button.
+
 ## 14. Cards
 
 A card (`GlassCard`) floats over the view: card material, card radius,
@@ -1615,7 +1678,11 @@ dock returns to the bottom.
   field stays beside its label only while it shows an ordinary value with
   its unit whole (`000.00 mm`) beside its own buttons (the step buttons,
   fx, a shown mark); otherwise it goes under its label across the panel
-  (`ReadableFieldBox`). The panel is not made wider for it.
+  (`ReadableFieldBox`). The panel is not made wider for it. A value it
+  holds that is wider, such as a signed limit of -1234.56 mm, counts
+  instead, up to `-0000.000 mm` (mitcad#2759; its digits measured as the
+  font's widest digit, mitcad#2835): such a field goes under its label
+  while it holds that value.
 - **Tabs in a narrow card** (mitcad#2083): a row of tabs in a card or
   panel (the pages it shows, or what its list lists) stays tabs only
   when every tab shows its whole name at the card's narrowest width (the
@@ -1648,7 +1715,13 @@ places in the log (`Floating cards: … timelineDock x,y WxH`,
 ## 16. Buttons, pills, chips and toggles
 
 - **Primary** (`CapsuleButton` prominent): accent fill, `AccentText`
-  label; one per card or dialog, for the action the task ends with.
+  label (`accentTextColor`, never the palette's highlighted text, which
+  the platform keeps white); one per card or dialog, for the action the
+  task ends with. A dialog's push button is primary when
+  `mac::styleDialogButtons` marks it (`markPrimaryButton`, on every
+  platform, also where Return does not press it), else when it is the
+  default button; under Qt's portable style `IconSizeStyle` draws it with
+  the accent fill (mitcad#2727).
 - **Secondary** (`CapsuleButton`): a hairline outline and a faint gray
   fill, `Text` label.
 - **Accept and cancel pairs** (a command panel's OK and Cancel, the
@@ -1724,7 +1797,21 @@ which wraps the platform's style at every Icon size) calls it for a
 pop-up list's highlighted row, so no drop-down or completer needs a
 delegate of its own. The unit test `popup_list_rows` (app.unit) paints
 such rows with the palette's highlight set to pure red and fails on any
-red pixel, an edge the band reaches or a square corner.
+red pixel, an edge the band reaches or a square corner. A table drawn
+by a tree view (Edit Parameters' rows, a group's and a parameter's) calls
+`paintTableRowBand` from its `drawRow`, which also turns the style's
+highlight off for every column's delegate (mitcad#2727); a grid's
+selected tile (the component picker, Browse Components) is the same band
+behind the whole tile, with its name in the text colour
+(`library/PartGridLook`).
+
+A drop-down option's picture that stands for text (a font's "Ag" sample
+in Edit Text, mitcad#2758) is a mask drawn in the colour of the text
+beside it (`maskIcon`, `InputDef::choiceImageMask`; a template image on
+macOS), so it reads as the label does in both themes, on a highlighted
+row and after a theme change; never a fixed grey. A picture with colours
+of its own (a material's swatch) keeps them. Such a picture is a line
+high (24 px) where the option's name must stay readable beside it.
 
 ## 18. Alignment
 

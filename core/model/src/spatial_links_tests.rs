@@ -374,6 +374,7 @@ fn another_sketchs_points_and_curves_are_followed() {
         None,
         None,
         false,
+        false,
     )
     .unwrap();
     let first_poles = |doc: &Document<MockKernel>| {
@@ -551,6 +552,7 @@ fn another_components_vertex_and_edge_follow_its_occurrence() {
         true,
         Some(&[]),
         None,
+        false,
         false,
     )
     .unwrap();

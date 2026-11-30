@@ -51,6 +51,16 @@ bool MainWindow::runVisibilityCommands(const QJsonArray& commands, const QString
       qDebug().noquote() << QStringLiteral("Visibility during %1 refused: %2").arg(m_session->def().name, reason);
       return false;
     }
+    if (m_overSession) {
+      // Measure over a command (mitcad#2769): the command set aside keeps
+      // the change outside its undo range, as its own light bulbs; Measure's
+      // picks and highlights follow what is shown.
+      if (!m_overSession->runVisibility(commands, label)) {
+        return false;
+      }
+      m_session->followVisibility();
+      return true;
+    }
     return m_session->runVisibility(commands, label);
   }
   const bool done =

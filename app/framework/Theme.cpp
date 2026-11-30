@@ -446,6 +446,11 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_SAME(ThicknessMiddle, hex(0x3f8fd2), View),
       MITCAD_SAME(ThicknessHigh, hex(0x2e2a8c), View),
       MITCAD_SAME(ThicknessOver, hex(0xe8740c), View),
+      // The frame of the text fields, spin boxes and text edits and the ring
+      // of the check boxes and radio buttons under Qt's portable style
+      // (mitcad#2727, IconSizeStyle): the style's own (the window's colour
+      // darkened) read about 1.1:1 on a dark window and 2:1 on a light one.
+      MITCAD_ROLE(FieldBorder, hex(0x6b717a), hex(0x80858f), Indicator, FieldBorder),
   };
   return table;
 }
@@ -562,6 +567,14 @@ QColor accentColor(const QPalette& palette) {
   return palette.color(QPalette::Accent);
 #else
   return actionColor(palette);
+#endif
+}
+
+QColor accentTextColor(const QPalette& palette) {
+#ifdef MITCAD_MAC_UI
+  return palette.color(QPalette::HighlightedText);
+#else
+  return themeColor(ColorRole::AccentText, palette);
 #endif
 }
 

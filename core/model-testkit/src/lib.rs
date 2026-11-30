@@ -109,6 +109,9 @@ impl MockShape {
 /// A box primitive's bottom plane: a point on it and its normal.
 pub type BoxPlane = ([f64; 3], [f64; 3]);
 
+/// The topology indices and positions of the two vertices of a named edge.
+type EdgeVertices = [(usize, [f64; 3]); 2];
+
 #[derive(Default)]
 pub struct MockKernel {
     /// Measures shapes (`mass_properties` of their bounding boxes; scaled
@@ -177,6 +180,8 @@ pub struct MockKernel {
     /// Paths of sweeps (F3): the curve `curves_of` gives for a name, before
     /// `curves`.
     pub named_curves: RefCell<BTreeMap<String, mitcad_model_base::kernel::Curve3>>,
+    /// The mock topology of the open edges used by linked projections.
+    pub named_edge_vertices: RefCell<BTreeMap<String, EdgeVertices>>,
     /// Implicit supporting-face profile boundaries, keyed by face name.
     pub face_boundaries:
         RefCell<BTreeMap<String, Vec<(EdgeName, mitcad_model_base::kernel::Curve3)>>>,
@@ -361,6 +366,9 @@ pub struct MockKernel {
     /// round walls (its ends and its faces' names left as they are; before
     /// `box_faces`).
     pub tube_bore: Cell<Option<f64>>,
+    /// The work along one vertical blind hole's axis enters the surrounding
+    /// solid at this floor point, rather than at the box's top.
+    pub blind_hole_floor: Cell<Option<[f64; 3]>>,
     /// Outlines of faces seen along a direction (mitcad#1265): faces on a
     /// cylinder or a cone by name, whose boundary edges `curves_of` gives
     /// (the end circles and the seam) and whose outline `face_outline`
@@ -2036,6 +2044,18 @@ impl Kernel for MockKernel {
         })
     }
 
+    fn edge_vertices(
+        &self,
+        _shape: &MockShape,
+        edge: &EdgeName,
+    ) -> Result<EdgeVertices, KernelError> {
+        self.named_edge_vertices
+            .borrow()
+            .get(&edge.to_string())
+            .copied()
+            .ok_or(KernelError::Unsupported("edge vertices"))
+    }
+
     fn face_boundary(
         &self,
         _shape: &MockShape,
@@ -3068,6 +3088,18 @@ impl Kernel for MockKernel {
         from: [f64; 3],
         to: [f64; 3],
     ) -> Result<Vec<(f64, bool)>, KernelError> {
+        if let Some(floor) = self.blind_hole_floor.get()
+            && (0..2)
+                .all(|i| (from[i] - floor[i]).abs() <= 1e-6 && (to[i] - floor[i]).abs() <= 1e-6)
+        {
+            let dz = to[2] - from[2];
+            let t = (floor[2] - from[2]) / dz;
+            return Ok(if t > 0.0 && t < 1.0 {
+                vec![(t, dz < 0.0)]
+            } else {
+                Vec::new()
+            });
+        }
         if let Some(bore) = self.tube_bore.get() {
             return Ok(shape
                 .bounds
@@ -3132,8 +3164,10 @@ impl Kernel for MockKernel {
         // A pattern's copy of a face (`F6:inst1(F4:side(c1))`) is what the
         // face is.
         let mut plain = face;
-        while let (true, Some(RoleKey::Face(inner))) = (plain.role.starts_with("inst"), &plain.key)
-        {
+        while let (true, Some(RoleKey::Face(inner))) = (
+            mitcad_model_base::transform::is_copy_role(&plain.role),
+            &plain.key,
+        ) {
             plain = inner;
         }
         let internal = plain.role.ends_with(".wall");
@@ -4105,6 +4139,7 @@ impl Kernel for MockKernel {
             thread_pieces: self.thread_pieces.clone(),
             face_aliases: Arc::clone(&self.face_aliases),
             tube_bore: self.tube_bore.clone(),
+            blind_hole_floor: self.blind_hole_floor.clone(),
             round_faces: self.round_faces.clone(),
             empty_results: self.empty_results.clone(),
             extrusion_axes: self.extrusion_axes.clone(),

@@ -240,7 +240,7 @@ void test_union_of_forty_eight_stars_within_twenty_five_seconds() {
   CHECK(port::count_of(joined.shape, TopAbs_SOLID) == stars * k + 1);
   CHECK_NEAR(port::volume_of(joined.shape), stars * k * spike_volume() + 1.875);
   CHECK(at_point(joined.shape, gp_Pnt(40.0 * (stars - 1), 0, 0)).vertices == 1);
-  CHECK(joined.filler_seconds < 25.0);
+  CHECK(mitcad::test_time::within(joined.filler_seconds, 25.0, "the intersections of the stars' union"));
 }
 
 } // namespace

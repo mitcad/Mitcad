@@ -193,6 +193,7 @@ pub struct SketchEdit<'a> {
     /// The sources' geometry an offset made again is fitted to (mitcad#1234),
     /// in place of a solve of the sketch as it is.
     pub(crate) known_sources: Option<Solved>,
+    pub(crate) offset_point_aliases: std::sync::Arc<crate::OffsetPointAliases>,
     next_constraint: u32,
     pub report: EditReport,
     /// Solve and store when finishing (false for edits that set positions
@@ -227,6 +228,7 @@ impl<'a> SketchEdit<'a> {
             next_entity,
             reuse_results: std::collections::BTreeMap::new(),
             known_sources: None,
+            offset_point_aliases: Default::default(),
             next_constraint,
             report: EditReport::default(),
             solve: true,
@@ -234,6 +236,14 @@ impl<'a> SketchEdit<'a> {
             change: "the change".to_owned(),
             changing: Vec::new(),
         }
+    }
+
+    /// Use the current linked source joins for Offset.
+    pub fn set_offset_point_aliases(&mut self, aliases: std::sync::Arc<crate::OffsetPointAliases>) {
+        for offset in &mut self.def.offsets {
+            offset.point_aliases = aliases.clone();
+        }
+        self.offset_point_aliases = aliases;
     }
 
     /// Whether the sketch has a constraint or a dimension of this id.
@@ -882,6 +892,10 @@ impl<'a> SketchEdit<'a> {
             status,
         )?;
         self.report.parameters.extend(created);
+        // The next evaluation resolves aliases from the projection sources.
+        for offset in &mut self.def.offsets {
+            offset.point_aliases = Default::default();
+        }
         Ok((self.def, self.report))
     }
 

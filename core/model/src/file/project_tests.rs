@@ -186,6 +186,55 @@ fn missing_and_damaged_data_fail_the_base_feature() {
     assert_eq!(plain.to_json(), v3);
 }
 
+#[cfg(unix)]
+#[test]
+fn atomic_replace_preserves_private_and_group_writable_modes() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = scratch("permissions");
+    let path = root.join("design.mitcad");
+    write_atomically(&path, b"new design").unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+
+    for mode in [0o600, 0o660] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        write_atomically(&path, b"saved").unwrap();
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            mode
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"saved");
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn atomic_write_leaves_an_existing_temporary_entry_alone() {
+    use std::fs;
+    use std::sync::atomic::AtomicU64;
+
+    let root = scratch("temporary-entry");
+    let path = root.join("design.mitcad");
+    let occupied = root.join(format!(".design.mitcad.{}.0.tmp", std::process::id()));
+    fs::write(&occupied, b"original").unwrap();
+    project::write_atomically_numbered(&path, b"saved", &AtomicU64::new(0)).unwrap();
+    assert_eq!(fs::read(&occupied).unwrap(), b"original");
+    assert_eq!(fs::read(&path).unwrap(), b"saved");
+
+    // A failed replacement cleans up only the temporary file it created.
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(project::write_atomically_numbered(&path, b"failed", &AtomicU64::new(0)).is_err());
+    assert_eq!(fs::read(&occupied).unwrap(), b"original");
+    assert!(
+        !root
+            .join(format!(".design.mitcad.{}.1.tmp", std::process::id()))
+            .exists()
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn newer_versions_are_refused() {
     let doc = with_bases();
@@ -438,6 +487,109 @@ fn linked_components_read_their_data_from_their_project() {
     // The part's block and its three base feature bodies.
     assert_eq!(names.len(), 4, "{names:?}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn save_as_in_another_project_folder_keeps_the_original_link() {
+    use crate::drawing::def::{Drawing, DrawingSheet, DrawingUid};
+    use crate::ids::ComponentUid;
+    use crate::{BookDrawing, DrawingBook};
+
+    let root = scratch("save-as-link");
+    Project::init(&root).unwrap();
+    let old_folder = root.join("old");
+    let old_part = old_folder.join("part.mitcad");
+    let old_assembly = old_folder.join("assembly.mitcad");
+    let new_folder = root.join("new");
+    let new_part = new_folder.join("part.mitcad");
+    let new_assembly = new_folder.join("assembly.mitcad");
+    let mut source = with_bases();
+    let drawing = source
+        .add_drawing(Drawing {
+            uid: DrawingUid(0),
+            name: "Part drawing".to_owned(),
+            component: ComponentUid::ROOT,
+            sheets: vec![DrawingSheet::new("Sheet1")],
+            revisions: Vec::new(),
+            exported: 0,
+            defaults: Default::default(),
+            cut_sheet: None,
+        })
+        .unwrap();
+    source.save_file(&old_part, FileFormat::Auto).unwrap();
+    block().doc.save_file(&new_part, FileFormat::Auto).unwrap();
+
+    let mut assembly = Document::new(MockKernel::default());
+    assembly
+        .insert_component(
+            "part.mitcad",
+            &crate::document::InsertOptions {
+                link: true,
+                base: Some(old_folder),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assembly
+        .set_drawing_book(DrawingBook {
+            drawings: vec![BookDrawing {
+                source: Some("part.mitcad".to_owned()),
+                drawing,
+                name: "Part drawing".to_owned(),
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+    let original = assembly.save_file(&old_assembly, FileFormat::Auto).unwrap();
+    let uid = assembly.link_states(None)[0].component;
+    assembly.rename_component(uid, "Linked part").unwrap();
+    let stamp = SaveStamp::now();
+
+    let blocked = root.join("blocked/assembly.mitcad");
+    std::fs::create_dir_all(&blocked).unwrap();
+    assert!(
+        assembly
+            .save_file_as_previewed(&old_assembly, &blocked, FileFormat::Auto, &stamp, None)
+            .is_err()
+    );
+    assert_eq!(assembly.link_states(None)[0].path, "part.mitcad");
+    assert_eq!(
+        assembly.drawing_book().drawings[0].source.as_deref(),
+        Some("part.mitcad")
+    );
+    assert_eq!(assembly.link_states(None)[0].file.as_ref(), Some(&old_part));
+
+    assembly
+        .save_file_as_previewed(&old_assembly, &new_assembly, FileFormat::Auto, &stamp, None)
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&old_assembly).unwrap(), original);
+    assert_eq!(assembly.link_states(None)[0].path, "../old/part.mitcad");
+    assert_eq!(assembly.link_states(None)[0].file.as_ref(), Some(&old_part));
+    assert!(assembly.undo().is_some());
+    assert_eq!(assembly.link_states(None)[0].file.as_ref(), Some(&old_part));
+    assert_eq!(
+        assembly.drawing_book().drawings[0].source.as_deref(),
+        Some("../old/part.mitcad")
+    );
+    assert!(assembly.redo().is_some());
+    assert_eq!(assembly.link_states(None)[0].file.as_ref(), Some(&old_part));
+
+    let mut reopened = Document::load_design(&new_assembly, MockKernel::default()).unwrap();
+    assert_eq!(reopened.link_states(None)[0].file.as_ref(), Some(&old_part));
+    let entries = reopened.drawing_book_entries(&reopened.drawing_book_sources(None));
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "Part drawing");
+    assert_eq!(entries[0].sheets, 1);
+    assert_eq!(entries[0].problem, None);
+    assert_eq!(bodies(&mut reopened).len(), 4);
+    source.delete_feature(FeatureUid(3), false).unwrap();
+    source.save_file(&old_part, FileFormat::Auto).unwrap();
+    assert_eq!(
+        reopened.update_link(Some(uid), None).unwrap().updated,
+        [uid]
+    );
+    assert_eq!(bodies(&mut reopened).len(), 2);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

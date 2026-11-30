@@ -216,4 +216,20 @@ QString constraintText(const QJsonObject& constraint);
 // by 1.2e-02 mm`), else the whole message.
 QString autoConstraintReason(const QString& error);
 
+// --- An end snapped onto a sketch line with an inferred direction
+// (mitcad#2771, GitHub mitcad/Mitcad#846).
+
+// Where the line from `from` through `toward` (the line tool's inferred
+// direction: level, plumb, parallel, perpendicular or tangent, `toward` on
+// it near the cursor) crosses the sketch line `snap` went onto: that snap
+// moved to the crossing, where the end is held on the line (Coincident)
+// and the direction is met exactly, so both automatic constraints apply.
+// None for any other snap (a point, the sketch axes, a line's extension, a
+// curve other than a line), when the two run parallel, when the crossing
+// lies off the segment, behind `from` or farther than `tolerance` mm from
+// the snapped position. The crossing lies exactly on the direction: for a
+// level or plumb one, its y or x is `from`'s.
+std::optional<Snap> alignedLineSnap(const SketchModel& model, const Snap& snap, const V2& from, const V2& toward,
+                                    double tolerance);
+
 } // namespace mitcad::sketch

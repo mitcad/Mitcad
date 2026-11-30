@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QColor>
 #include <QIcon>
+#include <QImage>
 #include <QString>
 
 #include "Theme.hpp"
@@ -37,7 +38,8 @@ enum class IconRole {
   Sketch,           // sketch geometry
   Pencil,           // the sketch pencil
   Muted,            // secondary lines: grids, axes, hidden things
-  Status,           // a colour with a meaning of its own, kept
+  SketchAccent,     // a sketch feature's sheet and drawn contour: the sketches' own violet (mitcad#2785)
+  Status,          // a colour with a meaning of its own, kept
 };
 
 // The role of a colour of the icons' sources; none for a colour that is not
@@ -45,8 +47,8 @@ enum class IconRole {
 std::optional<IconRole> iconRole(const QColor& source);
 
 // The colour of a role on a light or a dark theme, with its opacity in the
-// colour's alpha; fills and strokes differ for the construction roles and the
-// pencil. A status colour of an error, a success or a warning is drawn in its
+// colour's alpha; fills and strokes differ for the construction roles, the
+// pencil and the sketch accent. A status colour of an error, a success or a warning is drawn in its
 // role of the role table (iconStatusRole, mitcad#1041); any other stays
 // itself, only made brighter on a dark theme where it has less than 3:1
 // contrast with the dark surface.
@@ -87,6 +89,20 @@ QIcon themeIcon(const QString& name, IconBackdrop backdrop = IconBackdrop::Palet
 // An icon of themeIcon (or a copy of it, an action's) made again with an
 // outline weight; any other icon as it is.
 QIcon withOutlineWeight(const QIcon& icon, double outlineWeight);
+
+// The ink of a mask icon (maskIcon) in a mode on a palette: the text's
+// colour, as the label beside it (normal, and active: a hovered row keeps
+// its text's colour); the disabled text's; on a selected row's accent the
+// accent's text colour.
+QColor maskIconInk(QIcon::Mode mode, const QPalette& palette = QGuiApplication::palette());
+
+// An icon of a mask (mitcad#2758: a font's "Ag" sample in Edit Text's font
+// drop-down): only the image's coverage (alpha) counts, drawn in
+// maskIconInk of the application palette when the icon is drawn, so that it
+// is as readable as the text beside it on either theme and after a theme
+// change, while the mask itself is made once. The mask is fitted into the
+// size asked, centred; a null image gives a null icon.
+QIcon maskIcon(const QImage& mask);
 
 // A small square of a colour, for the selection inputs of command panels.
 QIcon swatchIcon(const QColor& color);

@@ -386,7 +386,7 @@ void MainWindow::finishEditInPlace() {
   m_inPlaceFile.clear();
 }
 
-bool MainWindow::saveInPlaceDesign() {
+bool MainWindow::saveInPlaceDesign(bool withDescription) {
   if (!m_inPlaceHolder) {
     return false;
   }
@@ -405,7 +405,7 @@ bool MainWindow::saveInPlaceDesign() {
   if (!m_inPlaceTab && askInPlaceWrite(m_inPlaceFile, m_inPlaceDigest, false) != InPlaceWrite::Write) {
     return false;
   }
-  if (!writeInPlaceDesign(*m_document, m_inPlaceFile, m_inPlaceTab)) {
+  if (!writeInPlaceDesign(*m_document, m_inPlaceFile, m_inPlaceTab, withDescription)) {
     return false;
   }
   if (!m_inPlaceTab) {
@@ -416,7 +416,8 @@ bool MainWindow::saveInPlaceDesign() {
   return true;
 }
 
-bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, const QPointer<MainWindow>& tab) {
+bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, const QPointer<MainWindow>& tab,
+                                    bool withDescription) {
   const QString name = fileNameOf(file);
   // What the design's file has that this MitCad did not read (fields a
   // newer MitCad wrote, mitcad#1132; a CAM section it could not read,
@@ -471,6 +472,11 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
   // in the design's own tab does: by the author, with the automatic
   // message of the design's steps since it was saved.
   const std::optional<rust::Box<Project>> project = versionedProject(file);
+  if (withDescription && !project) {
+    release();
+    showHint(tr("%1 has no version history.").arg(name));
+    return false;
+  }
   QString author;
   QString message;
   if (project) {
@@ -490,6 +496,16 @@ bool MainWindow::writeInPlaceDesign(Document& document, const QString& file, con
       steps << step.toString();
     }
     message = automaticVersionMessage(name, steps);
+    if (withDescription) {
+      const std::optional<QString> description = askVersionDescription(this, name, message);
+      if (!description) {
+        release();
+        return false;
+      }
+      if (!description->isEmpty()) {
+        message = *description;
+      }
+    }
   }
   // No picture of the view, which shows the assembly around it: the
   // design keeps the preview it has.

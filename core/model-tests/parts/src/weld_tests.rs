@@ -8,7 +8,10 @@
 //! wrapped. What reaches the kernel, the bead as a new body, the parts
 //! left as they were, the `welds` query's lengths, volumes and masses, the
 //! lists' welds, a cosmetic bead's curves, the refusals in words and an
-//! edit followed. The volumes are checked with OCCT in `cli.weld`
+//! edit followed; a weld in the root between members of two components
+//! placed by occurrences, read through links, following the rail's
+//! occurrence when it moves (mitcad#2745). The volumes, and a weld along a
+//! spline edge, are checked with OCCT in `cli.weld`
 //! (`tools/cli/tests/weld.json`).
 
 use serde_json::{Value, json};
@@ -400,6 +403,24 @@ fn a_cosmetic_bead_is_its_runs_drawn_and_no_body() {
     let row = &welds(&doc)["welds"][0];
     assert_eq!(row["bead"], "cosmetic");
     assert!(near(row["volume"].as_f64().unwrap(), 2500.0), "{row}");
+    // Its outline for drawings (mitcad#2745): on each of its two joint
+    // edges the two toes along it and the section at both ends.
+    let runs = doc.feature_inputs(uid).unwrap().weld.clone().unwrap();
+    assert_eq!(runs.bead.len(), 8, "{:?}", runs.bead);
+    // The toes 5 from the edge at y = -5 on the wall, 100 high.
+    let toes: Vec<&Vec<[f64; 3]>> = runs.bead.iter().filter(|l| l.len() == 2).collect();
+    assert_eq!(toes.len(), 4, "{toes:?}");
+    assert!(toes.iter().all(|l| near((l[1][2] - l[0][2]).abs(), 100.0)));
+    assert!(
+        toes.iter()
+            .any(|l| near(l[0][0], 0.0) && near(l[0][1], -10.0)),
+        "{toes:?}"
+    );
+    assert!(
+        toes.iter()
+            .any(|l| near(l[0][0], -5.0) && near(l[0][1], -5.0)),
+        "{toes:?}"
+    );
 }
 
 #[test]
@@ -463,4 +484,124 @@ fn welds_that_do_not_fit_are_refused_in_words() {
         let refused = add(&mut doc, bad.clone()).expect_err(&bad.to_string());
         assert!(refused.to_string().contains(words), "{refused} for {bad}");
     }
+}
+
+/// Two members, each the body of a component of its own placed by an
+/// occurrence (mitcad#2745): the post Box1 (F1.b0, 40 x 40 and 500 high
+/// about its own z = 0) placed at x = 100, and the rail Box2 (F2.b0, x 0
+/// to 420, y 5 to 35, z 0 to 30 in its own coordinates) placed at x = 140,
+/// its end against the post's face. Returns the document and the post's
+/// and the rail's occurrences.
+fn members() -> (Document<MockKernel>, String, String) {
+    let mut doc = Document::new(MockKernel::default());
+    let kernel = doc.kernel();
+    kernel.box_faces.set(true);
+    kernel.box_edges.set(true);
+    kernel.copies_by_bounds.set(true);
+    let member = |doc: &mut Document<MockKernel>, name: &str, x: f64, the_box: Value| {
+        let occurrence = command(
+            doc,
+            json!({"cmd": "create_component", "name": name,
+                   "transform": {"translation": [x, 0, 0]}}),
+        )["occurrence"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        add(doc, the_box).unwrap();
+        command(doc, json!({"cmd": "activate_component", "component": "C0"}));
+        occurrence
+    };
+    let post = member(
+        &mut doc,
+        "Post",
+        100.0,
+        json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 0],
+               "length": 40, "width": 40, "height": 500, "symmetric": true,
+               "operation": "new_body"}),
+    );
+    let rail = member(
+        &mut doc,
+        "Rail",
+        140.0,
+        json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": [0, 5],
+               "length": 420, "width": 30, "height": 30, "operation": "new_body"}),
+    );
+    doc.kernel().specs.borrow_mut().clear();
+    (doc, post, rail)
+}
+
+/// The middles of a weld's welds, in the weld's component's coordinates.
+fn middles(doc: &Document<MockKernel>, uid: FeatureUid) -> Vec<[f64; 3]> {
+    doc.feature_inputs(uid)
+        .and_then(|inputs| inputs.weld.as_ref())
+        .map(|runs| runs.pieces.iter().map(|p| p.at).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_weld_between_members_of_two_occurrences_follows_them() {
+    let (mut doc, post, rail) = members();
+    // In the root, the members read through their occurrences.
+    let uid = add(
+        &mut doc,
+        json!({"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 4,
+               "links": {"F2.b0": {"source": rail}, "F1.b0": {"source": post}}}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    // The rail's end welded all round where its occurrence places it: four
+    // edges of 30 at x = 140, z from 0 to 30, their corners wrapped.
+    let row = &welds(&doc)["welds"][0];
+    assert_eq!(row["joints"], 4, "{row}");
+    assert_eq!(row["all_around"], true, "{row}");
+    assert!(near(row["length"].as_f64().unwrap(), 120.0), "{row}");
+    let one = 8.0 * 120.0 + std::f64::consts::PI * 64.0 / 3.0;
+    assert!(near(row["volume"].as_f64().unwrap(), one), "{row}");
+    let at = middles(&doc, uid);
+    assert_eq!(at.len(), 4, "{at:?}");
+    assert!(
+        at.iter()
+            .all(|p| near(p[0], 140.0) && p[2] > -1e-6 && p[2] < 30.0 + 1e-6)
+    );
+    // The members are as they were.
+    assert!(history(&doc, "F1.b0").starts_with("box(F1"));
+    assert!(history(&doc, "F2.b0").starts_with("box(F2"));
+
+    // The rail's occurrence moved 100 up the post: the weld follows it,
+    // as long.
+    command(
+        &mut doc,
+        json!({"cmd": "set_occurrence_transform", "occurrence": rail,
+               "transform": {"translation": [140, 0, 100]}}),
+    );
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let row = &welds(&doc)["welds"][0];
+    assert!(near(row["length"].as_f64().unwrap(), 120.0), "{row}");
+    let moved = middles(&doc, uid);
+    assert_eq!(moved.len(), 4, "{moved:?}");
+    assert!(
+        moved
+            .iter()
+            .all(|p| near(p[0], 140.0) && p[2] > 100.0 - 1e-6 && p[2] < 130.0 + 1e-6),
+        "{moved:?}"
+    );
+    let mut lifted: Vec<[f64; 3]> = at.iter().map(|p| [p[0], p[1], p[2] + 100.0]).collect();
+    let key = |p: &[f64; 3]| (p[1] * 1e3).round() as i64 * 1_000_000 + (p[2] * 1e3).round() as i64;
+    lifted.sort_by_key(key);
+    let mut sorted = moved.clone();
+    sorted.sort_by_key(key);
+    for (a, b) in lifted.iter().zip(&sorted) {
+        assert!((0..3).all(|i| near(a[i], b[i])), "{lifted:?} {sorted:?}");
+    }
+
+    // Moved 10 off the post's face: the members no longer meet.
+    command(
+        &mut doc,
+        json!({"cmd": "set_occurrence_transform", "occurrence": rail,
+               "transform": {"translation": [150, 0, 0]}}),
+    );
+    assert_eq!(
+        error(&doc, uid),
+        "no edge of the part lies on the other part where this weld fits"
+    );
 }

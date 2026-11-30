@@ -179,11 +179,13 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let owned = |uids: &[FeatureUid]| uids.iter().any(|u| u.to_string() == owner);
         match want {
             Want::Copy(uids, inner) => {
+                // `inst<k>(…)`, or `copy<cell>(…)` for a grid's copy named
+                // by its cell (mitcad#2694).
                 owned(&uids)
                     && local
-                        .strip_prefix("inst")
-                        .and_then(|x| x.split_once('('))
-                        .and_then(|(k, rest)| k.parse::<u32>().ok().and(rest.strip_suffix(')')))
+                        .split_once('(')
+                        .filter(|(role, _)| mitcad_model::transform::is_copy_role(role))
+                        .and_then(|(_, rest)| rest.strip_suffix(')'))
                         .is_some_and(|orig| self.matches(orig, &inner, face, shape, true))
             }
             Want::Own(uids, role, frame) => {

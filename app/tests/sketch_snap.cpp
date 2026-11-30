@@ -17,7 +17,9 @@
 // of acquired lines (mitcad#2035): onto a line's extension beyond its
 // ends, where two acquired lines' extensions meet and where one crosses a
 // circle, only with the switch on; a sketch point there wins; parallel
-// lines meet nowhere.
+// lines meet nowhere. A line tool's end snapped onto a sketch line with a
+// level or plumb direction near (mitcad#2771): moved to where the
+// direction crosses the line's segment.
 #include "UnitTests.hpp"
 #include "sketch/SketchSnap.hpp"
 
@@ -945,6 +947,91 @@ void snapPlaceTests() {
   CHECK(snapPlaces(model, Snap()) == QStringList{QStringLiteral("free")});
 }
 
+// An end snapped onto a sketch line with the line tool's direction near
+// (mitcad#2771, GitHub mitcad/Mitcad#846): the snap moves to where the
+// level or plumb direction crosses the line, exactly on the direction, and
+// only onto a line's segment, near the snapped place, ahead of the start;
+// a parallel line, the axes, a line's extension, a circle and a point give
+// none.
+void alignedLineSnapTests() {
+  SketchModel model = axisSketch();
+  addPoint(model, "p20", V2{30.0, 10.0});
+  addPoint(model, "p21", V2{30.0, 50.0});
+  addCurve(model, "c22", "line", Curve2::line(V2{30.0, 10.0}, V2{30.0, 50.0}), "p20", "p21", "");
+  addPoint(model, "p23", V2{40.0, 40.0});
+  addPoint(model, "p24", V2{90.0, 40.0});
+  addCurve(model, "c25", "line", Curve2::line(V2{40.0, 40.0}, V2{90.0, 40.0}), "p23", "p24", "");
+  addPoint(model, "p26", V2{60.0, 80.0});
+  addCurve(model, "c27", "circle", Curve2::circle(V2{60.0, 80.0}, 5.0), "", "", "p26");
+  SnapSettings settings;
+  settings.model = &model;
+  settings.toScreen = screenOf;
+  settings.grid = false;
+  settings.axes = true;
+
+  // Level from (5, 22): the vertical c22 snapped 0.1 mm above the
+  // crossing; the end goes to (30, 22), its y exactly the start's.
+  const V2 start{5.0, 22.0};
+  Snap onto = snapAt(settings, V2{30.05, 22.1});
+  CHECK(onto.kind == Snap::Kind::OnCurve && onto.curve == QStringLiteral("c22"));
+  CHECK(sameAt(onto.at, V2{30.0, 22.1}));
+  auto moved = alignedLineSnap(model, onto, start, V2{30.0, 22.0}, 0.6);
+  CHECK(moved.has_value());
+  if (moved) {
+    CHECK(moved->kind == Snap::Kind::OnCurve && moved->curve == QStringLiteral("c22"));
+    CHECK(moved->at.y == start.y);
+    CHECK(sameAt(moved->at, V2{30.0, 22.0}));
+    CHECK(axisAlignment(start, moved->at) == QStringLiteral("horizontal"));
+  }
+  // Below the crossing alike; farther than the tolerance, none.
+  onto = snapAt(settings, V2{29.9, 21.9});
+  moved = alignedLineSnap(model, onto, start, V2{29.9, 22.0}, 0.6);
+  CHECK(moved.has_value() && sameAt(moved->at, V2{30.0, 22.0}));
+  CHECK(!alignedLineSnap(model, onto, start, V2{29.9, 22.0}, 0.05).has_value());
+
+  // Plumb from (60, 15) onto the horizontal c25: (60, 40), its x exactly
+  // the start's.
+  const V2 below{60.0, 15.0};
+  onto = snapAt(settings, V2{60.1, 40.05});
+  CHECK(onto.kind == Snap::Kind::OnCurve && onto.curve == QStringLiteral("c25"));
+  moved = alignedLineSnap(model, onto, below, V2{60.0, 40.0}, 0.6);
+  CHECK(moved.has_value());
+  if (moved) {
+    CHECK(moved->at.x == below.x);
+    CHECK(sameAt(moved->at, V2{60.0, 40.0}));
+    CHECK(axisAlignment(below, moved->at) == QStringLiteral("vertical"));
+  }
+
+  // Off the segment: level from (5, 52) the direction crosses c22's line
+  // above its end at (30, 50).
+  Snap nearEnd;
+  nearEnd.kind = Snap::Kind::OnCurve;
+  nearEnd.curve = QStringLiteral("c22");
+  nearEnd.at = V2{30.0, 50.0};
+  CHECK(!alignedLineSnap(model, nearEnd, V2{5.0, 50.4}, V2{30.0, 50.4}, 0.6).has_value());
+  // Parallel: a level direction along the horizontal c25 crosses nowhere.
+  onto = snapAt(settings, V2{70.0, 40.05});
+  CHECK(!alignedLineSnap(model, onto, V2{10.0, 40.0}, V2{70.0, 40.0}, 0.6).has_value());
+  // Behind the start: a direction away from the line.
+  onto = snapAt(settings, V2{30.05, 22.1});
+  CHECK(!alignedLineSnap(model, onto, start, V2{-20.0, 22.0}, 0.6).has_value());
+
+  // Other snaps: none.
+  Snap axis = snapAt(settings, V2{-40.0, 0.2});
+  CHECK(axis.kind == Snap::Kind::OnCurve && !axis.axis.isEmpty());
+  CHECK(!alignedLineSnap(model, axis, V2{-40.0, -20.0}, V2{-40.0, 0.0}, 0.6).has_value());
+  Snap extension = snapAt(settings, V2{30.05, 22.1});
+  extension.extended = true;
+  CHECK(!alignedLineSnap(model, extension, start, V2{30.0, 22.0}, 0.6).has_value());
+  // On the circle away from its quadrants.
+  Snap circle = snapAt(settings, V2{60.0, 80.0} + polar(-kPi / 3.0, 5.05));
+  CHECK(circle.kind == Snap::Kind::OnCurve && circle.curve == QStringLiteral("c27"));
+  CHECK(!alignedLineSnap(model, circle, V2{62.5, 60.0}, V2{62.5, 75.67}, 0.6).has_value());
+  Snap point = snapAt(settings, V2{30.1, 10.1});
+  CHECK(point.kind == Snap::Kind::Point);
+  CHECK(!alignedLineSnap(model, point, V2{5.0, 10.0}, V2{30.0, 10.0}, 0.6).has_value());
+}
+
 } // namespace
 
 int sketchSnapTests() {
@@ -956,6 +1043,7 @@ int sketchSnapTests() {
   extensionSnapTests();
   sectionSnapTests();
   snapPlaceTests();
+  alignedLineSnapTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchSnapTests);

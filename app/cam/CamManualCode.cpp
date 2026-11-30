@@ -8,9 +8,12 @@
 
 namespace mitcad::cam {
 
+// The label of the fixed place for the catalogues: the panel looks it up in
+// the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kManualPlaceNames[] = {QT_TRANSLATE_NOOP("Choice", "Program start")};
+
 QVector<QPair<QString, QString>> manualPlaces(const QJsonObject& setup) {
-  QVector<QPair<QString, QString>> places{
-      {programStart(), QCoreApplication::translate("MainWindow", "Program start")}};
+  QVector<QPair<QString, QString>> places{{programStart(), QStringLiteral("Program start")}};
   for (const QJsonValue& value : setup.value(QStringLiteral("operations")).toArray()) {
     const QJsonObject op = value.toObject();
     places.append(qMakePair(QString::number(op.value(QStringLiteral("id")).toInt()),

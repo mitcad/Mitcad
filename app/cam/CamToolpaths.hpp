@@ -104,6 +104,7 @@ struct ToolpathScene {
     Stale,        // an operation out of date: dotted, muted
     Current,      // the current operation's cuts: thicker, the selection's colour
     CurrentRapid, // its rapids
+    Profile,      // a lathe setup's points profile shown (mitcad#2767): faint, dash-dot, geometry not a cut
   };
   struct Group {
     Look look = Look::Feed;
@@ -127,7 +128,8 @@ struct ToolpathScene {
 
   bool empty() const;
   // "CAM toolpath overlay: 3 groups, 412 segments (rapid 40, feed 300,
-  // entry 72); tool at 10, 20, 5", "CAM toolpath overlay: none": the view's
+  // entry 72); profile 8; tool at 10, 20, 5" (profile only while points
+  // profiles are drawn), "CAM toolpath overlay: none": the view's
   // log line (UI tests).
   QString log() const;
 };

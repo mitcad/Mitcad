@@ -412,7 +412,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "model_annotations": json!({"type": "boolean", "description": "The model's annotations it sees square on"}),
                 "rotation": number("How far it is turned on the sheet, degrees counter-clockwise"),
                 "explode": text("A base view's explode view by name; \"\" shows the design assembled"),
-                "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"})
+                "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"}),
+                "hidden": json!({"type": "boolean", "description": "Hidden on the sheet (kept with its annotations and links, not drawn, exported or printed), or shown again"})
             },
             "required": ["drawing", "view"],
             "examples": [
@@ -488,7 +489,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width"),
                 "pattern": choice(PEN_PATTERNS, "A line's or an arc's pattern"),
-                "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"})
+                "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"}),
+                "hidden": json!({"type": "boolean", "description": "An annotation on a view hidden on the sheet (kept, not drawn, exported or printed), or shown again"})
             },
             "required": ["drawing", "annotation"],
             "examples": [

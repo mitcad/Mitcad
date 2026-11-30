@@ -61,6 +61,7 @@ const SettingsRule kRules[] = {
     {"view/reverseScrollOrbit", "navigation", PathKind::None},
     {"view/orbitCenter", "navigation", PathKind::None},
     {"view/turnStep", "navigation", PathKind::None},
+    {"view/keepZoomOnFaces", "navigation", PathKind::None},
 
     // Folders and programs on this machine (off by default).
     {"textures/folders", "folders", PathKind::Folders},

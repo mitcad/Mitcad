@@ -68,8 +68,11 @@ inline constexpr const char* kFoldsResolved =
 // bend of a helix between straight legs) likewise, where the crease's
 // corners lie at the path's joints. Throws a refusal in words,
 // with a place, where the sweep folds and neither way builds it.
+// `retry_whole` can try a different frame if there is no fold or near
+// return and the sweep in one piece fails.
 UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles,
-                                    const std::function<ShapePtr()>& whole);
+                                    const std::function<ShapePtr()>& whole,
+                                    const std::function<ShapePtr()>& retry_whole = {});
 
 // (mitcad#1788) How many times a sweep has run OCCT's check for its faces
 // crossing each other in this process: a test sees that a path coming back

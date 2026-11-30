@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the 3D sketch axis alignment UI test (mitcad#2662; tools/ui-sketch3d-axes-test.sh, tools/ui-scripts/sketch3d-axes.mitcad-ui): Plane1 (F1) turned 30 degrees about the X axis from XY, so that the sketch's own axes are not the design's; 3DSketch1 (F2) on it with two free lines in space (c3: p1 to p2, 25 long, given a driving Length of 30; c6: p4 to p5 with a driven Delta X of 4)."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "angle", "line": "x", "angle": "30 deg", "plane": "xy"}}},
+  {"cmd": "sketch3d.create", "support": "F1"},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [0, 0, 0], "end": [20, 12, 9]},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [40, 0, 0], "end": [44, 25, 3]},
+  {"cmd": "sketch3d.add_dimension", "sketch": "F2", "dimension": {"type": "length", "line": "c3"}, "value": 30},
+  {"cmd": "sketch3d.add_dimension", "sketch": "F2",
+    "dimension": {"type": "offset", "a": "p4", "b": "p5", "axis": "x"}, "driven": true},
+  {"expect": {"query": {"query": "sketch3d", "uid": "F2"}, "result": {
+    "curves": [{"id": "c3", "type": "line"}, {"id": "c6", "type": "line"}]}}},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

@@ -44,6 +44,7 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -83,8 +84,11 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Mat.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
@@ -99,6 +103,7 @@
 #include "cutouts.hpp"
 #include "dressup_check.hpp"
 #include "dressup_strips.hpp"
+#include "edge_corner_split.hpp"
 #include "end_face_dressup.hpp"
 #include "emboss_projection.hpp"
 #include "face_join.hpp"
@@ -905,6 +910,88 @@ public:
 private:
   bool m_previous;
 };
+
+// Set while a fillet or chamfer works on a body whose creased faces were
+// split at the corners inside its edges (mitcad#2736): its own fillets and
+// chamfers split nothing again.
+thread_local bool t_corner_split = false;
+
+class CornerSplitScope {
+public:
+  CornerSplitScope() : m_previous(t_corner_split) { t_corner_split = true; }
+  ~CornerSplitScope() { t_corner_split = m_previous; }
+  CornerSplitScope(const CornerSplitScope&) = delete;
+  CornerSplitScope& operator=(const CornerSplitScope&) = delete;
+
+private:
+  bool m_previous;
+};
+
+// A fillet or chamfer of edges with a corner inside them (mitcad#2736,
+// edge_corner_split.hpp): `build` (the dressup itself) made on the body
+// whose creased faces are split there, each piece of such an edge in its
+// edge's set, and its result's faces and its errors named after the
+// input's edges (a piece's bevel or rounding `<feature>:chamfer(<edge>)#k`,
+// k its place along the edge, as vanishing_split.hpp names them); where
+// that fails, `build` on the input as it is, and where that fails too the
+// split body's error. Null where no selected edge has such a corner or
+// the split cannot be made; the dressup then goes on with the input as it
+// is.
+template <class Set, class Build>
+ShapePtr over_edge_corners(const std::string& feature, const Shape& input, const std::vector<Set>& sets,
+                           Build&& build) {
+  if (t_corner_split) {
+    return nullptr;
+  }
+  std::vector<int> owner;
+  try {
+    owner = select_edges(input, sets);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception&) {
+    return nullptr; // the dressup names what is wrong with the selection
+  }
+  std::optional<detail::CornerSplit> split = detail::split_at_edge_corners(input, owner, sets.size());
+  if (!split) {
+    return nullptr;
+  }
+  std::vector<Set> on_split = sets;
+  for (std::size_t s = 0; s < on_split.size(); ++s) {
+    on_split[s].edges = split->edges[s];
+    on_split[s].faces.clear();
+  }
+  const CornerSplitScope scope;
+  // Where the split body fails, the input as it is, so that what the
+  // kernel built before is built still; else the split body's error.
+  const auto unsplit = [&]() -> ShapePtr {
+    try {
+      return build(input, sets);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception&) {
+      return nullptr;
+    }
+  };
+  try {
+    return detail::with_unsplit_names(build(*split->body, on_split), split->names, feature);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::invalid_argument& error) {
+    const std::string text = detail::with_unsplit_names(error.what(), split->names);
+    if (ShapePtr plain = unsplit()) {
+      return plain;
+    }
+    throw std::invalid_argument(text);
+  } catch (const std::runtime_error& error) {
+    const std::string text = detail::with_unsplit_names(error.what(), split->names);
+    if (text.find("out of memory") == std::string::npos) {
+      if (ShapePtr plain = unsplit()) {
+        return plain;
+      }
+    }
+    throw std::runtime_error(text);
+  }
+}
 
 // Whether edge `a` runs along edge `b`: its ends and its middle lie on b
 // within their tolerances.
@@ -4713,6 +4800,49 @@ gp_Pnt middle_of(const TopoDS_Edge& edge) {
   return curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
 }
 
+// A chain's end against a planar face (end_planes): the face's plane, the
+// way past it (away from the edge), the end, how far from it the box of the
+// material past the plane reaches (`reach`), that box's half past the plane
+// (`past`), and whether the dressup goes on past the plane through the
+// material there (`continued`, mitcad#2330).
+struct EndPlane {
+  gp_Pln plane;
+  gp_Dir out;
+  gp_Pnt at;
+  double reach = 0.0;
+  TopoDS_Shape past;
+  bool continued = false;
+  int edge = -1;
+};
+
+// The box past the plane through `at` at right angles to `out`, `off` from
+// it: 2 `reach` square on the plane, `reach` deep along `out`.
+TopoDS_Shape box_past(const gp_Pnt& at, const gp_Dir& out, double reach, double off) {
+  const gp_Ax2 frame(at, out);
+  const gp_Pnt corner = at.Translated(gp_Vec(frame.XDirection()) * -reach + gp_Vec(frame.YDirection()) * -reach +
+                                      gp_Vec(out) * off);
+  return BRepPrimAPI_MakeBox(gp_Ax2(corner, out, frame.XDirection()), 2.0 * reach, 2.0 * reach, reach).Solid();
+}
+
+// The edge without its part within `trim` of one end (`at_start`: the end
+// at its curve's first parameter, TopExp::FirstVertex's); null where it is
+// not longer than twice that.
+TopoDS_Edge without_end(const TopoDS_Edge& edge, bool at_start, double trim) {
+  const double length = edge_length(edge);
+  if (length <= 2.0 * trim) {
+    return TopoDS_Edge();
+  }
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  if (curve.IsNull()) {
+    return TopoDS_Edge();
+  }
+  const double step = (last - first) * trim / length;
+  BRepBuilderAPI_MakeEdge made(curve, at_start ? first + step : first, at_start ? last : last - step);
+  return made.IsDone() ? made.Edge() : TopoDS_Edge();
+}
+
 // The material past a chain's end at `at` against a spherical end face
 // `sphere` of `solid` (mitcad#2699, GitHub mitcad/Mitcad#803: the valley
 // between two domes of a three-lobed body running into the third dome at
@@ -4749,6 +4879,200 @@ TopoDS_Shape ball_past(const TopoDS_Shape& solid, const gp_Sphere& sphere, const
   return within.Shape();
 }
 
+// The ends of the selected edges' (`owner`) chains where one face at the
+// end beside the edge's own two is a plane the edge leaves, whose material
+// past the plane within `extent` times `contact` of the end touches no
+// selected edge but at that end (as ended_on_end_planes_within takes them);
+// not in the `exact` form, also a dome's face the edge leaves, the ball
+// past it (ball_past, mitcad#2699: its `plane` the sphere's tangent plane
+// at the end, `out` towards the centre, never `continued`).
+// `exact` (mitcad#2545): the material past the plane a box set on the plane
+// (box_past), and that it touches no selected edge but at the end measured
+// on the other selected edges and on the edge less its part at the end
+// (the box cut by the plane's half space and the distance to all the
+// selected edges at once left out the end of a block's top edge against a
+// narrower end face, a block beside it past the plane). Throws the
+// kernel's failures.
+std::vector<EndPlane> end_planes(const Shape& input, const std::vector<int>& owner, double contact, double extent,
+                                 double tolerance, bool exact = false) {
+  const TopoDS_Shape& solid = input.occt();
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edges_at,
+      faces_at;
+  TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
+  TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_FACE, faces_at);
+  const detail::EdgeFaces edge_faces(input);
+  BRep_Builder builder;
+  TopoDS_Compound picked;
+  builder.MakeCompound(picked);
+  for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    if (owner[static_cast<std::size_t>(e)] >= 0) {
+      builder.Add(picked, input.edge(e));
+    }
+  }
+  std::vector<EndPlane> ends;
+  for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
+    if (owner[static_cast<std::size_t>(e)] < 0) {
+      continue;
+    }
+    const TopoDS_Edge& edge = TopoDS::Edge(input.edge(e));
+    const std::vector<int> own = edge_faces.at(e);
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    for (const TopoDS_Vertex& vertex : {TopExp::FirstVertex(edge), TopExp::LastVertex(edge)}) {
+      if (vertex.IsNull() || !edges_at.Contains(vertex) || !faces_at.Contains(vertex)) {
+        continue;
+      }
+      int chained = 0;
+      for (const TopoDS_Shape& other : edges_at.FindFromKey(vertex)) {
+        const int i = input.edge_index(other);
+        chained += i >= 0 && i < static_cast<int>(owner.size()) && owner[static_cast<std::size_t>(i)] >= 0 ? 1 : 0;
+      }
+      if (chained != 1) {
+        continue;
+      }
+      std::vector<int> at_end;
+      for (const TopoDS_Shape& face : faces_at.FindFromKey(vertex)) {
+        const int f = input.face_index(face);
+        if (f >= 0 && std::find(own.begin(), own.end(), f) == own.end() &&
+            std::find(at_end.begin(), at_end.end(), f) == at_end.end()) {
+          at_end.push_back(f);
+        }
+      }
+      if (at_end.size() != 1) {
+        continue;
+      }
+      const TopoDS_Face& end_face = input.face(at_end.front());
+      const BRepAdaptor_Surface surface(end_face, false);
+      const gp_Pnt at = BRep_Tool::Pnt(vertex);
+      // (A point of the edge just off the end: the side the edge leaves
+      // the end face to.)
+      const bool at_first = vertex.IsSame(TopExp::FirstVertex(edge));
+      const gp_Pnt off = curve.Value(at_first ? first + 1.0e-3 * (last - first) : last - 1.0e-3 * (last - first));
+      // (It touches the picked edges at the end only.)
+      const auto touches_at_end_only = [&](const TopoDS_Shape& region) {
+        BRepExtrema_DistShapeShape near_picked(region, picked);
+        bool only = near_picked.IsDone();
+        for (int i = 1; only && i <= near_picked.NbSolution(); ++i) {
+          only = near_picked.Value() > tolerance || near_picked.PointOnShape2(i).Distance(at) <= 10.0 * tolerance;
+        }
+        return only;
+      };
+      if (surface.GetType() == GeomAbs_Sphere) {
+        // A dome's face (mitcad#2699): the material past it the ball, near
+        // the end (ball_past). Not in the exact form, whose box is set on a
+        // plane.
+        if (exact) {
+          continue;
+        }
+        const double reach = extent * contact + 10.0 * tolerance;
+        const TopoDS_Shape ball = ball_past(solid, surface.Sphere(), at, off, reach, tolerance);
+        if (ball.IsNull() || !touches_at_end_only(ball)) {
+          continue;
+        }
+        const gp_Dir in(gp_Vec(at, surface.Sphere().Location()));
+        EndPlane end;
+        end.plane = gp_Pln(at, in.Reversed());
+        end.out = in;
+        end.at = at;
+        end.reach = reach;
+        end.past = ball;
+        end.continued = false;
+        end.edge = e;
+        ends.push_back(std::move(end));
+        continue;
+      }
+      if (surface.GetType() != GeomAbs_Plane) {
+        continue;
+      }
+      const gp_Pln plane = surface.Plane();
+      const gp_Dir normal = plane.Axis().Direction();
+      const double side = gp_Vec(at, off).Dot(gp_Vec(normal));
+      if (std::abs(side) <= 1.0e-9) {
+        continue;
+      }
+      // (The far side: away from the edge.)
+      const gp_Pnt beyond = at.Translated(gp_Vec(normal) * (side > 0.0 ? -1.0 : 1.0));
+      const double s = extent * contact + 10.0 * tolerance;
+      TopoDS_Shape past;
+      bool clear = true;
+      if (exact) {
+        past = box_past(at, gp_Dir(gp_Vec(at, beyond)), s, 0.0);
+        // (It touches the picked edges at the end only: the others not at
+        // all, this one not past a stretch at its end.)
+        for (int other = 0; clear && other < input.edge_count() && other < static_cast<int>(owner.size());
+             ++other) {
+          if (other == e || owner[static_cast<std::size_t>(other)] < 0) {
+            continue;
+          }
+          BRepExtrema_DistShapeShape near_other(past, input.edge(other));
+          clear = near_other.IsDone() && near_other.Value() > tolerance;
+        }
+        if (clear) {
+          const TopoDS_Edge rest = without_end(edge, at_first, 100.0 * tolerance);
+          if (!rest.IsNull()) {
+            BRepExtrema_DistShapeShape near_rest(past, rest);
+            clear = near_rest.IsDone() && near_rest.Value() > tolerance;
+          }
+        }
+      } else {
+        const TopoDS_Face on_plane = BRepBuilderAPI_MakeFace(plane).Face();
+        const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(on_plane, beyond).Solid();
+        const TopoDS_Shape box =
+            BRepPrimAPI_MakeBox(gp_Pnt(at.X() - s, at.Y() - s, at.Z() - s), gp_Pnt(at.X() + s, at.Y() + s, at.Z() + s))
+                .Shape();
+        BRepAlgoAPI_Common within(box, half);
+        if (!within.IsDone()) {
+          continue;
+        }
+        past = within.Shape();
+        clear = touches_at_end_only(past);
+      }
+      if (!clear) {
+        continue;
+      }
+      // Whether the dressup goes on past the plane through the material
+      // put back (mitcad#2330): the edge a line at right angles to the
+      // plane, and the end face going on tangentially into a face beyond
+      // near the end (an earlier concave rounding that the end face runs
+      // into, GitHub #608: the material under the end face there is that
+      // rounding's, and the dressup's walls run on down to it, as where it
+      // was built first). Not where the material past the plane stands
+      // across the end face (GitHub #353's shelf: the dressup ends against
+      // it).
+      bool continued = curve.GetType() == GeomAbs_Line &&
+                       std::abs(std::abs(curve.Line().Direction().Dot(normal)) - 1.0) <= 1.0e-9;
+      if (continued) {
+        continued = false;
+        for (TopExp_Explorer ex(end_face, TopAbs_EDGE); ex.More() && !continued; ex.Next()) {
+          const TopoDS_Edge& side_edge = TopoDS::Edge(ex.Current());
+          const int i = input.edge_index(side_edge);
+          if (i < 0 || BRep_Tool::Degenerated(side_edge)) {
+            continue;
+          }
+          for (const int f : edge_faces.at(i)) {
+            if (f != at_end.front() && std::find(own.begin(), own.end(), f) == own.end() &&
+                detail::is_smooth(side_edge, end_face, input.face(f)) &&
+                BRepExtrema_DistShapeShape(side_edge, vertex).Value() <= s) {
+              continued = true;
+            }
+          }
+        }
+      }
+      EndPlane end;
+      end.plane = plane;
+      end.out = gp_Dir(gp_Vec(at, beyond));
+      end.at = at;
+      end.reach = s;
+      end.past = past;
+      end.continued = continued;
+      end.edge = e;
+      ends.push_back(std::move(end));
+    }
+  }
+  return ends;
+}
+
 // A dressup of the selected edges (`owner`) whose chain ends against a
 // planar face that does not reach across the dressup's section there
 // (GitHub #353, mitcad#1819: a shelf standing out from a bore's wall, flush
@@ -4767,163 +5091,30 @@ TopoDS_Shape ball_past(const TopoDS_Shape& solid, const gp_Sphere& sphere, const
 // material is put back less the region the dressup took away continued past
 // the plane (removal_continued, mitcad#2330): its walls run on through it. A chain end counts where one face at it
 // beside the edge's own two is a plane, and the material past it touches
-// no selected edge but at that end; also where that face is a dome's, the
-// material past it the ball (ball_past, mitcad#2699:
+// no selected edge but at that end; outside the exact form also where that
+// face is a dome's, the material past it the ball (ball_past, mitcad#2699:
 // a valley between two domes rounded up to the point where it runs into a
 // third). Null where there is no such end or the
 // result is not one valid closed solid holding a face of the dressup
 // (`generated`, its faces' names' start); never throws but for cancelling.
 template <class Build>
 ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& owner, double contact,
-                                    const std::string& generated, Build&& build, double extent) {
+                                    const std::string& generated, Build&& build, double extent,
+                                    bool exact = false) {
   try {
     OCC_CATCH_SIGNALS
     const TopoDS_Shape& solid = input.occt();
     const double tolerance = std::max(1.0e-6, 2.0 * BRep_Tool::MaxTolerance(solid, TopAbs_VERTEX));
-    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edges_at,
-        faces_at;
-    TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
-    TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_FACE, faces_at);
-    const detail::EdgeFaces edge_faces(input);
-    BRep_Builder builder;
-    TopoDS_Compound picked;
-    builder.MakeCompound(picked);
-    for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
-      if (owner[static_cast<std::size_t>(e)] >= 0) {
-        builder.Add(picked, input.edge(e));
-      }
-    }
-    // The material past the end planes near the chains' ends.
+    // The material past the end planes near the chains' ends, and the ends
+    // where the dressup goes on past the plane through that material
+    // (mitcad#2330).
+    const std::vector<EndPlane> planes = end_planes(input, owner, contact, extent, tolerance, exact);
     std::vector<TopoDS_Shape> pasts;
-    // The ends where the dressup goes on past the plane through that
-    // material (mitcad#2330): the plane, the way past it, the box's half
-    // size.
-    struct Continued {
-      gp_Pln plane;
-      gp_Dir out;
-      double reach;
-    };
-    std::vector<Continued> ends;
-    for (int e = 0; e < input.edge_count() && e < static_cast<int>(owner.size()); ++e) {
-      if (owner[static_cast<std::size_t>(e)] < 0) {
-        continue;
-      }
-      const TopoDS_Edge& edge = TopoDS::Edge(input.edge(e));
-      const std::vector<int> own = edge_faces.at(e);
-      const BRepAdaptor_Curve curve(edge);
-      const double first = curve.FirstParameter();
-      const double last = curve.LastParameter();
-      for (const TopoDS_Vertex& vertex : {TopExp::FirstVertex(edge), TopExp::LastVertex(edge)}) {
-        if (vertex.IsNull() || !edges_at.Contains(vertex) || !faces_at.Contains(vertex)) {
-          continue;
-        }
-        int chained = 0;
-        for (const TopoDS_Shape& other : edges_at.FindFromKey(vertex)) {
-          const int i = input.edge_index(other);
-          chained += i >= 0 && i < static_cast<int>(owner.size()) && owner[static_cast<std::size_t>(i)] >= 0 ? 1 : 0;
-        }
-        if (chained != 1) {
-          continue;
-        }
-        std::vector<int> at_end;
-        for (const TopoDS_Shape& face : faces_at.FindFromKey(vertex)) {
-          const int f = input.face_index(face);
-          if (f >= 0 && std::find(own.begin(), own.end(), f) == own.end() &&
-              std::find(at_end.begin(), at_end.end(), f) == at_end.end()) {
-            at_end.push_back(f);
-          }
-        }
-        if (at_end.size() != 1) {
-          continue;
-        }
-        const TopoDS_Face& end_face = input.face(at_end.front());
-        const BRepAdaptor_Surface surface(end_face, false);
-        const gp_Pnt at = BRep_Tool::Pnt(vertex);
-        // (A point of the edge just off the end: the side the edge leaves
-        // the end face to.)
-        const bool at_first = vertex.IsSame(TopExp::FirstVertex(edge));
-        const gp_Pnt off = curve.Value(at_first ? first + 1.0e-3 * (last - first) : last - 1.0e-3 * (last - first));
-        if (surface.GetType() == GeomAbs_Sphere) {
-          // A dome's face (mitcad#2699): the material past it the ball,
-          // near the end (ball_past), where it touches the picked edges at
-          // the end only. The dressup never goes on through it.
-          const TopoDS_Shape ball =
-              ball_past(solid, surface.Sphere(), at, off, extent * contact + 10.0 * tolerance, tolerance);
-          if (ball.IsNull()) {
-            continue;
-          }
-          BRepExtrema_DistShapeShape near_ball(ball, picked);
-          bool clear_of_ball = near_ball.IsDone();
-          for (int i = 1; clear_of_ball && i <= near_ball.NbSolution(); ++i) {
-            clear_of_ball =
-                near_ball.Value() > tolerance || near_ball.PointOnShape2(i).Distance(at) <= 10.0 * tolerance;
-          }
-          if (clear_of_ball) {
-            pasts.push_back(ball);
-          }
-          continue;
-        }
-        if (surface.GetType() != GeomAbs_Plane) {
-          continue;
-        }
-        const gp_Pln plane = surface.Plane();
-        const gp_Dir normal = plane.Axis().Direction();
-        const double side = gp_Vec(at, off).Dot(gp_Vec(normal));
-        if (std::abs(side) <= 1.0e-9) {
-          continue;
-        }
-        // (The far side: away from the edge.)
-        const gp_Pnt beyond = at.Translated(gp_Vec(normal) * (side > 0.0 ? -1.0 : 1.0));
-        const TopoDS_Face on_plane = BRepBuilderAPI_MakeFace(plane).Face();
-        const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(on_plane, beyond).Solid();
-        const double s = extent * contact + 10.0 * tolerance;
-        const TopoDS_Shape box =
-            BRepPrimAPI_MakeBox(gp_Pnt(at.X() - s, at.Y() - s, at.Z() - s), gp_Pnt(at.X() + s, at.Y() + s, at.Z() + s))
-                .Shape();
-        BRepAlgoAPI_Common within(box, half);
-        if (!within.IsDone()) {
-          continue;
-        }
-        // (It touches the picked edges at the end only.)
-        BRepExtrema_DistShapeShape near_picked(within.Shape(), picked);
-        bool clear = near_picked.IsDone();
-        for (int i = 1; clear && i <= near_picked.NbSolution(); ++i) {
-          clear = near_picked.Value() > tolerance || near_picked.PointOnShape2(i).Distance(at) <= 10.0 * tolerance;
-        }
-        if (clear) {
-          pasts.push_back(within.Shape());
-          // Whether the dressup goes on past the plane through the
-          // material put back (mitcad#2330): the edge a line at right
-          // angles to the plane, and the end face going on tangentially
-          // into a face beyond near the end (an earlier concave rounding
-          // that the end face runs into, GitHub #608: the material under
-          // the end face there is that rounding's, and the dressup's walls
-          // run on down to it, as where it was built first). Not where
-          // the material past the plane stands across the end face
-          // (GitHub #353's shelf: the dressup ends against it).
-          bool continued = curve.GetType() == GeomAbs_Line &&
-                           std::abs(std::abs(curve.Line().Direction().Dot(normal)) - 1.0) <= 1.0e-9;
-          if (continued) {
-            continued = false;
-            for (TopExp_Explorer ex(end_face, TopAbs_EDGE); ex.More() && !continued; ex.Next()) {
-              const TopoDS_Edge& side_edge = TopoDS::Edge(ex.Current());
-              const int i = input.edge_index(side_edge);
-              if (i < 0 || BRep_Tool::Degenerated(side_edge)) {
-                continue;
-              }
-              for (const int f : edge_faces.at(i)) {
-                if (f != at_end.front() && std::find(own.begin(), own.end(), f) == own.end() &&
-                    detail::is_smooth(side_edge, end_face, input.face(f)) &&
-                    BRepExtrema_DistShapeShape(side_edge, vertex).Value() <= s) {
-                  continued = true;
-                }
-              }
-            }
-          }
-          if (continued) {
-            ends.push_back({plane, gp_Dir(gp_Vec(at, beyond)), s});
-          }
-        }
+    std::vector<const EndPlane*> ends;
+    for (const EndPlane& end : planes) {
+      pasts.push_back(end.past);
+      if (end.continued) {
+        ends.push_back(&end);
       }
     }
     if (pasts.empty()) {
@@ -4978,9 +5169,9 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
     for (const BooleanPiece& piece : taken.pieces) {
       back_pieces.push_back(piece.shape);
     }
-    for (const Continued& end : ends) {
+    for (const EndPlane* end : ends) {
       const std::optional<ShapePtr> on_past =
-          detail::removal_continued(body, *dressed, end.plane, end.out, 2.0 * end.reach);
+          detail::removal_continued(body, *dressed, end->plane, end->out, 2.0 * end->reach);
       if (!on_past) {
         return nullptr;
       }
@@ -5048,13 +5239,380 @@ ShapePtr ended_on_end_planes_within(const Shape& input, const std::vector<int>& 
 // 2.2 mm built with the smaller boxes, one of 2.7 mm with the largest).
 template <class Build>
 ShapePtr ended_on_end_planes(const Shape& input, const std::vector<int>& owner, double contact,
-                             const std::string& generated, Build&& build) {
+                             const std::string& generated, Build&& build, bool exact = false) {
   for (const double extent : {1.5, 2.2, 3.0}) {
-    if (ShapePtr ended = ended_on_end_planes_within(input, owner, contact, generated, build, extent)) {
+    if (ShapePtr ended = ended_on_end_planes_within(input, owner, contact, generated, build, extent, exact)) {
       return ended;
     }
   }
   return nullptr;
+}
+
+// Whether an edge of the body past the end's plane, near the end, lies on
+// the end's edge's own line, circle or ellipse carried on (a rim's arc on
+// the far side of a notch across it, which the rounding of the arc before
+// the notch runs on to as the kernel builds it, port patch 0260,
+// mitcad#307): then the dressup going on past the plane is meant.
+bool runs_on_own_curve(const Shape& input, const EndPlane& end, double tolerance) {
+  if (end.edge < 0) {
+    return false;
+  }
+  const TopoDS_Edge& edge = TopoDS::Edge(input.edge(end.edge));
+  const BRepAdaptor_Curve own(edge);
+  const GeomAbs_CurveType type = own.GetType();
+  if (type != GeomAbs_Line && type != GeomAbs_Circle && type != GeomAbs_Ellipse) {
+    return false;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> carried = BRep_Tool::Curve(edge, first, last);
+  if (carried.IsNull()) {
+    return false;
+  }
+  const double close = 10.0 * tolerance;
+  const auto on_own = [&](const gp_Pnt& p) {
+    if (type == GeomAbs_Line) {
+      return own.Line().Distance(p) <= close;
+    }
+    if (type == GeomAbs_Circle) {
+      return own.Circle().Distance(p) <= close;
+    }
+    GeomAPI_ProjectPointOnCurve projected(p, carried);
+    return projected.NbPoints() > 0 && projected.LowerDistance() <= close;
+  };
+  const TopoDS_Shape past = box_past(end.at, end.out, end.reach, 0.0);
+  for (int e = 0; e < input.edge_count(); ++e) {
+    const TopoDS_Edge& other = TopoDS::Edge(input.edge(e));
+    if (e == end.edge || BRep_Tool::Degenerated(other)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(other);
+    if (curve.GetType() != type) {
+      continue;
+    }
+    const double a = curve.FirstParameter();
+    const double b = curve.LastParameter();
+    if (!on_own(curve.Value(a)) || !on_own(curve.Value(b)) || !on_own(curve.Value(0.5 * (a + b)))) {
+      continue;
+    }
+    BRepExtrema_DistShapeShape near_past(past, other);
+    if (near_past.IsDone() && near_past.Value() <= tolerance) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The rounding rebuilt to end on the end planes (`rebuilt`, ended_where_run_past)
+// with the names the geometry kernel's own build of it (`kernel`) gives its
+// faces (mitcad#2585). The rebuild takes the material past the plane off,
+// dresses the rest and puts the material back: each boolean step indexes the
+// pieces of a face it parts, so that faces the rounding parts or leaves
+// whole far from its end came out with an extra piece index (a loft's side
+// split by the rounding "#0#0" and "#0#1" where the kernel's build has "#0"
+// and "#1"). The items after it, which name the kernel's faces (the
+// reported nut's next rounding and the roundings after it), then found
+// another piece or none. Each face takes the names of the kernel's face it
+// lies in (carry_by_containment); a face larger than the kernel's (one the
+// kernel cut into past the plane) those of the one kernel's face that most
+// of its inner points lie on (most_on). Not the names of every kernel's
+// face on its surface (carry_by_surface): the side's two pieces, each
+// larger than the kernel's where the kernel cut into it, then each held
+// both "#0" and "#1", which finish() indexed again ("#0#0" and "#0#1", the
+// 0.75.0 release check). A face the kernel's build has no counterpart for
+// keeps its own names, those no other face holds; such a face must be the
+// bare end left beside the rounding's end: it touches the material past
+// one of the end planes (`ends`, within twice its reach of the end, as
+// ended_on_end_planes takes it off at the most). Null where one lies away
+// from the ends (the rebuild changed the rounding elsewhere) or where the
+// naming fails; never throws but for cancelling.
+ShapePtr with_kernel_names(const ShapePtr& rebuilt, const Shape& kernel, const std::vector<EndPlane>& ends,
+                           double tolerance);
+
+// The kernel's face (index) that most of a grid of points inside `face`
+// lie on, within `within`; -1 where none or where two hold as many
+// (with_kernel_names).
+int most_on(const TopoDS_Face& face, const Shape& kernel, double within) {
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepTopAdaptor_FClass2d classifier(face, Precision::PConfusion());
+  const BRepAdaptor_Surface surface(face);
+  std::vector<gp_Pnt> points;
+  constexpr int kGrid = 6;
+  for (int i = 1; i < kGrid; ++i) {
+    for (int j = 1; j < kGrid; ++j) {
+      const gp_Pnt2d uv(u0 + (u1 - u0) * i / kGrid, v0 + (v1 - v0) * j / kGrid);
+      if (classifier.Perform(uv) == TopAbs_IN) {
+        points.push_back(surface.Value(uv.X(), uv.Y()));
+      }
+    }
+  }
+  if (points.empty()) {
+    return -1;
+  }
+  Bnd_Box near;
+  for (const gp_Pnt& p : points) {
+    near.Add(p);
+  }
+  near.Enlarge(within);
+  int best = -1;
+  int best_hits = 0;
+  bool tied = false;
+  for (int i = 0; i < kernel.face_count(); ++i) {
+    if (kernel.face_names(i).empty()) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::Add(kernel.face(i), box);
+    box.Enlarge(within);
+    if (box.IsOut(near)) {
+      continue;
+    }
+    int hits = 0;
+    for (const gp_Pnt& p : points) {
+      if (box.IsOut(p)) {
+        continue;
+      }
+      BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), kernel.face(i));
+      hits += distance.IsDone() && distance.Value() <= within ? 1 : 0;
+    }
+    if (hits > best_hits) {
+      best = i;
+      best_hits = hits;
+      tied = false;
+    } else if (hits > 0 && hits == best_hits) {
+      tied = true;
+    }
+  }
+  return tied ? -1 : best;
+}
+
+ShapePtr with_kernel_names(const ShapePtr& rebuilt, const Shape& kernel, const std::vector<EndPlane>& ends,
+                           double tolerance) {
+  try {
+    OCC_CATCH_SIGNALS
+    const double within = 10.0 * tolerance;
+    detail::FaceNamer namer(rebuilt->occt());
+    namer.carry_by_containment(kernel, within);
+    std::vector<char> unnamed(static_cast<std::size_t>(rebuilt->face_count()), 0);
+    for (int f = 0; f < rebuilt->face_count(); ++f) {
+      unnamed[static_cast<std::size_t>(f)] = namer.named(rebuilt->face(f)) ? 0 : 1;
+    }
+    for (int f = 0; f < rebuilt->face_count(); ++f) {
+      if (unnamed[static_cast<std::size_t>(f)] == 0) {
+        continue;
+      }
+      const int on = most_on(rebuilt->face(f), kernel, std::max(within, BRep_Tool::Tolerance(rebuilt->face(f))));
+      if (on >= 0) {
+        namer.add(rebuilt->face(f), kernel.face_names(on), -1);
+      }
+    }
+    // (The material past each end plane, as far as ended_on_end_planes
+    // takes it off.)
+    std::vector<TopoDS_Shape> past_ends;
+    for (const EndPlane& end : ends) {
+      past_ends.push_back(box_past(end.at, end.out, 2.0 * end.reach, 0.0));
+    }
+    const auto at_an_end = [&](const TopoDS_Face& face) {
+      for (const TopoDS_Shape& past : past_ends) {
+        BRepExtrema_DistShapeShape distance(face, past);
+        if (distance.IsDone() && (distance.InnerSolution() || distance.Value() <= within)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    for (int f = 0; f < rebuilt->face_count(); ++f) {
+      const TopoDS_Face& face = rebuilt->face(f);
+      if (namer.named(face)) {
+        continue;
+      }
+      // (A face the kernel's build has none of: the bare end beside the
+      // rounding's end, or the rebuild changed the rounding elsewhere.)
+      if (!at_an_end(face)) {
+        return nullptr;
+      }
+      NameList own;
+      for (const std::string& name : rebuilt->face_names(f)) {
+        if (!namer.holds(name)) {
+          own.push_back(name);
+        }
+      }
+      if (own.empty()) {
+        own = rebuilt->face_names(f);
+      }
+      if (!own.empty()) {
+        namer.add(face, own, -1);
+      }
+    }
+    namer.set_unified(rebuilt->unified());
+    namer.finish();
+    ShapePtr named = namer.shape();
+    if (named->face_count() != rebuilt->face_count()) {
+      return nullptr;
+    }
+    if (rebuilt->has_open_edge_names()) {
+      named->set_open_edge_names(rebuilt->named_open_edges());
+    }
+    if (const std::optional<bool> valid = rebuilt->checked_valid()) {
+      named->set_checked_valid(*valid);
+    }
+    named->copy_notes(*rebuilt);
+    return named;
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+// Whether a face the edge's dressup runs along (one of the edge's own two,
+// or a face on one surface with one of them) goes on past the end's plane
+// near the end, into the material beyond (end_planes): GitHub #722's
+// block, whose top (or front) goes on past the end into the block beside
+// it, the kernel's rounding carried on along it. Not where both of the
+// edge's faces end at the end face and the material past the plane has no
+// face on their surfaces: the reported nut's three-edge rounding of a cut
+// corner, each edge between two cut faces ending on a narrow corner piece
+// of a loft's face, the material past the plane joined after the cuts.
+// There the kernel's rounding takes the corner pieces whole; ended on the
+// planes, it left a bare piece of 4.7 mm2 at each end, which split the next
+// rounding's edges, and the roundings after it lost their edges
+// (mitcad#2585). Faces within the end's reach of it are measured.
+bool runs_along_past(const Shape& input, const EndPlane& end, double tolerance) {
+  if (end.edge < 0 || end.edge >= input.edge_count()) {
+    return false;
+  }
+  const std::vector<int> own = detail::EdgeFaces(input).at(end.edge);
+  if (own.empty()) {
+    return false;
+  }
+  // (The box past the plane moved on by ten tolerances: a face ending on
+  // the plane stays clear of it.)
+  const TopoDS_Shape beyond = box_past(end.at, end.out, end.reach, 10.0 * tolerance);
+  Bnd_Box near_end;
+  BRepBndLib::Add(beyond, near_end);
+  near_end.Enlarge(tolerance);
+  for (int f = 0; f < input.face_count(); ++f) {
+    const TopoDS_Face& face = input.face(f);
+    Bnd_Box box;
+    BRepBndLib::Add(face, box);
+    if (box.IsOut(near_end)) {
+      continue;
+    }
+    bool along = std::find(own.begin(), own.end(), f) != own.end();
+    for (std::size_t i = 0; !along && i < own.size(); ++i) {
+      along = on_one_surface(input.face(own[i]), face);
+    }
+    if (!along) {
+      continue;
+    }
+    BRepExtrema_DistShapeShape distance(face, beyond);
+    if (distance.IsDone() && (distance.InnerSolution() || distance.Value() <= tolerance)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A dressup of the selected edges (`owner`) that the geometry kernel built
+// at its exact size (`made`) but ran on past a chain's end into the material
+// beyond the end face's plane (GitHub mitcad/Mitcad#722, mitcad#2545): a
+// block's top edge rounded up to where a block beside it begins, its front
+// set back (or its top lower) by less than the radius, so that the end face
+// at the edge's end is narrower than the rounding's section and the face
+// the rounding runs along goes on past the end into the other block. The
+// kernel carried the rounding on into the other block's corner (a part of
+// it, or along its whole edge), where no edge was picked; the other block's
+// end in the plane, which the rounding should leave bare as a small wedge
+// beside its end, was gone. Built as ended_on_end_planes builds it, the
+// rounding ending on the end face's plane with the material past it put
+// back, and kept where it holds more of the body than the kernel's (what
+// the kernel took past the plane), its faces named as the kernel's build
+// names them (with_kernel_names). The ends as end_planes finds them
+// `exact` (a box set on the plane; the half-space form left this end out),
+// the build ended_on_end_planes' with them. Null where no made face
+// (`generated`, its faces' names' start) reaches past such a plane by more
+// than ten tolerances near an end where a face it runs along goes on past
+// the plane (runs_along_past, mitcad#2585), where the dressup goes on past the
+// plane through the material there (mitcad#2330), where the edge's own
+// curve goes on past the plane (runs_on_own_curve: a rim's rounding carried
+// across a notch, mitcad#307), where that build fails, or where it has a
+// face the kernel's has no counterpart for away from the ends
+// (with_kernel_names, mitcad#2585); never throws but for cancelling.
+template <class Build>
+ShapePtr ended_where_run_past(const Shape& input, const std::vector<int>& owner, double contact,
+                              const std::string& generated, const Shape& made, Build&& build) {
+  try {
+    OCC_CATCH_SIGNALS
+    const double tolerance = std::max(1.0e-6, 2.0 * BRep_Tool::MaxTolerance(input.occt(), TopAbs_VERTEX));
+    std::vector<int> made_faces;
+    std::vector<Bnd_Box> made_boxes;
+    for (int f = 0; f < made.face_count(); ++f) {
+      for (const std::string& name : made.face_names(f)) {
+        if (name.compare(0, generated.size(), generated) == 0) {
+          Bnd_Box box;
+          BRepBndLib::Add(made.face(f), box);
+          made_faces.push_back(f);
+          made_boxes.push_back(box);
+          break;
+        }
+      }
+    }
+    if (made_faces.empty()) {
+      return nullptr;
+    }
+    bool ran_past = false;
+    const std::vector<EndPlane> ends = end_planes(input, owner, contact, 1.5, tolerance, true);
+    for (const EndPlane& end : ends) {
+      if (end.continued || runs_on_own_curve(input, end, tolerance) || !runs_along_past(input, end, tolerance)) {
+        continue;
+      }
+      // (The box past the plane moved on by ten tolerances: a made face
+      // ending on the plane stays clear of it.)
+      const TopoDS_Shape beyond = box_past(end.at, end.out, end.reach, 10.0 * tolerance);
+      // (Its bounds: the box lies within 2 reach of the end.)
+      const double s = 2.0 * end.reach;
+      const gp_Pnt& at = end.at;
+      Bnd_Box near_end;
+      near_end.Update(at.X() - s, at.Y() - s, at.Z() - s, at.X() + s, at.Y() + s, at.Z() + s);
+      for (std::size_t i = 0; i < made_faces.size() && !ran_past; ++i) {
+        if (made_boxes[i].IsOut(near_end)) {
+          continue;
+        }
+        BRepExtrema_DistShapeShape distance(made.face(made_faces[i]), beyond);
+        ran_past = distance.IsDone() && (distance.InnerSolution() || distance.Value() <= tolerance);
+      }
+      if (ran_past) {
+        break;
+      }
+    }
+    if (!ran_past) {
+      return nullptr;
+    }
+    ShapePtr ended = ended_on_end_planes(input, owner, contact, generated, build, true);
+    if (!ended) {
+      return nullptr;
+    }
+    if (ShapePtr whole = detail::without_strips(*ended, input, contact)) {
+      ended = whole;
+    }
+    const double kept = std::abs(detail::volume_of(ended->occt()));
+    const double kernel = std::abs(detail::volume_of(made.occt()));
+    if (kept <= kernel + 1.0e-6 * std::max(1.0, kernel)) {
+      return nullptr;
+    }
+    // (Its faces named as the kernel's build names them, and none of its own
+    // but at the ends: with_kernel_names, mitcad#2585.)
+    return with_kernel_names(ended, made, ends, tolerance);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+    return nullptr;
+  }
 }
 
 // A dressup (`role` "fillet" or "chamfer", its surface `what`: "rounding"
@@ -7307,6 +7865,19 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
     check_fillet_set(set);
   }
   detail::require_surfaces(given.occt(), "fillet");
+  // (Edges with a corner inside them, mitcad#2736: rounded on the body
+  // split at the creases there. Not for sizes that vary along a chain,
+  // whose positions are along the whole edge.)
+  if (std::none_of(sets.begin(), sets.end(), [](const FilletSet& set) {
+        return set.size == FilletSize::Variable || set.size == FilletSize::Spline;
+      })) {
+    if (ShapePtr split = over_edge_corners(
+            feature, given, sets, [&](const Shape& body, const std::vector<FilletSet>& on_body) {
+              return fillet(feature, body, on_body, rolling_ball_corners);
+            })) {
+      return split;
+    }
+  }
   // (Tangent Chain off on a chain that runs on: the rounding ends against
   // the face beyond the vertex, else runs out over the next edge,
   // mitcad#2037, mitcad#2193.)
@@ -7460,7 +8031,34 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
               return kept_closed(at_size());
             }
             try {
-              return kept_closed(at_size());
+              ShapePtr made = kept_closed(at_size());
+              // (Where the kernel ran the rounding on past a chain's end
+              // into the material beyond the end face's plane, ended on
+              // that plane instead: ended_where_run_past, mitcad#2545.)
+              if (made) {
+                double reach = 0.0;
+                try {
+                  reach = contact();
+                } catch (const Cancelled&) {
+                  throw;
+                } catch (...) {
+                  reach = 0.0;
+                }
+                if (reach > 0.0) {
+                  if (ShapePtr ended = ended_where_run_past(
+                          target, own_edges, reach, feature + ":fillet(", *made,
+                          [&](const Shape& on, const std::vector<int>& edges) -> ShapePtr {
+                            ShapePtr built = rounded_on(on, edges);
+                            if (built && folded_out(on, edges, *built)) {
+                              return nullptr;
+                            }
+                            return built;
+                          })) {
+                    return ended;
+                  }
+                }
+              }
+              return made;
             } catch (const std::invalid_argument&) {
               throw;
             } catch (const Cancelled&) {
@@ -7750,6 +8348,14 @@ std::string chamfer_context(const Shape& body, const std::vector<ChamferSet>& se
 // the .f3d import tells a failure of the kernel (kernel_failure).
 ShapePtr chamfer(const std::string& feature, const Shape& input, const std::vector<ChamferSet>& sets,
                  ChamferCorner corner) {
+  // (Edges with a corner inside them, mitcad#2736: bevelled on the body
+  // split at the creases there.)
+  if (ShapePtr split = over_edge_corners(feature, input, sets,
+                                         [&](const Shape& body, const std::vector<ChamferSet>& on_body) {
+                                           return chamfer(feature, body, on_body, corner);
+                                         })) {
+    return split;
+  }
   // (Tangent Chain off on a chain that runs on: the bevel ends against the
   // face beyond the vertex, else runs out over the next edge, mitcad#2037,
   // mitcad#2193.)

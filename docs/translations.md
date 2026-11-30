@@ -78,14 +78,33 @@ Language ([user guide](user-guide.md#language)).
   drop-down or buttons) are given in English in the command definitions
   and translated as the panel shows them, in the context `Choice`; each is
   listed for the catalogues in `kChoiceNames`
-  (`app/framework/CommandPanel.cpp`). A label the definition translated
-  already (its `tr()`) is shown as it is. A new label is marked
-  `QT_TRANSLATE_NOOP("Choice", "…")` in the same change (or given through
-  its definition's `tr()`): the ctest `repo.choice-labels`
+  (`app/framework/CommandPanel.cpp`) or in a list of the defining file's
+  own (`k<File>ChoiceNames`). A new label is marked
+  `QT_TRANSLATE_NOOP("Choice", "…")` in the same change; a label with a
+  disambiguation is translated where it is given, with
+  `QCoreApplication::translate("Choice", "…", "<disambiguation>")`. A
+  fixed label is never translated in a context of its own (`tr()`,
+  `QObject::tr()`, `Text::tr()`; mitcad#2737): the panel shows a label
+  whose translation differs from its English as it is, but a translation a
+  language spells as the English ("Horizontal" in French) looks like an
+  untranslated label and is looked up in `Choice` again, where it is
+  missing. Lists made from model data give their English names too (the
+  physical materials as choices: `physicalMaterialSources`, marked in
+  `Choice` beside their `MaterialName` entries). A text outside the panel
+  that names the choice made takes the panel's translation
+  (`cmd::shownLabel`, `choiceText`); a log keeps the English label
+  (`cmd::label`). Run-time labels (a design's names, a text made with
+  `arg()`) are shown as they are. The ctest `repo.choice-labels`
   (`tools/choice-labels`, a source scan run with `python3 -I`, no build
   needed) fails on a literal label of a fixed choice list in `app/` that is
-  neither, and `repo.choice-labels-self-test` checks the scan on planted
-  sources (mitcad#2362).
+  not marked in `Choice` or is translated in another context, and
+  `repo.choice-labels-self-test` checks the scan on planted sources
+  (mitcad#2362). The app.unit test `choice_label_catalogues` (no window,
+  about a second) looks every text the panels look up in `Choice` up in
+  every catalogue of `languages.txt` as the panel does: the labels the
+  scan finds in the sources (`check-choice-labels.py --labels`, written at
+  the build) and the lists made from model data; a translation only in
+  another context or in the context-free copy counts as none.
 - **English names.** MitCad remembers the English source of each text the
   catalogue translated (`englishText`): the command search finds a command
   by its shown name and by its English name. A text the catalogue
@@ -98,8 +117,9 @@ Language ([user guide](user-guide.md#language)).
   machine's language. `tools/ui-language-test.sh` and
   `app.ui-windows-language` start MitCad in English, in the registered
   interface languages and in the pseudo-language. Each translated
-  interface has its own macOS test, `app.ui-macos-language-<code>`.
-  The shared language walk is described below.
+  interface has its own macOS test, `app.ui-macos-language-<code>`, and
+  every language its start test ([below](#the-start-test)); the commands
+  are walked once, in English ([the command walk](#the-command-walk)).
 
 ## Adding a language
 
@@ -132,11 +152,13 @@ Language ([user guide](user-guide.md#language)).
    `app.ui-windows-language` (`tools/ui-scripts/language-<code>.mitcad-ui`);
    its catalogue in the unit tests (`app/tests/language.cpp`, and
    `app/tests/model_messages.cpp`, which checks that every model message
-   template is translated); its walk, a UI test of its own on Linux,
-   `tools/ui-language-walk-<code>-test.sh` (a copy of the German one,
-   `ui-language-walk-de-test.sh`, with its code; `tools/ui-language-test.sh`
+   template is translated); its start test, a UI test of its own on Linux,
+   `tools/ui-language-start-<code>-test.sh` (a copy of the German one,
+   `ui-language-start-de-test.sh`, with its code; `tools/ui-language-test.sh`
    fails while a language of the list has none). The Windows and macOS
-   walks take every language of the list by themselves. A code with a region (`zh_CN`, `pt_BR`)
+   start tests take every language of the list by themselves, as does the
+   [lookup check](#the-lookup-check), which checks its catalogue against
+   every text the command walk looked up. A code with a region (`zh_CN`, `pt_BR`)
    is matched to what systems call it, also with a script (`zh-Hans-CN`;
    `codesFor` in `app/framework/Language.cpp`). A language in a script of
    its own needs a font with its glyphs. The Linux test environments install
@@ -160,7 +182,13 @@ Language ([user guide](user-guide.md#language)).
   tests and the paused AppKit frontend, its Objective-C++ files of the
   shared UI included (the macOS render client), `-no-obsolete`, no source
   locations, then the new counts written into `languages.txt`). New texts
-  come in unfinished and show in English until translated.
+  come in unfinished and show in English until translated. How a new text
+  is checked: `repo.translations` counts it unfinished in every language
+  until it is translated ([the check](#the-check)); once the command walk
+  reaches it, the walk adds its lookup to `app/translations/lookups.tsv`
+  and fails until that list is committed, and `repo.translation-lookups`
+  then fails on each language that does not translate it in the context it
+  is looked up in ([the lookup check](#the-lookup-check)).
 - **Translating.** Open the `.ts` file in Qt Linguist, or edit the XML: fill
   `<translation>` and remove `type="unfinished"` from an entry that is
   done. Only finished entries are compiled.
@@ -377,6 +405,76 @@ it fails too and names the lower baseline to write: the baseline only goes
 down as the language is completed, to 0. `repo.translations-self-test`
 checks the scanner on planted catalogues.
 
+## The lookup check
+
+A text is found only in the context the code looks it up in at run time,
+which is not always the one `lupdate` filed it under: a label marked in
+`QObject` and looked up in `Choice` is missing from every catalogue at once,
+so the catalogues agree with each other and a comparison between them does
+not see it (mitcad#2755). So the [command walk](#the-command-walk) records
+every lookup MitCad makes and one check compares every catalogue with that
+record, whatever languages the walks walk.
+
+- **The record.** With `MITCAD_RECORD_LOOKUPS=<file>`, MitCad writes each
+  translation lookup it makes, once, to that file (`LookupRecorder` in
+  `app/framework/Language.cpp`, installed after every catalogue so that it
+  is asked first; it gives no translation, so the interface is as without
+  it): the context, the source text, the disambiguation and whether the
+  language's catalogue has it in that context (`found`), only in its
+  context-free copy (`without-context`) or not at all (`missing`); `-` in
+  English, which loads no catalogue but its plural forms. Tabs, line ends
+  and backslashes in a field are written `\t`, `\n`, `\r` and `\\`. It
+  records in any language; the command walk runs in English.
+- **The list.** The walks write the record, sorted, beside their log as
+  `lookups.tsv`: on Linux `<log>.lookups.tsv` (and
+  `ui-command-walk.lookups.tsv` in check-all's log folder), on Windows and
+  macOS in the test's output folder. The Linux walk also refreshes the list
+  kept in the repository, `app/translations/lookups.tsv`
+  (`tools/translations/check-lookups.py --refresh`): the lookups it made, and
+  the listed ones it did not reach whose text the catalogues still have (a
+  text removed from the code leaves the list with it). It fails when the
+  list changed, with the list written: when it looked up a text the list
+  did not have (naming it), or a listed text is gone from the catalogues (a
+  text taken out, or a list a walk of another tree wrote); the change that
+  altered the texts commits the list. The list holds only the lookups the
+  check reads (below).
+- **The check.** The ctest `repo.translation-lookups`
+  (`tools/translations/check-lookups.py`, run with `python3 -I`, seconds, no
+  build and no walk) reads the list and every catalogue of `languages.txt`
+  (`mitcad_<code>.ts`, not `en`) and fails on each looked-up text that a
+  catalogue does not translate (a finished entry) in that very context,
+  with the same disambiguation, naming the languages, the context and the
+  text, and saying where the catalogues have it instead when they have it
+  in another context. It also fails on each lookup the walk found only
+  without its context. It does not read the lookups in Qt's own contexts
+  (Qt's catalogue of the language translates them; the list of the
+  start test, below, and the few others Qt asks for: a tab's close button, file,
+  image and socket errors), the model's messages (context `ModelMessage`,
+  [below](#the-models-messages)) or texts without a letter. It fails when
+  the list holds no lookup. A listed lookup whose text no catalogue has in
+  any context and no source of `app/` or `core/` writes (a text of a branch
+  the tree does not have, or one taken out of the code) is stale: it is
+  named in a note, not counted, and the walk's next refresh drops it; a
+  text the sources do write and no catalogue has (marked nowhere) fails.
+  A text the sources write only as pieces of several literals is not
+  found there and counts as stale. `repo.translation-lookups-self-test` checks it
+  on planted catalogues: a text missing in one language, a text marked in
+  another context only, another disambiguation, a lookup found without its
+  context, a stale lookup, and the refresh.
+- **A new language** is checked by this check alone: its catalogue is read
+  as soon as its line is in `languages.txt`, against every text the walk
+  looked up.
+- **A failure** is fixed in the catalogues or the code, not in the list: a
+  text missing in one language is translated there; a text the catalogues
+  have only in another context is marked for `lupdate` in the context it
+  is looked up in (`QT_TRANSLATE_NOOP("<context>", "…")`, or its call names
+  that context) and translated; a text for logs or agents is taken out of
+  `tr()`. The walk reaches what an empty design with a body, a sketch and a
+  drawing shows: the panels of a feature being edited, the dialogs a
+  command opens only on a pick and the texts of errors are not in the
+  list; the unit test `choice_label_catalogues` covers every fixed choice's
+  label.
+
 ## The pseudo-language
 
 A test build (`BUILD_TESTING`) also makes `mitcad_xx.qm` from the first
@@ -395,35 +493,51 @@ pseudo-language's ribbon captions, Box panel, Appearances dialog and
 language choice in Preferences. On macOS, `app.ui-macos-language-xx` runs
 these checks in the Floating and Docked layouts.
 
-## The walk
+The same layout checks run for a language whose smoke-test script has
+them (`language-es.mitcad-ui`, `language-fr.mitcad-ui`): its Box panel,
+an Extrude choice, the Appearances dialog and Preferences' language
+choice and note, besides the tabs' captions. On Linux,
+`tools/ui-language-test.sh` runs such a script, marked by a line
+`# Layouts: Docked and Floating`, once more in the Floating layout with
+the toolbar's labels under the icons, where longer captions have the
+least room (mitcad#2779). Pictures for a review of a language's layout:
+`tools/ui-language-look.sh <code> <dir>` saves, on the hidden display and
+in both layouts, the window with its ribbon, the Box panel, the
+Appearances dialog, Preferences and its open language list.
 
-Each language's walk is a test of its own, so that the walks run side by
-side rather than one after the other in one test. On Linux it is
-`tools/ui-language-walk-<code>-test.sh` (`ui-language-walk-de-test.sh`,
-`ui-language-walk-fr-test.sh`, ...; one per language of `languages.txt`
-but `en`, English's plural forms), which `check-all.sh` runs as the UI
-test `ui-language-walk-<code>` with its own display, time limit
-(`UI_TIMEOUT`, 1800 seconds by default) and application log. The Windows
-test is `app.ui-windows-language-walk-<code>`. On macOS,
-`app.ui-macos-language-<code>` runs the language's startup check and walk.
-All three use the shared driver script.
+## The start test
 
-`ui_language_walk <code>` (`tools/ui-language-walk-lib.sh`, which each
-Linux walk calls) starts MitCad in the language
-with `MITCAD_LOG_UNTRANSLATED=1` and walks its interface
-(`tools/ui-scripts/language-walk.mitcad-ui`, the test steps of
-`app/framework/TestDriverWalk.cpp`): every menu filled as when it opens
-(`walk-menus`), the context menu of each row of the Browser and the other
-visible lists (`walk-context-menus`), every command opened as its button
-would and closed again, its dialogs and windows closed and its panel
-cancelled (`walk-commands`), then the sketch's commands in a sketch and a
-drawing's in a drawing. A command that leaves the sketch (Finish Sketch,
-Cancel Sketch) is left out of the sketch's walk: once the sketch is gone,
-every later command would wait for it until its time runs out, so
-`walk-commands` fails at the first command that leaves the sketch and
-names it (mitcad#2261). It fails on each `Untranslated:` or `Fallback:`
-line of a text of MitCad's, naming the step that showed it; Qt's own texts
-that Qt's catalogue lacks (its key names) are left out, but not the labels of
+The languages are not walked command by command (mitcad#2793; a walk of
+every command took about 400 s a language, an hour of UI test time for all
+of them). Their texts are checked without a run: a text at a translation
+call is found by `lupdate` and counted by [the check](#the-check) in every
+language alike, and a fixed choice's label by `repo.choice-labels` and the
+unit test `choice_label_catalogues` ([Fixed choices](#how-it-works)). What
+needs a running MitCad, its start in the language, its menus and Qt's own
+catalogue, is the start test's, and every command opened and closed is
+[the command walk](#the-command-walk)'s, once, in English.
+
+Each language's start test is a test of its own, so that they run side by
+side rather than one after the other in one test, about 20 s each. On
+Linux it is `tools/ui-language-start-<code>-test.sh`
+(`ui-language-start-de-test.sh`, `ui-language-start-fr-test.sh`, ...; one
+per language of `languages.txt` but `en`, English's plural forms), which
+`check-all.sh` runs as the UI test `ui-language-start-<code>` with its own
+display, time limit and application log. The Windows test is
+`app.ui-windows-language-start-<code>`. On macOS,
+`app.ui-macos-language-<code>` runs the language's smoke script and then
+its start test. All three use the shared driver script.
+
+`ui_language_start <code>` (`tools/ui-language-start-lib.sh`, which each
+Linux start test calls) starts MitCad with `--language <code>` and
+`MITCAD_LOG_UNTRANSLATED=1` and runs
+`tools/ui-scripts/language-start.mitcad-ui`: every menu of the window
+filled as when it opens (`walk-menus`: the menu bar's, the ribbon's and
+the panels' drop-downs), then Qt's own file dialog (Import) opened, its
+File name field found, and closed again. It fails when MitCad did not
+start in the language, on each `Untranslated:` or `Fallback:` line of a
+text of MitCad's the menus show, naming the menu; Qt's own texts that
+Qt's catalogue lacks (its key names) are left out, but not the labels of
 Qt's file dialog (Look in, Files of type, File name), which the Qt
 catalogues for Finnish, Brazilian Portuguese, Spanish, Italian,
 Simplified Chinese, Ukrainian, German and French provide.
@@ -431,18 +545,45 @@ MitCad supplies any missing mnemonic forms in their original Qt context.
 The setup scripts and package checks cover each language's Qt catalogue.
 The start-up logs whether it loaded Qt's catalogue
 (`Language: Qt's catalogue qtbase_<code>.qm loaded`, or `not loaded` and
-why), and the walk fails with that cause when it did not (mitcad#2753).
-The lines `Untranslated: QGuiApplication: QT_LAYOUT_DIRECTION` (asked
-while the catalogues are installed, before Qt's) and
+why), and the start test fails with that cause when it did not
+(mitcad#2753). The lines `Untranslated: QGuiApplication: QT_LAYOUT_DIRECTION`
+(asked while the catalogues are installed, before Qt's) and
 `Untranslated: QProgressBar: %p%` are Qt's own and appear in every
 language; `Untranslated model message:` lines are not counted. On
-Windows the walk also writes the lines it counts to `untranslated.txt`
-in its output folder.
-A text it reports is marked for `lupdate` in its context and translated
-(above), or, a text for logs or agents, taken out of `tr()`. The walk
-reaches what an empty design with a body, a sketch and a drawing shows;
-the panels of a feature being edited, the dialogs a command opens only on
-a pick and the texts of errors are not walked.
+Windows the start test also writes the lines it counts to
+`untranslated.txt` in its output folder. A text it reports is marked for
+`lupdate` in its context and translated (above), or, a text for logs or
+agents, taken out of `tr()`.
+
+## The command walk
+
+The command walk is a command smoke test, not a language test: it runs
+once, in English, without the log of untranslated texts. On Linux it is
+`tools/ui-command-walk-test.sh` (the UI test `ui-command-walk`, its time
+limit check-all's `UI_TIMEOUT`, 1800 seconds by default), on Windows
+`app.ui-windows-command-walk`, on macOS `app.ui-macos-command-walk`. All
+three run `tools/ui-scripts/command-walk.mitcad-ui` (the test steps of
+`app/framework/TestDriverWalk.cpp`): every menu filled as when it opens
+(`walk-menus`), the context menu of each row of the Browser and the other
+visible lists (`walk-context-menus`), every command opened as its button
+would and closed again, its dialogs and windows closed and its panel
+cancelled (`walk-commands`), then the sketch's commands in a sketch and a
+drawing's in a drawing. It fails on a command that crashes MitCad, leaves
+something open or cannot be closed, and when the steps do not reach their
+end. A command that leaves the sketch (Finish Sketch, Cancel Sketch) is
+left out of the sketch's walk: once the sketch is gone, every later
+command would wait for it until its time runs out, so `walk-commands`
+fails at the first command that leaves the sketch and names it
+(mitcad#2261). The walk reaches what an empty design with a body, a sketch
+and a drawing shows; the panels of a feature being edited, the dialogs a
+command opens only on a pick and the texts of errors are not walked.
+
+The command walk also records the lookups of the
+[lookup check](#the-lookup-check) (mitcad#2755): it runs with
+`MITCAD_RECORD_LOOKUPS` and fails, too, when it recorded no lookup. Each of
+the three writes its lookups beside its log; the Linux walk refreshes
+`app/translations/lookups.tsv` and fails when that list changed, the list
+written to be committed.
 
 ## Contributions
 
@@ -1811,7 +1952,7 @@ Its column is a table of its own, by the same English terms as above.
 | entry (CAM) | entrada; plunge: mergulho; ramp: rampa; helix: hélice; lead in and out: entrada e saída; engagement: engajamento |
 | holding tab | aba de fixação; peck drilling: furação com quebra-cavaco; canned cycle: ciclo fixo |
 | acknowledge (a warning) | confirmar; Acknowledge Warning: Confirmar aviso; Acknowledge All Warnings: Confirmar todos os avisos; acknowledged: confirmado; Show Again: Mostrar novamente |
-| toolbar labels | rótulos da barra de ferramentas; Icons only: Somente ícones; Labels under icons: Rótulos sob os ícones; Sketch: Esboço; Section: Corte |
+| toolbar labels | rótulos da barra de ferramentas; Icons only: Somente ícones; Labels under icons: Rótulos sob os ícones; Sketch: Esboço; Section: Corte; Press Pull: Arrastar; Selection Filters: Filtros |
 | Fill Hole, Bridge (Form) | Preencher abertura, Ponte; an opening of the cage: abertura; quads: quadriláteros; segments: segmentos; whole openings: aberturas inteiras |
 | shared miter | meia-esquadria compartilhada; Miter Shared: Compartilhada; the component an end meets: componente encontrado; Meets end %1 of %2: Encontra a ponta %1 de %2; Leans: Inclinação |
 | rip (sheet metal) | separação (separar); Rip Edges: Arestas de separação; Bend Edges: Arestas de dobra; corner gap: folga de canto; Convert to Sheet Metal: Converter em chapa metálica |
@@ -2317,6 +2458,13 @@ corps %1", not "d'%1" or "du %1"; a sentence is put around a value so its
 gender does not matter. Suppress is *désactiver*, since *supprimer* is
 delete. Merge (edges, faces, a mesh's facets) is *réunir*, *réunion*; a
 git merge is an *intégration*.
+
+Room (mitcad#2779): French runs about a fifth longer than English, so a
+text with a fixed room takes its short form, as Spanish's does: the
+Select group's Selection Filters button is *Filtres* (a label under an
+icon is cut past two and a half icons), the Preferences search field
+*Rechercher* (it is as wide as the page list under it). The language
+smoke test checks French in both layouts.
 
 | English | French (fr) |
 |---|---|

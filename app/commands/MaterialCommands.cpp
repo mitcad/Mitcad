@@ -41,6 +41,14 @@
 #include "CommandSupport.hpp"
 #include "MaterialBinding.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kMaterialCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "As above"),
+    QT_TRANSLATE_NOOP("Choice", "None"),
+    QT_TRANSLATE_NOOP("Choice", "Default"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -276,7 +284,7 @@ QVector<PickerEntry> materialEntries(const MaterialCache& cache) {
 // The drop-down of a row of values: As above (the picker's value), Default
 // and the materials under their headings.
 Choices materialRowChoices(const MaterialCache& cache) {
-  Choices choices{{QString(), QObject::tr("As above")}, {defaultKey(), defaultMaterialName(cache)}};
+  Choices choices{{QString(), QStringLiteral("As above")}, {defaultKey(), defaultMaterialName(cache)}};
   QString section;
   for (const LibraryItem* item : orderedMaterials(cache)) {
     const QString heading = materialSection(*item);
@@ -409,7 +417,7 @@ QVector<PickerEntry> appearanceEntries(const MaterialCache& cache, bool withDefa
 // A row's choices (the fx): As above, then This design and the library's
 // by class under their headings, as the picker (mitcad#1133).
 Choices appearanceRowChoices(const MaterialCache& cache) {
-  Choices choices{{QString(), QObject::tr("As above")}};
+  Choices choices{{QString(), QStringLiteral("As above")}};
   const QVector<AppearanceSection> sections =
       appearanceSections(cache.appearances, QString(), QObject::tr("This design"));
   for (const AppearanceSection& section : sections) {
@@ -606,7 +614,7 @@ QVector<InputDef> bindingInputs(const ToolKind& kind, const std::shared_ptr<Mate
       choiceInput(QStringLiteral("varies"), QObject::tr("Varies With"), {}, QString())
           .withTooltip(QObject::tr("The option whose values choose it; None: one for all"))
           .withChoices([cache](const CommandState& state) {
-            Choices choices{{QString(), QObject::tr("None")}};
+            Choices choices{{QString(), QStringLiteral("None")}};
             for (const BindingOption& option : cache->options) {
               choices.append({option.name, option.name});
             }
@@ -1026,7 +1034,7 @@ CommandDef materialCommand(const CommandContext& context) {
       .withChoices([cache](const CommandState& state) {
         const QStringList looks = materialLooks(*cache, state.choice(QStringLiteral("material")));
         if (looks.isEmpty()) {
-          return Choices{{QString(), QObject::tr("Default")}};
+          return Choices{{QString(), QStringLiteral("Default")}};
         }
         Choices choices;
         for (const QString& look : looks) {
@@ -1264,7 +1272,7 @@ CommandDef appearanceCommand(const CommandContext& context) {
   value.withTooltip(QObject::tr("The appearance: the library's or the design's"))
       .withChoices([cache](const CommandState&) {
         // The library's appearances and the document's own (mitcad#46).
-        Choices choices{{defaultKey(), QObject::tr("Default")}};
+        Choices choices{{defaultKey(), QStringLiteral("Default")}};
         for (const Appearance& look : cache->appearances) {
           choices.append({look.id, look.name});
         }

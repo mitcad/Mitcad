@@ -271,8 +271,7 @@ fn versions_changes_and_the_dot_folder_rule_in_the_tree() {
     fs::create_dir_all(repo.root().join("drafts")).unwrap();
     doc.save_file(&repo.root().join("drafts/new.mitcad"), FileFormat::Auto)
         .unwrap();
-    // A dot-folder is left out of the tree, the listing and the commit's
-    // walk alike.
+    // A dot-folder is left out of the tree and project discovery.
     fs::create_dir_all(repo.root().join(".hidden")).unwrap();
     fs::write(repo.root().join(".hidden/secret.mitcad"), "{}").unwrap();
     let listed = tree(&repo);

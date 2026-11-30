@@ -25,6 +25,13 @@
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kSurfaceCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Full"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -230,7 +237,7 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("A sketch line, an origin or construction axis, or a straight edge"))
           .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Axis || isLine(item); }),
       choiceInput(QStringLiteral("type"), QObject::tr("Extent"),
-                  {{QStringLiteral("full"), QObject::tr("Full")}, {QStringLiteral("angle"), QObject::tr("Angle")}},
+                  {{QStringLiteral("full"), QStringLiteral("Full")}, {QStringLiteral("angle"), QStringLiteral("Angle")}},
                   QStringLiteral("full")),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide).withVisible(partial),
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("90 deg"))

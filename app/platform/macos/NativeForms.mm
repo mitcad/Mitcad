@@ -1807,6 +1807,12 @@ private:
           // The option's picture beside it (a material's or an appearance's
           // swatch, mitcad#1066).
           item.image = optionImage(row.input->choiceImage(option.first), row.input->choiceImageSize);
+          if (item.image != nil && row.input->choiceImageMask) {
+            // A mask (mitcad#2758: a font's sample): a template image,
+            // which AppKit draws in the menu's and the selected row's text
+            // colour on either appearance. (`template` is a C++ keyword.)
+            [item.image setTemplate:YES];
+          }
           pictures += item.image != nil ? 1 : 0;
         }
         [row.popup.menu addItem:item];

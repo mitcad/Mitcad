@@ -175,9 +175,15 @@ struct PatternData {
   QString id;   // k7
   QString type; // circular, rectangular
   int count = 2;
+  // A rectangular pattern's second count; a circular one's radial rows
+  // (mitcad#2693).
   int count2 = 1;
-  // The values' expressions (angle, or the two spacings).
+  // The values' expressions (angle and, with radial rows, their spacing;
+  // or the two spacings).
   QStringList values;
+  // A circular pattern's originals in the middle, the copies turned to both
+  // sides (mitcad#2693).
+  bool symmetric = false;
   QStringList entities; // originals
   QStringList copies;   // every copy
   // A rectangular pattern's directions (unit vectors); without a second
@@ -314,6 +320,8 @@ public:
   // Instances of the design's sketch blocks (mitcad#2110).
   std::vector<BlockInstanceData> blocks;
   std::vector<ProjectionData> projections;
+  // Endpoint ids sharing a source point, used only to order Offset chains.
+  QHash<QString, QString> offsetPointAliases;
   std::vector<QStringList> conflicts;
   // The inactive constraints and dimensions the geometry does not meet
   // (mitcad#721): activating one of them moves it.

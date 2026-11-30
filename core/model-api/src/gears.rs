@@ -183,7 +183,16 @@ impl<K: Kernel> GearsOps<K> for Document<K> {
                 }
             }
         }
-        let (ra, rb) = (mate.tooth().pitch_radius(), values.tooth().pitch_radius());
+        // A worm and its wheel (mitcad#2607) turn at the ratio of their
+        // teeth (the worm's starts), not of their pitch radii.
+        let (ra, rb) = if values.kind.worm_pair() {
+            (
+                mate.teeth * mate.module / 2.0,
+                values.teeth * values.module / 2.0,
+            )
+        } else {
+            (mate.tooth().pitch_radius(), values.tooth().pitch_radius())
+        };
         let coupling = match (mate.kind, values.kind) {
             (GearKind::Rack, _) => json!({"type": "rack_pinion", "radius": rb}),
             (_, GearKind::Rack) => json!({"type": "rack_pinion", "radius": ra}),

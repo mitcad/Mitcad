@@ -22,6 +22,7 @@
 #include "../MainWindow.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <memory>
 #include <utility>
 
@@ -35,6 +36,7 @@
 
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/CommandSession.hpp"
+#include "../framework/Json.hpp"
 #include "../webbrowser/ComponentBrowserHost.hpp"
 #include "../webbrowser/ComponentWebFiles.hpp"
 #include "FileFormats.hpp"
@@ -72,7 +74,10 @@ MainWindow::ArrivalGate MainWindow::arrivalGate() const {
   }
   // An inspection started from a sketch goes back to the sketch: that one
   // is waited for.
-  if (m_mode == Mode::Command && m_session && !m_commandInSketch && m_session->def().changesNoDesign) {
+  // Not Measure over a command (mitcad#2769): the command set aside is
+  // waited for.
+  if (m_mode == Mode::Command && m_session && !m_commandInSketch && !m_overSession &&
+      m_session->def().changesNoDesign) {
     return ArrivalGate::Beside;
   }
   return ArrivalGate::Wait;
@@ -85,6 +90,9 @@ QString MainWindow::arrivalWaitsFor() const {
   }
   if (m_mode == Mode::Sketch || m_commandInSketch) {
     return tr("the sketch");
+  }
+  if (m_overSession) {
+    return m_overSession->def().name; // under Measure (mitcad#2769)
   }
   if (m_session) {
     return m_session->def().name;
@@ -134,7 +142,19 @@ WebImportResult MainWindow::keepWebArrival(const QString& path, ArrivalGate gate
   }
   const QString folder = m_arrivalFolders->newDownloadFolder();
   const QString kept = folder.isEmpty() ? QString() : QDir(folder).filePath(file);
-  if (kept.isEmpty() || !QFile::copy(path, kept)) {
+  bool copied = !kept.isEmpty() && QFile::copy(path, kept);
+  if (copied && fileKind(path) == FileKind::Gltf) {
+    try {
+      const QByteArray source = path.toUtf8();
+      const QByteArray target = kept.toUtf8();
+      copy_web_gltf_resources(rustStr(source), rustStr(target));
+    } catch (const std::exception& error) {
+      qWarning().noquote() << QStringLiteral("Component from Web: %1 could not keep its resources: %2")
+                                 .arg(file, errorText(error));
+      copied = false;
+    }
+  }
+  if (!copied) {
     qWarning().noquote() << QStringLiteral("Component from Web: %1 could not be kept to come in later").arg(file);
     if (!folder.isEmpty()) {
       m_arrivalFolders->remove(folder);

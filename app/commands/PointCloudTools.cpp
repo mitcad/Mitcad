@@ -51,6 +51,23 @@
 #include "CommandSupport.hpp"
 #include "SketchNormal.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kPointCloudToolsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Body"),
+    QT_TRANSLATE_NOOP("Choice", "Point Cloud"),
+    QT_TRANSLATE_NOOP("Choice", "Where It Is"),
+    QT_TRANSLATE_NOOP("Choice", "By Shape"),
+    QT_TRANSLATE_NOOP("Choice", "Point Pairs"),
+    QT_TRANSLATE_NOOP("Choice", "None"),
+    QT_TRANSLATE_NOOP("Choice", "Statistical"),
+    QT_TRANSLATE_NOOP("Choice", "By Radius"),
+    QT_TRANSLATE_NOOP("Choice", "Keep Inside Lasso"),
+    QT_TRANSLATE_NOOP("Choice", "Remove Inside Lasso"),
+    QT_TRANSLATE_NOOP("Choice", "Keep Inside Box"),
+    QT_TRANSLATE_NOOP("Choice", "Remove Inside Box"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -704,11 +721,11 @@ CommandDef pointCloudAlignCommand(DocumentHost& host, ChosenCloud chosen) {
   def.keywords = {QStringLiteral("scan"),      QStringLiteral("align"), QStringLiteral("register"),
                   QStringLiteral("best fit"),  QStringLiteral("icp"),   QStringLiteral("point cloud"),
                   QStringLiteral("registration"), QStringLiteral("point pairs")};
-  const QVector<QPair<QString, QString>> targets = {{QStringLiteral("body"), QObject::tr("Body")},
-                                                    {QStringLiteral("cloud"), QObject::tr("Point Cloud")}};
-  const QVector<QPair<QString, QString>> starts = {{QStringLiteral("placed"), QObject::tr("Where It Is")},
-                                                   {QStringLiteral("shape"), QObject::tr("By Shape")},
-                                                   {QStringLiteral("pairs"), QObject::tr("Point Pairs")}};
+  const QVector<QPair<QString, QString>> targets = {{QStringLiteral("body"), QStringLiteral("Body")},
+                                                    {QStringLiteral("cloud"), QStringLiteral("Point Cloud")}};
+  const QVector<QPair<QString, QString>> starts = {{QStringLiteral("placed"), QStringLiteral("Where It Is")},
+                                                   {QStringLiteral("shape"), QStringLiteral("By Shape")},
+                                                   {QStringLiteral("pairs"), QStringLiteral("Point Pairs")}};
   // The points of the clouds clicked for the pairs, read once a panel.
   const auto shown = std::make_shared<ShownClouds>();
   const auto toBody = [](const CommandState& state) { return state.choice(kTarget) != QStringLiteral("cloud"); };
@@ -945,14 +962,14 @@ CommandDef pointCloudFilterCommand(ChosenCloud chosen) {
                   QStringLiteral("box"),   QStringLiteral("point cloud")};
   def.modelCommand = true;
   const QVector<QPair<QString, QString>> outliers = {
-      {QStringLiteral("none"), QObject::tr("None")},
-      {QStringLiteral("statistical"), QObject::tr("Statistical")},
-      {QStringLiteral("radius"), QObject::tr("By Radius")}};
-  const QVector<QPair<QString, QString>> crops = {{QStringLiteral("none"), QObject::tr("None")},
-                                                  {QStringLiteral("keep"), QObject::tr("Keep Inside Lasso")},
-                                                  {QStringLiteral("remove"), QObject::tr("Remove Inside Lasso")},
-                                                  {QStringLiteral("keep_box"), QObject::tr("Keep Inside Box")},
-                                                  {QStringLiteral("remove_box"), QObject::tr("Remove Inside Box")}};
+      {QStringLiteral("none"), QStringLiteral("None")},
+      {QStringLiteral("statistical"), QStringLiteral("Statistical")},
+      {QStringLiteral("radius"), QStringLiteral("By Radius")}};
+  const QVector<QPair<QString, QString>> crops = {{QStringLiteral("none"), QStringLiteral("None")},
+                                                  {QStringLiteral("keep"), QStringLiteral("Keep Inside Lasso")},
+                                                  {QStringLiteral("remove"), QStringLiteral("Remove Inside Lasso")},
+                                                  {QStringLiteral("keep_box"), QStringLiteral("Keep Inside Box")},
+                                                  {QStringLiteral("remove_box"), QStringLiteral("Remove Inside Box")}};
   const auto byOutliers = [](const CommandState& state) {
     return state.choice(kOutliers) != QStringLiteral("none") || state.checked(kSmooth);
   };

@@ -138,6 +138,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-profiles", 1, 1, TestDriver::kIdle},
     {"expect-sketch-highlights-on-curves", 1, 1, TestDriver::kIdle},
     {"expect-sketch-point-markers", 2, 2, TestDriver::kIdle},
+    {"expect-sketch-dimension-reach", 2, 2, TestDriver::kIdle}, // mitcad#2809
 };
 
 } // namespace
@@ -360,6 +361,59 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
         },
         6, QStringLiteral("no outline of a text matching %1").arg(a.at(0)),
         [this, at, button, modifiers] { queueClick(*at, button, modifiers, 1); }, mainWindow);
+  } else if (name == QLatin1String("expect-sketch-dimension-reach")) {
+    // expect-sketch-dimension-reach <dimension id> moved|placed
+    // (mitcad#2809): the edited sketch's dimension draws its value in the
+    // view, and a click on the value's middle picks that dimension; `moved`:
+    // its placed value (`text`) lies out of the view and the value is drawn
+    // elsewhere (on its arc), `placed`: it is drawn where it was placed.
+    // Logged as "TestDriver: dimension k8 value moved at 120,340 (window);
+    // its placed value at -3.67, 77.37 mm".
+    const QString id = a.at(0);
+    const bool moved = a.at(1) == QLatin1String("moved");
+    if (!moved && a.at(1) != QLatin1String("placed")) {
+      fail(line, QStringLiteral("expect-sketch-dimension-reach <dimension id> moved|placed"));
+      return;
+    }
+    whenReady([this, id, moved] {
+      auto* window = qobject_cast<MainWindow*>(m_main.data());
+      if (!window || window->modelBusy()) return false;
+      auto* controller = window->findChild<sketch::SketchController*>();
+      if (!controller || !controller->isActive() || !controller->showDimensions()) {
+        m_waitDetail = QStringLiteral("no edited sketch with its dimensions shown");
+        return false;
+      }
+      const sketch::DimensionData* dimension = controller->model().dimension(id);
+      if (dimension == nullptr || !dimension->text) {
+        m_waitDetail = QStringLiteral("no dimension %1 with a placed value").arg(id);
+        return false;
+      }
+      const auto& overlay = controller->overlay();
+      const QRectF view(viewer()->rect());
+      const QPointF drawn = overlay.dimensionTextRect(id).center();
+      const QPointF placed = controller->toScreen(*dimension->text);
+      const bool atPlaced = QLineF(drawn, placed).length() < 0.5;
+      const auto hit = overlay.hitTest(drawn);
+      const bool picked = hit.kind == sketch::SketchOverlay::Hit::Kind::Dimension && hit.id == id;
+      m_waitDetail = QStringLiteral("dimension %1 value drawn at %2,%3, placed at %4,%5 (view pixels), %6")
+                         .arg(id)
+                         .arg(drawn.x(), 0, 'f', 1)
+                         .arg(drawn.y(), 0, 'f', 1)
+                         .arg(placed.x(), 0, 'f', 1)
+                         .arg(placed.y(), 0, 'f', 1)
+                         .arg(picked ? QStringLiteral("picked there") : QStringLiteral("not picked there"));
+      if (!view.contains(drawn) || !picked || (moved ? view.contains(placed) || atPlaced : !atPlaced)) {
+        return false;
+      }
+      const QPoint offset = viewer()->mapTo(viewer()->window(), QPoint(0, 0));
+      qInfo().noquote() << QStringLiteral("TestDriver: dimension %1 value %2 at %3,%4 (window); its placed value at %5, %6 mm")
+                               .arg(id, moved ? QStringLiteral("moved") : QStringLiteral("placed"))
+                               .arg(qRound(drawn.x() + offset.x()))
+                               .arg(qRound(drawn.y() + offset.y()))
+                               .arg(dimension->text->x, 0, 'f', 2)
+                               .arg(dimension->text->y, 0, 'f', 2);
+      return true;
+    }, 6, QStringLiteral("dimension %1's value is not %2 in the view").arg(id, a.at(1)));
   } else if (name == QLatin1String("expect-sketch-dimensions-apart")) {
     // The values of the dimensions whose text matches, as drawn, overlap
     // none of the others (mitcad#1673).

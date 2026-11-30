@@ -123,6 +123,13 @@ impl Contour {
         }
     }
 
+    /// The outline's bounds, including the extrema of its arcs.
+    pub fn bounds(&self) -> Option<([f64; 2], [f64; 2])> {
+        self.to_pline()
+            .extents()
+            .map(|bounds| ([bounds.min_x, bounds.min_y], [bounds.max_x, bounds.max_y]))
+    }
+
     /// The length of the outline's path.
     pub fn length(&self) -> f64 {
         self.to_pline().path_length()

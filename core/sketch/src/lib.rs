@@ -1858,8 +1858,8 @@ pub struct Projection {
     /// user projected (mitcad#2197): like the face's own edges, its curves
     /// do not split an area the sketch's other curves close
     /// ([`crate::regions::own_area_regions`]). Project Again keeps it;
-    /// Convert to Sketch Geometry, which takes the projection away, drops
-    /// it. Designs saved before the flag have none: their face outline
+    /// Convert to Unlinked Sketch Geometry, which takes the projection
+    /// away, drops it. Designs saved before the flag have none: their face outline
     /// counts as the user's (a Project of the face as the first step of an
     /// empty sketch looks the same in the file).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2281,6 +2281,9 @@ pub(crate) mod text_serde {
             .map_err(serde::de::Error::custom)
     }
 }
+
+/// Point ids that denote the same source join when ordering an offset.
+pub type OffsetPointAliases = BTreeMap<EntityUid, EntityUid>;
 
 /// Looks up entities of a sketch by id.
 pub struct EntityIndex<'a> {

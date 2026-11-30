@@ -43,3 +43,8 @@ serde_json = { workspace = true }
 # designs replayed by the import on the model's mock kernel are tested in
 # core/model-tests/imports (`ipt_design_tests.rs`), so that the release
 # profile's test build, which this crate's tests are in, builds neither.
+
+[dev-dependencies]
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

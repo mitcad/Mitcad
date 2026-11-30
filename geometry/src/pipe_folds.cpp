@@ -2676,7 +2676,8 @@ std::optional<gp_Dir> polyline_normal(const Spine& spine) {
 } // namespace
 
 UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles,
-                                    const std::function<ShapePtr()>& whole) {
+                                    const std::function<ShapePtr()>& whole,
+                                    const std::function<ShapePtr()>& retry_whole) {
   if (sweep.spine == nullptr || profiles.empty()) {
     return {whole(), false};
   }
@@ -2796,6 +2797,13 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
   const Whole one = whole_traced();
   if (one.sound) {
     return {one.shape, false};
+  }
+  if (retry_whole) {
+    const Whole retry = built_whole(retry_whole);
+    trace.stage(retry.sound ? "alternate frame: sound" : "alternate frame: failed");
+    if (retry.sound) {
+      return {retry.shape, false};
+    }
   }
   if (unfolder->has_corner()) {
     if (ShapePtr pieces = in_pieces(true, why)) {

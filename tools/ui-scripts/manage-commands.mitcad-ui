@@ -9,6 +9,9 @@
 #      them.
 #   3. Manage › Rules › Plastic Rules: Plastic Feature opens on its Plastic
 #      Rule type; OK adds the rule, one undo step, which Undo takes back.
+#   4. Manage › Libraries (mitcad#2774): Components in This Design… and
+#      Publish to Library… open the same dialogs as their Tools › Libraries
+#      entries; Esc closes each, the design unchanged.
 # Run by tools/ui-manage-commands-test.sh (Linux),
 # tools/ui-windows-manage-commands-test.ps1 (Windows) and
 # tools/ui-macos-manage-commands-test.sh (macOS).
@@ -64,5 +67,27 @@ key Return
 wait-log '^Added plastic feature \(Plastic Rule\)$'
 expect-undo-depth ${baseline} 1
 command edit.undo
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 4. Libraries: the group's menu, then each dialog from it. focus-dialog
+# fails unless a window of that title opens (the driver's own "TestDriver:
+# dialog" line is not in the log wait-log reads; the wrappers grep it).
+mark
+click-logged '^Ribbon MANAGE/LIBRARIES at '
+wait-log '^Ribbon menu MANAGE/LIBRARIES: Components in This Design. \| Publish to Library.$'
+popup 'Components in This Design'
+focus-dialog '^Components in This Design$'
+key Escape
+focus-main
+expect-undo-depth ${baseline} 0
+wait-idle
+mark
+click-logged '^Ribbon MANAGE/LIBRARIES at '
+wait-log '^Ribbon menu MANAGE/LIBRARIES: '
+popup 'Publish to Library'
+focus-dialog '^Publish to Library$'
+key Escape
+focus-main
 expect-undo-depth ${baseline} 0
 wait-idle

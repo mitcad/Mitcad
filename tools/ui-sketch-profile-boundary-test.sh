@@ -3,12 +3,15 @@
 # check-all sources: app/sketch app/commands/SketchCommands.cpp app/commands/ExtrudeCommands.cpp app/commands/ProfilePicks.cpp app/MainWindow.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/sketch/src/boundary.rs core/sketch/src/regions.rs core/sketch/src/def.rs core/model/src/features/sketch.rs
 # check-all sources: tools/ui-scripts/sketch-profile-boundary.mitcad-ui tools/ui-scripts/sketch-profile-boundary.json
+# check-all sources: app/PickContext.cpp app/PickContext.hpp
 # Profile Boundary (mitcad#2596, after mitcad#2551 and GitHub
 # mitcad/Mitcad#712), through the real UI on a design that mitcad-cli makes
 # (tools/ui-scripts/sketch-profile-boundary.json: a block with four bosses
 # standing on its top face): Create Sketch on the top face starts with the
 # face's outline and the bosses' circles; a rectangle drawn around them is
-# one profile; the four circles selected with a window, Profile Boundary makes them holes
+# one profile; the four circles selected with a click on each rim (the
+# edited sketch's curves before the bosses' nearer top edges, mitcad#2729),
+# Profile Boundary makes them holes
 # in it and profiles of their own in one undo step (undone and redone);
 # Extrude of the rectangle then leaves the footprints clear, and undo takes
 # it back. The steps are tools/ui-scripts/sketch-profile-boundary.mitcad-ui.

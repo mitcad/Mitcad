@@ -17,6 +17,10 @@
 #      top face, drawn orthographic there; an orbit, in its own perspective
 #      again; its top face clicked once more.
 #   7. View › Camera › Perspective ends the mode: perspective at Front too.
+#   8. In 2D sketches on XY and a plane at 30 degrees, the hybrid camera
+#      stays orthographic through navigation and Look At (mitcad#2720).
+#      Conversion to 3D restores direction-based projection. Finish and
+#      Cancel put back the camera from before the 2D edit.
 # Run by tools/ui-view-orthographic-faces-test.sh (Linux),
 # tools/ui-windows-view-orthographic-faces-test.ps1 (Windows) and
 # tools/ui-macos-view-orthographic-faces-test.sh (macOS).
@@ -116,3 +120,102 @@ wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]perspective[)]$' 30
 command view.orthographic
 wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic[)]$' 30
 expect-setting view/perspective false
+
+# 8. A new sketch on XY keeps the hybrid camera orthographic after an
+# orbit. Cancel restores the model's direction, scale and projection.
+mark
+command view.perspective_orthographic_faces
+command view.iso
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up .* [(]perspective, perspective with orthographic faces[)]$' 30
+capture-view-orientation before_xy
+capture-view-height before_xy_height
+capture-view-target before_xy_target
+mark
+command sketch.create
+wait-log '^Datum xy at '
+wait-idle
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy'
+expect-view-projection orthographic
+capture-view-orientation xy
+drag 45 50 58 56 middle shift
+expect-view-orientation ${xy} changed
+expect-view-projection orthographic
+mark
+button '^Cancel Sketch$' paletteCancel
+wait-log '^Sketch cancelled: .*it was new$'
+expect-view-orientation ${before_xy} unchanged
+expect-view-zoom ${before_xy_height} unchanged
+expect-view-pan ${before_xy_target} unchanged
+expect-view-projection perspective
+
+# An existing rectangular sketch on a construction plane rotated 30
+# degrees about X. Editing aligns the view to that plane in orthographic.
+model-command '{"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"angle","line":"x","angle":"30 deg","plane":"xy"}}}'
+model-command '{"cmd":"sketch.create","plane":"F1","name":"Angled Sketch"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F2","corner":[-15,-10],"width":30,"height":20}'
+wait-idle
+capture-view-orientation before_angled
+capture-view-height before_angled_height
+capture-view-target before_angled_target
+mark
+dblclick-logged '^Timeline Angled Sketch at '
+wait-log '^Editing sketch F2 [(]Angled Sketch[)]'
+wait-log '^Sketch view along [(]0[.]000000, 0[.]500000, -0[.]866025[)]$'
+expect-view-projection orthographic
+capture-view-orientation angled
+drag 45 50 58 56 middle shift
+expect-view-orientation ${angled} changed
+expect-view-projection orthographic
+
+capture-view-target before_pan
+drag 50 50 58 42 middle
+expect-view-pan ${before_pan} changed
+expect-view-projection orthographic
+capture-view-height before_zoom
+wheel 50 50 3
+expect-view-zoom ${before_zoom} in
+expect-view-projection orthographic
+mark
+click-logged '^Palette Look At at '
+wait-log '^Sketch plane seen from '
+expect-view-orientation ${angled} unchanged
+expect-view-projection orthographic
+
+# Explicit projections and Anaglyph 3D still work during the 2D edit.
+command view.orthographic
+expect-view-projection orthographic
+capture-view-height before_projection_switch
+command view.perspective
+expect-view-projection perspective
+expect-view-zoom ${before_projection_switch} unchanged
+command view.perspective_orthographic_faces
+expect-view-projection orthographic
+expect-view-zoom ${before_projection_switch} unchanged
+command view.anaglyph
+expect-view-projection stereo
+command view.anaglyph
+expect-view-projection orthographic
+
+# The same angled view becomes perspective in the 3D editor and returns
+# to orthographic in the 2D editor. Finish restores the original model view.
+capture-view-height before_3d
+mark
+click-logged '^Palette palette3dSketch at '
+wait-log '^Converted Angled Sketch [(]F2[)] to a 3D sketch'
+wait-log '^3D Sketch Palette 3D Sketch at '
+expect-view-projection perspective
+expect-view-orientation ${angled} unchanged
+expect-view-zoom ${before_3d} unchanged
+mark
+click-logged '^3D Sketch Palette 3D Sketch at '
+wait-log '^Converted Angled Sketch [(]F2[)] to a 2D sketch'
+expect-view-projection orthographic
+expect-view-orientation ${angled} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+expect-view-orientation ${before_angled} unchanged
+expect-view-zoom ${before_angled_height} unchanged
+expect-view-pan ${before_angled_target} unchanged
+expect-view-projection perspective

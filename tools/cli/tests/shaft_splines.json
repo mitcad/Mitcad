@@ -56,5 +56,35 @@
     "height": 100, "symmetric": true, "operation": "cut", "participants": ["F16.b0"]}},
   {"cmd": "add_feature", "def": {"type": "shaft_spline", "body": "F16.b0", "face": "F17:side0", "mate": "F15"}},
   {"expect": {"feature": "ShaftSpline8", "status": "ok", "body": "F16.b0", "has_face": "F18:root(1)"}},
-  {"expect": {"query": {"query": "interference", "bodies": ["F14.b0", "F16.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+  {"expect": {"query": {"query": "interference", "bodies": ["F14.b0", "F16.b0"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "A shaft and its hub as two components (mitcad#2708). Shaft:1 (O1) turned 0.3 rad about z: a shaft 64 across (F19) with EXT 24z x 2.5m x 30P x f, tooth 1 at 7 degrees (ShaftSpline9 F20)."},
+  {"cmd": "create_component", "name": "Shaft",
+    "transform": {"translation": [0, 0, 0], "rotation": {"axis": [0, 0, 1], "angle": 0.3}}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 64,
+    "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "shaft_spline", "body": "F19.b0", "face": "F19:side0",
+    "standard": "iso_4156", "module": 2.5, "teeth": 24, "fit": "f", "angle": "7 deg"}},
+  {"expect": {"feature": "ShaftSpline9", "status": "ok", "body": "F19.b0", "has_face": "F20:flank_a(1)"}},
+
+  {"comment": "Hub:1 (O2) turned 0.5 rad and 10 up: a hub 80 across (F21) with a bore 57 across (F22); its spline mates the shaft component's through O1 (ShaftSpline10 F23). Derive1 F24 copies the shaft into the hub's coordinates where it is assembled: the two do not clash."},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Hub",
+    "transform": {"translation": [0, 0, 10], "rotation": {"axis": [0, 0, 1], "angle": 0.5}}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 80,
+    "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 57,
+    "height": 100, "symmetric": true, "operation": "cut", "participants": ["F21.b0"]}},
+  {"cmd": "add_feature", "def": {"type": "shaft_spline", "body": "F21.b0", "face": "F22:side0", "mate": "F20",
+    "mate_link": {"source": "O1", "target": "O2"}}},
+  {"expect": {"feature": "ShaftSpline10", "status": "ok", "body": "F21.b0", "has_face": "F23:root(1)"}},
+  {"cmd": "add_feature", "def": {"type": "derive", "bodies": ["F19.b0"], "links": {"F19.b0": {"source": "O1"}}}},
+  {"expect": {"feature": "Derive1", "status": "ok"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F24.b0", "F21.b0"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "The hub turned half a pitch (pi / 24) further on the shaft: its spline turns back with it, still no clash."},
+  {"cmd": "set_occurrence_transform", "occurrence": "Hub:1",
+    "transform": {"translation": [0, 0, 10], "rotation": {"axis": [0, 0, 1], "angle": 0.6308996938995747}}},
+  {"expect": {"feature": "ShaftSpline10", "status": "ok"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F24.b0", "F21.b0"]}, "result": {"bodies": 2, "pairs": []}}}
 ]

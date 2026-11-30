@@ -3261,7 +3261,11 @@ mod tests {
         assert_eq!(path.segments.len(), 32);
         let started = std::time::Instant::now();
         let error = d.curve(&Value::Ref(parent)).expect_err("too many");
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        mitcad_test_time::assert_within(
+            "refusing the curve of too many segments",
+            started.elapsed(),
+            std::time::Duration::from_secs(1),
+        );
         assert_eq!(error, TOO_MANY_ITEMS);
     }
 

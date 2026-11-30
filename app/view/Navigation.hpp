@@ -17,13 +17,27 @@
 
 namespace mitcad {
 
-// Preset indices remain stable for settings written before named schemes.
+// Preset indices remain stable for settings written before named schemes;
+// a new preset is appended (the settings keep the scheme's id, not its
+// index). PointerMove (mitcad#2784, GitHub mitcad/Mitcad#737): the Alt-orbit
+// Trackpad preset, and with every pointer button up Shift + a pointer move
+// pans, Alt + a move orbits and Ctrl + Shift + a move zooms.
 enum class NavigationScheme {
-  MiddlePan, AltButtons, MiddlePanF4, MiddleOrbit, RightOrbit, Trackpad, TrackpadShift, Custom,
+  MiddlePan, AltButtons, MiddlePanF4, MiddleOrbit, RightOrbit, Trackpad, TrackpadShift, Custom, PointerMove,
 };
 
 enum class NavigationAction { None, Orbit, Pan, Zoom };
-enum class NavigationInput { LeftButton, MiddleButton, RightButton, TrackpadScroll };
+// PointerMove (mitcad#2784): the pointer moved with every button up (a
+// mouse, one finger on a trackpad), with the keys of its row held; the rows
+// without a key are reserved for the hover.
+enum class NavigationInput { LeftButton, MiddleButton, RightButton, TrackpadScroll, PointerMove };
+
+// Whether a two-finger trackpad scroll follows the scheme's table (pans,
+// orbits or zooms as its rows say); in the other schemes every scroll zooms.
+inline bool navigationScrollFollowsTable(NavigationScheme scheme) {
+  return scheme == NavigationScheme::Trackpad || scheme == NavigationScheme::TrackpadShift ||
+         scheme == NavigationScheme::PointerMove || scheme == NavigationScheme::Custom;
+}
 
 // What a mouse orbit turns about (mitcad#1791, `view/orbitCenter`): the
 // middle of what is shown, or the model point under the cursor where the
@@ -71,6 +85,11 @@ struct NavigationSettings {
   bool reversePanHorizontal = false;
   bool reversePanVertical = false;
   bool reverseScrollOrbit = false;
+  // Turning straight onto a face (mitcad#2684, GitHub mitcad/Mitcad#794;
+  // `view/keepZoomOnFaces`): a face of the orientation cube, the six
+  // standard face views and Look At fit the view (off, the default) or
+  // keep the height it shows at the target (on).
+  bool keepZoomOnFaces = false;
 };
 
 // How far a two-finger scroll moves the view's pan or orbit drag, from the
@@ -130,12 +149,17 @@ inline double sanitizeNavigationSpeed(double speed) {
 inline bool navigationBindingAllowed(const NavigationBinding& binding) {
   const auto keys = Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier;
   if ((binding.modifiers & ~keys) != Qt::NoModifier ||
-      int(binding.input) < 0 || int(binding.input) > int(NavigationInput::TrackpadScroll) ||
+      int(binding.input) < 0 || int(binding.input) > int(NavigationInput::PointerMove) ||
       int(binding.action) < 0 || int(binding.action) > int(NavigationAction::Zoom)) {
     return false;
   }
   if (binding.f4) {
     return binding.input == NavigationInput::LeftButton && binding.modifiers == Qt::NoModifier;
+  }
+  // A pointer move without a key is the hover, which finds what a click
+  // would pick (mitcad#2784).
+  if (binding.input == NavigationInput::PointerMove) {
+    return binding.modifiers != Qt::NoModifier;
   }
   // Left drag without Alt belongs to selection and component dragging. The
   // orientation cube always keeps its own gesture, regardless of this table.
@@ -146,7 +170,7 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
   using Action = NavigationAction;
   using Input = NavigationInput;
   QVector<NavigationBinding> bindings;
-  for (int input = 0; input <= int(Input::TrackpadScroll); ++input) {
+  for (int input = 0; input <= int(Input::PointerMove); ++input) {
     for (int mask = 0; mask < 8; ++mask) {
       const auto keys = (mask & 1 ? Qt::ShiftModifier : Qt::NoModifier) |
                         (mask & 2 ? Qt::ControlModifier : Qt::NoModifier) |
@@ -163,7 +187,8 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
       }
     }
   };
-  const bool trackpad = scheme == NavigationScheme::Trackpad || scheme == NavigationScheme::TrackpadShift;
+  const bool trackpad = scheme == NavigationScheme::Trackpad || scheme == NavigationScheme::TrackpadShift ||
+                        scheme == NavigationScheme::PointerMove;
   for (auto& binding : bindings) {
     if (binding.input == Input::TrackpadScroll) {
       const bool shiftOrbit = scheme == NavigationScheme::TrackpadShift;
@@ -200,12 +225,19 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
     break;
   case NavigationScheme::Trackpad:
   case NavigationScheme::TrackpadShift:
+  case NavigationScheme::PointerMove:
     bind(Input::LeftButton, Qt::AltModifier, Action::Orbit);
     bind(Input::LeftButton, Qt::AltModifier | Qt::ShiftModifier, Action::Pan);
     bind(Input::MiddleButton, Qt::NoModifier, Action::Pan);
     bind(Input::MiddleButton, Qt::ShiftModifier, Action::Orbit);
     bind(Input::RightButton, Qt::NoModifier, Action::Orbit);
     bind(Input::RightButton, Qt::ShiftModifier, Action::Pan);
+    if (scheme == NavigationScheme::PointerMove) {
+      // With every button up (mitcad#2784); Option and Command on macOS.
+      bind(Input::PointerMove, Qt::ShiftModifier, Action::Pan);
+      bind(Input::PointerMove, Qt::AltModifier, Action::Orbit);
+      bind(Input::PointerMove, Qt::ControlModifier | Qt::ShiftModifier, Action::Zoom);
+    }
     break;
   case NavigationScheme::Custom:
     break;
@@ -271,6 +303,8 @@ inline void loadNavigationDetails(const QSettings& store, NavigationSettings& se
   settings.reversePanHorizontal = store.value(prefix + QStringLiteral("reversePanHorizontal"), false).toBool();
   settings.reversePanVertical = store.value(prefix + QStringLiteral("reversePanVertical"), false).toBool();
   settings.reverseScrollOrbit = store.value(prefix + QStringLiteral("reverseScrollOrbit"), false).toBool();
+  // Face turns keep the zoom (mitcad#2684), off unless saved on.
+  settings.keepZoomOnFaces = store.value(prefix + QStringLiteral("keepZoomOnFaces"), false).toBool();
   loadSpaceMouseSettings(store, settings.spaceMouse);
   QVector<NavigationBinding> bindings;
   const QJsonDocument document = QJsonDocument::fromJson(
@@ -317,6 +351,7 @@ inline void saveNavigationDetails(QSettings& store, const NavigationSettings& se
   store.setValue(prefix + QStringLiteral("reversePanHorizontal"), settings.reversePanHorizontal);
   store.setValue(prefix + QStringLiteral("reversePanVertical"), settings.reversePanVertical);
   store.setValue(prefix + QStringLiteral("reverseScrollOrbit"), settings.reverseScrollOrbit);
+  store.setValue(prefix + QStringLiteral("keepZoomOnFaces"), settings.keepZoomOnFaces);
   saveSpaceMouseSettings(store, settings.spaceMouse);
   if (settings.customBindings.isEmpty()) {
     store.remove(prefix + QStringLiteral("navigationBindings"));

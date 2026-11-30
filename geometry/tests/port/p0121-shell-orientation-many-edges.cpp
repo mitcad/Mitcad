@@ -93,7 +93,7 @@ void test_orientation_of_twenty_thousand_holes_within_two_seconds() {
   CHECK(orientation_of(shell) == BRepCheck_NoError);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("orientation of 19 881 holes: %.2f s\n", seconds);
-  CHECK(seconds < 2.0);
+  CHECK(mitcad::test_time::within(seconds, 2.0, "the orientation of 19 881 holes"));
 }
 
 } // namespace

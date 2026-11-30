@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub mitcad/Mitcad#817 (mitcad#2742), the reporter's design as in move_face_reported817_move.json, with its MoveFace1 (F7) suppressed: the rib whole from the curved wall to its free end at y = 3.249467. Offset Face on the free end by the signed distances of the Move Face cases along its outward normal (+y): -2.6 and -2.5, into the wall and near the base through it. Each previewed, committed and recomputed (OffsetFace1 F8): the rib ends at the wall, the wall and the base stay whole, the volumes and sections of the Move Face cases."},
+  {"cmd": "suppress_feature", "uid": "F7"},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 31.3075638507882, "tolerance": 1e-7}},
+
+  {"preview": {"cmd": "add_feature", "def": {"type": "offset_face", "body": "F2.b0",
+    "faces": ["F6:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"], "distance": -2.6}}},
+  {"cmd": "add_feature", "def": {"type": "offset_face", "body": "F2.b0",
+    "faces": ["F6:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"], "distance": -2.6}},
+  {"expect": {"feature": "OffsetFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 29.528699397822393, "tolerance": 1e-7}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [5.83, 0, 0], "normal": [1, 0, 0]}}, "result": {"area": 2.9247764846670234}}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 1.2, 0], "normal": [0, 1, 0]}}, "result": {"area": 3.9787948262894135}}},
+  {"expect": {"body": "Body1", "has_face": "F6:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}},
+  {"expect": {"body": "Body1", "has_face": "F2:side(c10[c19,c18])"}},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "OffsetFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 29.528699397822393, "tolerance": 1e-7}},
+
+  {"preview": {"cmd": "edit_feature", "uid": "F8", "def": {"type": "offset_face", "body": "F2.b0",
+    "faces": ["F6:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"], "distance": -2.5}}},
+  {"cmd": "edit_feature", "uid": "F8", "def": {"type": "offset_face", "body": "F2.b0",
+    "faces": ["F6:start(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"], "distance": -2.5}},
+  {"expect": {"feature": "OffsetFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 29.58085824827202, "tolerance": 1e-7}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [5.83, 0, 0], "normal": [1, 0, 0]}}, "result": {"area": 3.0659649169909953}}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 1.2, 0], "normal": [0, 1, 0]}}, "result": {"area": 3.9787948262894135}}},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "OffsetFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 29.58085824827202, "tolerance": 1e-7}}
+]

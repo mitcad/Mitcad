@@ -605,10 +605,8 @@ fn copied_faces<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<FaceName> {
 /// The face a copy's name wraps (`<feature>:inst<k>(<face>)`); None for a
 /// face that is no copy.
 fn copied(face: &FaceName) -> Option<&FaceName> {
-    let instance = face
-        .role
-        .strip_prefix("inst")
-        .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
+    // (`copy<cell>` for a grid's copy named by its cell, mitcad#2694.)
+    let instance = mitcad_model::transform::is_copy_role(&face.role);
     match &face.key {
         Some(RoleKey::Face(inner)) if instance => Some(inner),
         _ => None,

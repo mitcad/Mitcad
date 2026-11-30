@@ -148,12 +148,12 @@ Ui-ExpectLog 'pattern-options.mitcad' 'the design opened'
 Ui-ExpectLog 'Bodies shown: F2.b0' 'the cube shown'
 
 Write-Host '--- 0. The SOLID CREATE menu (mitcad#579)'
-# Its sections with separators (mitcad#1975: New Component and Thicken as
-# second places, the curves in Curves), the patterns in the Pattern submenu with
+# Its sections with separators (mitcad#1975: Thicken as a
+# second place, the curves in Curves), the patterns in the Pattern submenu with
 # Mirror after it, the machine elements in theirs (later ones may follow
 # Bearing there). Session 0 closes the popup at once (ui-windows-lib.ps1),
 # after it logged its entries.
-$solidCreate = 'New Component | Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss' +
+$solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web | Emboss' +
   ' | - | Hole | Cell Grid | Thread' +
   ' | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points] | Mirror | Thicken | Midsurface | Boundary Fill' +
@@ -203,13 +203,13 @@ function Expect-CreateRow([string]$Description, [switch]$PinShown) {
   }
   Write-Host "ok   $Description"
 }
-# The menu takes the keys in session 0: Sweep is its fifth row, after New
-# Component (mitcad#1975; the separator is skipped); the Menu key opens the row's menu with Pin to
+# The menu takes the keys in session 0: Sweep is its fourth row (no New
+# Component there since mitcad#2690; the separator is skipped); the Menu key opens the row's menu with Pin to
 # Toolbar chosen.
 Ui-Mark
 Ui-Step 'the CREATE menu'                { Ui-ClickLogged 'Ribbon SOLID/CREATE' }
 Ui-ExpectNew 'Ribbon menu SOLID/CREATE: ' 'the CREATE menu opened'
-Ui-Step 'Sweep''s row, the Menu key'      { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Down', 'Menu' }
+Ui-Step 'Sweep''s row, the Menu key'      { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Menu' }
 Ui-ExpectNew 'Toolbar menu SOLID/CREATE solid.sweep: Pin to Toolbar | ' 'Sweep''s row menu by the Menu key'
 Ui-Step 'Pin to Toolbar (Enter)'         { Ui-Key 'Return' }
 Ui-ExpectNew 'Pinned to toolbar: Sweep (Solid)' 'Sweep pinned'
@@ -253,7 +253,7 @@ if (-not "$(Ui-LastMatch 'Ribbon menu SOLID/CREATE: (.*)$')".Contains(' | Revolv
   Ui-Fail 'the folded Sweep not in the CREATE menu'
 }
 Write-Host 'ok   the folded Sweep in the CREATE menu'
-Ui-Step 'Sweep''s row (Enter)'            { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Down', 'Return' }
+Ui-Step 'Sweep''s row (Enter)'            { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Return' }
 Ui-ExpectNew 'Command Sweep started' 'the folded Sweep starts from the CREATE menu'
 Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
@@ -263,7 +263,7 @@ Ui-ExpectNew 'Command Sweep cancelled' 'Sweep cancelled'
 Ui-Mark
 Ui-Step 'the CREATE menu'                { Ui-ClickLogged 'Ribbon SOLID/CREATE' }
 Ui-ExpectNew 'Ribbon menu SOLID/CREATE: ' 'the CREATE menu opened'
-Ui-Step 'Sweep''s row, the Menu key'      { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Down', 'Menu' }
+Ui-Step 'Sweep''s row, the Menu key'      { Ui-Key 'Down', 'Down', 'Down', 'Down', 'Menu' }
 Ui-ExpectNew 'Toolbar menu SOLID/CREATE solid.sweep: Unpin from Toolbar | ' 'Sweep''s row menu: Unpin from Toolbar'
 Ui-Step 'Unpin from Toolbar (Enter)'     { Ui-Key 'Return' }
 Ui-ExpectNew 'Unpinned: Sweep (Solid)' 'Sweep unpinned'

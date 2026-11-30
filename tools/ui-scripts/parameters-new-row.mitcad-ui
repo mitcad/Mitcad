@@ -63,7 +63,7 @@ key Return
 wait-log '^Created user parameter a3 = 13 mm [(]mm[)] in the new row$'
 wait-log '^Parameters order: [[]User Parameters[]] used, spare, slide, a1, a2, a3 [[]Model Parameters[]] [^;]+; selected a3$'
 wait-log '^Parameters new row: unit mm, after a3$'
-expect-parameter-cell a2 2 '^12 mm$' visible
+expect-parameter-cell a2 2 '^12$' visible
 wait-idle
 
 # 3. A taken name: refused, kept as typed, said why; then a free name.
@@ -132,7 +132,9 @@ wait-idle
 mark
 expect-ever '^Parameters slide slider handle at '
 dialog-drag-logged '^Parameters slide slider handle at ' 0 0 30 0
-wait-log '^Parameter slide slider held at ([0-9.]+ mm): expression \1, value \1, tooltip \1$'
+# The cells show the number without the unit the Unit column says
+# (mitcad#2672), the tooltip at the handle with it.
+wait-log '^Parameter slide slider held at ([0-9.]+) mm: expression \1, value \1, tooltip \1 mm$'
 wait-log '^Parameter slide slider: [0-9.]+ mm = [0-9.]+ mm$'
 wait-idle
 

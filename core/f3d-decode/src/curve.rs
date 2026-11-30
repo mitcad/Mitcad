@@ -938,7 +938,11 @@ mod tests {
         let huge = bezier(10_000);
         let started = std::time::Instant::now();
         assert_eq!(whole(SPLINE, &huge), None);
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        mitcad_test_time::assert_within(
+            "decoding the huge spline",
+            started.elapsed(),
+            std::time::Duration::from_secs(1),
+        );
         // The same layout at degree 25 is read.
         assert!(matches!(
             whole(SPLINE, &bezier(25)),

@@ -192,6 +192,7 @@ impl<K: Kernel> Evaluate<K> for MirrorDef {
         let element = Element {
             index: 1,
             transform: all[1],
+            cell: None,
         };
         // Its elements, for patterns of it (patterns of patterns).
         ctx.elements = all;

@@ -9,3 +9,4 @@
 //! own (core/cargo-tests.cmake), so a test sets up all it needs itself.
 
 mod kept_log;
+mod time_scale;

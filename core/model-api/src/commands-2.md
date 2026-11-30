@@ -9104,7 +9104,7 @@ definition and its placement, `gear_profile.rs` the teeth, the kernel's
 the solids, `api/gears.rs` the query and the command) makes a gear with
 involute or cycloidal teeth from parameters. The application's Gear panel makes them
 ([app/COMMANDS.md](../../../app/COMMANDS.md#notes-on-particular-commands)).
-Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference) and `features::gear_tests`,
+Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference), `features::gear_profile::worm` (a worm and its wheel meshing without interference) and `features::gear_tests`,
 `features::seat_tests` (seated on shafts), `tools/cli/tests/gears.json`,
 `tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
 
@@ -9117,7 +9117,7 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 
 | Field | Value |
 |---|---|
-| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight) |
+| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel` (mitcad#2607) |
 | `plane`, `center` | where the gear's axis meets its plane (the plane's normal), in the plane's coordinates; a rack's start. Not with `mesh_with` |
 | `angle` | turns the gear about its axis (tooth 1 centred on the plane's x axis without it; a rack about its start). Not with `mesh_with` |
 | `module`, `teeth` | the normal module (mm) and the number of teeth (a whole number, at least 5; a rack's at least 1) |
@@ -9127,7 +9127,7 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 | `gap` | a herringbone gear's gap between its halves, a groove a quarter module below the roots |
 | `rim` | a ring gear's rim outside its roots (needed) |
 | `height`, `length` | a rack's height from its back to its tips (needed), its length (at least, and without it, teeth times the pitch) |
-| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too |
+| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed) |
 | `backlash` | mm at the pitch circle: a tooth is thinner (a ring's space wider) by half of it, so two gears with the same value mesh with it (at most a quarter of the pitch) |
 | `profile_shift` | x in modules, away from the axis (-1 to 0.8; a ring's teeth outwards) |
 | `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone and bevel gears, through the gear and its hub |
@@ -9138,9 +9138,32 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 | `bore_clearance` | mm added to the shaft's diameter for a seated gear's plain bore (0 without it; a printed fit 0.2, say); only with `seat` and without `bore` |
 | `tooth_form` | `involute` (without it) or `cycloid` (mitcad#2607): spur, helical, herringbone and ring gears and racks; not with `pressure_angle` or a `profile_shift` other than 0 |
 | `addendum_rolling_diameter`, `dedendum_rolling_diameter` | a cycloid gear's rolling circles (mm, in the transverse section): the circle whose cycloid makes the addendum flanks and the one that makes the dedendum flanks; 7.5 modules each without them (the pitch radius of 15 teeth). Only with `tooth_form: cycloid` |
+| `lead_angle` | a worm's and a worm wheel's lead angle (needed, 1 to 45 degrees; mitcad#2607). A worm's `module` is its axial module (its wheel's transverse module), its `teeth` its starts (1 to 8), its `face_width` its length along its axis; a wheel's helix angle is the lead angle, its hand (`left_handed`) its worm's |
+| `mate_face_width` | a worm pair's wheel's face width (half the worm's outside diameter without it) |
 | `operation`, `participants` | as an extrusion's |
 | `drive` | written by [Gear Drive](commands.md#gear-drive) on a drive's first gear (mitcad#2608): `def` (the drive's definition), `made` (the features it made), `contact_set` (its name or null). It changes nothing of the gear; `gear_drive` and `edit_gear_drive` read it |
 
+- **Worms** (`kind: worm`, `worm_wheel`, mitcad#2607,
+  `gear_profile/worm.rs`): the worm is an involute helicoid worm (ZI), a
+  helical gear whose teeth are its starts z1 and whose helix angle is 90
+  degrees less the lead angle gamma: axial pitch pi m, lead z1 pi m, pitch
+  diameter z1 m / tan(gamma), normal module m cos(gamma), the pressure
+  angle the normal one, heights in the normal module (addendum 1,
+  dedendum 1.25). Its section has involute flanks from the root to the tip
+  circle and arcs between (the thread half the axial pitch thick at the
+  pitch circle less half the backlash), swept along its axis by the lead,
+  a turn a step (faces `tip(k)`, `flank_a(k)`, `flank_b(k)`, `root(k)` in
+  pieces, the caps `start` and `end`). Refused in words: roots below the
+  base circle (a lead angle too large for the starts), threads that come
+  to a point or close their spaces. The wheel has plain-face teeth: an
+  involute helical gear of the worm's normal module and pressure angle
+  whose helix angle is the lead angle, of the worm's hand; the pair is a
+  crossed helical pair at 90 degrees, in point contact without
+  interference. A worm's `pair` makes its wheel beside it towards its
+  plane's x axis, its middle plane through the worm's axis (its caps
+  `wheel_start` and `wheel_end`). A throated (enveloping) wheel is not
+  made: its teeth would be the worm's envelope in each plane of the wheel
+  and need a lofted tooth surface the kernel does not make yet.
 - **Cycloidal teeth** (`tooth_form: cycloid`, mitcad#2607,
   `gear_profile/cycloid.rs`): the flanks are what a point of a rolling
   circle traces rolling on the pitch circle. An external gear's addendum
@@ -9198,7 +9221,17 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
   on both pitch circles and traces both flanks); the centre distance is
   the pitch radii's sum (a ring's: their difference, the pitch diameters
   then at least the pinion's two circles' diameters apart, or its tips
-  foul the ring's). A gear's result keeps its frame as
+  foul the ring's). A worm meshes only with a worm wheel of its module,
+  pressure angle, lead angle and hand (mitcad#2607), at 90 degrees and
+  r1 + r2: a worm meshing a wheel lies in the wheel's middle plane in the
+  direction `mesh_with.angle` from its axis, its length's middle on the
+  line of centres, its frame's x axis towards the wheel; a wheel meshing a
+  worm lies in the direction `mesh_with.angle` from the worm's axis (from
+  its plane's x axis), its middle plane through the worm's axis; each
+  turned so that the wheel's tooth lies in a space between the threads.
+  They are placed by their mesh alone (not by `at`), and `link_gears`
+  couples them by their teeth. Gear Pair does not make them (their axes
+  cross). A gear's result keeps its frame as
   the mount `gear` (x, y and the axis as columns).
 - **Joints and links:** gears made as components (`new_component`) turn
   on joints of their occurrences; `link_gears` couples two meshed gears'
@@ -9206,7 +9239,7 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 
 | Query | Fields | Result |
 |---|---|---|
-| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance`, `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
+| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance`, `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
 | `gear_link` | `gear` | `command`: the `add_motion_link` `link_gears` would run, or `reason` why it cannot |
 
 | Command | Fields | Result |
@@ -10316,7 +10349,10 @@ overhang's underside is `<feature>:step(<face>)`. A face that comes
 within 1e-6 mm of the level of another planar face of the body ends on
 that level exactly (a typed distance such as the nominal flush distance
 rounded in its last digits). Other faces keep their names; a result
-that is not one valid solid still fails.
+that is not one valid solid still fails. Moved into the material past the
+faces the feature stands on (a rib's end into the curved wall it joins),
+the feature ends at those faces and they stay whole
+([mitcad#2742](commands.md#move-face-and-offset-face-of-a-ribs-end-into-the-wall-it-joins-mitcad2742)).
 
 Up to an object (mitcad#2548):
 

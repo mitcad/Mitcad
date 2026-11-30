@@ -276,7 +276,14 @@
 //                           while a button is held and Qt's macOS scroll
 //                           phases, the window deactivated during a drag
 //                           (mitcad#1571-#1573; synthetic)
-//   expect-drag-zoom          the drag bound to Zoom in the view's scheme:
+//   expect-pointer-move-navigation  keys with every button up (the Move
+//                           without a click scheme): Shift + move pans, Alt
+//                           orbits, Ctrl + Shift zooms up and down, without
+//                           a jump as they start or end; a key change, a
+//                           press and a scroll end it, other schemes and
+//                           plain moves leave the camera (mitcad#2784;
+//                           synthetic)
+//   expect-drag-zoom         the drag bound to Zoom in the view's scheme:
 //                           straight up closer, straight down away, sideways
 //                           alone unchanged, an upward drag that wobbles
 //                           sideways closer at every step (mitcad#1867;
@@ -290,7 +297,7 @@
 //                           synthetic)
 //   view-navigation <scheme>  this process's view navigation, not saved:
 //                           middle-pan|alt-buttons|middle-pan-f4|middle-orbit|
-//                           right-orbit|trackpad|trackpad-shift
+//                           right-orbit|trackpad|trackpad-shift|pointer-move
 //   view-orbit-center model|cursor  this process's Orbit center, not saved
 //                           (mitcad#1791)
 //   capture-view-orbit-center <var> fixed|last  the fixed orbit center, or
@@ -311,7 +318,9 @@
 //   drag-logged-to-view-point <regex> <x,y,z>  a drag from a logged place
 //                           (a Projects panel row) to a model point's
 //                           place in the view (mitcad#2428)
-//   expect-navigation-runtime       saved navigation bindings and camera gestures
+//   wheel-view-point <x,y,z> <notches>  the wheel at a model point's place
+//                           (positive: zoom in; mitcad#2684)
+//   expect-navigation-runtime      saved navigation bindings and camera gestures
 //   expect-assistant-setup <mode>    isolated real setup controls and config results
 //   agent-menu <row> on|off         the agent indicator's menu filled as it opens,
 //                           then the checkmark of the row named so (Incoming
@@ -414,6 +423,11 @@
 //   expect-sketch-dimensions-apart <text regex>   at least two dimensions'
 //                           values match, and none of their drawn value
 //                           boxes overlaps another (mitcad#1673)
+//   expect-sketch-dimension-reach <id> moved|placed   the dimension's value
+//                           drawn in the view and picked at its middle;
+//                           moved: its placed value out of the view and the
+//                           value drawn on its arc instead, placed: drawn
+//                           where it was placed (mitcad#2809)
 //   sketch-drag <x1> <y1> <x2> <y2>
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
@@ -511,8 +525,10 @@
 //   expect-dock-area <dock> left|right|top|bottom|floating  wait until the
 //                           dock is there; logs "TestDriver: dock <dock>
 //                           at <area>"
-// The interface walked (mitcad#1473, TestDriverWalk.cpp; with
-// MITCAD_LOG_UNTRANSLATED=1 in another language, tools/ui-language-walk-lib.sh):
+// The interface walked (mitcad#1473, TestDriverWalk.cpp; the command walk,
+// tools/ui-command-walk-test.sh, which records every translation lookup in
+// English, mitcad#2755, and the menus of a language's start test,
+// tools/ui-language-start-lib.sh, mitcad#2793):
 //   walk-commands <regex> [exclude]  each command whose id matches the
 //                           regex and not the exclusion, in the order of
 //                           their ids: started as its button would ("Walk:
@@ -674,12 +690,16 @@
 //   expect-view-orientation <before> changed|unchanged compare that orientation
 //   expect-view-buttons none|left|right|middle inspect OCCT's actual held buttons
 //   expect-selection <total> <profiles> inspect the actual shared selection
+//   expect-view-projection orthographic|perspective|stereo check the actual view
 //   capture-view-height <var> record the actual OCCT camera height in mm
 //   expect-view-zoom <before> in|out|unchanged compare actual camera height
 //                           [control-before control-after] also compares
 //                           its ratio with a control gesture, detecting
 //                           duplicated magnification as well as lost input
-//   expect-native-text <id> <regex> assert native control text (6 s)
+//   expect-view-framed-free  the shown objects' box inside the part of the
+//                           view the panels leave free and centred in it
+//                           (6 s; mitcad#2684)
+//   expect-native-text<id> <regex> assert native control text (6 s)
 //   expect-native-accessibility <id> <regex> assert the actual visible
 //                           AppKit control or model cell's VoiceOver label
 //                           native.file.name/directory read the focused
@@ -1139,6 +1159,7 @@ private:
   void testNavigationGestureState();
   void testDragZoom();
   void testDeviceScroll();
+  void testPointerMoveNavigation();
   void setViewNavigation(const QString& scheme);
   void testNavigationControls(const QString& mode);
   void testAssistantSetup(const QString& mode);

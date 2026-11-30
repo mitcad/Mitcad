@@ -330,3 +330,115 @@ fn values_out_of_the_standards_are_refused_in_words() {
     assert!(deviation(SplineFit::D, 600.0).is_err());
     assert_eq!(deviation(SplineFit::H, 600.0), Ok(0.0));
 }
+
+/// ISO 14:1982's straight-sided splines (mitcad#2708), transcribed again
+/// from the standard's table, not from [`ISO_14`]: N x d x D and the key
+/// width B (mm). The light series, then the medium series.
+const ISO_14_STANDARD: &[(usize, f64, f64, f64)] = &[
+    // Light series.
+    (6, 23.0, 26.0, 6.0),
+    (6, 26.0, 30.0, 6.0),
+    (6, 28.0, 32.0, 7.0),
+    (8, 32.0, 36.0, 6.0),
+    (8, 36.0, 40.0, 7.0),
+    (8, 42.0, 46.0, 8.0),
+    (8, 46.0, 50.0, 9.0),
+    (8, 52.0, 58.0, 10.0),
+    (8, 56.0, 62.0, 10.0),
+    (8, 62.0, 68.0, 12.0),
+    (10, 72.0, 78.0, 12.0),
+    (10, 82.0, 88.0, 12.0),
+    (10, 92.0, 98.0, 14.0),
+    (10, 102.0, 108.0, 16.0),
+    (10, 112.0, 120.0, 18.0),
+    // Medium series.
+    (6, 11.0, 14.0, 3.0),
+    (6, 13.0, 16.0, 3.5),
+    (6, 16.0, 20.0, 4.0),
+    (6, 18.0, 22.0, 5.0),
+    (6, 21.0, 25.0, 5.0),
+    (6, 23.0, 28.0, 6.0),
+    (6, 26.0, 32.0, 6.0),
+    (6, 28.0, 34.0, 7.0),
+    (8, 32.0, 38.0, 6.0),
+    (8, 36.0, 42.0, 7.0),
+    (8, 42.0, 48.0, 8.0),
+    (8, 46.0, 54.0, 9.0),
+    (8, 52.0, 60.0, 10.0),
+    (8, 56.0, 65.0, 10.0),
+    (8, 62.0, 72.0, 12.0),
+    (10, 72.0, 82.0, 12.0),
+    (10, 82.0, 92.0, 12.0),
+    (10, 92.0, 102.0, 14.0),
+    (10, 102.0, 112.0, 16.0),
+    (10, 112.0, 125.0, 18.0),
+];
+
+/// ISO 286-1:1988's fundamental deviations es of shafts d, e and f (µm;
+/// its table 2) for nominal sizes over the first value up to and including
+/// the second (mm), transcribed again from the standard (mitcad#2708).
+const ISO_286_STANDARD: &[(f64, f64, [f64; 3])] = &[
+    (0.0, 3.0, [-20.0, -14.0, -6.0]),
+    (3.0, 6.0, [-30.0, -20.0, -10.0]),
+    (6.0, 10.0, [-40.0, -25.0, -13.0]),
+    (10.0, 14.0, [-50.0, -32.0, -16.0]),
+    (14.0, 18.0, [-50.0, -32.0, -16.0]),
+    (18.0, 24.0, [-65.0, -40.0, -20.0]),
+    (24.0, 30.0, [-65.0, -40.0, -20.0]),
+    (30.0, 40.0, [-80.0, -50.0, -25.0]),
+    (40.0, 50.0, [-80.0, -50.0, -25.0]),
+    (50.0, 65.0, [-100.0, -60.0, -30.0]),
+    (65.0, 80.0, [-100.0, -60.0, -30.0]),
+    (80.0, 100.0, [-120.0, -72.0, -36.0]),
+    (100.0, 120.0, [-120.0, -72.0, -36.0]),
+    (120.0, 140.0, [-145.0, -85.0, -43.0]),
+    (140.0, 160.0, [-145.0, -85.0, -43.0]),
+    (160.0, 180.0, [-145.0, -85.0, -43.0]),
+    (180.0, 200.0, [-170.0, -100.0, -50.0]),
+    (200.0, 225.0, [-170.0, -100.0, -50.0]),
+    (225.0, 250.0, [-170.0, -100.0, -50.0]),
+    (250.0, 280.0, [-190.0, -110.0, -56.0]),
+    (280.0, 315.0, [-190.0, -110.0, -56.0]),
+    (315.0, 355.0, [-210.0, -125.0, -62.0]),
+    (355.0, 400.0, [-210.0, -125.0, -62.0]),
+    (400.0, 450.0, [-230.0, -135.0, -68.0]),
+    (450.0, 500.0, [-230.0, -135.0, -68.0]),
+];
+
+#[test]
+fn the_iso_14_sizes_are_the_standards_rows() {
+    assert_eq!(ISO_14.len(), ISO_14_STANDARD.len());
+    for (row, &(count, minor, major, width)) in ISO_14.iter().zip(ISO_14_STANDARD) {
+        assert_eq!(
+            (row.count, row.minor, row.major, row.width),
+            (count, minor, major, width),
+            "ISO 14 {}",
+            row.designation()
+        );
+        // Each is found by its designation, with its key width.
+        let found = iso14_size(&row.designation()).unwrap();
+        assert_eq!(found.width, width, "{}", row.designation());
+    }
+}
+
+#[test]
+fn the_fit_deviations_are_iso_286s() {
+    for &(over, most, [d, e, f]) in ISO_286_STANDARD {
+        // Just over the range's start, in its middle and at its end
+        // (which belongs to it).
+        for size in [over + 1.0e-3, (over + most) / 2.0, most] {
+            for (fit, es) in [(SplineFit::D, d), (SplineFit::E, e), (SplineFit::F, f)] {
+                let got = deviation(fit, size).unwrap();
+                assert!(
+                    (got - es / 1000.0).abs() < 1.0e-12,
+                    "{} at {size} mm: {got} mm, the standard {es} µm",
+                    fit.letter()
+                );
+            }
+            assert_eq!(deviation(SplineFit::H, size), Ok(0.0));
+        }
+    }
+    // Past 500 mm the classes are refused, in words.
+    let past = deviation(SplineFit::F, 500.5).unwrap_err();
+    assert!(past.contains("up to 500 mm"), "{past}");
+}

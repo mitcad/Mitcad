@@ -3,6 +3,7 @@
 #include "NavigationPreferences.hpp"
 #include "GridSpacing.hpp"
 #include "DefaultView.hpp"
+#include "FaceProjection.hpp"
 #include "../platform/SpaceMouseDevice.hpp"
 
 #include <algorithm>
@@ -241,7 +242,8 @@ struct SchemeEntry {
 };
 
 // In the order of NavigationScheme, which is also the order of the index
-// that older settings kept under "view/navigation".
+// that older settings kept under "view/navigation"; the presets appended
+// later (mitcad#2784) come before Custom, which the list shows last.
 const SchemeEntry kSchemes[] = {
     {NavigationScheme::MiddlePan, "middle-pan", QT_TRANSLATE_NOOP("View", "Middle pans, Shift + middle orbits")},
     {NavigationScheme::AltButtons, "alt-buttons",
@@ -255,6 +257,8 @@ const SchemeEntry kSchemes[] = {
      QT_TRANSLATE_NOOP("View", "Trackpad (two-finger scroll pans, pinch zooms, Alt orbits)")},
     {NavigationScheme::TrackpadShift, "trackpad-shift",
      QT_TRANSLATE_NOOP("View", "Trackpad (two-finger scroll pans, pinch zooms, Shift orbits)")},
+    {NavigationScheme::PointerMove, "pointer-move",
+     QT_TRANSLATE_NOOP("View", "Move without a click: Shift pans, Alt orbits, Ctrl + Shift zooms")},
     {NavigationScheme::Custom, "custom", QT_TRANSLATE_NOOP("View", "Custom")},
 };
 
@@ -410,6 +414,22 @@ QVector<QPair<QString, QString>> mouseRows(const NavigationSettings& settings) {
   }
   const QString wheel = QObject::tr("Mouse wheel");
   switch (scheme) {
+  case NavigationScheme::PointerMove: {
+    // With every pointer button up (mitcad#2784), then the Alt-orbit
+    // Trackpad preset's gestures.
+    const QString alt = altKey();
+    const QString shift = QStringLiteral("Shift");
+    return {{QObject::tr("%1 + pointer move").arg(shift), QObject::tr("Pan")},
+            {QObject::tr("%1 + pointer move").arg(alt), QObject::tr("Orbit")},
+            {QObject::tr("%1 + %2 + pointer move up or down").arg(ctrlKey(), shift), QObject::tr("Zoom")},
+            {QObject::tr("Two-finger scroll"), QObject::tr("Pan")},
+            {QObject::tr("%1 + two-finger scroll").arg(alt), QObject::tr("Orbit")},
+            {QObject::tr("%1 or %2 + two-finger scroll").arg(shift, ctrlKey()), QObject::tr("Zoom")},
+            {QObject::tr("%1 + left drag").arg(alt), QObject::tr("Orbit")},
+            {QObject::tr("%1 + %2 + left drag, middle drag").arg(shift, alt), QObject::tr("Pan")},
+            {QObject::tr("Right drag"), QObject::tr("Orbit")},
+            {wheel, QObject::tr("Zoom")}};
+  }
   case NavigationScheme::Trackpad:
   case NavigationScheme::TrackpadShift: {
     const QString alt = altKey();
@@ -1262,7 +1282,13 @@ void ViewController::setSpaceMouseSettings(const SpaceMouseSettings& settings) {
 void ViewController::showStandardView(const QString& key) {
   for (const StandardView& view : kStandardViews) {
     if (key == QLatin1String(view.key)) {
-      m_viewer.turnTo(view.direction, view.up);
+      // The six face views follow Keep zoom on face views (mitcad#2684);
+      // Isometric fits.
+      if (looksAlongFace(view.direction)) {
+        m_viewer.turnToFace(view.direction, view.up);
+      } else {
+        m_viewer.turnTo(view.direction, view.up);
+      }
       qDebug().noquote() << QStringLiteral("View %1").arg(key);
       return;
     }

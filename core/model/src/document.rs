@@ -557,6 +557,43 @@ pub struct ShapeAdded {
 }
 
 impl DocState {
+    /// Keeps file links pointing at their original targets when Save As
+    /// changes the design's folder. Library links use their own roots.
+    pub(crate) fn link_rebaser(from: &Path, to: &Path) -> impl Fn(&mut Self) {
+        let from = components::normalized(from);
+        let to = components::normalized(to);
+        let root = components::link_root(&to);
+        move |state| {
+            if from == to {
+                return;
+            }
+            let rebase_path = |path: &mut String| {
+                if Path::new(path).is_relative() {
+                    let target = components::normalized(&from.join(path.as_str()));
+                    *path = root
+                        .as_ref()
+                        .filter(|root| target.starts_with(root))
+                        .and_then(|_| components::relative_path(&target, &to))
+                        .unwrap_or_else(|| target.to_string_lossy().into_owned());
+                }
+            };
+            for component in &mut state.assembly.components {
+                if component.library.is_none()
+                    && let Some(link) = component.link.as_mut()
+                {
+                    rebase_path(&mut link.path);
+                }
+            }
+            // A drawing book identifies a linked part's drawings by the
+            // same saved path as the component link.
+            for drawing in &mut state.drawing_book.drawings {
+                if let Some(source) = &mut drawing.source {
+                    rebase_path(source);
+                }
+            }
+        }
+    }
+
     pub fn position(&self, uid: FeatureUid) -> Option<usize> {
         self.feature_index.position(&self.features, uid)
     }
@@ -743,6 +780,20 @@ impl DocState {
         // finished tools until they are edited.
         if let FeatureDef::Mirror(mirror) = &mut resolved {
             mirror.settle_compute();
+        }
+        // A rectangular or circular pattern that names the copies of a grid
+        // by their cells (`cell_names`, mitcad#2694) keeps doing so when an
+        // edit leaves the option out (a panel that does not show it): what
+        // refers to its copies uses those names.
+        match (&mut resolved, old) {
+            (
+                FeatureDef::RectangularPattern(pattern),
+                Some(FeatureDef::RectangularPattern(before)),
+            ) => pattern.cell_names |= before.cell_names,
+            (FeatureDef::CircularPattern(pattern), Some(FeatureDef::CircularPattern(before))) => {
+                pattern.cell_names |= before.cell_names;
+            }
+            _ => {}
         }
         // A Flex item's length is a reference parameter of its own
         // (mitcad#1713).
@@ -2153,6 +2204,24 @@ impl<K: Kernel> Document<K> {
             .unwrap_or_else(|e| e.into_inner()) = Some(directory.to_path_buf());
     }
 
+    /// Applies a successful Save As to the open document and to any
+    /// state that undo, redo or an active command can restore.
+    pub(crate) fn rebase_link_paths(&mut self, rebase: impl Fn(&mut DocState)) {
+        rebase(&mut self.state);
+        for step in self.undo.iter_mut().chain(&mut self.redo) {
+            rebase(&mut step.state);
+        }
+        if let Some(checkpoint) = &mut self.command_checkpoint {
+            rebase(&mut checkpoint.state);
+            for step in checkpoint.undo.iter_mut().chain(&mut checkpoint.redo) {
+                rebase(&mut step.state);
+            }
+        }
+        if let Some(preview) = &mut self.preview {
+            rebase(&mut preview.state);
+        }
+    }
+
     /// What loading the design file changed (renamed parameters, ...).
     pub fn load_warnings(&self) -> &[String] {
         &self.warnings
@@ -2962,7 +3031,15 @@ impl<K: Kernel> Document<K> {
         if let Some(retrimmed) = output.retrimmed.as_ref().filter(|r| r.from == *def) {
             return Some(retrimmed.def.clone());
         }
-        crate::sketch::project::with_moved(def, &output.moved)
+        let moved = crate::sketch::project::with_moved(def, &output.moved);
+        if output.offset_point_aliases.is_empty() || def.offsets.is_empty() {
+            return moved;
+        }
+        let mut current = moved.unwrap_or_else(|| def.clone());
+        for offset in &mut current.offsets {
+            offset.point_aliases = output.offset_point_aliases.clone();
+        }
+        Some(current)
     }
 
     /// The solve of a sketch's last evaluation when it is the solve of its
@@ -3194,6 +3271,7 @@ impl<K: Kernel> Document<K> {
         if next.parameters != self.state.parameters {
             for (old, new) in renamed_parameters(&self.state.parameters, &next.parameters) {
                 next.rename_in_bindings(&old, &new);
+                next.rename_in_tree_options(&old, &new);
                 // So do the formulas of equation curves (mitcad#2237).
                 next.rename_in_equation_curves(&old, &new);
             }
@@ -4089,6 +4167,10 @@ impl<K: Kernel> Document<K> {
         // Edits start from the sketch as it evaluated: linked projections
         // where their sources are now (mitcad#40).
         let moved = self.sketch_output(sketch).map(|o| o.moved.clone());
+        let offset_point_aliases = self
+            .sketch_output(sketch)
+            .map(|o| o.offset_point_aliases.clone())
+            .unwrap_or_default();
         // And its offsets made again for what vanishes at their distances
         // now (mitcad#1234).
         let retrimmed = self.sketch_output(sketch).and_then(|o| o.retrimmed.clone());
@@ -4128,6 +4210,7 @@ impl<K: Kernel> Document<K> {
             let before = crate::sketch::steps::Items::of(&def);
             let (value, def, report) = {
                 let mut editor = SketchEdit::new(def, &mut state.parameters, sketch, &entry.name);
+                editor.set_offset_point_aliases(offset_point_aliases);
                 let value = edit(&mut editor).map_err(invalid)?;
                 let (mut def, mut report) = editor.finish().map_err(invalid)?;
                 // The steps kept to the items there are, and what it made
@@ -4326,7 +4409,7 @@ impl<K: Kernel> Document<K> {
         body: Option<BodyUid>,
         linked: bool,
     ) -> Result<EditReport, ModelError> {
-        self.project_from(sketch, source, body, linked, None, None)
+        self.project_from(sketch, source, body, linked, None, None, false)
     }
 
     /// [`Document::project_into_sketch`] of geometry picked where an
@@ -4334,7 +4417,9 @@ impl<K: Kernel> Document<K> {
     /// sketch's component seen at `context` (mitcad#100): geometry of
     /// another component is moved into the sketch's coordinates by the
     /// placements at the marker, and a linked projection keeps the
-    /// [`crate::links::OccurrenceLink`] to follow it.
+    /// [`crate::links::OccurrenceLink`] to follow it. With `construction`
+    /// (mitcad#2786) the new curves are construction geometry.
+    #[allow(clippy::too_many_arguments)]
     pub fn project_from(
         &mut self,
         sketch: FeatureUid,
@@ -4343,6 +4428,7 @@ impl<K: Kernel> Document<K> {
         linked: bool,
         occurrence: Option<&[OccurrenceUid]>,
         context: Option<&[OccurrenceUid]>,
+        construction: bool,
     ) -> Result<EditReport, ModelError> {
         self.project_or_section(
             sketch,
@@ -4353,6 +4439,7 @@ impl<K: Kernel> Document<K> {
             context,
             false,
             false,
+            construction,
         )
     }
 
@@ -4363,7 +4450,9 @@ impl<K: Kernel> Document<K> {
     /// Intersect (mitcad#736) also takes an edge, whose crossing points
     /// with the plane come in as points, and a whole body (`source` None,
     /// `body` given): the section of each face the plane cuts is a
-    /// projection of its own, all in one edit.
+    /// projection of its own, all in one edit. With `construction`
+    /// (mitcad#2786) the new curves are construction geometry.
+    #[allow(clippy::too_many_arguments)]
     pub fn section_from(
         &mut self,
         sketch: FeatureUid,
@@ -4372,9 +4461,18 @@ impl<K: Kernel> Document<K> {
         linked: bool,
         occurrence: Option<&[OccurrenceUid]>,
         context: Option<&[OccurrenceUid]>,
+        construction: bool,
     ) -> Result<EditReport, ModelError> {
         self.project_or_section(
-            sketch, source, body, linked, occurrence, context, true, false,
+            sketch,
+            source,
+            body,
+            linked,
+            occurrence,
+            context,
+            true,
+            false,
+            construction,
         )
     }
 
@@ -4395,7 +4493,8 @@ impl<K: Kernel> Document<K> {
     /// `section` (mitcad#998), each entity gives the points where the
     /// sketch's plane crosses it instead
     /// ([`crate::sketch::project::plane_crossings`]); one the plane does not
-    /// cross is refused.
+    /// cross is refused. With `construction` (mitcad#2786) the new curves
+    /// are construction geometry.
     #[allow(clippy::too_many_arguments)]
     pub fn project_sketch_geometry(
         &mut self,
@@ -4406,6 +4505,7 @@ impl<K: Kernel> Document<K> {
         occurrence: Option<&[OccurrenceUid]>,
         context: Option<&[OccurrenceUid]>,
         section: bool,
+        construction: bool,
     ) -> Result<EditReport, ModelError> {
         use crate::sketch::project::SourceCurves;
         use crate::sketch::{ProjectionSource, SketchEntityRef};
@@ -4576,6 +4676,7 @@ impl<K: Kernel> Document<K> {
                 } else {
                     "Project to {sketch}"
                 },
+                construction,
             },
         )
     }
@@ -4604,6 +4705,7 @@ impl<K: Kernel> Document<K> {
             context,
             false,
             true,
+            false,
         )
     }
 
@@ -4618,6 +4720,7 @@ impl<K: Kernel> Document<K> {
         context: Option<&[OccurrenceUid]>,
         section: bool,
         automatic: bool,
+        construction: bool,
     ) -> Result<EditReport, ModelError> {
         use crate::sketch::project::SourceCurves;
         use crate::topo::TopoName;
@@ -4774,6 +4877,7 @@ impl<K: Kernel> Document<K> {
                 section,
                 automatic,
                 label,
+                construction,
             },
         )
     }
@@ -4877,6 +4981,7 @@ impl<K: Kernel> Document<K> {
             section,
             automatic,
             label,
+            construction,
         } = what;
         // Joined only to the projections of the same sketch's geometry, or
         // of model geometry (mitcad#904).
@@ -4909,10 +5014,18 @@ impl<K: Kernel> Document<K> {
                     source_sketch,
                 );
                 let mut next = project::FRESH;
-                let fresh = project::entities(projected, &mut || {
+                let mut fresh = project::entities(projected, &mut || {
                     next += 1;
                     EntityUid(next)
                 });
+                // Construction curves (mitcad#2786) before they are joined:
+                // they join only construction curves already there, and a
+                // curve already there keeps its flag. Points stay points.
+                if construction {
+                    for e in fresh.iter_mut().filter(|e| !e.is_point()) {
+                        e.construction = true;
+                    }
+                }
                 let joined = project::join_existing(&edit.def, &joinable, fresh, linked);
                 let mut entities = joined.entities;
                 let ids = edit.ids(entities.len());
@@ -5825,6 +5938,9 @@ struct Projecting<'a> {
     section: bool,
     automatic: bool,
     label: &'a str,
+    /// The new curves are construction geometry (Project with
+    /// Construction on, mitcad#2786): guides that bound no profile.
+    construction: bool,
 }
 
 /// Where a projection goes and where its source is

@@ -28,8 +28,13 @@ namespace mitcad::cmd {
 
 using Choices = QVector<QPair<QString, QString>>;
 
-// The label of a choice's value.
+// The label of a choice's value as the definition gives it (in English for
+// a fixed choice, as logs say it); the value itself when the choices have
+// none.
 QString label(const Choices& choices, const QString& value);
+// The same as the panel shows it, for a text the user reads (translated in
+// the context Choice, mitcad#2737: framework/Language.hpp, choiceText).
+QString shownLabel(const Choices& choices, const QString& value);
 QString number(double value);
 QString degrees(double radians);
 

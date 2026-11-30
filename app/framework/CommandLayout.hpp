@@ -223,6 +223,19 @@ public:
   // to the right; empty when there is no neighbour that way.
   static QStringList movedGroup(const QStringList& order, const QStringList& shown, const QString& group, int step);
 
+  // A layer saved before a version moved a group to another tab
+  // (mitcad#2690: SOLID's ASSEMBLE is ASSEMBLY's), upgraded: the changes of
+  // the group's place under `from` ("SOLID/ASSEMBLE" and its submenus) go
+  // to its place under `to` ("ASSEMBLY/ASSEMBLE"), and when the user moved
+  // `from`'s groups past it, their order is kept without it (the earlier
+  // version's order, the group after `oldAfter`, with the user's moves
+  // applied, recorded again as the fewest moves). Done only while
+  // `defaults` has the group under `to` and not under `from`; the other
+  // changes, pins (ToolbarPins moves them to their commands' tabs) and
+  // hidden tabs stay as they are. True when the layer changed.
+  bool moveGroupToTab(const CommandLayout& defaults, const QString& from, const QString& to, const QString& group,
+                      const QString& oldAfter);
+
   // `base` with the changes applied, in order; a change of a place the
   // layout does not have is skipped with a log line.
   CommandLayout applied(const CommandLayout& base) const;

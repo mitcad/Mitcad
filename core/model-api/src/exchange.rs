@@ -154,6 +154,9 @@ pub(super) struct ExportCommand {
     effort: Option<f64>,
     #[serde(default)]
     velocity: Option<f64>,
+    /// URDF: return existing package outputs before writing.
+    #[serde(default)]
+    check_existing: bool,
 }
 
 /// `export`'s `animation` (mitcad#1597; commands.md, *Animated USDZ*).
@@ -760,6 +763,11 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
         if format == ExportFormat::Urdf {
             return self.export_urdf_command(command);
         }
+        if command.check_existing {
+            return Err(ApiError(
+                "check_existing is for URDF export (format urdf)".to_owned(),
+            ));
+        }
         if command.package.is_some() || command.effort.is_some() || command.velocity.is_some() {
             return Err(ApiError(
                 "package, effort and velocity are for URDF export (format urdf)".to_owned(),
@@ -1132,8 +1140,21 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             velocity: command.velocity,
             colors,
         };
-        let exported = self.export_urdf(&command.path, &options)?;
         let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        let exported = if command.check_existing {
+            let plan = self.prepare_urdf(&command.path, &options)?;
+            let existing = plan.existing_files()?;
+            if !existing.is_empty() {
+                return Ok(json!({
+                    "path": command.path,
+                    "format": "urdf",
+                    "existing_files": existing.into_iter().map(text).collect::<Vec<_>>(),
+                }));
+            }
+            plan.write()?
+        } else {
+            self.export_urdf(&command.path, &options)?
+        };
         Ok(json!({
             "path": command.path,
             "format": "urdf",

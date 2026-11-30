@@ -129,7 +129,10 @@ pub struct BeadChain {
 /// A bead as the sheet keeps it ([`super::SheetOverlayKind::Bead`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SheetBead {
-    /// The flat panel it is pressed into.
+    /// The flat panel it is pressed into. Its center lines are in this
+    /// panel's chart; one that reaches a bend of the panel runs across it
+    /// (mitcad#2748): beyond the panel the chart goes on through the bend
+    /// and the faces beyond as the sheet lies unfolded.
     pub panel: PanelId,
     /// The panel's surface its center lines lie on (its face).
     pub side: SheetReferenceSide,

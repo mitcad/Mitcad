@@ -24,7 +24,8 @@
 // memory). macOS does not enforce it. A child over it fails to allocate
 // (its file fails), or hangs in a thread that did: --file-timeout S
 // (MITCAD_CORPUS_TIMEOUT, default 3600; 0: none) ends a child that runs
-// longer.
+// longer, times the time scale of a slower machine (MITCAD_TEST_TIME_SCALE,
+// mitcad#2683).
 #pragma once
 
 #include <cstddef>

@@ -98,6 +98,11 @@ int iamImportTests() {
   const QJsonObject failed{{QStringLiteral("outcome"), QStringLiteral("bodies")},
                            {QStringLiteral("reason"), QStringLiteral("the replay failed: no profile")}};
   CHECK(iamPartOutcome(failed) == QStringLiteral("stored bodies: the replay failed: no profile"));
+  const QJsonObject copied{{QStringLiteral("outcome"), QStringLiteral("bodies")},
+                           {QStringLiteral("copied_after_replay"), true},
+                           {QStringLiteral("reason"), QStringLiteral("the placements mirror or scale the part")}};
+  CHECK(iamPartOutcome(copied) ==
+        QStringLiteral("transformed body copies: the placements mirror or scale the part"));
   // An older report, or a file that was not imported: nothing to say.
   CHECK(iamPartOutcome(QJsonObject{{QStringLiteral("bodies"), 2}}).isEmpty());
   CHECK(iamPartOutcome(QJsonObject()).isEmpty());

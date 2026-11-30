@@ -181,6 +181,11 @@ QColor colorOf(const QJsonValue& value);
 // then the built-in woods and panels (mitcad#1706), their names as the
 // interface language shows them.
 const QVector<QPair<QString, QString>>& physicalMaterials();
+// The same materials with their names in English, as the model stores them
+// (core/model-base/src/analysis.rs, MATERIALS, and the woods): the labels of
+// a command's material choices, which the panel translates in the context
+// Choice like every fixed choice (mitcad#2737; each name is marked there).
+QVector<QPair<QString, QString>> physicalMaterialSources();
 // Whether a built-in material is one of the woods and panels
 // (mitcad#1706), which are not printed.
 bool isBuiltInWood(const QString& id);

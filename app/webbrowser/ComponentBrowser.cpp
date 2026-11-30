@@ -655,7 +655,7 @@ void ComponentBrowser::importZip(const QString& path, const QString& folder, boo
   for (const QJsonValue& value : entries) {
     const QJsonObject entry = value.toObject();
     const ZipFile zipped{entry.value(QStringLiteral("name")).toString(),
-                         static_cast<qint64>(entry.value(QStringLiteral("size")).toDouble())};
+                         entry.value(QStringLiteral("size")).toInteger()};
     const WebFileKind kind = checkWebFileName(zipped.name).kind;
     if (kind == WebFileKind::Component || kind == WebFileKind::Document) {
       supported.append(zipped);
@@ -672,25 +672,9 @@ void ComponentBrowser::importZip(const QString& path, const QString& folder, boo
     showNote(tr("%1 holds no file MitCad imports.").arg(zipName), true);
     return;
   }
-  // Unpacked next to the zip, in its download's folder.
-  const QString unpacked = QDir(folder).filePath(QStringLiteral("unpacked"));
-  QList<ZipFile> files;
-  for (const ZipFile& zipped : std::as_const(supported)) {
-    QString unpackError;
-    if (m_host->zipExtract(path, zipped.name, QDir(unpacked).filePath(zipped.name), &unpackError)) {
-      files.append(zipped);
-    } else {
-      qInfo().noquote() << QStringLiteral("Component browser could not unpack %1 from %2: %3")
-                               .arg(zipped.name, zipName, unpackError);
-    }
-  }
-  if (files.isEmpty()) {
-    showNote(tr("Could not unpack the files of %1.").arg(zipName), true);
-    return;
-  }
   QStringList chosen;
-  if (files.size() == 1) {
-    chosen << files.first().name;
+  if (supported.size() == 1) {
+    chosen << supported.first().name;
   } else {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Files in %1").arg(zipName));
@@ -703,7 +687,7 @@ void ComponentBrowser::importZip(const QString& path, const QString& folder, boo
     list->setHeaderLabels({tr("File"), tr("Size")});
     list->setRootIsDecorated(false);
     panel::setCompactIndentation(list, panel::Indent::Flat);
-    for (const ZipFile& zipped : std::as_const(files)) {
+    for (const ZipFile& zipped : std::as_const(supported)) {
       auto* item = new QTreeWidgetItem(list, {zipped.name, QLocale().formattedDataSize(zipped.size)});
       item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
       item->setCheckState(0, Qt::Unchecked);
@@ -739,6 +723,14 @@ void ComponentBrowser::importZip(const QString& path, const QString& folder, boo
         chosen << list->topLevelItem(row)->text(0);
       }
     }
+  }
+  // No members are unpacked when the user cancels the file picker.
+  const QString unpacked = QDir(folder).filePath(QStringLiteral("unpacked"));
+  QString unpackError;
+  if (!m_host->zipExtract(path, chosen, unpacked, &unpackError)) {
+    qInfo().noquote() << QStringLiteral("Component browser could not unpack %1: %2").arg(zipName, unpackError);
+    showNote(tr("Could not read %1: %2").arg(zipName, unpackError), true);
+    return;
   }
   for (const QString& name : std::as_const(chosen)) {
     bool kept = false;

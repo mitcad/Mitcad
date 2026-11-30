@@ -28,8 +28,8 @@ expect-native-style parameter.d3.0 regular,editable,single-line,normal
 expect-native-style parameter.d3.1 readonly
 expect-native-style parameter.d3.2 editable,normal,single-line
 expect-native-style parameter.d3.3 readonly,regular
-expect-native-text parameter.d3.2 '^20 mm$'
-expect-native-text parameter.d3.3 '^20 mm$'
+expect-native-text parameter.d3.2 '^20$'
+expect-native-text parameter.d3.3 '^20$'
 screenshot-dialog '${MITCAD_TEST_WORK}/parameters-normal-${MITCAD_TABLES_SCHEME}.png'
 
 # Return in the cell editor commits the invalid unit: the model refuses it
@@ -46,7 +46,7 @@ focus-dialog '^Parameters$' 2
 expect-native-visible parametersTable true
 expect-native-style parameter.d3.2 not-editing
 expect-native-text parameter.d3.2 '^30 deg$'
-expect-native-text parameter.d3.3 '^20 mm$'
+expect-native-text parameter.d3.3 '^20$'
 expect-model-bodies 1 48000
 expect-native-text parametersMessage '^(d3: )?.*expected length'
 expect-native-style parametersMessage error
@@ -66,7 +66,7 @@ wait-idle
 focus-dialog '^Parameters$' 2
 expect-native-visible parametersTable true
 expect-native-text parameter.d3.2 '^45 deg$'
-expect-native-text parameter.d3.3 '^20 mm$'
+expect-native-text parameter.d3.3 '^20$'
 expect-model-bodies 1 48000
 expect-native-text parametersMessage '^(d3: )?.*expected length'
 expect-native-style parametersMessage error
@@ -102,8 +102,8 @@ expect-log '^Parameter d3 expression: 25 mm = '
 wait-idle
 focus-dialog '^Parameters$' 2
 expect-native-visible parametersTable true
-expect-native-text parameter.d3.2 '^25 mm$'
-expect-native-text parameter.d3.3 '^25 mm$'
+expect-native-text parameter.d3.2 '^25$'
+expect-native-text parameter.d3.3 '^25$'
 expect-model-bodies 1 60000
 expect-native-text parametersMessage '^$'
 native-select parameter.d1.0

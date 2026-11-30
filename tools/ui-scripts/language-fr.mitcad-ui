@@ -2,18 +2,24 @@
 # The French interface (mitcad#2651), MitCad started with --language fr:
 #   1. the tabs in French, and no group caption cut;
 #   2. the command search finds a command by its English name
-#      (Preferences, Préférences in French);
+#      (Preferences, Préférences in French), and Preferences' language
+#      choice and its note shown whole;
 #   3. a model message (mitcad#1284), the model's refusal of a feature that
-#      does not exist, shown in French (model_fr.ts) in plain words.
+#      does not exist, shown in French (model_fr.ts) in plain words;
+#   4. the layout (mitcad#2779, as Spanish's in mitcad#2747): the Box panel,
+#      an Extrude choice and the Appearances dialog fit with their French
+#      texts.
+# Layouts: Docked and Floating (tools/ui-language-test.sh runs it in both;
+# French runs about a fifth longer than English).
 # Run by tools/ui-language-test.sh (Linux) and
 # tools/ui-windows-language-test.ps1 (Windows).
 expect-ever '^Language: fr [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Accueil Solide Surface 'Pièces en feuille' Construction 'Impression 3D' Laser CNC Gérer
+expect-ribbon-labels Accueil Solide Surface 'Pièces en feuille' Assemblage Construction 'Impression 3D' Laser CNC Gérer
 
-# 2. The English name in the command search.
+# 2. The English name in the command search; Preferences opens in French.
 command tools.search
 focus-widget commandSearchInput
 type preferences
@@ -22,6 +28,10 @@ mark
 key Return
 expect-log '^Command search chose tools.preferences$'
 focus-dialog '^Préférences$'
+qt-choice preferencesLanguage 'Français'
+expect-widget-property preferencesLanguage currentText 'Français'
+expect-widget-whole preferencesLanguage
+expect-widget-whole preferencesLanguageNote
 key Escape
 expect-dialog-gone '^Préférences$'
 focus-main
@@ -32,3 +42,30 @@ focus-main
 wait-idle
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error une fonction n.existe pas$' 10
+
+# 4. The translated captions and controls fit their layouts.
+command solid.box
+wait-idle
+expect-interface-size any
+key Escape
+focus-main
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+command solid.extrude
+expect-widget-property input_start currentText 'Plan du profil'
+qt-choice input_start 'Décalage'
+expect-widget-property input_start currentText 'Décalage'
+expect-widget-whole input_start
+key Escape
+focus-main
+
+command solid.appearances
+focus-dialog '^Apparences$'
+expect-dialog-fits
+dialog-resize 700 420
+expect-dialog-fits 700 420
+expect-widget-whole appearanceClose
+button '^Fermer$'
+expect-dialog-gone '^Apparences$'

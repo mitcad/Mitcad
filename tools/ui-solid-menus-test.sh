@@ -11,9 +11,10 @@
 # check-all sources: app/resources/layout/default.json app/framework/CommandLayout.cpp app/commands/InspectCommands.cpp
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975),
 # through the real UI, in the Docked and the Floating layout: SOLID's
-# MODIFY, ASSEMBLE, CONSTRUCT, INSPECT and INSERT, SURFACE's CREATE,
-# MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY and RULES and
-# MANAGE's MATERIALS, RULES and DESIGN as they open, every entry in its
+# MODIFY, CONSTRUCT, INSPECT and INSERT, SURFACE's CREATE, MODIFY and
+# CONSTRUCT, SHEET PARTS's CREATE, MODIFY and RULES, ASSEMBLY's ASSEMBLE
+# (mitcad#2690: no longer on SOLID) and MANAGE's MATERIALS, LIBRARIES,
+# RULES and DESIGN as they open, every entry in its
 # place and a separator between two sections (app/COMMANDS.md,
 # "Sections"), so that a command registered out of its section's place
 # fails here; and each group's own buttons in the menu's order, as the
@@ -65,6 +66,7 @@ RULES="Sheet Rules | Edit Sheet Rules"
 MANAGE_RULES="$RULES | - | Plastic Rules"
 DESIGN="Recompute All | Units… | - | Design Properties…"
 MATERIALS="Edit Materials… | Edit Appearances…"
+LIBRARIES="Components in This Design… | Publish to Library…"
 
 # last_line "prefix": the last log line containing the prefix, without the
 # prefix and what is before it.
@@ -111,7 +113,6 @@ check_layout() {
   local layout=$1
   echo "=== $layout"
   check_buttons "$layout" SOLID/MODIFY "solid.press_pull, solid.fillet, solid.chamfer, solid.shell"
-  check_buttons "$layout" SOLID/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one"
   check_buttons "$layout" SOLID/CONSTRUCT "construct.offset_plane, construct.plane_angle, construct.midplane"
   check_buttons "$layout" SOLID/INSPECT "inspect.measure, inspect.section"
   check_buttons "$layout" SOLID/INSERT "insert.component, insert.mesh, insert.dxf"
@@ -121,13 +122,15 @@ check_layout() {
   check_buttons "$layout" "SHEET PARTS/CREATE" "sketch.create, sheet.face, sheet.flange, sheet.bend"
   check_buttons "$layout" "SHEET PARTS/MODIFY" "sheet.unfold, sheet.flat_pattern"
   check_buttons "$layout" "SHEET PARTS/RULES" "sheet.rules"
+  check_buttons "$layout" ASSEMBLY/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one"
+  grep -qF "Ribbon group SOLID/ASSEMBLE buttons: " "$UI_LOG" && ui_fail "$layout: an Assemble group on the Solid tab"
   check_buttons "$layout" MANAGE/PARAMETERS "solid.parameters, manage.favorite_parameters"
   check_buttons "$layout" MANAGE/CONFIGURATIONS "solid.configurations"
   check_buttons "$layout" MANAGE/MATERIALS "solid.materials, solid.appearances"
+  check_buttons "$layout" MANAGE/LIBRARIES "tools.library_parts, tools.publish_library"
   check_buttons "$layout" MANAGE/RULES "sheet.rules, manage.plastic_rules"
   check_buttons "$layout" MANAGE/DESIGN "manage.recompute_all, manage.units, file.design_properties"
   check_menu "$layout" SOLID/MODIFY "$MODIFY"
-  check_menu "$layout" SOLID/ASSEMBLE "$ASSEMBLE"
   check_menu "$layout" SOLID/CONSTRUCT "$CONSTRUCT"
   check_menu "$layout" SOLID/INSPECT "$INSPECT"
   check_menu "$layout" SOLID/INSERT "$INSERT"
@@ -137,7 +140,9 @@ check_layout() {
   check_menu "$layout" "SHEET PARTS/CREATE" "$SHEET_CREATE"
   check_menu "$layout" "SHEET PARTS/MODIFY" "$SHEET_MODIFY"
   check_menu "$layout" "SHEET PARTS/RULES" "$RULES"
+  check_menu "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLE"
   check_menu "$layout" MANAGE/MATERIALS "$MATERIALS"
+  check_menu "$layout" MANAGE/LIBRARIES "$LIBRARIES"
   check_menu "$layout" MANAGE/RULES "$MANAGE_RULES"
   check_menu "$layout" MANAGE/DESIGN "$DESIGN"
 }

@@ -617,7 +617,7 @@ fn asset_def(a: &protein::Asset) -> AssetDef {
 /// A stored face as a feature's face input (cm): a plane's or cylinder's
 /// geometry, or another surface's kind, and a point inside the face with
 /// the normal there (as the `.f3d` decoder's `inputs::fill_face`).
-fn face_fingerprint(state: &NamedState, i: usize) -> Result<Fingerprint, String> {
+pub(crate) fn face_fingerprint(state: &NamedState, i: usize) -> Result<Fingerprint, String> {
     let cm = |p: [f64; 3]| p.map(|x| x / 10.0);
     let mut fp = Fingerprint {
         object_type: Some("BRepFace".to_owned()),

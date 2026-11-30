@@ -1626,14 +1626,7 @@ fn bodies<K: Kernel>(
             .ok_or("the bearing's axis has no direction")?;
         elements.push(
             ctx.kernel
-                .transform_shape(
-                    &first,
-                    &turn,
-                    Some(Instance {
-                        feature: ctx.uid,
-                        index: k as u32,
-                    }),
-                )
+                .transform_shape(&first, &turn, Some(Instance::new(ctx.uid, k as u32)))
                 .map_err(|e| e.to_string())?,
         );
     }
@@ -1675,14 +1668,7 @@ fn bodies<K: Kernel>(
                     .ok_or("the bearing's axis has no direction")?;
                 pockets.push(
                     ctx.kernel
-                        .transform_shape(
-                            &pocket,
-                            &turn,
-                            Some(Instance {
-                                feature: ctx.uid,
-                                index: k as u32,
-                            }),
-                        )
+                        .transform_shape(&pocket, &turn, Some(Instance::new(ctx.uid, k as u32)))
                         .map_err(|e| e.to_string())?,
                 );
             }

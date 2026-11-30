@@ -373,6 +373,13 @@ impl Rewrite<'_> {
                     changed |= self.link(link)?;
                 }
             }
+            // A Shaft Spline mating another component's spline
+            // (mitcad#2708).
+            FeatureDef::ShaftSpline(s) => {
+                if let Some(link) = s.mate_link.as_mut() {
+                    changed |= self.link(link)?;
+                }
+            }
             FeatureDef::SplitBody(s) => {
                 for link in s.tool_links.values_mut() {
                     changed |= self.link(link)?;

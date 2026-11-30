@@ -45,15 +45,15 @@ run() {
   grep -E '^Language: |^Preferences: language ' "$UI_LOG" | sed 's/^/     /'
 }
 
-# Each language's walk is a UI test of its own (ui-language-walk-<code>,
-# tools/ui-language-walk-lib.sh): a language of the list without one would
-# never be walked on Linux.
+# Each language's start test is a UI test of its own
+# (ui-language-start-<code>, tools/ui-language-start-lib.sh, mitcad#2793): a
+# language of the list without one would never be started on Linux.
 while read -r code _; do
   case $code in '' | '#'* | en) continue ;; esac
-  [ -f "$here/ui-language-walk-$code-test.sh" ] ||
-    ui_fail "$code: no tools/ui-language-walk-$code-test.sh (a copy of ui-language-walk-de-test.sh with the code)"
+  [ -f "$here/ui-language-start-$code-test.sh" ] ||
+    ui_fail "$code: no tools/ui-language-start-$code-test.sh (a copy of ui-language-start-de-test.sh with the code)"
 done < "$here/../app/translations/languages.txt"
-echo "ok   every language of languages.txt has its walk"
+echo "ok   every language of languages.txt has its start test"
 
 ui_start_display
 
@@ -76,6 +76,19 @@ while read -r code _; do
   case $code in '' | '#'* | en | fi) continue ;; esac
   run "$code" "language-$code" "--language=$code"
   echo "ok   $code: translated tabs, command search and model message"
+done < "$here/../app/translations/languages.txt"
+
+# A language whose script checks the layout (a "# Layouts: Docked and
+# Floating" line, mitcad#2779) runs once more in the Floating layout, with
+# the toolbar's labels under the icons (Floating's default, mitcad#1990):
+# the runs above are Docked with icons only (ui_start_app), where longer
+# captions and labels have more room.
+while read -r code _; do
+  case $code in '' | '#'*) continue ;; esac
+  grep -q '^# Layouts: Docked and Floating' "$here/ui-scripts/language-$code.mitcad-ui" 2> /dev/null || continue
+  printf '[appearance]\nribbonLabels=labels\n' > "$CONF"
+  run "$code floating" "language-$code" "--language=$code" --chrome=floating
+  echo "ok   $code floating: the same checks in the Floating layout, labels under the icons"
 done < "$here/../app/translations/languages.txt"
 
 translations=$(dirname "$UI_APP")/translations

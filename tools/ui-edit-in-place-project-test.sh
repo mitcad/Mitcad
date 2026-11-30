@@ -136,6 +136,9 @@ git -C "$ada" config user.email ada@example.invalid
 git -C "$sam" config user.name "Sam Other"
 git -C "$sam" config user.email sam@example.invalid
 part_versions() { git -C "$ada" log --format=%H -- part.mitcad | wc -l; }
+holder_versions() { git -C "$ada" log --format=%H -- holder.mitcad; }
+holder_before=$(holder_versions)
+cp "$ada/holder.mitcad" "$work/holder-original.mitcad"
 [ "$(part_versions)" = 1 ] || ui_fail "part.mitcad has $(part_versions) versions at the start"
 # A newer version of the part on the remote, which neither clone has: Ada's
 # Edit in Place brings it in when it takes the part's lock (mitcad#2397).
@@ -189,7 +192,12 @@ wait_for "$UI_LOG" '^Edit in Place: saved .*/part[.]mitcad$' 120
 wait_for "$UI_LOG" '^Version recorded: part[.]mitcad ' 10
 # The first version, the remote's newer one, and Ada's on top of it.
 [ "$(part_versions)" = 3 ] || ui_fail "part.mitcad has $(part_versions) versions after Save in place, not 3"
-echo "ok   a version of part.mitcad after the remote's: $(git -C "$ada" log -1 --format=%s -- part.mitcad)"
+[ "$(git -C "$ada" log -1 --format=%s -- part.mitcad)" = "Third box edited in place" ] ||
+  ui_fail "Save with Description did not record the part's description"
+cmp -s "$work/holder-original.mitcad" "$ada/holder.mitcad" ||
+  ui_fail "Save with Description wrote the holder's file"
+[ "$(holder_versions)" = "$holder_before" ] || ui_fail "Save with Description versioned the holder"
+echo "ok   Save with Description versioned the part and preserved the holder"
 # Still in the mode (the driver waits for ada-held): the lock is Ada's.
 holds '^part[.]mitcad ada@example[.]invalid$' 30 ||
   ui_fail "Ada does not hold part.mitcad during Edit in Place: $(lock_holders 2>&1)"

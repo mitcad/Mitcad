@@ -18,5 +18,6 @@ mod equal_spacing;
 mod offset_points;
 mod pattern;
 mod perpendicular_rounds;
+mod radial_rows_2693;
 mod robustness;
 mod sketches;

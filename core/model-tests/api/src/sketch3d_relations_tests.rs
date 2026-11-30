@@ -6,6 +6,7 @@
 //! read again; a driven dimension's reference parameter used by a driving
 //! dimension of the same sketch (solved in stages, following its source),
 //! and one that would move what it uses refused as a circular dependency.
+//! A line along a design axis on a tilted sketch plane (mitcad#2662).
 
 use serde_json::{Value, json};
 
@@ -371,4 +372,137 @@ fn curvature_concentric_and_tangent_magnitude_through_the_api() {
         near(at(&view, &centre(&a)), at(&view, &centre(&b))),
         "{view}"
     );
+}
+
+/// mitcad#2662: on a sketch plane tilted 30° about the design's X, a line
+/// aligned along the design's Z (the palette's Align Design Z: an
+/// `align_along` with the design's Z in the sketch's coordinates) stays
+/// parallel to it when it is solved, when its length changes and when the
+/// design is read again; a line aligned along the sketch's own Y keeps the
+/// sketch's frame.
+#[test]
+fn a_line_along_a_design_axis_on_a_tilted_sketch_plane() {
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
+               "definition": {"type": "angle", "line": "x",
+                              "angle": std::f64::consts::FRAC_PI_6, "plane": "xy"}}}),
+    );
+    command(&mut doc, json!({"cmd": "sketch3d.create", "support": "F1"}));
+    let s = "F2";
+    let view = sketch(&doc, s);
+    let frame = &view["frame"];
+    let (x, y, n) = (
+        xyz(&frame["x_axis"]),
+        xyz(&frame["y_axis"]),
+        xyz(&frame["normal"]),
+    );
+    // The plane is tilted: its normal is not the design's Z.
+    assert!(n[2] < 1.0 - 1e-3, "{view}");
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    // A local direction in the design, and the design's Z in local terms.
+    let design = |d: [f64; 3]| [0, 1, 2].map(|k| d[0] * x[k] + d[1] * y[k] + d[2] * n[k]);
+    let up = [x[2], y[2], n[2]];
+    // None of the sketch's own axes: only a direction keeps it.
+    assert!(up.iter().all(|c| c.abs() < 1.0 - 1e-3), "{up:?}");
+    let length_of = |d: [f64; 3]| dot(d, d).sqrt();
+
+    // A line roughly up, then held along the design's Z in its sense.
+    let line = command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_line", "sketch": s, "start": [0, 0, 0],
+               "end": [1.0 + 10.0 * up[0], 0.5 + 10.0 * up[1], 10.0 * up[2]]}),
+    );
+    let (start, end) = (
+        line["start"].as_str().unwrap().to_owned(),
+        line["end"].as_str().unwrap().to_owned(),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_constraint", "sketch": s,
+               "constraint": {"type": "align_along", "line": made(&line), "direction": up,
+                              "sense": "positive"}}),
+    );
+    // Along the design's Z: no part of it across.
+    let along_z = |view: &Value| {
+        let d = design(sub(at(view, &end), at(view, &start)));
+        let size = length_of(d);
+        assert!(size > TOL, "{view}");
+        assert!(
+            d[0].abs() <= TOL * size && d[1].abs() <= TOL * size && d[2] > 0.0,
+            "{d:?} in {view}"
+        );
+        size
+    };
+    along_z(&sketch(&doc, s));
+
+    // Its length driven, then changed: still along Z.
+    let length = command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_dimension", "sketch": s,
+               "dimension": {"type": "length", "line": made(&line)}, "value": 25}),
+    );
+    assert!((along_z(&sketch(&doc, s)) - 25.0).abs() <= TOL);
+    command(
+        &mut doc,
+        json!({"cmd": "sketch3d.set_dimension", "sketch": s,
+               "dimension": made(&length), "value": 40}),
+    );
+    assert!((along_z(&sketch(&doc, s)) - 40.0).abs() <= TOL);
+
+    // A second line along the sketch's own Y: the tilted frame's, not the
+    // design's.
+    let other = command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_line", "sketch": s, "start": [20, 0, 0],
+               "end": [21, 9, 2]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "sketch3d.add_constraint", "sketch": s,
+               "constraint": {"type": "align", "line": made(&other), "axis": "y",
+                              "sense": "positive"}}),
+    );
+    let (a, b) = (
+        other["start"].as_str().unwrap().to_owned(),
+        other["end"].as_str().unwrap().to_owned(),
+    );
+    let along_y = |view: &Value| {
+        let local = sub(at(view, &b), at(view, &a));
+        let size = length_of(local);
+        assert!(
+            size > TOL && local[0].abs() <= TOL * size && local[2].abs() <= TOL * size,
+            "{local:?} in {view}"
+        );
+        assert!(local[1] > 0.0, "{local:?}");
+    };
+    along_y(&sketch(&doc, s));
+
+    // Saved and read again: the same relations, the same directions.
+    let view = sketch(&doc, s);
+    let file = doc.to_json();
+    let mut back = Document::from_json(&file, MockKernel::default()).unwrap();
+    back.recompute();
+    let read = sketch(&back, s);
+    assert!(read["failure"].is_null(), "{read}");
+    let types = |view: &Value| -> Vec<Value> {
+        view["constraints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| k["type"].clone())
+            .collect()
+    };
+    assert_eq!(types(&read), types(&view));
+    assert!((along_z(&read) - 40.0).abs() <= TOL);
+    along_y(&read);
+    let kept = read["constraints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["type"] == "align_along")
+        .unwrap_or_else(|| panic!("{read}"));
+    assert!(near(xyz(&kept["direction"]), up), "{kept}");
 }

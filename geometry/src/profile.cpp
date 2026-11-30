@@ -11,6 +11,7 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepLib.hxx>
 #include <BRepTools_ReShape.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <ElCLib.hxx>
@@ -373,6 +374,20 @@ void widen_touching_vertices(const std::vector<TopoDS_Wire>& wires) {
   }
 }
 
+// Stores the curves of the face's edges on its plane before the face is
+// checked (mitcad#2719). Without them OCCT projects an edge's 3D curve
+// onto the plane each time it asks for its 2D curve, and the checker's
+// test that the holes do not cross the outer boundary (or each other)
+// asks once per pair of edges: a profile of a few hundred edges with holes
+// took most of a second each time it was built. The curves are the
+// projections OCCT would make, so the check and the shapes made from the
+// face are the same; Shape stores them too (store_curves_on_planes).
+void store_curves_on_plane(const TopoDS_Face& face) {
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+    BRepLib::BuildPCurveForEdgeOnPlane(TopoDS::Edge(edges.Current()), face);
+  }
+}
+
 // The region's face from its segments as they are.
 ProfileFace exact_profile(const Frame& frame, const Region& region) {
   const gp_Pln plane = plane_of(frame);
@@ -418,6 +433,7 @@ ProfileFace exact_profile(const Frame& frame, const Region& region) {
   ProfileFace profile;
   profile.face = maker.Face();
   profile.pinched = pinched;
+  store_curves_on_plane(profile.face);
   detail::require_valid(profile.face, "the profile");
   ShapeMap edges;
   for (TopExp_Explorer it(profile.face, TopAbs_EDGE); it.More(); it.Next()) {
@@ -487,6 +503,7 @@ ProfileFace healed_profile(const Frame& frame, const Region& region, double max_
   fix.Perform();
   ProfileFace profile;
   profile.face = fix.Face();
+  store_curves_on_plane(profile.face);
   detail::require_valid(profile.face, "the profile");
   std::vector<TopoDS_Edge> edges;
   for (TopExp_Explorer it(profile.face, TopAbs_EDGE); it.More(); it.Next()) {

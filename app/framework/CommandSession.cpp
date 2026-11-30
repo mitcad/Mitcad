@@ -998,6 +998,15 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
         expression.isEmpty() || expression == text) {
       return;
     }
+    // A grid's cell (InputDef::gridRows) keeps a bare number as typed: its
+    // column's heading and the design's unit say what it is, and the cell
+    // is narrow; the expression has the unit all the same.
+    const QString listId = key.section(QLatin1Char('.'), 0, 0);
+    for (const InputDef& input : m_def.inputs) {
+      if (bare && input.type == InputDef::Type::List && input.gridRows && input.id == listId) {
+        return;
+      }
+    }
     ++m_generation;
     m_state.setText(key, expression);
     evaluate(key);
@@ -2828,6 +2837,11 @@ void CommandSession::runInspection() {
   bool error = false;
   if (!previewReady(message, error)) {
     m_presenter->setResult(QString());
+    // The panel's notice stays first (mitcad#2769: what Measure measures
+    // while a command is set aside under it).
+    if (!m_activationNotice.isEmpty() && !error) {
+      message = message.isEmpty() ? m_activationNotice : m_activationNotice + QLatin1Char('\n') + message;
+    }
     showPanelMessage(message, error ? NoticeLevel::Error : NoticeLevel::Hint);
     m_host.viewer().setPreview(TopoDS_Shape());
     if (m_def.keepsSection) {
@@ -2937,7 +2951,13 @@ void CommandSession::acceptInspection(const Inspection& result) {
   if (m_done || !m_presenter) { return; }
   m_failed = !result.error.isEmpty();
   m_presenter->setInspection(result);
-  showPanelMessage(result.error, m_failed ? NoticeLevel::Error : NoticeLevel::Information);
+  // The panel's notice before the answer (mitcad#2769: Measure over a
+  // command set aside says which geometry it measures).
+  QString message = result.error;
+  if (!m_activationNotice.isEmpty()) {
+    message = message.isEmpty() ? m_activationNotice : m_activationNotice + QLatin1Char('\n') + message;
+  }
+  showPanelMessage(message, m_failed ? NoticeLevel::Error : NoticeLevel::Information);
   const auto style = result.red ? OcctViewer::PreviewStyle::Interference
                    : result.measurementWire ? OcctViewer::PreviewStyle::MeasurementWire
                                             : OcctViewer::PreviewStyle::Add;
@@ -3065,6 +3085,9 @@ void CommandSession::runPreview(bool timed) {
   if (motionDeferred()) {
     return; // the drag's pause or its end asks again (mitcad#838)
   }
+  // A grid's worked-out values read only the panel's values: on every
+  // change, whatever the preview does.
+  refreshGridPlaceholders();
   // An application panel that reads nothing of the model gets its OK also
   // while a job computes it (CommandDef::okWhileBusy, mitcad#1121); OK then
   // waits for the job (commit).
@@ -3161,6 +3184,10 @@ void CommandSession::runPreview(bool timed) {
       // what the Material tool's bodies are made of, before a material is
       // chosen).
       refreshRowNotes();
+    } else if (m_def.accept) {
+      // An application panel's Auto values from the model (mitcad#2792: a
+      // CAM operation's Bottom back to plain Auto).
+      refreshModelAutoValues();
     }
     updateHighlights();
     return;
@@ -3192,9 +3219,12 @@ void CommandSession::runPreview(bool timed) {
     // Material tool's bodies are made of now). Not an application panel's
     // (3D Print): its rows read the design, which its own jobs may be
     // computing (the export asserted "the document was read while a job
-    // computes it").
+    // computes it"); only its Auto values that read the model while it is
+    // idle (InputDef::autoFromModel, mitcad#2792: a CAM operation's Bottom).
     if (m_def.modelCommand) {
       refreshRowNotes();
+    } else {
+      refreshModelAutoValues();
     }
     m_host.showHint(selectionHint(tr("%1: Enter to confirm, Esc to cancel.").arg(m_def.name)));
     updateHighlights();
@@ -3624,9 +3654,47 @@ void CommandSession::previewSectionReady(const std::shared_ptr<PreviewSection>& 
   showPreview(shown.value(), m_shownOperation);
 }
 
-bool CommandSession::refreshRowNotes() {
+void CommandSession::refreshGridPlaceholders() {
+  if (!m_presenter) {
+    return;
+  }
+  for (const InputDef& input : m_def.inputs) {
+    if (input.type != InputDef::Type::List || !input.gridRows) {
+      continue;
+    }
+    // A grid's empty fields (InputDef::gridRows): what each works out for
+    // its row from the panel's own values, alone; the panel keeps a
+    // placeholder it already shows.
+    for (int i = 0; i < m_state.rows(input.id); ++i) {
+      const CommandState row = m_state.row(input.id, i);
+      for (const InputDef& child : input.children) {
+        if (!child.autoText) {
+          continue;
+        }
+        QString worked;
+        try {
+          worked = child.autoText(row, m_host);
+        } catch (const std::exception&) {
+          worked.clear();
+        }
+        m_presenter->setPlaceholder(CommandState::rowKey(input.id, i, child.id), worked);
+      }
+    }
+  }
+}
+
+void CommandSession::refreshModelAutoValues() {
+  if (!m_host.modelBusy()) {
+    refreshRowNotes(true);
+  }
+}
+
+bool CommandSession::refreshRowNotes(bool modelAutoOnly) {
   bool changed = false;
   for (const InputDef& input : m_def.inputs) {
+    if (modelAutoOnly && !input.autoFromModel) {
+      continue;
+    }
     if (input.autoText) {
       // An empty field's placeholder: what the model works out.
       QString worked;
@@ -6560,7 +6628,7 @@ void CommandSession::suspend(const QString& why) {
   }
 }
 
-void CommandSession::resume() {
+void CommandSession::resume(bool viewTaken) {
   if (m_done || !m_suspended) {
     return;
   }
@@ -6571,6 +6639,11 @@ void CommandSession::resume() {
     m_manipulators->setHandlesShown(true);
   }
   refreshInputs();
+  if (viewTaken) {
+    // The pick filter, the ghosts and the hint of the active input, which
+    // the other panel's end reset (mitcad#2769).
+    activate(m_active);
+  }
   updateHighlights();
   schedulePreview(0);
 }

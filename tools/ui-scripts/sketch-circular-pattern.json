@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for the sketch Circular Pattern's Flip, Symmetric and radial rows (mitcad#2693): two free points that frame the view's fit at (-40, -30) and (40, 30), and a circle of radius 2 about (20, 0) to pattern about the origin."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.circle","sketch":"F1","mode":"center","center":[20,0],"radius":2}
+]

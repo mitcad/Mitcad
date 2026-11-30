@@ -12,7 +12,7 @@ expect-ever '^Language: pt_BR [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Início Sólido Superfície 'Peças de chapa' Construção 'Impressão 3D' Laser CNC Gerenciar
+expect-ribbon-labels Início Sólido Superfície 'Peças de chapa' Montagem Construção 'Impressão 3D' Laser CNC Gerenciar
 
 # 2. The English name in the command search; Settings opens in
 #    Brazilian Portuguese.

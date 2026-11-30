@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# Save As to another folder of the same project while the holder is open.
+# The old folder's part has three boxes, the new folder's decoy only one.
+wait-idle
+expect-model-bodies 3 1016
+mark
+command file.save_as
+focus-dialog '^Save As$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/project/new/holder.mitcad'
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/project/new/holder[.]mitcad$'
+expect-model-bodies 3 1016
+
+# The browser must use the rebased path before the holder is reopened
+# or changed again. The matching filename in the new folder is a decoy.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: ${MITCAD_TEST_WORK:re}/project/old/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+expect-model-bodies 3 1016
+quit

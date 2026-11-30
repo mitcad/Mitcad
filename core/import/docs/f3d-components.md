@@ -327,6 +327,15 @@ copies find them as they find those of any other component:
   a component (a plane between the end faces of two copies of one bar),
   the later one gets a copy of its own (`Document::make_unique`), so that
   the body each reference is found on tells the occurrences apart.
+  The joints, as-built joints and other features of the outer components
+  whose occurrence paths lead through an occurrence given a copy then
+  name the copy's occurrences and geometry after it, and the copy's
+  features go before the first of them in the timeline (mitcad#2705).
+  Before, the joints that came in with a filled document kept the
+  original's inner occurrences after the copied level, so their paths went
+  through the copy into the original and they failed on recompute (15
+  joints of a reported package: three into the copies of a bearing
+  assembly, twelve as-built joints of its planetary gear sets).
   Documents that share a GUID are told apart by the decoder the same way
   (`resolve_external`). A reference that no occurrence is at (the
   occurrence is inside a document the design does not name, or the file
@@ -558,7 +567,9 @@ the file's body), so they do not count as placed.
 **Measured, and the levels more than one document deep (mitcad#2528).**
 The check of those fixes placed 2948 of the 3534 solids (1473 before), with
 11 fallbacks in all documents, the same with four threads and with one;
-`cli.f3d_reported_package` holds that state. Against the run before the
+the package's script recorded that state (then as the ctest
+`cli.f3d_reported_package`, a diagnosis run by hand since mitcad#2738).
+Against the run before the
 fixes, the boards' sensor modules and the lift system's own parts came to
 their places, and two groups left them: the board inside the electronics
 stack (its printed circuit component, 224 solids, all 10.8 mm off: 4, 4
@@ -920,7 +931,11 @@ uses them (`linked.rs`):
   made once, and the snap puts the curve on the chosen edge's projection
   first, mitcad#227; a line the edge runs the other way round is turned),
   so following it moves nothing on import. The sketch is tried with the
-  projections first, then, at each level, without them.
+  projections first, then, at each level, without them. A linked line or
+  spline left follows an edge of any kind, or a chain of edges end to end
+  (mitcad#389), with the same preference: where several edges start a
+  piece of it, the edges in the sketch's plane, then of coincident copies
+  in place the copy in the body the sketch lies on (mitcad#2712).
 - **Kept fixed.** A linked curve no edge or several edges project onto
   (a wall's top and bottom edges seen along it), a spline, or one whose
   point the snap could not move (shared with a curve put elsewhere) stays
@@ -1611,7 +1626,9 @@ The items left fall back with these first deviations:
   it;
 - the gear ring's third extrusion: 6.4 % more material removed than the
   file's state (its sketch's 148 projected spline curves stay fixed
-  geometry: no single edge of the replay follows them);
+  geometry: no single edge of the replay follows them; the volume was the
+  sketch's merged regions, fixed in mitcad#2557, the fixed splines the
+  far end's edges, mitcad#2712 below);
 - a rectangular pattern whose second element's chamfer is wider than
   the face it would take away (the kernel);
 - the base's Fillet8: each of its three definitions uses its 20 s share
@@ -1882,3 +1899,80 @@ its volume must be the file's state after it within 1e-5. Chamfer3 at once
 is not changed: whether the touch is within the import's 0.01 mm of the
 file's result needs the case run and the chamfer's result there compared
 with the stored state after it.
+
+## The package's script: a diagnosis, not a test (mitcad#2738)
+
+`tools/cli/f3d-reported-package-test.py` imports the whole package and
+counts over it: the STEP export's solids placed, the fallbacks, the light
+bulbs, the joints, the progress total and, with `--compare-serial`, the
+differences from an import with one thread. A count over a package whose
+import is not finished is a measurement, and the run is long (in a release
+check about 26 minutes and 5 GB with `--compare-serial`), so no ctest runs
+it. It is run by hand or as an approved diagnosis run; it prints each count
+beside the state last recorded in it (`MISPLACED_AT_MOST`,
+`FALLBACKS_AT_MOST`, `TOP_NOT_JOINTS_AT_MOST`, `JOINTS_AT_LEAST`), lists
+what differs from that state as findings and fails on none of them (its
+exit status is 1 only when the package's or the STEP file's import fails,
+when nothing can be counted). The counts go into the package's journal
+kept with the test files.
+
+Each fix the package's counts followed has a narrow test of its own, on
+one synthetic case and with an exact expectation:
+
+| Fix | Narrow test |
+|---|---|
+| copies show and hide their sketches as their documents do (mitcad#2449) | `core.model.assembly`'s `copy_light_bulbs_tests.rs` (`a_filled_copy_shows_and_hides_the_sketches_as_the_source_does`, `a_component_copied_into_the_design_keeps_its_hidden_sketches`); `mitcad-import`'s `the_copies_of_a_document_show_its_sketches_as_its_import_does` |
+| the light bulbs of sketch classes 15 to 17 and of loose sketches (mitcad#2449, mitcad#2493) | `mitcad-f3d-decode`'s `reads_the_light_bulb_of_older_sketch_classes`, `reads_the_light_bulb_of_a_loose_sketch` |
+| a grounded occurrence placed along the paths inside it (mitcad#2449) | `mitcad-import`'s `a_grounded_occurrence_placed_along_paths_inside_it_takes_their_placement` |
+| the documents imported side by side, the same design as one after another (mitcad#2449) | `mitcad-ffi-bridges`' reference cache tests (`a_document_is_imported_once`, `a_document_another_thread_imports_is_waited_for`, `documents_that_refer_to_each_other_do_not_wait_for_ever`); `cli.import_f3d_references_threads` (the synthetic package with four threads and with one: `mitcad-cli diff` finds no difference, the part imported once) |
+| the older layout of references into other documents (mitcad#2492) | `mitcad-f3d-design`'s `older_references_into_other_documents_through_the_redirections`; `mitcad-import`'s `an_occurrence_below_a_component_placed_twice_keeps_its_place_in_its_parent`, `the_paths_through_an_occurrence_place_the_levels_inside_its_copy` |
+| board holes' flat bottoms, a derived body at two placements (mitcad#2493) | `mitcad-f3d-design`'s `board_hole_reads_as_a_hole`; `mitcad-import-replay`'s `a_body_at_two_placements_takes_a_derive_each` |
+| paths more than one document deep (mitcad#2528) | `mitcad-import`'s `the_paths_more_than_one_document_deep_place_the_levels_there` |
+| a pattern of a pattern, a mirror up to an object, a derive at two placements (mitcad#2529) | `mitcad-import`'s `a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once`, `a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is`; `mitcad-f3d-design`'s `a_derive_at_two_placements_ends_at_its_last_base_feature` |
+| joints of class version 5, older joint states, path levels with text keys (mitcad#2530) | `mitcad-f3d-design`'s `joints_and_ground_items`, `joints_of_other_class_versions`, `joint_state_types_by_slots`, `path_levels_with_text_keys` |
+| the body key of symmetric bodies of one height (mitcad#2556) | `mitcad-ffi-bridges`' `the_body_key_tells_symmetric_bodies_of_one_height_apart` |
+| sketch regions at the designs' resolution (mitcad#2557) | `mitcad-sketch`'s `pattern_lines_a_nanometre_short_of_a_circle_still_cut_the_ring`, `a_line_short_of_a_circle_by_more_than_the_resolution_dangles` |
+| grounded levels inside copies, a path's level the other document moves (mitcad#2597) | `mitcad-import`'s `a_grounded_level_inside_a_copy_stays_where_its_document_has_it`, `a_path_to_a_level_the_other_document_moves_from_its_stored_place_places_it`, `a_copy_placed_otherwise_than_its_paths_say_keeps_the_stored_test` |
+| the progress total of a package (mitcad#2635) | `app.unit`'s `import_item_progress`; `cli.import_f3d_count_items_references`, `_package`, `_dump` |
+
+The fixes still on their way to the package (the base's Fillet8, Chamfer3
+and the two-face delete, the one-face offset, the joints of mitcad#2705 and
+mitcad#2706, the placements of mitcad#2731) bring their own narrow tests
+with them: geometry cases of the kernel inputs, the joints' model and
+import tests, the reference tests.
+
+## Projected splines on a swept profile's face (mitcad#2712)
+
+In the assembly package's gear ring, the sketch of the third extrusion
+lies on the end face of a body swept from a gear profile, and projects
+that face's edges: 148 arcs and 148 splines (four of each per tooth).
+The arcs came in as projections; every spline stayed fixed reference
+geometry ("no single edge of the replay they follow"). The volume the
+extrusion removes was already the file's (the merged regions of
+mitcad#2557 were the 6.4 %); the fixed splines were the gap left.
+
+The cause: a spline goes through the chain search (`linked::chains`,
+mitcad#389), as the single-edge rule takes lines, circles, arcs and
+ellipses only. The single-edge rule keeps the edges in the sketch's
+plane where there are any (`linked::choices`), but the chain search had
+no such preference. The side face swept from each spline has an edge at
+each end of the sweep, and both project onto the same curve of the
+sketch: at the spline's start two different edges began, the chain was
+ambiguous, and the spline stayed fixed. The arcs' edges have the same
+twins, which the single-edge rule's preference settled.
+
+Now the chain search applies the same order as the single-edge rule
+wherever several edges start a piece: the edges in the sketch's plane
+(a spline edge lies in it when all its poles do), then, of coincident
+copies in place in several bodies of the sketch's component, the copy in
+the body the sketch lies on (`prefer_own_body`'s rule). Two edges off the
+plane that both project onto a curve still name none. A straight edge
+counts as a piece of a curve only where points along it lie on the
+curve, not only its two ends: a chord between a spline's ends was taken
+for a second piece at its start. The unit tests
+`a_linked_spline_follows_the_edge_in_the_sketch_s_plane_not_the_far_one`
+and `a_linked_spline_on_copies_in_place_follows_the_sketch_s_body`
+(`core/import-replay/src/linked.rs`) build the case: a tooth flank swept
+down from the sketch's plane, the sketch's linked spline put where the top
+edge projects (its inner control points new) and the region an extrusion
+names unchanged.

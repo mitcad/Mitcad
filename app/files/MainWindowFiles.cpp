@@ -2545,8 +2545,15 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     }
     web::GltfResult written;
     {
-      const WaitCursor wait(QStringLiteral("Export glTF"));
+      WaitCursor wait(QStringLiteral("Export glTF"));
+      options.confirmOverwrite = [this, &wait](const QStringList& files) {
+        wait.release();
+        return confirmExportOverwrite(this, files);
+      };
       written = web::writeGltf(model(), choice->path, options);
+    }
+    if (written.cancelled) {
+      return;
     }
     if (!written.ok) {
       qWarning().noquote() << QStringLiteral("Export of %1 failed: %2").arg(choice->path, written.error);
@@ -2597,6 +2604,7 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     if (choice->format == QStringLiteral("urdf")) {
       // The links' meshes in the colours the view shows (mitcad#2100).
       command.insert(QStringLiteral("colors"), appearanceColors(QStringList()));
+      command.insert(QStringLiteral("check_existing"), true);
     }
     if (choice->format == QStringLiteral("3mf")) {
       // The parts in the colours the view shows (mitcad#13).
@@ -2638,6 +2646,22 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
   if (!runCommand(command, &result)) {
     sheetCritical(this, tr("Export"), tr("Could not export:\n%1").arg(m_lastError));
     return;
+  }
+  const QJsonArray existing = result.value(QStringLiteral("existing_files")).toArray();
+  if (!existing.isEmpty()) {
+    const QDir folder(QFileInfo(choice->path).absolutePath());
+    QStringList files;
+    for (const QJsonValue& value : existing) {
+      files << QDir::toNativeSeparators(folder.relativeFilePath(QFileInfo(value.toString()).absoluteFilePath()));
+    }
+    if (!confirmExportOverwrite(this, files)) {
+      return;
+    }
+    command.remove(QStringLiteral("check_existing"));
+    if (!runCommand(command, &result)) {
+      sheetCritical(this, tr("Export"), tr("Could not export:\n%1").arg(m_lastError));
+      return;
+    }
   }
   QString what = choice->format == QStringLiteral("dxf")
                      ? tr("%1 entities").arg(result.value(QStringLiteral("entities")).toInt())

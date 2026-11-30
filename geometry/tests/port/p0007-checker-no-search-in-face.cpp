@@ -52,7 +52,7 @@ void test_face_of_forty_thousand_edges_within_eight_seconds() {
   const double             seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("topological check of a face of 40 000 edges: %.2f s\n", seconds);
   CHECK(valid);
-  CHECK(seconds < 8.0);
+  CHECK(mitcad::test_time::within(seconds, 8.0, "the topological check of a face of 40 000 edges"));
 }
 
 } // namespace

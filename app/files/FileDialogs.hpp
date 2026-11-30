@@ -96,6 +96,8 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                       const ExportPlates& plates = {},
                                       const QVector<QPair<QString, QString>>& frames = {});
 
+bool confirmExportOverwrite(QWidget* parent, const QStringList& files);
+
 // The type Export starts with (mitcad#1164): an index into its list of
 // types (STEP AP214, STEP AP242, IGES, STL, OBJ, BRep, DXF, 3MF, USDZ, web
 // page). `remembered`: the type the bodies were last exported as ("step",

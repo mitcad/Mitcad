@@ -95,6 +95,27 @@
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kInspectCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Faces, Edges and Vertices"),
+    QT_TRANSLATE_NOOP("Choice", "Bodies"),
+    QT_TRANSLATE_NOOP("Choice", "Sketch Curves and Points"),
+    QT_TRANSLATE_NOOP("Choice", "The bodies' material (else PLA)"),
+    QT_TRANSLATE_NOOP("Choice", "Gaussian"),
+    QT_TRANSLATE_NOOP("Choice", "Mean"),
+    QT_TRANSLATE_NOOP("Choice", "Largest Principal"),
+    QT_TRANSLATE_NOOP("Choice", "Smallest Principal"),
+    QT_TRANSLATE_NOOP("Choice", "Bodies and Components"),
+    // Accessibility Analysis and Thickness Analysis (mitcad#2638, mitcad#2639).
+    QT_TRANSLATE_NOOP("Choice", "Direction"),
+    QT_TRANSLATE_NOOP("Choice", "Plane"),
+    QT_TRANSLATE_NOOP("Choice", "All Visible"),
+    QT_TRANSLATE_NOOP("Choice", "Selected"),
+    QT_TRANSLATE_NOOP("Choice", "Thinnest to Thickest"),
+    QT_TRANSLATE_NOOP("Choice", "Minimum to Maximum"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -699,6 +720,9 @@ CommandDef measureCommand() {
   def.keywords = {QStringLiteral("distance"), QStringLiteral("angle"), QStringLiteral("dimension")};
   // A download or a dropped file comes in beside it (mitcad#2281).
   def.changesNoDesign = true;
+  // Also during a modeling command, which waits set aside until Close
+  // (mitcad#2769).
+  def.opensOverCommands = true;
   // An explode view shown stays shown, and the picks are measured where
   // it shows them (mitcad#2328).
   def.keepsExplode = true;
@@ -726,9 +750,9 @@ CommandDef measureCommand() {
   const SelectFilter sketchKinds = SelectKind::SketchCurve | SelectKind::SketchPoint;
   def.inputs = {
       choiceInput(QStringLiteral("filter"), QObject::tr("Selection Filter"),
-                  {{QStringLiteral("geometry"), QObject::tr("Faces, Edges and Vertices")},
-                   {QStringLiteral("bodies"), QObject::tr("Bodies")},
-                   {QStringLiteral("sketch"), QObject::tr("Sketch Curves and Points")}},
+                  {{QStringLiteral("geometry"), QStringLiteral("Faces, Edges and Vertices")},
+                   {QStringLiteral("bodies"), QStringLiteral("Bodies")},
+                   {QStringLiteral("sketch"), QStringLiteral("Sketch Curves and Points")}},
                   QStringLiteral("geometry")),
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withVisible(geometry)
@@ -1533,9 +1557,13 @@ bool printable(const std::shared_ptr<geometry::Shape>& shape) {
 // The Material row: the bodies' own (PLA for a body without one), or one
 // of the physical materials, the woods and panels left out (mitcad#1706:
 // not printed).
+// The materials' names in English, as the model stores them: the panel
+// translates them in the context Choice like the row's other label
+// (mitcad#2737; translated in another context, a name spelt the same in a
+// language was looked up in Choice again and not found).
 QVector<QPair<QString, QString>> printMaterials() {
-  QVector<QPair<QString, QString>> choices{{QStringLiteral("bodies"), QObject::tr("The bodies' material (else PLA)")}};
-  for (const auto& material : physicalMaterials()) {
+  QVector<QPair<QString, QString>> choices{{QStringLiteral("bodies"), QStringLiteral("The bodies' material (else PLA)")}};
+  for (const auto& material : physicalMaterialSources()) {
     if (!isBuiltInWood(material.first)) {
       choices.append(material);
     }
@@ -2604,10 +2632,10 @@ CommandDef curvatureMapCommand(const CommandContext& model) {
        QStringLiteral("principal curvature"), QStringLiteral("radius"), QStringLiteral("surface quality")});
   def.inputs = surfaceTargetInputs(model);
   def.inputs.push_back(choiceInput(QStringLiteral("kind"), QObject::tr("Curvature"),
-                                   {{QStringLiteral("gaussian"), QObject::tr("Gaussian")},
-                                    {QStringLiteral("mean"), QObject::tr("Mean")},
-                                    {QStringLiteral("maximum"), QObject::tr("Largest Principal")},
-                                    {QStringLiteral("minimum"), QObject::tr("Smallest Principal")}},
+                                   {{QStringLiteral("gaussian"), QStringLiteral("Gaussian")},
+                                    {QStringLiteral("mean"), QStringLiteral("Mean")},
+                                    {QStringLiteral("maximum"), QStringLiteral("Largest Principal")},
+                                    {QStringLiteral("minimum"), QStringLiteral("Smallest Principal")}},
                                    QStringLiteral("gaussian"))
                            .withTooltip(QObject::tr("Gaussian: the two principal curvatures multiplied (1/mm²); "
                                                     "mean, largest or smallest: in 1/mm")));
@@ -3194,8 +3222,8 @@ CommandDef minimumDistanceCommand() {
   const auto onBodies = [](const CommandState& state) { return !distanceGeometry(state); };
   def.inputs = {
       choiceInput(kDistanceFilter, QObject::tr("Selection Filter"),
-                  {{kDistanceBodies, QObject::tr("Bodies and Components")},
-                   {kDistanceGeometry, QObject::tr("Faces, Edges and Vertices")}},
+                  {{kDistanceBodies, QStringLiteral("Bodies and Components")},
+                   {kDistanceGeometry, QStringLiteral("Faces, Edges and Vertices")}},
                   kDistanceBodies),
       selectionInput(QStringLiteral("first"), QObject::tr("Selection 1"), bodies, 1, 0)
           .withVisible(onBodies)
@@ -3366,7 +3394,7 @@ CommandDef accessibilityAnalysisCommand(const CommandContext& model) {
           .withAccepts([&model](const SelectionItem& item) { return printable(model.bodyShape(item.owner)); })
           .withTooltip(QObject::tr("The bodies whose faces are checked: a click adds or removes one")),
       choiceInput(kAccessMethod, QObject::tr("Method"),
-                  {{kAccessDirection, QObject::tr("Direction")}, {kAccessPlane, QObject::tr("Plane")}},
+                  {{kAccessDirection, QStringLiteral("Direction")}, {kAccessPlane, QStringLiteral("Plane")}},
                   kAccessDirection)
           .withTooltip(QObject::tr("Whether the tool comes from far away along a direction or from a plane")),
       selectionInput(kAccessDirection, QObject::tr("Direction"), kPlaneKinds | kAxisKinds, 0, 1)
@@ -3385,7 +3413,7 @@ CommandDef accessibilityAnalysisCommand(const CommandContext& model) {
                  QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("A ball of this radius must reach the face; 0: a ray")),
       choiceInput(kAccessObstacles, QObject::tr("Obstacles"),
-                  {{kAccessVisible, QObject::tr("All Visible")}, {kAccessSelected, QObject::tr("Selected")}},
+                  {{kAccessVisible, QStringLiteral("All Visible")}, {kAccessSelected, QStringLiteral("Selected")}},
                   kAccessVisible)
           .withTooltip(QObject::tr("What is in the tool's way besides the checked bodies")),
       selectionInput(kAccessObstacleItems, QObject::tr("Obstacle Bodies"), SelectKind::Body | SelectKind::Component,
@@ -3541,8 +3569,8 @@ CommandDef thicknessAnalysisCommand(const CommandContext& model) {
           .withVisible(own)
           .withTooltip(QObject::tr("Walls thicker than this are marked; 0: none")),
       choiceInput(QStringLiteral("scale"), QObject::tr("Color Scale"),
-                  {{QStringLiteral("found"), QObject::tr("Thinnest to Thickest")},
-                   {QStringLiteral("limits"), QObject::tr("Minimum to Maximum")}},
+                  {{QStringLiteral("found"), QStringLiteral("Thinnest to Thickest")},
+                   {QStringLiteral("limits"), QStringLiteral("Minimum to Maximum")}},
                   QStringLiteral("found"))
           .withTooltip(QObject::tr("What the colors run between: the walls found, or the limits")),
   };

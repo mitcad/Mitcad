@@ -7,12 +7,15 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QByteArray>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QLocale>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRecursiveMutex>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
@@ -220,6 +223,98 @@ class Catalogue : public QTranslator {
  private:
   bool m_primary;
   bool m_notesMisses;
+};
+
+// A lookup's field as the recorded list writes it: a tab, a line end and a
+// backslash escaped, so that each lookup is one line of tab-separated
+// fields.
+QByteArray recordedField(const char* text) {
+  QByteArray field;
+  for (const char* c = text; c != nullptr && *c != '\0'; ++c) {
+    switch (*c) {
+      case '\\':
+        field += "\\\\";
+        break;
+      case '\t':
+        field += "\\t";
+        break;
+      case '\n':
+        field += "\\n";
+        break;
+      case '\r':
+        field += "\\r";
+        break;
+      default:
+        field += *c;
+    }
+  }
+  return field;
+}
+
+// The recorder of the translation lookups (MITCAD_RECORD_LOOKUPS,
+// mitcad#2755): installed last, so asked first, it writes each lookup it has
+// not seen before and gives no translation, so that the catalogues below it
+// answer as without it. Whether the language's catalogue has the text it
+// asks its own plain copy of that catalogue, which notes and logs nothing.
+class LookupRecorder : public QTranslator {
+ public:
+  LookupRecorder(const QString& path, const QString& catalogue) : m_file(path) {
+    m_open = m_file.open(QIODevice::WriteOnly | QIODevice::Truncate);
+    m_haveCatalogue = !catalogue.isEmpty() && m_catalogue.load(catalogue);
+  }
+
+  bool isOpen() const { return m_open; }
+
+  // Never empty: Qt asks a translator however few messages it has.
+  bool isEmpty() const override { return false; }
+
+  QString translate(const char* context, const char* source, const char* disambiguation = nullptr,
+                    int n = -1) const override {
+    if (!m_open || source == nullptr || *source == '\0') {
+      return QString();
+    }
+    QByteArray line = recordedField(context);
+    line += '\t';
+    line += recordedField(source);
+    line += '\t';
+    line += recordedField(disambiguation);
+    QMutexLocker lock(&m_mutex);
+    if (m_seen.contains(line)) {
+      return QString();
+    }
+    m_seen.insert(line);
+    const char* found = "-";
+    if (m_haveCatalogue) {
+      found = "missing";
+      if (!m_catalogue.translate(context, source, disambiguation, n).isEmpty()) {
+        found = "found";
+      } else if ((context == nullptr ||
+                  (std::strcmp(context, "QShortcut") != 0 && std::strcmp(context, "QKeySequence") != 0 &&
+                   std::strcmp(context, kNameContext) != 0)) &&
+                 !m_catalogue.translate(kAnyContext, source, disambiguation, n).isEmpty()) {
+        // As the context-free part of Catalogue would find it.
+        found = "without-context";
+      }
+    }
+    line += '\t';
+    line += found;
+    line += '\n';
+    // Written at once, so that a walk that ends in a crash keeps what it
+    // looked up until then.
+    m_file.write(line);
+    m_file.flush();
+    return QString();
+  }
+
+ private:
+  // Recursive: a text asked while a line is written (a message of the file's)
+  // is recorded, not waited for.
+  mutable QRecursiveMutex m_mutex;
+  mutable QFile m_file;
+  mutable QSet<QByteArray> m_seen;
+  QTranslator m_catalogue;
+  bool m_open = false;
+  bool m_haveCatalogue = false;
 };
 
 // "fi", "fi_FI", "fi-FI" and the like as the codes to look for, the most
@@ -442,6 +537,19 @@ QString startInterfaceLanguage(const QString& option) {
   }
   current.code = code;
   qInfo().noquote() << QStringLiteral("Language: %1 (%2)").arg(code, reason);
+  // The command walk's record of every lookup (mitcad#2755): installed last,
+  // so asked before every catalogue.
+  const QString lookups = qEnvironmentVariable("MITCAD_RECORD_LOOKUPS");
+  if (!lookups.isEmpty()) {
+    auto recorder =
+        std::make_unique<LookupRecorder>(lookups, code != kEnglish ? folder.filePath(catalogueName(code)) : QString());
+    if (recorder->isOpen()) {
+      QCoreApplication::installTranslator(recorder.release());
+      qInfo().noquote() << QStringLiteral("Language: the translation lookups recorded in %1").arg(lookups);
+    } else {
+      qWarning().noquote() << QStringLiteral("Language: the translation lookups cannot be recorded in %1").arg(lookups);
+    }
+  }
   return code;
 }
 
@@ -459,6 +567,16 @@ bool translatedText(const QString& shown) {
   LanguageState& current = state();
   QMutexLocker lock(&current.mutex);
   return current.sources.contains(shown) || current.sameAsSource.contains(shown);
+}
+
+QString choiceText(const QString& label) {
+  // A label the definition translated already is shown as it is, also one
+  // translated as its English word (translatedText, mitcad#2651).
+  if (translatedText(label)) {
+    return label;
+  }
+  const QByteArray source = label.toUtf8();
+  return QCoreApplication::translate(kChoiceContext, source.constData());
 }
 
 QString catalogueText(const QString& file, const char* context, const char* source) {

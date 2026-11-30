@@ -146,6 +146,7 @@ private:
   // The item the worker was importing when it stopped, in words (mitcad#2085).
   QString stoppedItem() const;
   void readProgress();
+  void readProgressLines(QByteArray& pending);
   // The worker's question (mitcad#283): keep the imported bodies that
   // match the file's or replace them with the stored ones; the answer goes
   // to the worker.
@@ -183,6 +184,7 @@ private:
   QTimer* m_ticker = nullptr;
   QElapsedTimer m_clock;
   QByteArray m_errors; // the worker's standard error, line by line
+  QByteArray m_output; // the worker's standard output, line by line
   // The timeline's items: their count, those done, the current one
   // (mitcad#2331), and the number the dialog showed last (logged).
   ImportItemProgress m_progress;

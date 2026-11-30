@@ -403,6 +403,33 @@ pub enum Constraint {
         b_left: f64,
         s: f64,
     },
+    // Radial rows of sketch circular patterns (mitcad#2693).
+    /// `b` is `a` turned by `angle` (radians, counter-clockwise) about
+    /// `center` and moved `distance` outward along the direction from
+    /// `center` to the middle of `middle` (the mean of its points), turned
+    /// by `angle` too: `b = c + R (a - c) + distance R unit(mean(middle) -
+    /// c)`. The direction follows the points and the centre, so a row of
+    /// copies stays on the line from the centre through them. `middle` is
+    /// not empty.
+    MovedOut {
+        center: PointId,
+        a: PointId,
+        b: PointId,
+        angle: f64,
+        distance: f64,
+        middle: Vec<PointId>,
+    },
+    /// The vector from `b0` to `b` is the vector from `a0` to `a` turned by
+    /// `angle`: `b - b0 = R (a - a0)`, so that `b` keeps its place next to
+    /// `b0` as `a` next to `a0` (the other points of a copy whose first
+    /// point [`Constraint::MovedOut`] places).
+    TurnedVector {
+        a0: PointId,
+        a: PointId,
+        b0: PointId,
+        b: PointId,
+        angle: f64,
+    },
 }
 
 // Points on offsets of curves (mitcad#2278).

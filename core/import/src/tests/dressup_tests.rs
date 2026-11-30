@@ -1069,4 +1069,19 @@ fn drafts_come_in_about_their_neutral_plane() {
         report.text()
     );
     assert!(def.is_none());
+
+    // The `.ipt` decoder gives the flip of the pull direction it read
+    // (mitcad#2789): taken as given, either way, instead of the `.f3d`
+    // file's pull out of the material.
+    for flip in [false, true] {
+        let mut item = drafted(face(&bottom), angle);
+        item["detail"]["_ipt_flip"] = json!(flip);
+        let (report, def) = run(item);
+        let item = report.items.iter().find(|i| i.name == "Draft1").unwrap();
+        assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+        let def = def.expect("a draft");
+        // (`flip` false is the default, left out.)
+        assert_eq!(def["flip"].as_bool().unwrap_or(false), flip, "{def}");
+        assert_eq!(def["plane"]["face"], bottom.to_string(), "{def}");
+    }
 }

@@ -9,6 +9,7 @@
 
 #include <QDateTime>
 #include <QList>
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -42,6 +43,18 @@ MaskContext currentMaskContext();
 //   than three characters, where they would mask ordinary words; paths
 //   with them are masked anyway).
 QString mask(const QString& text, const MaskContext& context);
+
+// The automatically bundled design ZIP log can mention opened and saved
+// designs without their paths. Keep their names out of its diagnostics too.
+class DesignZipLogMasker {
+public:
+  explicit DesignZipLogMasker(const QStringList& files);
+  QString maskMessage(const QString& message) const;
+
+private:
+  QRegularExpression m_files;
+  QRegularExpression m_tabNames;
+};
 
 // ---------------------------------------------------------------------------
 // Crash reports (written by CrashHandler.cpp)

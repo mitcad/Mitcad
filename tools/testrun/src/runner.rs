@@ -22,6 +22,7 @@ use crate::profile::{self, Defaults, Machine, Prediction, Profiles, ResultKind};
 use crate::report::{self, Outcome, Summary};
 use crate::schedule::{self, Candidate, LimitFacts, Limits, Now, Running, Seen};
 use crate::sys;
+use crate::time_scale::TimeScale;
 
 /// How often running tests are polled.
 const POLL: Duration = Duration::from_millis(100);
@@ -398,6 +399,9 @@ pub struct Runner<'o> {
     /// (`schedule::claimant`, mitcad#2177), and since when (seconds from
     /// the run's start).
     claims: BTreeMap<usize, f64>,
+    /// The time scale of a slower machine: this run's and the one the
+    /// build's timeouts carry (`time_scale`, mitcad#2683).
+    time_scale: TimeScale,
 }
 
 /// ctest's listing of the build tree's tests (`--show-only=json-v1`) with
@@ -505,6 +509,7 @@ fn release_plan(o: &Options, base: &Path, selected: &[TestDef]) -> fingerprint::
 impl<'o> Runner<'o> {
     /// Lists and predicts the tests.
     pub fn prepare(o: &'o Options) -> Result<Runner<'o>, String> {
+        let time_scale = TimeScale::read(&o.build)?;
         let defs = list_tests(o)?;
         let mut skipped = Vec::new();
         let mut selected = Vec::new();
@@ -734,6 +739,7 @@ impl<'o> Runner<'o> {
             skipped,
             release,
             claims: BTreeMap::new(),
+            time_scale,
         })
     }
 
@@ -766,6 +772,10 @@ impl<'o> Runner<'o> {
         );
         if let Some(free) = &self.free {
             out.push_str(&free.line(None));
+            out.push('\n');
+        }
+        if let Some(line) = self.time_scale.line() {
+            out.push_str(&line);
             out.push('\n');
         }
         out.push_str("  rank_s  wall_s  cores    memory  score  name  [flags]\n");
@@ -861,6 +871,9 @@ impl<'o> Runner<'o> {
         );
         if let Some(free) = &self.free {
             println!("{}", free.line(None));
+        }
+        if let Some(line) = self.time_scale.line() {
+            println!("{line}");
         }
         if let Some(plan) = &self.release {
             println!("Release fingerprints: {}", plan.summary());
@@ -1270,7 +1283,11 @@ impl<'o> Runner<'o> {
             cgroup: self.cgroup,
             env: self.test_env(i),
         };
-        let timeout = t.def.timeout.unwrap_or(DEFAULT_TIMEOUT);
+        // A TIMEOUT carries the build's time scale already (cmake/TestTimeScale.cmake).
+        let timeout = t
+            .def
+            .timeout
+            .unwrap_or(DEFAULT_TIMEOUT * f64::from(self.time_scale.configured));
         match sys::spawn(&spec) {
             Ok(process) => {
                 let start = Instant::now();

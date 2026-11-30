@@ -19,12 +19,10 @@
 
 use std::collections::HashMap;
 
-use mitcad_model::Kernel;
+use crate::references::{Linker, Referenced, split_variants};
+use crate::{ImportKernel, Importer};
 
-use crate::Importer;
-use crate::references::{Linker, split_variants};
-
-impl<K: Kernel> Importer<'_, K> {
+impl<K: ImportKernel> Importer<'_, K> {
     /// Fills the components of other documents from `sources` and puts the
     /// occurrences inside them where the design's captured positions leave
     /// them. Components of documents not in `sources` stay empty.
@@ -35,6 +33,19 @@ impl<K: Kernel> Importer<'_, K> {
         if self.report.components.inserted.is_empty() {
             return;
         }
+        // Copying and moving linked components can each recompute a large
+        // assembly. Report the features reached so the watchdog can still
+        // distinguish a slow recompute from a stuck kernel call.
+        let previous = self.doc.monitor().cloned();
+        if let Some(progress) = &self.options.progress {
+            self.doc
+                .set_monitor(Some(progress.recompute_monitor(previous.clone())));
+        }
+        self.fill_references_from(sources);
+        self.doc.set_monitor(previous);
+    }
+
+    fn fill_references_from(&mut self, sources: &HashMap<String, Referenced<'_, K>>) {
         // Occurrences the captured positions arrange differently inside
         // get components of their own, each filled with its own copy.
         for (of, made) in split_variants(self.doc, &mut self.report, sources) {
@@ -48,9 +59,15 @@ impl<K: Kernel> Importer<'_, K> {
             }
         }
         for document in documents {
+            if self.abandoned() {
+                return;
+            }
             if let Some(source) = sources.get(&document) {
                 linker.fill(self.doc, &mut self.report, &document, source);
             }
+        }
+        if self.abandoned() {
+            return;
         }
         if self.report.components.filled.is_empty() {
             // (The positions inside are left out at the end, with why.)
@@ -60,6 +77,9 @@ impl<K: Kernel> Importer<'_, K> {
         // Components placed several times inside a copy, whose occurrences
         // the design arranges differently, get a copy each.
         linker.separate(self.doc, &mut self.report);
+        if self.abandoned() {
+            return;
+        }
         self.components.set_filled(&self.report.components.filled);
         // The occurrences inside start where the design's captured
         // positions leave them.
@@ -74,12 +94,20 @@ impl<K: Kernel> Importer<'_, K> {
             self.captures.add_inside(occurrence, stored, index, local);
         }
         for (_, occurrence, local) in last {
-            if let Err(e) = self.doc.set_occurrence_transform(occurrence, local, false) {
+            if self.abandoned() {
+                return;
+            }
+            let moved = self.doc.set_occurrence_transform(occurrence, local, false);
+            self.tick();
+            if let Err(e) = moved {
                 let name = self.doc.assembly().occurrence_name(occurrence);
                 self.report
                     .warnings
                     .push(format!("{name}: its captured position: {e}"));
             }
+        }
+        if self.abandoned() {
+            return;
         }
         // The documents' own scopes (the GUIDs that name entities in them).
         let mut scopes: Vec<(String, Vec<mitcad_model::ComponentUid>)> = Vec::new();
@@ -98,9 +126,16 @@ impl<K: Kernel> Importer<'_, K> {
         }
         self.doc.set_import_scopes(scopes.clone());
         self.find_contexts(&scopes, &mut linker);
+        if self.abandoned() {
+            return;
+        }
         if crate::tracing() {
             let a = self.doc.assembly();
             for o in &a.occurrences {
+                if self.abandoned() {
+                    return;
+                }
+                self.tick();
                 let mut chain = vec![o.uid];
                 let mut at = o.parent;
                 while !at.is_root() {

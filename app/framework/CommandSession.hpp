@@ -430,8 +430,13 @@ public:
   // its preview and handles go and nothing previews meanwhile; resume()
   // shows the inputs again and the preview (from the cache when nothing
   // changed, else computed anew).
+  // `viewTaken`: another panel had the view meanwhile (mitcad#2769: Measure
+  // opened over it, whose end reset the view's picks, highlights and
+  // ghosts): the active input takes the view again as when activated.
+  // While set aside a visibility change (runVisibility) only notes the
+  // bodies shown; resume draws the preview again over them.
   void suspend(const QString& why = QStringLiteral("while a sketch is edited"));
-  void resume();
+  void resume(bool viewTaken = false);
   bool suspended() const { return m_suspended; }
   // The design changed beside a panel that changes nothing in it
   // (CommandDef::changesNoDesign, mitcad#2281: a download or a dropped file
@@ -452,6 +457,11 @@ public:
   // was not drawn). False when the model refuses them, or while an
   // asynchronous command computes.
   bool runVisibility(const QJsonArray& commands, const QString& label);
+  // A visibility change run by the command set aside under this panel
+  // (mitcad#2769: a light bulb or Isolate while Measure is open over
+  // Extrude, which records it outside its own undo range): this panel's
+  // picks and highlights follow the bodies shown now.
+  void followVisibility();
   // The picked geometry's component activated from CommandHost::pickComing
   // (mitcad#960): run as a visibility change is, outside the command's undo
   // range (its own undo step, kept on Cancel), and every cached preview
@@ -698,8 +708,13 @@ private:
   // A good preview's message: the command's note, then the report's warnings.
   QString okMessage(const QJsonObject& report);
   // The inputs' row notes (InputDef::rowNote) read again and shown; true
-  // when one changed.
-  bool refreshRowNotes();
+  // when one changed. `modelAutoOnly`: only the Auto values an application
+  // panel reads from the model (InputDef::autoFromModel, mitcad#2792).
+  bool refreshRowNotes(bool modelAutoOnly = false);
+  // An application panel's Auto values from the model, while it is idle.
+  void refreshModelAutoValues();
+  // The worked-out values in a grid's empty fields (InputDef::gridRows).
+  void refreshGridPlaceholders();
   // The value fields' marks (InputDef::markFor, mitcad#980) logged where
   // they changed: "Panel <command> <input> mark: <tooltip>", "... mark
   // cleared".

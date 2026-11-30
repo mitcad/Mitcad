@@ -251,6 +251,52 @@ fn a_percent_encoded_buffer_name_is_found() {
 }
 
 #[test]
+fn external_resources_keep_nested_paths() {
+    let scene = testfile::assembly();
+    let (text, files) =
+        testfile::write(&scene, &Form::External("buffers/assembly data.bin".into()));
+    let dir = scratch("nested-resources");
+    for (name, bytes) in &files {
+        let file = dir.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    let text = String::from_utf8(text)
+        .unwrap()
+        .replace("buffers/assembly data.bin", "./buffers/assembly data.bin");
+    let mut paths = crate::external_resource_paths(text.as_bytes()).unwrap();
+    paths.sort();
+    let mut expected: Vec<_> = files.iter().map(|(name, _)| PathBuf::from(name)).collect();
+    expected.sort();
+    assert_eq!(paths, expected);
+    let gltf = read(text.as_bytes(), Some(&dir)).unwrap();
+    assert!(gltf.meshes.iter().any(|mesh| !mesh.primitives.is_empty()));
+    assert!(gltf.images[0].bytes.is_some());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn resource_links_stay_inside_the_model_folder() {
+    use std::os::unix::fs::symlink;
+
+    let dir = scratch("resource-folders");
+    let model = dir.join("model");
+    std::fs::create_dir(&model).unwrap();
+    std::fs::write(model.join("local.bin"), b"local").unwrap();
+    std::fs::write(dir.join("shared.bin"), b"shared").unwrap();
+    symlink("local.bin", model.join("included.bin")).unwrap();
+    symlink("../shared.bin", model.join("excluded.bin")).unwrap();
+
+    assert_eq!(
+        crate::resource("included.bin", Some(&model)).unwrap(),
+        b"local"
+    );
+    assert!(crate::resource("excluded.bin", Some(&model)).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn files_outside_the_folder_are_not_read() {
     for uri in [
         "../box.bin",

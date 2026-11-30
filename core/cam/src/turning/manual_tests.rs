@@ -276,7 +276,7 @@ fn linuxcnc_states_its_modes_again_after_the_block() {
     let text = turning_post(&program, &LinuxCncTurning, &PostSettings::default()).unwrap();
     assert!(
         text.contains(
-            "(MANUAL CODE END)\nG21 G18 G7 G90 G91.1 G40 G80 G95\nG64 P0.01\nG54\nM9\nM5\nG0 X100. Z100.\nM2\n%\n"
+            "(MANUAL CODE END)\nG21 G18 G7 G90 G91.1 G40 G80 G95\nG64 P0.01\nG54\nM9\nM5\nG0 X100. Z100.\nG97\nM2\n%\n"
         ),
         "{text}"
     );
@@ -442,4 +442,49 @@ fn on_the_sub_spindle_the_block_keeps_out_of_the_hand_over() {
     assert!(text.contains(&after), "{text}");
     let read = check_program_with(&text, &program.mill_turn).unwrap();
     assert_eq!(read.manual.len(), 1);
+}
+
+/// With the lathe's tool change position by G30 (mitcad#2765) the tool goes
+/// there by G30 before the block too, as before each tool change and at
+/// the end: the program is the one without it but for those blocks, and
+/// it reads back on both controls.
+#[test]
+fn the_tool_change_position_by_g30_before_a_block() {
+    let mut program = bar_job();
+    program.operations.push(op(
+        "Face next",
+        turning_tool(),
+        CSS,
+        vec![rapid(14.0, 0.5), line(0.0, 0.5, 0.15), rapid(14.0, 2.0)],
+    ));
+    program.manual = vec![bar_pull(2)];
+    let dialects: [(&dyn TurningPost, &str); 2] =
+        [(&FanucTurning, "G30 U0. W0."), (&LinuxCncTurning, "G30")];
+    for (dialect, g30) in dialects {
+        let plain = turning_post(&program, dialect, &PostSettings::default()).unwrap();
+        let mut by_g30 = program.clone();
+        by_g30.change_g30 = true;
+        let text = turning_post(&by_g30, dialect, &PostSettings::default()).unwrap();
+        let expected: String = plain
+            .lines()
+            .map(|l| match l {
+                "G0 X100. Z100." | "X100. Z100." => format!("{g30}\n"),
+                other => format!("{other}\n"),
+            })
+            .collect();
+        assert_eq!(text, expected);
+        // Turn, Part off, the block, Face next and the end.
+        assert_eq!(text.matches(&format!("\n{g30}\n")).count(), 5, "{text}");
+        assert!(
+            text.contains(&format!("{g30}\nM5\n(MANUAL CODE BEGIN: BAR PULL")),
+            "{text}"
+        );
+        let read = check_program_as(&text, &program.mill_turn, dialect.control()).unwrap();
+        assert_eq!(read.manual.len(), 1);
+        assert!(
+            read.moves.iter().all(|m| m.motion != rapid(50.0, 100.0)),
+            "{:?}",
+            read.moves
+        );
+    }
 }

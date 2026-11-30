@@ -36,6 +36,8 @@ foreach ($chrome in @('floating', 'docked')) {
   Ui-ExpectLog 'Navigation gesture state: a scroll with a button held' "${chrome}: scrolls during a press"
   Ui-ExpectLog 'Navigation gesture state: a deactivated window ended F4, Option and scroll drags' `
     "${chrome}: the window deactivated during a drag"
+  Ui-ExpectLog 'Pointer move navigation: Shift panned, Alt orbited' `
+    "${chrome}: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
   Ui-ExpectLog 'TestDriver: done' "${chrome}: Ctrl released before a moved click, and F4 released elsewhere"
   Ui-StopApp
 }

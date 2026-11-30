@@ -62,6 +62,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use mitcad_import::outcomes::FileOutcome;
+use mitcad_import::report::LightBulbReport;
 use mitcad_ipt::assembly::{Assembly, Occurrence, Reference};
 use mitcad_model::assembly::from_rows;
 use mitcad_model::{ComponentUid, Kernel, OccurrenceUid, Transform};
@@ -338,6 +339,11 @@ struct Import<'a> {
     parts_found: usize,
     parts_started: usize,
     started: std::time::Instant,
+    /// The replayed parts' sketches and construction features copied into
+    /// the assembly's components, and of them those shown or hidden
+    /// otherwise than in the part's own import (mitcad#2709).
+    bulbs_copied: usize,
+    bulbs_copies_differ: usize,
 }
 
 #[derive(Default)]
@@ -403,6 +409,8 @@ impl<'a> Import<'a> {
             parts_found: 0,
             parts_started: 0,
             started,
+            bulbs_copied: 0,
+            bulbs_copies_differ: 0,
         }
     }
 
@@ -420,39 +428,52 @@ impl<'a> Import<'a> {
         depth: usize,
         outer: Option<Transform>,
     ) {
-        if depth > MAX_DEPTH {
-            self.warnings.push(format!(
-                "{}: sub-assemblies nested too deeply",
-                path.display()
-            ));
-            return;
+        if let Err(error) = self.try_place(path, parent, prefix, depth, outer) {
+            self.warnings.push(format!("{}: {error}", path.display()));
         }
-        let file = match mitcad_ipt::IptFile::open(path) {
-            Ok(f) => f,
-            Err(e) => {
-                self.warnings.push(format!("{}: {e}", path.display()));
-                return;
-            }
-        };
+    }
+
+    /// Reads and places an assembly, for callers that keep read failures
+    /// as warnings. Locate Missing File checks its chosen assembly before
+    /// placement, so a failed read leaves the placeholder intact.
+    fn try_place(
+        &mut self,
+        path: &Path,
+        parent: ComponentUid,
+        prefix: &str,
+        depth: usize,
+        outer: Option<Transform>,
+    ) -> Result<(), String> {
+        if depth > MAX_DEPTH {
+            return Err("sub-assemblies nested too deeply".to_owned());
+        }
+        let file = mitcad_ipt::IptFile::open(path).map_err(|e| e.to_string())?;
         if !file.is_assembly() {
             self.warnings.push(format!(
                 "{}: the root storage is not an assembly's",
                 path.display()
             ));
         }
-        let assembly = match mitcad_ipt::assembly::read(&file) {
-            Ok(a) => a,
-            Err(e) => {
-                self.warnings.push(format!("{}: {e}", path.display()));
-                return;
-            }
-        };
+        let assembly = mitcad_ipt::assembly::read(&file).map_err(|e| e.to_string())?;
+        self.place_decoded(path, &assembly, parent, prefix, depth, outer);
+        Ok(())
+    }
+
+    fn place_decoded(
+        &mut self,
+        path: &Path,
+        assembly: &Assembly,
+        parent: ComponentUid,
+        prefix: &str,
+        depth: usize,
+        outer: Option<Transform>,
+    ) {
         let name = file_name(path);
         self.warnings
             .extend(assembly.warnings.iter().map(|w| format!("{name}: {w}")));
         self.stack.push(path.to_path_buf());
         for occurrence in &assembly.occurrences {
-            self.occurrence(path, &assembly, occurrence, parent, prefix, depth, outer);
+            self.occurrence(path, assembly, occurrence, parent, prefix, depth, outer);
         }
         self.stack.pop();
     }
@@ -664,13 +685,42 @@ impl<'a> Import<'a> {
                     // A replayed design is copied; stored bodies (a part
                     // without a history, a replay that failed) are shared.
                     let made = if summary["outcome"] == "replayed" {
-                        self.doc
-                            .0
-                            .add_component_copy(&part.0, Some(&stem), parent, transform)
-                            .map_err(|e| e.to_string())?
+                        match self.doc.0.add_component_copy_mapped(
+                            &part.0,
+                            Some(&stem),
+                            parent,
+                            transform,
+                        ) {
+                            Ok((component, occurrence, copies)) => {
+                                // Its sketches and construction features
+                                // shown or hidden as in the part's own
+                                // import (mitcad#2709).
+                                for (original, copy) in &copies.features {
+                                    let Some(shown) = part.0.feature_shown(*original) else {
+                                        continue;
+                                    };
+                                    self.bulbs_copied += 1;
+                                    if self.doc.0.feature_shown(*copy) != Some(shown) {
+                                        self.bulbs_copies_differ += 1;
+                                    }
+                                }
+                                Ok((component, occurrence))
+                            }
+                            Err(e) => Err(e.to_string()),
+                        }
                     } else {
-                        self.bodies_into(&part, &stem, &summary, parent, transform)?
+                        self.bodies_into(&part, &stem, &summary, parent, transform)
                     };
+                    let made = match made {
+                        Ok(made) => made,
+                        Err(error) => {
+                            self.files[index].pending = Some((part, summary));
+                            return Err(error);
+                        }
+                    };
+                    self.files[index]
+                        .shapes
+                        .get_or_insert_with(|| part_bodies(&part));
                     self.files[index].part = Some(summary);
                     self.files[index].status = "imported".to_owned();
                     self.files[index].component = Some(made.0);
@@ -723,9 +773,7 @@ impl<'a> Import<'a> {
         if let Some(e) = self.files[index].status.strip_prefix("failed: ") {
             return Err(e.to_owned());
         }
-        let (part, summary) = self.part(path)?;
-        self.files[index].shapes = Some(part_bodies(&part));
-        Ok((part, summary))
+        self.part(path)
     }
 
     /// The bodies of part file `index` (in the part), imported once.
@@ -736,10 +784,37 @@ impl<'a> Import<'a> {
         let (part, summary) = self.import_once(index, path)?;
         let shapes = part_bodies(&part);
         self.files[index].shapes = Some(shapes.clone());
-        self.files[index].part = Some(summary.clone());
-        self.files[index].status = "imported".to_owned();
         self.files[index].pending = Some((part, summary));
         Ok(shapes)
+    }
+
+    /// Once a copy is placed, report the bodies that were placed. The
+    /// original summary stays in `pending` for a later rigid occurrence.
+    fn record_bodies_copy(&mut self, index: usize, bodies: usize) {
+        let file = &mut self.files[index];
+        if file.part.is_some() {
+            return;
+        }
+        let Some((_, summary)) = &file.pending else {
+            return;
+        };
+        let mut summary = summary.clone();
+        if summary["outcome"] == "replayed" {
+            summary["outcome"] = json!("bodies");
+            summary["copied_after_replay"] = json!(true);
+            summary["reason"] = json!("the placements mirror or scale the part");
+            summary["items"] = json!(0);
+            summary["verified"] = json!(0);
+            summary["parameters"] = Value::Null;
+            summary["counts"] = Value::Null;
+            summary["features"] = Value::Null;
+        }
+        summary["bodies"] = json!(bodies);
+        if let Some(fields) = summary.as_object_mut() {
+            fields.remove("light_bulbs");
+        }
+        file.part = Some(summary);
+        file.status = "imported".to_owned();
     }
 
     /// An occurrence placed by a transform that mirrors or scales
@@ -791,6 +866,7 @@ impl<'a> Import<'a> {
                         return empty(self);
                     }
                 };
+                let body_count = shapes.len();
                 let mut bodies = Vec::new();
                 let mut visible = Vec::new();
                 for body in shapes {
@@ -807,6 +883,7 @@ impl<'a> Import<'a> {
                 }
                 let made = empty(self)?;
                 if bodies.is_empty() {
+                    self.record_bodies_copy(index, body_count);
                     return Ok(made);
                 }
                 let added = self
@@ -821,6 +898,7 @@ impl<'a> Import<'a> {
                         }],
                     )
                     .map_err(|e| e.to_string())?;
+                self.record_bodies_copy(index, body_count);
                 let material = self.files[index]
                     .part
                     .as_ref()
@@ -989,7 +1067,7 @@ impl<'a> Import<'a> {
             "bodies"
         };
         let seconds = clock.elapsed().as_secs_f64();
-        let summary = json!({
+        let mut summary = json!({
             "bodies": imported.len(),
             "solids": imported.iter().filter(|b| b["solid"] == true).count(),
             "valid": imported.iter().filter(|b| b["valid"] == true).count(),
@@ -1011,6 +1089,11 @@ impl<'a> Import<'a> {
             "geometry": report["geometry"],
             "seconds": seconds,
         });
+        if outcome == "replayed"
+            && let Some(light_bulbs) = report["design"].get("light_bulbs")
+        {
+            summary["light_bulbs"] = light_bulbs.clone();
+        }
         self.trace_part(path, Some((outcome, seconds)));
         Ok((part, summary))
     }
@@ -1504,6 +1587,8 @@ impl Document {
             display,
             stale,
             list,
+            bulbs_copied,
+            bulbs_copies_differ,
             ..
         } = import;
         self.0.merge_undo(depth, &label);
@@ -1620,6 +1705,7 @@ impl Document {
         }
         problems.extend(warnings.iter().cloned());
         let notices = FileOutcome::notices(counts_by_outcome, &problems);
+        let light_bulbs = light_bulbs(&files, bulbs_copied, bulbs_copies_differ);
         let report = json!({
             "file": name,
             "format": "iam",
@@ -1637,6 +1723,9 @@ impl Document {
                 // How the imported parts came in (mitcad#507).
                 "replayed": parts(&|f| came_in(f, "replayed")),
                 "as_bodies": parts(&|f| came_in(f, "bodies")),
+                "copied_after_replay": parts(&|f| {
+                    f.part.as_ref().is_some_and(|p| p["copied_after_replay"] == true)
+                }),
                 // Without geometry in the file, of them as a translation
                 // report says, and with listed bodies not found
                 // (mitcad#1913).
@@ -1645,6 +1734,7 @@ impl Document {
                 "bodies_not_found": not_found,
             },
             "history": options.history,
+            "light_bulbs": light_bulbs,
             "assemblies": files.iter().filter(|f| f.assembly).count(),
             "resolution": resolution,
             "files": file_values,
@@ -1806,11 +1896,10 @@ impl Document {
         if !file.is_file() {
             return Err(ApiError("the chosen file is not there".to_owned()));
         }
-        let assembly = mitcad_ipt::IptFile::open(&file)
-            .map_err(|e| ApiError(format!("the chosen file cannot be read: {e}")))?
-            .is_assembly();
+        let chosen = mitcad_ipt::IptFile::open(&file)
+            .map_err(|e| ApiError(format!("the chosen file cannot be read: {e}")))?;
         let wants_assembly = saved_name(&saved).to_lowercase().ends_with(".iam");
-        if assembly != wants_assembly {
+        if chosen.is_assembly() != wants_assembly {
             return Err(ApiError(
                 if wants_assembly {
                     "the missing file is an assembly, but the chosen file is a part"
@@ -1820,9 +1909,18 @@ impl Document {
                 .to_owned(),
             ));
         }
+        let assembly = if wants_assembly {
+            Some(mitcad_ipt::assembly::read(&chosen).map_err(|error| {
+                eprintln!("import: IAM: {}: {error}", file.display());
+                ApiError("the chosen assembly's occurrences cannot be read".to_owned())
+            })?)
+        } else {
+            None
+        };
+        drop(chosen);
         crate::kernel::exchange::ffi::catch_occt_crashes();
         let depth = self.0.undo_depth();
-        let filled = self.fill_missing(component, &saved, &file, assembly, options);
+        let filled = self.fill_missing(component, &saved, &file, assembly.as_ref(), options);
         if filled.is_err() {
             while self.0.undo_depth() > depth && self.0.undo().is_some() {}
             return filled;
@@ -1840,7 +1938,7 @@ impl Document {
         component: ComponentUid,
         saved: &str,
         file: &Path,
-        assembly: bool,
+        assembly: Option<&Assembly>,
         options: &Options,
     ) -> Result<Value, ApiError> {
         let name = self.0.assembly().name(component).to_owned();
@@ -1855,7 +1953,7 @@ impl Document {
             found: Found::Chosen,
             folder: None,
             used_by: Vec::new(),
-            assembly,
+            assembly: assembly.is_some(),
             component: Some(component),
             status: "imported".to_owned(),
             identity: None,
@@ -1865,8 +1963,8 @@ impl Document {
             shapes: None,
             pending: None,
         });
-        let part = if assembly {
-            import.place(file, component, &format!("{name}/"), 1, None);
+        let part = if let Some(assembly) = assembly {
+            import.place_decoded(file, assembly, component, &format!("{name}/"), 1, None);
             None
         } else {
             import.parts_found = 1;
@@ -1914,7 +2012,7 @@ impl Document {
             "name": name,
             "saved": saved,
             "file": file.to_string_lossy(),
-            "kind": if assembly { "assembly" } else { "part" },
+            "kind": if assembly.is_some() { "assembly" } else { "part" },
             // A chosen file of another name is said (as the import says it).
             "renamed": renamed,
             "part": part,
@@ -1953,6 +2051,27 @@ impl Document {
     }
 }
 
+/// The replayed parts' light-bulb counts summed (each part file's replay
+/// report's `light_bulbs` once, regardless of how many times its component
+/// is placed), with `copied` and `copies_differ` the parts' sketches and
+/// construction features copied into the assembly's components and of them
+/// those shown or hidden otherwise than in the part (mitcad#2709). A part
+/// without a replay has no counts and adds nothing.
+fn light_bulbs(files: &[File], copied: usize, copies_differ: usize) -> LightBulbReport {
+    let mut sum = LightBulbReport::default();
+    for part in files.iter().filter_map(|f| f.part.as_ref()) {
+        let Some(bulbs) = part.get("light_bulbs").filter(|b| b.is_object()) else {
+            continue;
+        };
+        if let Ok(bulbs) = serde_json::from_value::<LightBulbReport>(bulbs.clone()) {
+            sum.add_design(&bulbs);
+        }
+    }
+    sum.copied += copied;
+    sum.copies_differ += copies_differ;
+    sum
+}
+
 /// How a referenced file came in (mitcad#1051), from its status and its
 /// part's summary; None for a file that was not placed.
 fn file_outcome(file: &File) -> Option<FileOutcome> {
@@ -1974,6 +2093,9 @@ fn file_outcome(file: &File) -> Option<FileOutcome> {
     let part = file.part.as_ref()?;
     if part["outcome"] == "replayed" {
         return Some(FileOutcome::Replayed);
+    }
+    if part["copied_after_replay"] == true {
+        return Some(FileOutcome::CopiedBodies);
     }
     // Its stored bodies: as asked or for want of a history, or instead of a
     // replay that failed or hung.
@@ -2070,10 +2192,25 @@ fn summary(report: &Value) -> String {
         );
     }
     if report["history"] == true {
+        let copied = n(&p["copied_after_replay"]);
         text += &format!(
-            "  parts with their design history: {} replayed, {} as their stored bodies\n",
+            "  parts with their design history: {} replayed, {} as their stored bodies",
             n(&p["replayed"]),
-            n(&p["as_bodies"])
+            n(&p["as_bodies"]).saturating_sub(copied)
+        );
+        if copied > 0 {
+            text += &format!(", {copied} as transformed body copies");
+        }
+        text.push('\n');
+    }
+    let light_bulbs: LightBulbReport =
+        serde_json::from_value(report["light_bulbs"].clone()).unwrap_or_default();
+    light_bulbs.write_summary(&mut text);
+    // The copies in the components against their parts (mitcad#2709).
+    if light_bulbs.copied > 0 {
+        text += &format!(
+            "  light bulbs in the components: {} sketches and construction features copied, {} shown or hidden otherwise than in their parts\n",
+            light_bulbs.copied, light_bulbs.copies_differ
         );
     }
     for (key, what) in [
@@ -2120,7 +2257,7 @@ fn summary(report: &Value) -> String {
                 .flatten()
                 .map(|(k, v)| format!("{v} {k}"))
                 .collect();
-            // With the history: replayed, or the stored bodies and why
+            // With the history: replayed, or the bodies placed and why
             // (mitcad#507).
             let outcome = match (report["history"] == true, part["outcome"].as_str()) {
                 (true, Some("replayed")) => format!(
@@ -2128,6 +2265,10 @@ fn summary(report: &Value) -> String {
                     n(&part["items"]),
                     n(&part["verified"]),
                     n(&part["parameters"])
+                ),
+                (true, Some("bodies")) if part["copied_after_replay"] == true => format!(
+                    "; transformed body copies: {}",
+                    part["reason"].as_str().unwrap_or_default()
                 ),
                 (true, Some(_)) => format!(
                     "; bodies only: {}",
@@ -2181,4 +2322,86 @@ fn summary(report: &Value) -> String {
         text += &format!("  warning: {}\n", w.as_str().unwrap_or_default());
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    //! The replayed parts' light bulbs in the report (mitcad#2709).
+    use super::*;
+
+    fn part_file(part: Value) -> File {
+        File {
+            saved: "part.ipt".to_owned(),
+            path: Some(PathBuf::from("part.ipt")),
+            found: Found::Relative,
+            folder: None,
+            used_by: Vec::new(),
+            assembly: false,
+            component: None,
+            status: "imported".to_owned(),
+            identity: Some(true),
+            occurrences: 1,
+            part: Some(part),
+            bounds: None,
+            shapes: None,
+            pending: None,
+        }
+    }
+
+    /// Each replayed part file's counts summed once; a part that came in
+    /// as its stored bodies (no `light_bulbs`, or null as a bundle once
+    /// wrote, which made every `.iam` import panic) adds nothing. The
+    /// copies in the components are added, and the summary says the counts
+    /// as "shown / in the file shown".
+    #[test]
+    fn the_parts_light_bulbs_are_summed_and_said() {
+        let replayed = |sketches: usize, unknown: usize, shown: usize| {
+            let bulbs = LightBulbReport {
+                sketch_bulbs: sketches,
+                sketch_bulbs_unknown: unknown,
+                construction_bulbs: 1,
+                bulbs_set: 1,
+                sketches_shown: shown,
+                sketches_shown_in_file: shown,
+                construction_shown: 0,
+                construction_shown_in_file: 0,
+                ..LightBulbReport::default()
+            };
+            json!({"outcome": "replayed", "light_bulbs": bulbs})
+        };
+        let files = [
+            part_file(replayed(3, 0, 1)),
+            part_file(replayed(2, 1, 1)),
+            part_file(json!({"outcome": "bodies"})),
+            part_file(json!({"outcome": "bodies", "light_bulbs": null})),
+        ];
+        let sum = light_bulbs(&files, 6, 0);
+        assert_eq!(sum.sketch_bulbs, 5);
+        assert_eq!(sum.sketch_bulbs_unknown, 1);
+        assert_eq!(sum.construction_bulbs, 2);
+        assert_eq!(sum.sketches_shown, 2);
+        assert_eq!(sum.sketches_shown_in_file, 2);
+        assert_eq!(sum.differ_from_file, 0);
+        assert_eq!(sum.copied, 6);
+        assert_eq!(sum.copies_differ, 0);
+
+        let report = json!({
+            "file": "top.iam", "history": true,
+            "parts": {"replayed": 2, "as_bodies": 2},
+            "light_bulbs": sum,
+        });
+        let text = summary(&report);
+        for line in [
+            "light bulbs: 5 sketches (1 unknown), 2 construction features (0 unknown)",
+            "light bulbs shown / in the file shown: 2 / 2 sketches, 0 / 0 construction features; \
+             0 shown or hidden otherwise than in the file",
+            "light bulbs in the components: 6 sketches and construction features copied, 0 shown \
+             or hidden otherwise than in their parts",
+        ] {
+            assert!(text.contains(line), "{line}\n{text}");
+        }
+        // A report without light bulbs (an older one) is said without them.
+        let text = summary(&json!({"file": "top.iam"}));
+        assert!(!text.contains("light bulbs"), "{text}");
+    }
 }

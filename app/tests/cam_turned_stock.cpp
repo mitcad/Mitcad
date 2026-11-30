@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -69,6 +70,43 @@ int camTurnedStockTests() {
   CHECK(tube.triangleCount() == 4 * 2 * 12);
   // Nothing to draw without the section.
   CHECK(turnedStockMesh(QJsonObject{}, axisFrame(), 12).empty());
+
+  // The work zero to mark (workZeroOf): the frame of a setup's work, a
+  // lathe's when it turns (X and Z drawn), none for a setup in error.
+  using mitcad::cam::workZeroOf;
+  const auto lathe = [](double inner) {
+    QJsonObject work{{QStringLiteral("origin"), QJsonArray{10.0, 0.0, 0.0}},
+                     {QStringLiteral("x"), QJsonArray{0.0, 1.0, 0.0}},
+                     {QStringLiteral("y"), QJsonArray{0.0, 0.0, 1.0}},
+                     {QStringLiteral("z"), QJsonArray{1.0, 0.0, 0.0}}};
+    work.insert(QStringLiteral("turning"),
+                QJsonObject{{QStringLiteral("part"), QJsonObject{{QStringLiteral("stock_radius"), 25.0},
+                                                                  {QStringLiteral("stock_inner_radius"), inner},
+                                                                  {QStringLiteral("stock_face"), 1.0}}},
+                            {QStringLiteral("stock_back"), -299.0}});
+    return work;
+  };
+  const std::optional<mitcad::cam::WorkZero> turned = workZeroOf(lathe(0.0), 3);
+  CHECK(turned.has_value());
+  CHECK(turned->setup == 3 && turned->lathe);
+  CHECK(turned->frame.origin == (mitcad::cam::Point3{10.0, 0.0, 0.0}));
+  CHECK(turned->frame.z == (mitcad::cam::Point3{1.0, 0.0, 0.0}));
+  const std::optional<mitcad::cam::WorkZero> milled = workZeroOf(
+      {{QStringLiteral("origin"), QJsonArray{0.0, 0.0, 0.0}},
+       {QStringLiteral("x"), QJsonArray{1.0, 0.0, 0.0}},
+       {QStringLiteral("y"), QJsonArray{0.0, 1.0, 0.0}},
+       {QStringLiteral("z"), QJsonArray{0.0, 0.0, 1.0}}},
+      1);
+  CHECK(milled.has_value() && !milled->lathe);
+  CHECK(!workZeroOf({{QStringLiteral("error"), QStringLiteral("no stock")}}, 1).has_value());
+  CHECK(!workZeroOf(QJsonObject{}, 1).has_value());
+  CHECK(mitcad::cam::workZerosLog({*turned, *milled}) ==
+        QStringLiteral("CAM work zeros: Setup 3 (lathe) at (10, 0, 0), Setup 1 at (0, 0, 0)"));
+  CHECK(mitcad::cam::workZerosLog({}) == QStringLiteral("CAM work zeros: none"));
+  // The setup panel's new setup (no id yet).
+  const std::optional<mitcad::cam::WorkZero> fresh = workZeroOf(lathe(4.0), 0);
+  CHECK(fresh.has_value() && fresh->lathe && fresh->setup == 0);
+  CHECK(mitcad::cam::workZerosLog({*fresh}) == QStringLiteral("CAM work zeros: new setup (lathe) at (10, 0, 0)"));
   return failures;
 }
 

@@ -18,4 +18,18 @@ if(BUILD_TESTING)
   # app/framework/ModelMessageTemplates.cpp, and so in the model_<code>.ts
   # files, and none that is gone (mitcad#1284).
   add_test(NAME repo.model-messages COMMAND mitcad-translations messages "${PROJECT_SOURCE_DIR}")
+  # Every text the command walk looked up (app/translations/lookups.tsv) is
+  # translated in its context in every catalogue (mitcad#2755,
+  # docs/translations.md "The lookup check"): a scan without a build.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME repo.translation-lookups
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-lookups.py"
+                     "${PROJECT_SOURCE_DIR}/app/translations")
+    # The check reports the planted gaps of planted catalogues, and only those.
+    add_test(NAME repo.translation-lookups-self-test
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-lookups.py" --self-test)
+    set_tests_properties(repo.translation-lookups repo.translation-lookups-self-test
+                         PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  endif()
 endif()

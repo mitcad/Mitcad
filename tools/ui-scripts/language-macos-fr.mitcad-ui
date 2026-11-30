@@ -10,7 +10,7 @@ expect-ever '^Language: fr [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Accueil Solide Surface 'Pièces en feuille' Construction 'Impression 3D' Laser CNC Gérer
+expect-ribbon-labels Accueil Solide Surface 'Pièces en feuille' Assemblage Construction 'Impression 3D' Laser CNC Gérer
 
 # 2. The English name in the command search; Settings opens in French.
 command tools.search

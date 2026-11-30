@@ -35,3 +35,5 @@ mod explode_destination_2572_tests;
 // Gear Drive: planetary sets, trains, racks and bevel pairs with their
 // joints and motion links (mitcad#2608).
 mod gear_drive_tests;
+// Joints into an occurrence given a copy of its component (mitcad#2705).
+mod make_unique_joint_2705_tests;

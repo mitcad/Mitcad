@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# A line ended on a sketch line with a level or plumb direction near
+# (mitcad#2771, GitHub mitcad/Mitcad#846), on sketch-line-snap-alignment.json
+# (Sketch1: a free point p1 at (5, 22) left of a vertical line c2 from
+# (30, 10) to (30, 50); a free point p5 at (60, 15) below a horizontal line
+# c6 from (40, 40) to (90, 40); a free point p9 at (20, 59.9) left of a
+# nearly level line c10 from (40, 60) to (90, 60.5)), with grid snapping
+# off so that the ends snap onto the lines:
+#   1. Line from p1, ended on c2 0.15 mm above the level crossing: the end
+#      goes to the crossing (30, 22), held on c2 by a Coincident, and the
+#      line gets its Horizontal constraint, in one undo step.
+#   2. Line from p5, ended on c6 0.15 mm beside the plumb crossing: the end
+#      at (60, 40) on c6, with the line's Vertical constraint.
+#   3. Line from p9, ended on c10 near its left end: the level through p9
+#      crosses c10's line off its segment (and c10 runs nearly along it),
+#      so the end stays where it snapped, held on c10, and no direction
+#      constraint is tried.
+# tools/ui-scripts/sketch-line-snap-alignment-verify.py checks the captured
+# sketch: each end and its constraints, nothing duplicated, the three lines
+# where they were.
+# Run by tools/ui-sketch-line-snap-alignment-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+capture-undo-depth baseline
+
+# 1. Level onto the vertical c2, a little above the crossing.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 5 22
+sketch-click 30 22.15
+wait-log '^Added line c[0-9]+ from \(5, 22\) to \(30, 22\) \(horizontal\)$'
+expect-log '^Constraint added automatically: horizontal c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+
+# 2. Plumb onto the horizontal c6, a little beside the crossing.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 60 15
+sketch-click 60.15 40
+wait-log '^Added line c[0-9]+ from \(60, 15\) to \(60, 40\) \(vertical\)$'
+expect-log '^Constraint added automatically: vertical c[0-9]+$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 2
+wait-idle
+
+# 3. Onto c10 where no level crossing is on its segment: no direction.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 59.9
+sketch-click 45 60.1
+wait-log '^Added line c[0-9]+ from \(20, 59\.9\) to \([-0-9.e]+, [-0-9.e]+\)$'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-no-log '^Auto constraint skipped: '
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 3
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/aligned.json'
+
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

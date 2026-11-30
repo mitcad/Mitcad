@@ -24,6 +24,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLibrary>
 #include <QMenu>
@@ -153,12 +154,12 @@ public:
       return QString();
     }
   }
-  bool zipExtract(const QString& zip, const QString& name, const QString& target, QString* error) override {
+  bool zipExtract(const QString& zip, const QStringList& names, const QString& folder, QString* error) override {
     try {
       const QByteArray zipPath = zip.toUtf8();
-      const QByteArray entry = name.toUtf8();
-      const QByteArray targetPath = target.toUtf8();
-      zip_extract(rustStr(zipPath), rustStr(entry), rustStr(targetPath));
+      const QByteArray entries = QJsonDocument(QJsonArray::fromStringList(names)).toJson(QJsonDocument::Compact);
+      const QByteArray targetPath = folder.toUtf8();
+      zip_web_extract(rustStr(zipPath), rustStr(entries), rustStr(targetPath));
       return true;
     } catch (const std::exception& e) {
       *error = errorText(e);

@@ -73,6 +73,19 @@
 
 #include "../framework/Dialogs.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kMainWindowPrintChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "None (slicer's own)"),
+    QT_TRANSLATE_NOOP("Choice", "Edit materials…"),
+    QT_TRANSLATE_NOOP("Choice", "3MF"),
+    QT_TRANSLATE_NOOP("Choice", "STL"),
+    QT_TRANSLATE_NOOP("Choice", "Low"),
+    QT_TRANSLATE_NOOP("Choice", "Medium"),
+    QT_TRANSLATE_NOOP("Choice", "High"),
+    QT_TRANSLATE_NOOP("Choice", "Custom"),
+};
+
 namespace mitcad {
 
 // The last import from a slicer while 3D Print's panel is open: its line
@@ -569,7 +582,7 @@ CommandDef MainWindow::print3dCommand() {
   const auto choices = [rowsOf](const QString& kind) {
     const QVector<ProfilePickerRow> rows = rowsOf(kind);
     // None: the slicer's own (mitcad#2008), not a default of MitCad's.
-    QVector<QPair<QString, QString>> options{{QString(), tr("None (slicer's own)")}};
+    QVector<QPair<QString, QString>> options{{QString(), QStringLiteral("None (slicer's own)")}};
     for (const ProfilePickerRow& row : rows) {
       options.append({row.key, row.name});
     }
@@ -1645,7 +1658,7 @@ CommandDef MainWindow::print3dCommand() {
               }
               // The row's state first; its label is the field's tooltip.
               options.append({filamentNow(), bodyRowTooltip(groups.at(index))});
-              options.append({QString::fromLatin1(kNoMaterial), tr("None (slicer's own)")});
+              options.append({QString::fromLatin1(kNoMaterial), QStringLiteral("None (slicer's own)")});
               QString heading;
               for (const MaterialPickerRow& material : std::as_const(panel->materialRows)) {
                 if (material.heading != heading) {
@@ -1655,7 +1668,7 @@ CommandDef MainWindow::print3dCommand() {
                 options.append({material.key, material.name});
               }
               options.append({choiceSeparatorPrefix() + QStringLiteral("edit"), QString()});
-              options.append({QString::fromLatin1(kEditMaterials), tr("Edit materials…")});
+              options.append({QString::fromLatin1(kEditMaterials), QStringLiteral("Edit materials…")});
               return options;
             })
             .withChoicePicker([panel, filamentsNow, index](const CommandState& state) {
@@ -1730,7 +1743,7 @@ CommandDef MainWindow::print3dCommand() {
           .withChoices([panel, filamentsNow, commonText](const CommandState& state) {
             filamentsNow(state);
             QVector<QPair<QString, QString>> options{{jobMaterialNow(), commonText(state)},
-                                                     {QString::fromLatin1(kNoMaterial), tr("None (slicer's own)")}};
+                                                     {QString::fromLatin1(kNoMaterial), QStringLiteral("None (slicer's own)")}};
             QString heading;
             for (const MaterialPickerRow& material : std::as_const(panel->materialRows)) {
               if (material.heading != heading) {
@@ -1927,7 +1940,7 @@ CommandDef MainWindow::print3dCommand() {
       // Short values, no rules in tooltips (mitcad#655). The format is
       // remembered as soon as it is chosen; 3MF the first time.
       choiceInput(QStringLiteral("format"), tr("Format"),
-                  {{QStringLiteral("stl"), tr("STL")}, {QStringLiteral("3mf"), tr("3MF")}}, QStringLiteral("3mf"))
+                  {{QStringLiteral("stl"), QStringLiteral("STL")}, {QStringLiteral("3mf"), QStringLiteral("3MF")}}, QStringLiteral("3mf"))
           .withOnChange([sentChanged](CommandState& state, const CommandContext& context) {
             PrintSettings settings = PrintSettings::load();
             settings.format = state.choice(QStringLiteral("format"));
@@ -2118,10 +2131,10 @@ CommandDef MainWindow::print3dCommand() {
           tr("Purge volumes"))
           .withEnabled(threeMf),
       choiceInput(QStringLiteral("refinement"), tr("Refinement"),
-                  {{QStringLiteral("low"), tr("Low")},
-                   {QStringLiteral("medium"), tr("Medium")},
-                   {QStringLiteral("high"), tr("High")},
-                   {QStringLiteral("custom"), tr("Custom")}},
+                  {{QStringLiteral("low"), QStringLiteral("Low")},
+                   {QStringLiteral("medium"), QStringLiteral("Medium")},
+                   {QStringLiteral("high"), QStringLiteral("High")},
+                   {QStringLiteral("custom"), QStringLiteral("Custom")}},
                   QStringLiteral("high")),
       valueInput(QStringLiteral("deviation"), tr("Deviation"), ValueKind::Length, QStringLiteral("0.01 mm"))
           .withVisible(custom),

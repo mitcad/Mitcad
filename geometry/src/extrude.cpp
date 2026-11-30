@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "mitcad/geometry/extrude.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -10,11 +12,13 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRep_Builder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <NCollection_List.hxx>
+#include <Precision.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_GTrsf.hxx>
@@ -244,6 +248,89 @@ ShapePtr oblique_side(const std::string& feature, const detail::SweepFace& face,
                          unreached);
 }
 
+// The parts in one compound with their names, unfinished.
+ShapePtr apart(const std::vector<ShapePtr>& parts) {
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const ShapePtr& part : parts) {
+    builder.Add(compound, part->occt());
+  }
+  detail::FaceNamer namer(compound);
+  for (const ShapePtr& part : parts) {
+    for (int i = 0; i < part->face_count(); ++i) {
+      for (const std::string& name : part->face_names(i)) {
+        namer.add(part->face(i), name);
+      }
+    }
+  }
+  return namer.shape();
+}
+
+// The parts in groups that may touch: a part is in the group of every part
+// whose box (with the shapes' tolerances) meets its own, directly or
+// through others; the parts of different groups lie apart.
+std::vector<std::vector<ShapePtr>> touching_groups(const std::vector<ShapePtr>& parts) {
+  std::vector<Bnd_Box> boxes;
+  boxes.reserve(parts.size());
+  for (const ShapePtr& part : parts) {
+    Bnd_Box box;
+    // From the geometry, never a mesh: a box that holds the whole shape.
+    BRepBndLib::Add(part->occt(), box, false);
+    box.Enlarge(Precision::Confusion());
+    boxes.push_back(box);
+  }
+  std::vector<std::size_t> group(parts.size());
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    group[i] = i;
+  }
+  const auto root = [&group](std::size_t i) {
+    while (group[i] != i) {
+      group[i] = group[group[i]];
+      i = group[i];
+    }
+    return i;
+  };
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    for (std::size_t j = i + 1; j < parts.size(); ++j) {
+      if (boxes[i].IsVoid() || boxes[j].IsVoid() || !boxes[i].IsOut(boxes[j])) {
+        group[root(j)] = root(i);
+      }
+    }
+  }
+  std::vector<std::vector<ShapePtr>> groups;
+  std::vector<std::size_t> roots;
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    const std::size_t r = root(i);
+    const auto at = std::find(roots.begin(), roots.end(), r);
+    if (at == roots.end()) {
+      roots.push_back(r);
+      groups.push_back({parts[i]});
+    } else {
+      groups[static_cast<std::size_t>(at - roots.begin())].push_back(parts[i]);
+    }
+  }
+  return groups;
+}
+
+// The parts fused, those of profiles apart from each other left apart
+// without the fuse (mitcad#2719): the fuse would leave them as they are,
+// and with detailed profiles it, its merge of faces and the naming of its
+// result took most of the preview's time. Parts that may touch are fused
+// as before.
+ShapePtr fused_parts(const std::vector<ShapePtr>& parts) {
+  const std::vector<std::vector<ShapePtr>> groups = touching_groups(parts);
+  if (groups.size() < 2) {
+    return detail::fused(parts, "the extrusion");
+  }
+  std::vector<ShapePtr> pieces;
+  pieces.reserve(groups.size());
+  for (const std::vector<ShapePtr>& group : groups) {
+    pieces.push_back(group.size() == 1 ? group.front() : detail::fused(group, "the extrusion"));
+  }
+  return apart(pieces);
+}
+
 // The parts of an extrusion as one shape. Profiles that touch only at a
 // point (a circle touching another profile's curve) make parts that touch
 // along a line, which the fuse joins into a shell that cannot be oriented:
@@ -253,27 +340,13 @@ ShapePtr joined(const std::vector<ShapePtr>& parts) {
     // (The sides of touching profiles on one surface joined, which the
     // fuse's exact merge leaves apart when their curves lie a few 1e-7 mm
     // apart: arcs of one circle, mitcad#1261.)
-    return detail::join_same_surfaces(detail::finished(*detail::fused(parts, "the extrusion"), "the extrusion"));
+    return detail::join_same_surfaces(detail::finished(*fused_parts(parts), "the extrusion"));
   } catch (const std::runtime_error& error) {
     if (parts.size() < 2 || std::string(error.what()).find("produced an invalid shape") == std::string::npos) {
       throw;
     }
   }
-  BRep_Builder builder;
-  TopoDS_Compound apart;
-  builder.MakeCompound(apart);
-  for (const ShapePtr& part : parts) {
-    builder.Add(apart, part->occt());
-  }
-  detail::FaceNamer namer(apart);
-  for (const ShapePtr& part : parts) {
-    for (int i = 0; i < part->face_count(); ++i) {
-      for (const std::string& name : part->face_names(i)) {
-        namer.add(part->face(i), name);
-      }
-    }
-  }
-  return detail::finished(*namer.shape(), "the extrusion");
+  return detail::finished(*apart(parts), "the extrusion");
 }
 
 } // namespace

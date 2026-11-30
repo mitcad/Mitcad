@@ -44,6 +44,16 @@ pub const TAG_BLEND: [u8; 16] = type_id("98415d8ec341c7a5adc5f990460579a4");
 pub const TAG_HOLE: [u8; 16] = type_id("7a260eaed211715d60007eb71269f1b0");
 pub const TAG_CUT_ACROSS_BEND: [u8; 16] = type_id("74ed69219f48c3b041ddf394d130e1b0");
 
+/// An item of a feature's face list (`ccb59f50…`, in a list of faces
+/// `f1b2bc24…`): after the header and the prefix a list (kind 2) of one
+/// value, then -1 *(seen: every face draft of the test files)*.
+pub const FACE_ITEM: [u8; 16] = type_id("ccb59f50d1114f6b0008a1ba32a3dc09");
+/// A feature's reference to a face (`2c81aa03…`), the record whose node
+/// number a face item's value is: the body, a list (kind 8) of feature
+/// nodes, an empty list and a byte, then the face's own table entry, u32
+/// n and n entries of the faces around it, and the item last *(seen)*.
+pub const FACE_REFERENCE: [u8; 16] = type_id("2c81aa03d211ff2600081fbb32a3dc09");
+
 /// A decoded name of a table entry.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Name {
@@ -251,6 +261,33 @@ impl<'a> Naming<'a> {
             return None;
         }
         u32_at(rb, n - 4)
+    }
+
+    /// The table entry a face item names (mitcad#2789): the item's value
+    /// (the u32 before its closing -1) is the node number of a face
+    /// reference ([`FACE_REFERENCE`]), whose first table entry is the
+    /// face's own name; the entries of the faces around it and the item
+    /// follow it to the record's end.
+    pub fn face_item_entry(&self, item: usize) -> Option<u32> {
+        if !self.dc.is(item, &FACE_ITEM) {
+            return None;
+        }
+        let b = self.dc.bytes(item);
+        let v = u32_at(b, b.len().checked_sub(8)?)?;
+        let r = *self.by_node.get(&v)?;
+        if !self.dc.is(r, &FACE_REFERENCE) {
+            return None;
+        }
+        let rb = self.dc.bytes(r);
+        let table = (self.table? as u32 + 1) | 0x8000_0000;
+        let at = (self.dc.header_len()..rb.len().saturating_sub(4))
+            .find(|&k| u32_at(rb, k) == Some(table))?;
+        let entry = u32_at(rb, at + 4)?;
+        // The faces around it, each the table and an entry, then the item.
+        let around = u32_at(rb, at + 8)? as usize;
+        let end = at + 12 + 8 * around;
+        let item_ref = u32_at(rb, end)?;
+        (end + 4 == rb.len() && dc::reference(item_ref) == Some(item)).then_some(entry)
     }
 
     /// Where a name record's own data starts: after the head (u32, u16,
@@ -1016,6 +1053,18 @@ impl Brep {
         self.states.borrow_mut().insert(id, s.clone());
         Some(s)
     }
+
+    /// The bodies right after the history state `id` with their faces'
+    /// geometry (mitcad#2789: the faces a face draft names, as face
+    /// inputs); its faces are the entities of [`Brep::state`]'s.
+    pub fn named_state(&self, id: i64) -> Option<mitcad_f3d_names::NamedState<'_>> {
+        let history = self.history.as_ref()?;
+        let steps = steps_to(history, id)?;
+        Some(mitcad_f3d_names::NamedState::new(
+            &self.file,
+            Some(history.view(steps)),
+        ))
+    }
 }
 
 /// An edge of a history state as the dump's edge reference (a
@@ -1065,6 +1114,14 @@ impl<'a> Resolver<'a> {
     pub fn before(&self, record: usize) -> Option<i64> {
         let node = self.naming.dc.header(record)?.node;
         self.states.get(&node)?.first().copied()
+    }
+
+    /// The part's B-rep record with its history (read when first asked
+    /// for); none without a file.
+    pub fn brep(&self) -> Option<&Brep> {
+        self.brep
+            .get_or_init(|| self.file.and_then(Brep::read))
+            .as_ref()
     }
 
     /// The edges the items under `root` name, each found in the history
@@ -1275,6 +1332,51 @@ mod tests {
                 (13, edge([0.0; 3], [0.0, 0.0, 1.0], vec![])),
             ]),
         }
+    }
+
+    /// A face item's name (mitcad#2789): its value is the node of a face
+    /// reference, whose first table entry is the face's own name, the
+    /// faces around it and the item after it; the name is the faces of the
+    /// state with its tag.
+    #[test]
+    fn face_items_name_the_faces_of_a_state() {
+        let names = [generated(8, 20), generated(0, 12)];
+        let mut table = 0u32.to_le_bytes().to_vec();
+        table.extend(7u16.to_le_bytes());
+        table.extend(u32s(&[0, 3, 2]));
+        for k in 0..2u32 {
+            table.extend(u32s(&[k + 1, 0x8000_0000 | (k + 3)]));
+        }
+        let mut records: Vec<([u8; 16], Vec<u8>)> = vec![([0; 16], header(1)), (TABLE, table)];
+        records.extend(names.into_iter().map(|n| (TAG_GENERATED, n)));
+        // 4: the face reference (node 902): the body, the feature nodes, an
+        // empty list and a byte, the face (entry 1), one face around it
+        // (entry 2), then the item (record 5).
+        let mut r = header(902);
+        r.extend(u32s(&[0, 0x8000_0008, 0x3000_0008, 0]));
+        r.push(0);
+        r.extend(entry(1));
+        r.extend(u32s(&[1]));
+        r.extend(entry(2));
+        r.extend(u32s(&[0x8000_0006]));
+        records.push((FACE_REFERENCE, r));
+        // 5: the face item.
+        let mut it = header(0);
+        it.extend(u32s(&[0xffff_ffff, 0x3000_0002, 1, 1, 0x1000_0000, 902]));
+        it.extend(u32s(&[0xffff_ffff]));
+        records.push((FACE_ITEM, it.clone()));
+        // 6: an item of another face reference's node: none.
+        let at = it.len() - 8;
+        it[at..at + 4].copy_from_slice(&903u32.to_le_bytes());
+        records.push((FACE_ITEM, it));
+        let dc = Definitions::from_records(24, &records);
+        let naming = Naming::new(&dc);
+        assert_eq!(naming.face_item_entry(5), Some(1));
+        assert_eq!(naming.face_item_entry(6), None);
+        // An edge item is not a face item.
+        assert_eq!(naming.face_item_entry(4), None);
+        assert_eq!(naming.faces_of(1, &state()), Ok(vec![0]));
+        assert_eq!(naming.faces_of(2, &state()), Ok(vec![1]));
     }
 
     /// An item's name is its reference record's table entry; an edge

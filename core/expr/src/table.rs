@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::ast::Expr;
 use super::eval::{EvalContext, EvalError, Lookup, Value};
-use super::format::{format_value, value_to_expression};
+use super::format::{format_number, format_value, value_to_expression};
 use super::limits::{self, Bounds, LimitError, LimitExprs, Limited, ParamLimits};
 use super::lookups::{ColumnError, TableColumn};
 use super::parser::ParseError;
@@ -218,6 +218,32 @@ impl Parameter {
             Some(text) => text.clone(),
             None => format_value(self.value.value, self.unit, max_decimals),
         }
+    }
+
+    /// The value as the parameters table shows it (mitcad#2672): the number
+    /// in the parameter's unit without the unit, which the table's Unit
+    /// column says (`12.5`); a text parameter's text as it is.
+    pub fn formatted_number(&self, max_decimals: usize) -> String {
+        match &self.text {
+            Some(text) => text.clone(),
+            None => format_number(self.value_in_unit(), max_decimals),
+        }
+    }
+
+    /// The expression as the parameters table shows it (mitcad#2672): the
+    /// number alone when the expression is one literal in the parameter's
+    /// own unit (`10` of `10 mm` in a millimetre parameter), as the Unit
+    /// column says the unit; else the expression as written (`1 in`,
+    /// `w + 1 mm`, a bare `10`). Only shown: the expression itself is
+    /// kept as written, so it evaluates as before when the unit changes.
+    pub fn shown_expression(&self) -> String {
+        if self.is_text() {
+            return self.expression.clone();
+        }
+        Expr::parse(&self.expression)
+            .ok()
+            .and_then(|expr| expr.number_in_unit(&self.expression, self.unit))
+            .unwrap_or_else(|| self.expression.clone())
     }
 
     /// The parameters this one's expression and limits reference, each

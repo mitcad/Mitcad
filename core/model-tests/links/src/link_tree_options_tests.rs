@@ -686,3 +686,66 @@ fn a_bound_value_follows_the_parameter_and_one_outside_the_table_errs() {
     assert_eq!(listed(&doc, linked)["link_options"]["error"], Value::Null);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn renaming_a_parent_parameter_preserves_linked_options() {
+    let dir = saved("2754-renamed-option", None);
+    let mut doc = Document::new(MockKernel::default());
+    run(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Drawer", "expression": "300 mm"}),
+    );
+    let (linked, _) = insert(
+        &mut doc,
+        &dir,
+        json!({"parameters": {"Pituus": "Length = Drawer + 50 mm"}}),
+    );
+    assert_eq!(travel(&doc, linked), 300.0);
+    run(
+        &mut doc,
+        json!({"cmd": "rename_parameter", "name": "Drawer", "new_name": "Cabinet"}),
+    );
+    let options = listed(&doc, linked)["link_options"].clone();
+    assert_eq!(options["error"], Value::Null);
+    assert_eq!(
+        options["parameters"],
+        json!({"Pituus": "Length = Cabinet + 50 mm"})
+    );
+    run(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Cabinet", "expression": "400 mm"}),
+    );
+    assert_eq!(travel(&doc, linked), 400.0);
+    assert!(visible(&doc, made(&doc, linked, "Ball")));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_linked_option_recovers_at_its_previous_value() {
+    let dir = saved("2754-recovered-option", None);
+    let mut doc = Document::new(MockKernel::default());
+    run(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "Divisor", "expression": "1", "unit": ""}),
+    );
+    let (linked, _) = insert(
+        &mut doc,
+        &dir,
+        json!({"parameters": {"Pituus": "350 mm / Divisor"}}),
+    );
+    let joint = feature(&doc, linked, "Joint1");
+    run(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Divisor", "expression": "0"}),
+    );
+    assert!(listed(&doc, linked)["link_options"]["error"].is_string());
+    assert_eq!(travel(&doc, linked), 300.0);
+    run(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "Divisor", "expression": "1"}),
+    );
+    assert_eq!(listed(&doc, linked)["link_options"]["error"], Value::Null);
+    assert_eq!(feature(&doc, linked, "Joint1"), joint);
+    assert_eq!(travel(&doc, linked), 300.0);
+    std::fs::remove_dir_all(dir).unwrap();
+}

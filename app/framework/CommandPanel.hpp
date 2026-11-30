@@ -227,6 +227,10 @@ private:
   // that the places and widths logged are the settled ones (mitcad#1456).
   void settleLayout() const;
   void rebuildList(Row& list, const CommandState& state);
+  // A grid's rows (InputDef::gridRows): the headings, then a line per row.
+  void rebuildGrid(Row& list, const CommandState& state, int count);
+  // A grid's field: no fx, as narrow as a short number.
+  static void compactGridCell(QLineEdit* edit);
   void refreshRow(Row& row, const CommandState& scope, const CommandState& state);
   void updateNote(Row& row);
   // Shows or hides the list of picks of an input that is not ordered

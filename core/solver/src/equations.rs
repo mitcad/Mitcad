@@ -348,6 +348,31 @@ pub(crate) enum EqKind {
         s: usize,
         axis: usize,
     },
+    // Radial rows of sketch circular patterns (mitcad#2693).
+    /// `(q - c - R (p - c) - distance R unit(mean(m) - c))[axis]` with `R`
+    /// the rotation by the angle of `(cos, sin)`: a copy turned about `c`
+    /// and moved outward along the direction to the middle of `m`.
+    MovedOut {
+        c: P,
+        p: P,
+        q: P,
+        m: Vec<P>,
+        cos: f64,
+        sin: f64,
+        distance: f64,
+        axis: usize,
+    },
+    /// `(q - q0 - R (p - p0))[axis]`: the vector from `q0` to `q` is that
+    /// from `p0` to `p` turned by the angle of `(cos, sin)`.
+    TurnedVec {
+        p0: P,
+        p: P,
+        q0: P,
+        q: P,
+        cos: f64,
+        sin: f64,
+        axis: usize,
+    },
 }
 
 // Points on offsets of curves (mitcad#2278).
@@ -767,6 +792,49 @@ impl EqKind {
                     .unit();
                 let at = pt(x, *corner).add(dir.mulf(a.2.abs()));
                 pt(x, *p).sub(at).get(*axis)
+            }
+            // Radial rows of sketch circular patterns (mitcad#2693).
+            MovedOut {
+                c,
+                p,
+                q,
+                m,
+                cos,
+                sin,
+                distance,
+                axis,
+            } => {
+                let turn = |r: V2<T>| {
+                    V2::new(
+                        r.x.mulf(*cos) - r.y.mulf(*sin),
+                        r.x.mulf(*sin) + r.y.mulf(*cos),
+                    )
+                };
+                let cv = pt(x, *c);
+                let mut sum = V2::new(T::cst(0.0), T::cst(0.0));
+                for k in m {
+                    sum = sum.add(pt(x, *k));
+                }
+                let middle = sum.mulf(1.0 / m.len().max(1) as f64);
+                let out = turn(middle.sub(cv).unit()).mulf(*distance);
+                let at = cv.add(turn(pt(x, *p).sub(cv))).add(out);
+                pt(x, *q).sub(at).get(*axis)
+            }
+            TurnedVec {
+                p0,
+                p,
+                q0,
+                q,
+                cos,
+                sin,
+                axis,
+            } => {
+                let r = pt(x, *p).sub(pt(x, *p0));
+                let turned = V2::new(
+                    r.x.mulf(*cos) - r.y.mulf(*sin),
+                    r.x.mulf(*sin) + r.y.mulf(*cos),
+                );
+                pt(x, *q).sub(pt(x, *q0)).sub(turned).get(*axis)
             }
         }
     }
@@ -1202,6 +1270,36 @@ mod tests {
                 ),
                 s: 12,
                 axis: 0,
+            },
+            // Radial rows of sketch circular patterns (mitcad#2693).
+            EqKind::MovedOut {
+                c: [0, 1],
+                p: [2, 3],
+                q: [4, 5],
+                m: vec![[2, 3], [6, 7], [8, 9]],
+                cos: 0.6,
+                sin: 0.8,
+                distance: 1.5,
+                axis: 0,
+            },
+            EqKind::MovedOut {
+                c: [0, 1],
+                p: [2, 3],
+                q: [4, 5],
+                m: vec![[10, 11]],
+                cos: 1.0,
+                sin: 0.0,
+                distance: -0.7,
+                axis: 1,
+            },
+            EqKind::TurnedVec {
+                p0: [0, 1],
+                p: [2, 3],
+                q0: [4, 5],
+                q: [6, 7],
+                cos: 0.6,
+                sin: -0.8,
+                axis: 1,
             },
         ];
         let n = x0.len();

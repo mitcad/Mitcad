@@ -110,7 +110,7 @@ bars=$(awk '/^Floating cards: / {
 [ "${bars%%|*}" = "${bars#*|}" ] || ui_fail "the Shots bar is not where the timeline bar is (timeline|shots): $bars"
 echo "ok   one bottom bar in Design and Render: ${bars%%|*}"
 ui_expect_log 'Workspace DESIGN: the drawing closed' "Drawing -> Design: the drawing closed"
-ui_expect_log 'Ribbon more SOLID: none' "the more menu gone in a wide window again"
+ui_expect_log 'Ribbon more MAKE_CNC: none' "the more menu gone in a wide window again"
 ui_expect_log 'TestDriver: done' "the workspace selector"
 # The toolbar panel on the screen after the Start page (mitcad#2031):
 # the shared script also takes a window not exposed (Windows' session 0).

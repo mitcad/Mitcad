@@ -70,7 +70,7 @@ expect-command-search 'Edit Parameters' solid.parameters
 key Return
 focus-dialog '^Parameters$'
 expect-dialog-appearance '${MITCAD_TEST_COLOR_SCHEME}'
-expect-parameter-cell d1 2 '^60 mm$' visible
+expect-parameter-cell d1 2 '^60$' visible
 # A user parameter typed in the table's empty row (mitcad#2202): name,
 # Tab, value, Enter.
 dialog-click-logged '^Parameters new name at '
@@ -83,7 +83,7 @@ key Return
 expect-log '^Created user parameter width = 30 mm [(]mm[)] in the new row$'
 key Escape
 focus-dialog '^Parameters$'
-expect-parameter-cell width 2 '^30 mm$' visible
+expect-parameter-cell width 2 '^30$' visible
 
 # F2 starts the real cell editor; Return commits and Escape discards.
 click-parameter width 2
@@ -93,7 +93,7 @@ key ctrl+a
 type 35
 key Return
 expect-log '^Parameter width expression: 35 = 35 mm$'
-expect-parameter-cell width 2 '^35 mm$' visible
+expect-parameter-cell width 2 '^35$' visible
 click-parameter width 2
 key F2
 key ctrl+a
@@ -102,7 +102,7 @@ screenshot-dialog '${MITCAD_DIALOG_SHOTS}/parameters-editor-${MITCAD_TEST_COLOR_
 mark
 key Escape
 expect-no-log '^Parameter width expression:'
-expect-parameter-cell width 2 '^35 mm$' visible
+expect-parameter-cell width 2 '^35$' visible
 
 # A length refuses an angle and retains both the attempted expression and reason.
 click-parameter d3 2
@@ -112,7 +112,7 @@ type '30 deg'
 key Return
 expect-log '^Parameter d3 expression: 30 deg refused: '
 expect-parameter-cell d3 2 '^30 deg$' refused
-expect-parameter-cell d3 3 '^20 mm$' visible
+expect-parameter-cell d3 3 '^20$' visible
 screenshot-dialog '${MITCAD_DIALOG_SHOTS}/parameters-error-selected-${MITCAD_TEST_COLOR_SCHEME}.png'
 click-parameter width 0
 screenshot-dialog '${MITCAD_DIALOG_SHOTS}/parameters-${MITCAD_TEST_COLOR_SCHEME}.png'
@@ -123,12 +123,12 @@ screenshot-dialog '${MITCAD_DIALOG_SHOTS}/parameters-compact-${MITCAD_TEST_COLOR
 # Filtering matches both names and comments; d1's comment contains width.
 focus-widget parametersFilter
 type width
-expect-parameter-cell width 2 '^35 mm$' visible
-expect-parameter-cell d1 2 '^60 mm$' visible
-expect-parameter-cell d2 2 '^40 mm$' hidden
+expect-parameter-cell width 2 '^35$' visible
+expect-parameter-cell d1 2 '^60$' visible
+expect-parameter-cell d2 2 '^40$' hidden
 key ctrl+a
 key Backspace
-expect-parameter-cell d2 2 '^40 mm$' visible
+expect-parameter-cell d2 2 '^40$' visible
 
 # Expressions recompute the real model; a dependency prevents deletion.
 click-parameter d1 2
@@ -141,7 +141,7 @@ expect-model-bodies 1 32000
 # width's own delete button is disabled while d1 uses it (mitcad#2202).
 expect-ever '^Parameters in use: width [(]'
 expect-widget-property parameterDelete_width enabled false
-expect-parameter-cell width 2 '^35 mm$' visible
+expect-parameter-cell width 2 '^35$' visible
 click-parameter d1 2
 key F2
 key ctrl+a

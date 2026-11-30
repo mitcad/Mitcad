@@ -2724,6 +2724,24 @@ target_sources(mitcad PRIVATE commands/SheetProcessCommands.cpp commands/SheetPr
 # Frame and the line breaks of its Text box.
 target_sources(mitcad PRIVATE sketch/TextCommands.cpp sketch/TextCommands.hpp)
 
+# The dedicated graphics card on Windows computers with two (mitcad#2743,
+# GitHub mitcad/Mitcad#818): mitcad.exe exports NvOptimusEnablement and
+# AmdPowerXpressRequestHighPerformance, which the NVIDIA and AMD drivers
+# read to start it on the high-performance GPU; Windows' per-app Graphics
+# settings still decide over them. The ctest reads the built executable's
+# export table and checks both, with the value 1.
+if(WIN32)
+  target_sources(mitcad PRIVATE platform/windows/HighPerformanceGpu.cpp)
+  if(BUILD_TESTING)
+    add_executable(test_gpu_preference_exports tests/gpu_preference_exports.cpp)
+    target_link_libraries(test_gpu_preference_exports PRIVATE mitcad_warnings)
+    add_test(NAME app.windows-gpu-preference-exports COMMAND test_gpu_preference_exports $<TARGET_FILE:mitcad>)
+    set_tests_properties(app.windows-gpu-preference-exports PROPERTIES
+      PASS_REGULAR_EXPRESSION "ok: NvOptimusEnablement = 1.*ok: AmdPowerXpressRequestHighPerformance = 1"
+      FAIL_REGULAR_EXPRESSION "FAIL:")
+  endif()
+endif()
+
 # app.unit's test files (mitcad#1925): each tests/<file>.cpp registers its
 # entry point (tests/UnitTests.hpp) and its sources in tests/unit/<file>.cmake,
 # included here, after every variable they may use, in sorted order: a new
@@ -3135,3 +3153,22 @@ target_sources(mitcad PRIVATE commands/ThicknessAnalysis.cpp commands/ThicknessA
 # iam_missing_files), and Locate Missing File… of an empty component.
 target_sources(mitcad PRIVATE files/IamMissingFiles.cpp files/IamMissingFiles.hpp files/MissingFilesDialog.cpp
                files/MissingFilesDialog.hpp files/MainWindowMissingFiles.cpp)
+
+# Measure over a modeling command (mitcad#2769, GitHub mitcad/Mitcad#823,
+# app/COMMANDS.md "Measure during a command"): the command set aside with its
+# inputs and preview until Measure closes.
+target_sources(mitcad PRIVATE MainWindowOverCommand.cpp)
+
+# Gear Drive in the Build tab's Profile group (mitcad#2608, app/COMMANDS.md
+# "Gear Drive"): a planetary set, a gear train, a rack and pinion or a bevel
+# pair placed as components on joints with motion links (add_gear_drive),
+# and opened again on a drive whose member is selected (edit_gear_drive).
+target_sources(mitcad PRIVATE commands/BuildGearDriveCommand.cpp commands/BuildGearDriveCommand.hpp)
+# The part grid's look (mitcad#2727): a selected tile as the accent's inset band
+# under its name in the text colour, and the search field and the filters on
+# rows of their own (read by the unit test part_grid_look).
+target_sources(mitcad PRIVATE library/PartGridLook.cpp library/PartGridLook.hpp)
+# An angle dimension's value placed out of the view while its arc crosses
+# the view (mitcad#2809, GitHub mitcad/Mitcad#872): drawn and picked on the
+# arc's part in the view, its placed value kept.
+target_sources(mitcad PRIVATE sketch/DimensionReach.cpp sketch/DimensionReach.hpp)

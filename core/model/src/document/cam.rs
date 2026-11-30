@@ -33,7 +33,7 @@ use crate::cam::outline::{self, Chain, Seg, WorkFrame};
 use crate::cam::{
     CamBody, CamInput, CamMachine, CamOperation, CamOperationInput, CamSetup, CamSetupInput,
     CamState, CamToolInput, CamValue, Entry, MAX_OPERATIONS, MAX_SETUPS, MachineOrigin,
-    OperationKind, SetupRef, Stock, ValueKind, WcsOrigin, check_operation, check_setup,
+    OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin, check_operation, check_setup,
 };
 use crate::datum::DatumPlane;
 use crate::features::OccurrencePath;
@@ -51,6 +51,9 @@ use crate::exchange::MeshTolerance;
 use mitcad_cam::TriMesh;
 use mitcad_cam::ops::{RasterOp, Roughing3dOp, Surface, WaterlineOp};
 use mitcad_vec3::{cross, norm, scale, sub};
+
+mod depths;
+use depths::{BottomSource, ResolvedBottom};
 
 // The stock simulation's query (mitcad#1013, phase 3).
 mod simulate;
@@ -202,6 +205,12 @@ fn rest_previous<'a>(setup: &'a CamSetup, op: &CamOperation) -> Option<&'a CamOp
         .last()
 }
 
+#[derive(Debug, Clone)]
+struct MilledOperation {
+    program: ProgramOp,
+    bottom: Option<ResolvedBottom>,
+}
+
 /// One operation of a setup as computed.
 #[derive(Debug, Clone)]
 struct Computed {
@@ -209,7 +218,7 @@ struct Computed {
     name: String,
     fingerprint: u128,
     /// None for a suppressed operation.
-    result: Option<Result<ProgramOp, String>>,
+    result: Option<Result<MilledOperation, String>>,
 }
 
 /// What [`Document::compute_cam_setup`] gives.
@@ -220,10 +229,21 @@ struct SetupRun<'a> {
 }
 
 const NO_MACHINE: &str = "Choose a machine for the setup: the tools are in its tool library.";
+const NO_OUTLINES: &str =
+    "The contour has no outlines: pick faces, profiles, edges or sketch curves.";
+const NO_KIND: &str = "An operation needs its kind: Facing, Contour, Pocket, Adaptive Clearing, Rest Machining, Drill, 3D Roughing, Raster Finishing, Waterline Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.";
 
 /// How far the meshes the 3-axis operations machine may be from the
 /// bodies' surfaces (mm): the toolpaths follow the meshes.
 pub const CAM_SURFACE_DEVIATION: f64 = 0.005;
+
+/// A lathe's own work zero asked of a mill's setup.
+const LATHE_ZERO_ON_MILL: &str = "The front or back of the part and the front of the stock are \
+                                  work zeros of a lathe: pick a stock point or a point.";
+
+/// A flat face or a plane picked as a mill's work zero (mitcad#2761).
+const LATHE_FACE_ZERO_ON_MILL: &str = "A flat face or a plane is a work zero of a lathe: on a mill \
+                                       pick a vertex, a point or a circular edge's center.";
 
 impl<K: Kernel> Document<K> {
     /// The design's CAM: its machines and setups.
@@ -369,6 +389,22 @@ impl<K: Kernel> Document<K> {
         Ok(placement.apply_point(point))
     }
 
+    /// A flat face's or a plane's origin in the design, placed by the
+    /// occurrence it was picked in (a lathe's work zero, mitcad#2761);
+    /// none when the reference is not planar, the placement's problem
+    /// when it cannot be placed.
+    fn cam_plane_origin(
+        &self,
+        at: &GeomRef,
+        occurrence: &OccurrencePath,
+    ) -> Option<Result<[f64; 3], String>> {
+        let plane = self.resolve_plane(at).ok()?;
+        Some(
+            self.cam_placement(self.cam_ref_owner(at), occurrence)
+                .map(|placement| placement.apply_point(plane.origin)),
+        )
+    }
+
     /// A direction of the work coordinates in the design: a plane's
     /// normal and X (`None` for an axis), else an axis's direction, as
     /// the occurrence places them; none when it is not found.
@@ -509,9 +545,29 @@ impl<K: Kernel> Document<K> {
         if (0..3).any(|k| max[k] - min[k] <= 1e-9) {
             return Err("The stock is empty: give it margins or a body.".to_owned());
         }
+        // A lathe setup's own work zeros (mitcad#2761) are refused on a
+        // mill. On a lathe this frame only keys its operations' fingerprints
+        // (the turning has its own, `turn_frame`): the stock's top middle,
+        // or the picked face's or plane's origin, so a change of the stock
+        // or of the plane still counts.
+        let on_lathe = self.cam_on_lathe(setup);
         let origin = match &setup.wcs.origin {
             WcsOrigin::Stock { corner } => corner.of(min, max),
-            WcsOrigin::Point { at, occurrence } => axes.to_work(self.cam_point(at, occurrence)?),
+            WcsOrigin::Point { at, occurrence } => match self.cam_point(at, occurrence) {
+                Ok(point) => axes.to_work(point),
+                Err(e) => match self.cam_plane_origin(at, occurrence) {
+                    Some(Ok(_)) if !on_lathe => return Err(LATHE_FACE_ZERO_ON_MILL.to_owned()),
+                    Some(Ok(point)) => axes.to_work(point),
+                    Some(Err(placement)) => return Err(placement),
+                    None => return Err(e),
+                },
+            },
+            WcsOrigin::PartFront | WcsOrigin::StockFront | WcsOrigin::PartBack => {
+                if !on_lathe {
+                    return Err(LATHE_ZERO_ON_MILL.to_owned());
+                }
+                StockPoint::TopCenter.of(min, max)
+            }
         };
         let frame = WorkFrame {
             origin: axes.to_model(origin),
@@ -761,7 +817,7 @@ impl<K: Kernel> Document<K> {
         sf: &SetupFrame,
         machine: &CamMachine,
         op: &CamOperation,
-    ) -> Result<ProgramOp, String> {
+    ) -> Result<MilledOperation, String> {
         if op.kind.is_turning() {
             return Err("Turning operations need a lathe as the setup's machine.".to_owned());
         }
@@ -778,7 +834,7 @@ impl<K: Kernel> Document<K> {
         machine: &CamMachine,
         op: &CamOperation,
         outlines: Option<Outlines>,
-    ) -> Result<ProgramOp, String> {
+    ) -> Result<MilledOperation, String> {
         use ValueKind::{Length, Number};
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
             "The operation's tool is not in the machine's tool library.".to_owned()
@@ -833,6 +889,23 @@ impl<K: Kernel> Document<K> {
         let cutting = json!({"spindle_rpm": rpm, "feed": feed, "plunge_feed": plunge});
         let depths = |bottom: f64| json!({"top": top, "bottom": bottom, "step_down": step_down});
         let extra = self.cam_engine_options(op, tool.diameter)?;
+        let mut resolved_bottom = None;
+        let on_mill = machine.machine.lathe.is_none();
+        let mut resolve_bottom =
+            |from_selection: &dyn Fn() -> Result<ResolvedBottom, String>| -> Result<f64, String> {
+                if !on_mill {
+                    return Ok(bottom_given.unwrap_or(sf.stock_min[2]));
+                }
+                let resolution = match bottom_given {
+                    Some(z) => ResolvedBottom::new(z, BottomSource::Explicit),
+                    None if !op.auto_bottom_from_selection => {
+                        ResolvedBottom::new(sf.stock_min[2], BottomSource::LegacyStockBottom)
+                    }
+                    None => from_selection()?,
+                };
+                resolved_bottom = Some(resolution);
+                Ok(resolution.z)
+            };
         let toolpath = match &op.kind {
             OperationKind::Facing => {
                 let (min, max) = outlines.extent.unwrap_or((
@@ -863,13 +936,11 @@ impl<K: Kernel> Document<K> {
                     &outlines.contours
                 };
                 if source.is_empty() {
-                    return Err(
-                        "The contour has no outlines: pick faces, profiles, edges or sketch curves."
-                            .to_owned(),
-                    );
+                    return Err(NO_OUTLINES.to_owned());
                 }
                 let contours: Vec<&Contour> = source.iter().map(|(c, _)| c).collect();
-                let bottom = bottom_given.unwrap_or(sf.stock_min[2]);
+                let bottom =
+                    resolve_bottom(&|| self.cam_contour_bottom(op, sf, source, *side, top))?;
                 run::<ContourOp>(
                     json!({"contours": contours, "side": side, "direction": op.direction,
                            "depths": depths(bottom), "heights": heights,
@@ -1010,7 +1081,7 @@ impl<K: Kernel> Document<K> {
                             .to_owned(),
                     );
                 }
-                let bottom = bottom_given.unwrap_or(sf.stock_min[2]);
+                let bottom = resolve_bottom(&|| self.cam_drill_bottom(op, sf, top))?;
                 run::<DrillOp>(
                     json!({"points": outlines.points, "depths": depths(bottom),
                            "heights": heights, "peck": peck, "chip_break": chip_break,
@@ -1029,13 +1100,16 @@ impl<K: Kernel> Document<K> {
                 return Err("Turning operations need a lathe as the setup's machine.".to_owned());
             }
         };
-        Ok(ProgramOp {
-            name: op.name.clone(),
-            tool: engine_tool,
-            spindle_rpm: rpm,
-            spindle: op.spindle,
-            coolant: op.coolant,
-            toolpath,
+        Ok(MilledOperation {
+            program: ProgramOp {
+                name: op.name.clone(),
+                tool: engine_tool,
+                spindle_rpm: rpm,
+                spindle: op.spindle,
+                coolant: op.coolant,
+                toolpath,
+            },
+            bottom: resolved_bottom,
         })
     }
 
@@ -1057,6 +1131,21 @@ impl<K: Kernel> Document<K> {
         setup_def.name.clear();
         // The eye is display state.
         setup_def.visible = true;
+        // Of the setup's points profiles only the one the operation
+        // follows counts (mitcad#2766): editing another leaves it up to
+        // date. A finish follows its roughings' own fingerprints (below).
+        let followed = op.turning.as_ref().and_then(|t| t.profile);
+        if let Some(lathe) = &mut setup_def.lathe {
+            lathe.profiles.retain(|p| Some(p.id) == followed);
+            // Its rows count, not its name or its eye (display state,
+            // mitcad#2767): a rename or the Browser's eye leaves it up to
+            // date.
+            for profile in &mut lathe.profiles {
+                profile.name.clear();
+                profile.visible = true;
+            }
+        }
+        let setup_values = setup_def.clone();
         // The values count as the parameters evaluate them (below), not as
         // typed: a parameter's rename rewrites their texts and leaves the
         // toolpath up to date (mitcad#1830).
@@ -1150,7 +1239,7 @@ impl<K: Kernel> Document<K> {
                 f.str(e);
             }
         }
-        for (value, kind) in setup.values().into_iter().chain(op.values()) {
+        for (value, kind) in setup_values.values().into_iter().chain(op.values()) {
             match value.evaluate(params, kind) {
                 Ok(v) => f.f64(v),
                 Err(e) => f.str(&e),
@@ -1188,6 +1277,16 @@ impl<K: Kernel> Document<K> {
                 }
             }
             if let CamInput::Point { at, occurrence } = input {
+                // A blind wall can change depth without moving its axis.
+                if op.auto_bottom_from_selection
+                    && op.depths.bottom.is_none()
+                    && matches!(op.kind, OperationKind::Drill { .. })
+                    && let GeomRef::Face { body, .. } = at
+                {
+                    f.option(self.body_version(*body), |f, v| {
+                        f.u128(v);
+                    });
+                }
                 match self.cam_point(at, occurrence) {
                     Ok(p) => {
                         for c in p {
@@ -1245,7 +1344,7 @@ impl<K: Kernel> Document<K> {
         for computed in &run.operations {
             match &computed.result {
                 None => {}
-                Some(Ok(op)) => program.operations.push(op.clone()),
+                Some(Ok(op)) => program.operations.push(op.program.clone()),
                 Some(Err(e)) => return Err(format!("{}: {e}", computed.name)),
             }
         }
@@ -1341,8 +1440,27 @@ impl<K: Kernel> Document<K> {
                 ));
             }
         }
-        if let WcsOrigin::Point { at, occurrence } = &setup.wcs.origin {
-            self.cam_point(at, occurrence).map_err(invalid)?;
+        // A lathe's own work zeros, and a flat face across the spindle
+        // axis as the point (its Z), only on a lathe.
+        let on_lathe = setup
+            .machine
+            .as_ref()
+            .and_then(|m| cam.machine(m))
+            .is_some_and(|m| m.machine.lathe.is_some());
+        if setup.wcs.origin.lathe_only() && !on_lathe {
+            return Err(invalid(LATHE_ZERO_ON_MILL));
+        }
+        // Whether a face or plane is across the axis is told by the
+        // setup's work: the axis needs the bodies.
+        if let WcsOrigin::Point { at, occurrence } = &setup.wcs.origin
+            && let Err(e) = self.cam_point(at, occurrence)
+        {
+            match self.cam_plane_origin(at, occurrence) {
+                Some(Ok(_)) if !on_lathe => return Err(invalid(LATHE_FACE_ZERO_ON_MILL)),
+                Some(Ok(_)) => {}
+                Some(Err(placement)) => return Err(invalid(placement)),
+                None => return Err(invalid(e)),
+            }
         }
         // Each manual G-code block after an operation of the setup
         // (mitcad#2506).
@@ -1356,6 +1474,10 @@ impl<K: Kernel> Document<K> {
                 )));
             }
         }
+        // Each points profile in use kept (mitcad#2766).
+        for op in &setup.operations {
+            crate::cam::check_profile_reference(setup, op).map_err(invalid)?;
+        }
         Ok(())
     }
 
@@ -1368,6 +1490,8 @@ impl<K: Kernel> Document<K> {
         op: &CamOperation,
     ) -> Result<(), ModelError> {
         check_operation(op).map_err(invalid)?;
+        // A points profile of its setup (mitcad#2766).
+        crate::cam::check_profile_reference(setup, op).map_err(invalid)?;
         if let Some(machine) = setup.machine.as_deref().and_then(|m| cam.machine(m))
             && machine.tools.get(op.tool).is_none()
         {
@@ -1512,7 +1636,18 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let id = cam.take_id();
-        let mut setup = CamSetup {
+        let mut setup = Self::new_cam_setup(&cam, id);
+        input.apply(&mut setup);
+        crate::cam::check_dialect(setup.dialect.as_deref()).map_err(invalid)?;
+        self.check_cam_setup(&cam, &setup)?;
+        cam.setups.push(setup);
+        self.commit_cam(cam, "Add CAM Setup", id)
+    }
+
+    /// A new setup's defaults (`cam_setup_add` before its fields): the
+    /// design's only machine, if it has one.
+    fn new_cam_setup(cam: &CamState, id: u32) -> CamSetup {
+        CamSetup {
             id,
             name: format!("Setup {}", cam.setups.len() + 1),
             bodies: Vec::new(),
@@ -1528,12 +1663,39 @@ impl<K: Kernel> Document<K> {
             visible: true,
             operations: Vec::new(),
             lathe: None,
+        }
+    }
+
+    /// The `cam_setup_work` query: the work (zero, axes and stock, as
+    /// `cam_setups` gives a setup's `work`) a setup would have with the
+    /// fields given, the design unchanged: a new setup's (`setup` left
+    /// out) or an edited one's. The setup panel draws its work zero from
+    /// it while it is open. Fields the setup would be refused for give
+    /// `{"error"}`.
+    pub fn cam_setup_work_json(
+        &self,
+        setup: Option<&SetupRef>,
+        input: CamSetupInput,
+    ) -> Result<Value, ModelError> {
+        let cam = &self.state.cam;
+        let mut edited = match setup {
+            Some(setup) => cam.setups[self.cam_setup_index(setup)?].clone(),
+            None => Self::new_cam_setup(cam, 0),
         };
-        input.apply(&mut setup);
-        crate::cam::check_dialect(setup.dialect.as_deref()).map_err(invalid)?;
-        self.check_cam_setup(&cam, &setup)?;
-        cam.setups.push(setup);
-        self.commit_cam(cam, "Add CAM Setup", id)
+        // A dialect is checked when it is set, as the commands check it.
+        let dialect = match &input.dialect {
+            Some(dialect) => crate::cam::check_dialect(dialect.as_deref()).map_err(invalid),
+            None => Ok(()),
+        };
+        input.apply(&mut edited);
+        let work = match dialect.and_then(|()| self.check_cam_setup(cam, &edited)) {
+            Err(e) => json!({"error": e.to_string()}),
+            Ok(()) if self.cam_on_lathe(&edited) => {
+                Self::turn_frame_json(&self.turn_frame(&edited))
+            }
+            Ok(()) => Self::cam_frame_json(&self.cam_setup_frame(&edited)),
+        };
+        Ok(json!({"work": work}))
     }
 
     /// Sets the fields given of a setup (`cam_setup_edit`). Changes of
@@ -1615,11 +1777,7 @@ impl<K: Kernel> Document<K> {
                 "A setup has at most {MAX_OPERATIONS} operations."
             )));
         }
-        let kind = input.kind.clone().ok_or_else(|| {
-            invalid(
-                "An operation needs its kind: Facing, Contour, Pocket, Adaptive Clearing, Rest Machining, Drill, 3D Roughing, Raster Finishing, Waterline Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.",
-            )
-        })?;
+        let kind = input.kind.clone().ok_or_else(|| invalid(NO_KIND))?;
         let tool = input
             .tool
             .ok_or_else(|| invalid("An operation needs its tool's number."))?;
@@ -1630,13 +1788,38 @@ impl<K: Kernel> Document<K> {
             .filter(|o| o.kind.id() == kind.id())
             .count()
             + 1;
-        let mut op = CamOperation {
+        let name = format!("{} {count}", kind.words());
+        let mut op = self.new_cam_operation(&cam.setups[s], id, name, kind, tool);
+        input.apply(&mut op);
+        self.check_cam_operation(&cam, &cam.setups[s], &op)?;
+        let operations = &mut cam.setups[s].operations;
+        let at = index.unwrap_or(operations.len()).min(operations.len());
+        operations.insert(at, op);
+        self.commit_cam(cam, "Add CAM Operation", id)
+    }
+
+    /// A new operation of `setup` with its defaults: a milling Contour or
+    /// Drill resolves an empty Bottom from its picks (mitcad#2702).
+    fn new_cam_operation(
+        &self,
+        setup: &CamSetup,
+        id: u32,
+        name: String,
+        kind: OperationKind,
+        tool: u32,
+    ) -> CamOperation {
+        let auto_bottom_from_selection = matches!(
+            kind,
+            OperationKind::Contour { .. } | OperationKind::Drill { .. }
+        ) && !self.cam_on_lathe(setup);
+        CamOperation {
             id,
-            name: format!("{} {count}", kind.words()),
+            name,
             kind,
             tool,
             inputs: Vec::new(),
             depths: Default::default(),
+            auto_bottom_from_selection,
             heights: Default::default(),
             cutting: Default::default(),
             stepover: None,
@@ -1653,13 +1836,7 @@ impl<K: Kernel> Document<K> {
             live: None,
             plane: None,
             sub_spindle: false,
-        };
-        input.apply(&mut op);
-        self.check_cam_operation(&cam, &cam.setups[s], &op)?;
-        let operations = &mut cam.setups[s].operations;
-        let at = index.unwrap_or(operations.len()).min(operations.len());
-        operations.insert(at, op);
-        self.commit_cam(cam, "Add CAM Operation", id)
+        }
     }
 
     /// The setup and index of an operation.
@@ -1836,7 +2013,11 @@ impl<K: Kernel> Document<K> {
                 let mut entry = json!({"id": computed.id, "name": computed.name});
                 match &computed.result {
                     None => entry["state"] = json!("suppressed"),
-                    Some(Ok(op)) => {
+                    Some(Ok(milled)) => {
+                        let op = &milled.program;
+                        if let Some(bottom) = milled.bottom {
+                            bottom.write_json(&mut entry);
+                        }
                         if let Some(target) = cam.setups[index]
                             .operations
                             .iter_mut()
@@ -1986,7 +2167,11 @@ impl<K: Kernel> Document<K> {
                 });
                 match &computed.result {
                     None => {}
-                    Some(Ok(op)) => {
+                    Some(Ok(milled)) => {
+                        let op = &milled.program;
+                        if let Some(bottom) = milled.bottom {
+                            bottom.write_json(&mut value);
+                        }
                         value["toolpath"] = json!(op.toolpath);
                         value["tool"] = json!({"number": op.tool.number, "name": op.tool.name,
                                                "diameter": op.tool.diameter});

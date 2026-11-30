@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mitcad_solver::{Constraint as S, EntityId, OffsetAt, PointId};
 
 use super::geometry::{Curve2, P2, add, cross, dist, norm, perp, scale, sub};
-use super::offset::{Computed, Join, Made, SketchOffset, chain_directions, compute_stored, linked};
+use super::offset::{Computed, Join, Made, SketchOffset, compute_stored, linked};
 use super::{ConstraintKind, Entity, EntityIndex, EntityKind, Ref};
 use crate::ids::EntityUid;
 use crate::parameters::ParamId;
@@ -118,7 +118,7 @@ impl<'a> Holds<'a> {
             out.push(Now {
                 offset,
                 computed,
-                forward: chain_directions(&offset.curves, &index),
+                forward: offset.directions(&index),
                 sources,
                 d,
             });

@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: MIT
+# Sheet Cut, Type To Plane (mitcad#2675, mitcad#2733; app/COMMANDS.md
+# "Sheet Cut"), on sheet-cut-plane.json: the sheet F3.b0, a 100 x 80 face
+# with four flanges leaning out at 70 degrees (F4 to F7, t = 1), their
+# walls ending at z = 50; the construction plane Plane1 (F8) at z = 30;
+# the Flat Pattern set; a straight sheet cut SheetCut1 (F10) of a square in
+# the face. The numbers are those of cli.sheet_cut_plane.
+#   1. Sheet Cut, Type To Plane: the four walls picked in the view, Plane1
+#      in the Browser; the preview, OK adds SheetCut2 (F11). Each wall's
+#      cut face stands square to the wall, its inner edge on z = 30 and its
+#      outer one cos 70 = 0.3420 lower; the Flat Pattern's blank shrinks to
+#      x from -31.9202.
+#   2. Plane1 edited to 25 mm: the cuts and the Flat Pattern follow (the
+#      cut face's top at z = 25, the blank from x = -26.5994).
+#   3. SheetCut2 opens for an edit as To Plane with its four faces and its
+#      plane; Flip keeps the other side, which would take the bends: the
+#      preview is refused in words; Escape leaves the cut as it was.
+#   4. SheetCut1, the straight cut, opens for an edit in its own type,
+#      Straight with the extent All, previews, and OK keeps it straight.
+# Run by tools/ui-sheet-cut-plane-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+# The Browser folded by Collapse All, its Construction folder opened, as
+# boundary-fill.mitcad-ui does, so that Plane1's row has its place.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+
+# 1. Sheet Cut to Plane1 of the four walls.
+mark
+command sheet.cut
+wait-log '^Command Sheet Cut started' 30
+wait-idle
+expect-choice-text cut_type '^Profiles$'
+mark
+qt-choice input_cut_type 'To Plane'
+wait-log '^Sheet Cut: Type = To Plane' 30
+wait-log '^Panel Sheet Cut input faces at [0-9]+,[0-9]+$' 30
+wait-idle
+mark
+click-logged '^Panel Sheet Cut input faces at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F3[.]b0/F4:sheet_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Faces: 1 face' 30
+click-pick 'face F3[.]b0/F5:sheet_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Faces: 2 faces' 30
+click-pick 'face F3[.]b0/F6:sheet_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Faces: 3 faces' 30
+click-pick 'face F3[.]b0/F7:sheet_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Faces: 4 faces' 30
+wait-idle
+mark
+click-logged '^Panel Sheet Cut input plane at [0-9]+,[0-9]+$'
+wait-idle
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Sheet Cut Plane: 1 ' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/sheet-cut-plane-preview.png'
+mark
+button '^OK$'
+wait-log '^Added Sheet Cut as F11$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.mode' '^plane$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+# The wall on y = 0: one cut face, square to the wall (its normal along
+# the wall), the inner edge on z = 30, the outer one 0.3420 lower.
+capture-model-number cuts '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0,-0.3420201433256688,0.9396926207859083],"normal_tolerance":1e-05}' 'total'
+expect-near ${cuts} 1 0 0
+capture-model-number top '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0,-0.3420201433256688,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.max.2'
+expect-near ${top} 30 0 0.0001
+capture-model-number bottom '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0,-0.3420201433256688,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.min.2'
+expect-near ${bottom} 29.65797985667433 0 0.0001
+# The wall on x = 100 alike.
+capture-model-number side '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0.3420201433256688,0,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.max.2'
+expect-near ${side} 30 0 0.0001
+# The Flat Pattern holds the four cuts.
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
+capture-model-number flat '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.min.0'
+expect-near ${flat} -31.92023974960203 0 0.0001
+capture-model-number flatTop '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.max.1'
+expect-near ${flatTop} 111.92023974960203 0 0.0001
+
+# 2. Plane1 edited to 25 mm: the cuts and the Flat Pattern follow.
+mark
+dblclick-logged '^Timeline Plane1 at '
+wait-log ' with Offset Plane$' 30
+wait-idle 30
+mark
+type-in '^Panel Offset Plane input distance at ' '25'
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F8' 30
+wait-idle 60
+expect-never 'Failed features: [^n]'
+capture-model-number top '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0,-0.3420201433256688,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.max.2'
+expect-near ${top} 25 0 0.0001
+capture-model-number bottom '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0,-0.3420201433256688,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.min.2'
+expect-near ${bottom} 24.65797985667433 0 0.0001
+capture-model-number side '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0.3420201433256688,0,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.max.2'
+expect-near ${side} 25 0 0.0001
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
+capture-model-number flat '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.min.0'
+expect-near ${flat} -26.599350887222467 0 0.0001
+capture-model-number flatTop '{"query":"flat_pattern","body":"F3.b0"}' 'bounds.max.1'
+expect-near ${flatTop} 106.59935088722247 0 0.0001
+
+# 3. SheetCut2 opens as To Plane; Flip is refused in words; Escape.
+mark
+dblclick-logged '^Timeline SheetCut2 at '
+wait-log '^Editing F11 with Sheet Cut$' 30
+wait-log '^Sheet Cut Faces: 4 faces' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-choice-text cut_type '^To Plane$'
+mark
+click-logged '^Panel Sheet Cut input flip at [0-9]+,[0-9]+$'
+wait-log '^Preview Sheet Cut: failed: .*would cut into the bend' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sheet Cut cancelled' 30
+wait-idle 60
+capture-model-number top '{"query":"faces","body":"F3.b0","geometry":true,"normal":[0,-0.3420201433256688,0.9396926207859083],"normal_tolerance":1e-05}' 'faces.0.bbox.max.2'
+expect-near ${top} 25 0 0.0001
+
+# 4. SheetCut1 opens in its own type, Straight, and stays straight.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F10 with Sheet Cut$' 30
+wait-log '^Sheet Cut Profiles: 1 profile' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-choice-text cut_type '^Straight$'
+expect-choice-text extent '^All$'
+mark
+button '^OK$'
+wait-log '^Edited F10' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.mode' '^straight$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.extent.type' '^through_all$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-never 'Failed features: [^n]'
+expect-never 'TestDriver: FAIL'

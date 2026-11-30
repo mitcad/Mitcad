@@ -1308,11 +1308,7 @@ fn a_chamfer_patterned_alone_goes_on_the_edges_at_its_copies_places() {
     let holes = add(&mut b.doc, row(json!([cut])));
     let rim = |inst: Option<u32>| {
         let wrap = |face: FaceName| match inst {
-            Some(k) => mitcad_model::transform::Instance {
-                feature: holes,
-                index: k,
-            }
-            .face(face),
+            Some(k) => mitcad_model::transform::Instance::new(holes, k).face(face),
             None => face,
         };
         EdgeName::new(
