@@ -11,9 +11,10 @@
 # check-all sources: app/resources/layout/default.json app/framework/CommandLayout.cpp app/commands/InspectCommands.cpp
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975),
 # through the real UI, in the Docked and the Floating layout: SOLID's
-# MODIFY, CONSTRUCT, INSPECT and INSERT, SURFACE's CREATE, MODIFY and
-# CONSTRUCT, SHEET PARTS's CREATE, MODIFY and RULES, ASSEMBLY's ASSEMBLE
-# (mitcad#2690: no longer on SOLID) and MANAGE's MATERIALS, LIBRARIES,
+# MODIFY, ASSEMBLE (again since mitcad#2859), CONSTRUCT, INSPECT and INSERT,
+# SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY and
+# RULES, ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT (mitcad#2859) and
+# MANAGE's MATERIALS, LIBRARIES,
 # RULES and DESIGN as they open, every entry in its
 # place and a separator between two sections (app/COMMANDS.md,
 # "Sections"), so that a command registered out of its section's place
@@ -39,6 +40,13 @@ MODIFY="$MODIFY | - | Material | Appearance"
 ASSEMBLE="New Component | Replace Component…"
 ASSEMBLE="$ASSEMBLE | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set"
 ASSEMBLE="$ASSEMBLE | - | Drive Joint | Motion Link | Contact Set | - | Let It Hang | - | Animate Joint | Motion Study… | Explode…"
+# The Assembly tab's Assemble group laid out wide (mitcad#2859), then its
+# Insert group of the commands that put components in.
+ASSEMBLY_BUTTONS="solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin"
+ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint"
+ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.animate_joint, assemble.explode"
+ASSEMBLY_INSERT="Insert from Library | Insert Component | Place Component | - | From an Open Design…"
+ASSEMBLY_INSERT="$ASSEMBLY_INSERT | Component from Web… | - | Components in This Design…"
 CONSTRUCT="Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane Through Two Edges"
 CONSTRUCT="$CONSTRUCT | Plane Through Three Points | Plane Tangent to Face at Point | Plane Perpendicular to Face at Point | Plane Along Path"
 CONSTRUCT="$CONSTRUCT | Plane Through Edge and Point | Plane Normal to Path at Point | Offset Plane Through Point"
@@ -52,7 +60,7 @@ CONSTRUCT="$CONSTRUCT | - | Coordinate System"
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
 INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Physical Properties | Center of Mass | Add Comment"
 INSERT="Insert Component | Insert from Library"
-INSERT="$INSERT | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | From an Open Design… | Component from Web… | Import…"
+INSERT="$INSERT | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | Insert Board… | From an Open Design… | Component from Web… | Import…"
 INSERT="$INSERT | Image Reference | Point Cloud | Decal"
 SURFACE_CREATE="Create Sketch | - | Surface Extrude | Surface Revolve | Surface Sweep | Surface Loft | Surface Helix"
 SURFACE_CREATE="$SURFACE_CREATE | - | Patch | Ruled Surface | Boundary Surface | Blend Surface | - | Offset Surface | Midsurface"
@@ -122,8 +130,9 @@ check_layout() {
   check_buttons "$layout" "SHEET PARTS/CREATE" "sketch.create, sheet.face, sheet.flange, sheet.bend"
   check_buttons "$layout" "SHEET PARTS/MODIFY" "sheet.unfold, sheet.flat_pattern"
   check_buttons "$layout" "SHEET PARTS/RULES" "sheet.rules"
-  check_buttons "$layout" ASSEMBLY/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one"
-  grep -qF "Ribbon group SOLID/ASSEMBLE buttons: " "$UI_LOG" && ui_fail "$layout: an Assemble group on the Solid tab"
+  check_buttons "$layout" SOLID/ASSEMBLE "solid.new_component, assemble.joint, assemble.constraint_one"
+  check_buttons "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLY_BUTTONS"
+  check_buttons "$layout" ASSEMBLY/INSERT "insert.library_component, insert.component"
   check_buttons "$layout" MANAGE/PARAMETERS "solid.parameters, manage.favorite_parameters"
   check_buttons "$layout" MANAGE/CONFIGURATIONS "solid.configurations"
   check_buttons "$layout" MANAGE/MATERIALS "solid.materials, solid.appearances"
@@ -140,7 +149,9 @@ check_layout() {
   check_menu "$layout" "SHEET PARTS/CREATE" "$SHEET_CREATE"
   check_menu "$layout" "SHEET PARTS/MODIFY" "$SHEET_MODIFY"
   check_menu "$layout" "SHEET PARTS/RULES" "$RULES"
+  check_menu "$layout" SOLID/ASSEMBLE "$ASSEMBLE"
   check_menu "$layout" ASSEMBLY/ASSEMBLE "$ASSEMBLE"
+  check_menu "$layout" ASSEMBLY/INSERT "$ASSEMBLY_INSERT"
   check_menu "$layout" MANAGE/MATERIALS "$MATERIALS"
   check_menu "$layout" MANAGE/LIBRARIES "$LIBRARIES"
   check_menu "$layout" MANAGE/RULES "$MANAGE_RULES"

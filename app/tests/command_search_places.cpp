@@ -175,10 +175,16 @@ void placeTests() {
         (QStringList{QStringLiteral("SURFACE/MODIFY"), QStringLiteral("SOLID/CREATE")}));
   CHECK(search::placeLine(base, QStringLiteral("surface.thicken"), captions) ==
         QStringLiteral("SURFACE › MODIFY, SOLID › CREATE"));
-  // New Component and Joint on the Assembly tab (mitcad#2690), found there.
+  // New Component and Joint at home on the Assembly tab (mitcad#2690), also
+  // in Solid's Assemble group again (mitcad#2859), after their home.
   CHECK(search::placeLine(base, QStringLiteral("solid.new_component"), captions) ==
-        QStringLiteral("ASSEMBLY › ASSEMBLE"));
-  CHECK(search::placeLine(base, QStringLiteral("assemble.joint"), captions) == QStringLiteral("ASSEMBLY › ASSEMBLE"));
+        QStringLiteral("ASSEMBLY › ASSEMBLE, SOLID › ASSEMBLE"));
+  CHECK(search::placeLine(base, QStringLiteral("assemble.joint"), captions) ==
+        QStringLiteral("ASSEMBLY › ASSEMBLE, SOLID › ASSEMBLE"));
+  // Insert from Library: Solid › Insert, also the Assembly tab's Insert
+  // (mitcad#2859).
+  CHECK(search::placeLine(base, QStringLiteral("insert.library_component"), captions) ==
+        QStringLiteral("SOLID › INSERT, ASSEMBLY › INSERT"));
   // Material: a tool at home in Solid › Modify, also on the Make
   // workspace's three tabs (the owner, 18.11.2026); Edit Materials… in
   // Manage (the owner, 17.11.2026).
@@ -187,8 +193,10 @@ void placeTests() {
   CHECK(search::placeLine(base, QStringLiteral("solid.materials"), captions) == QStringLiteral("MANAGE › MATERIALS"));
   // The design's side of the libraries (mitcad#2774): Manage › Libraries
   // first, still in Tools › Libraries; Library Sources… in Tools only.
+  // Components in This Design… also in the Assembly tab's Insert
+  // (mitcad#2859).
   CHECK(search::placeLine(base, QStringLiteral("tools.library_parts"), captions) ==
-        QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
+        QStringLiteral("MANAGE › LIBRARIES, ASSEMBLY › INSERT, Menu bar › Tools"));
   CHECK(search::placeLine(base, QStringLiteral("tools.publish_library"), captions) ==
         QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
   CHECK(search::placeLine(base, QStringLiteral("tools.libraries"), captions) == QStringLiteral("Menu bar › Tools"));

@@ -915,6 +915,9 @@ CommandDef pointCloudAlignCommand(DocumentHost& host, ChosenCloud chosen) {
       if (built.asks) {
         result.viewHint = built.error; // the next click, over the view
       }
+      // The next click is guidance in the panel too, not a failure
+      // (mitcad#2854); a pair the wrong way round stays an error.
+      result.asks = built.asks;
       result.log = QStringLiteral("waiting: %1").arg(built.error);
       return result;
     }

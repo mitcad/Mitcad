@@ -649,6 +649,8 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
     place = renamedTabPlace(place);
   }
   layer.hiddenGroups.removeDuplicates();
+  // A layer without a version is of the first format.
+  layer.version = json.value(QStringLiteral("version")).toInt(1);
   const QJsonValue pins = json.value(QStringLiteral("pins"));
   if (!pins.isUndefined() && !pins.isObject()) {
     return fail(QStringLiteral("the pins are no object"));
@@ -707,7 +709,7 @@ QJsonObject LayoutUserLayer::toJson() const {
     }
     array.append(object);
   }
-  QJsonObject json{{QStringLiteral("version"), 1}, {QStringLiteral("changes"), array}};
+  QJsonObject json{{QStringLiteral("version"), kVersion}, {QStringLiteral("changes"), array}};
   if (!pins.isEmpty()) {
     QJsonObject tabs;
     for (auto it = pins.cbegin(); it != pins.cend(); ++it) {
@@ -934,11 +936,38 @@ QStringList LayoutUserLayer::movedGroup(const QStringList& order, const QStringL
 bool LayoutUserLayer::moveGroupToTab(const CommandLayout& defaults, const QString& from, const QString& to,
                                      const QString& group, const QString& oldAfter) {
   const LayoutTab* fromTab = defaults.tab(from);
-  if (fromTab == nullptr || defaults.group(from, group) != nullptr || defaults.group(to, group) == nullptr) {
+  if (fromTab == nullptr || defaults.group(to, group) == nullptr) {
     return false;
   }
   const QString oldPlace = from + QLatin1Char('/') + group;
   const QString newPlace = to + QLatin1Char('/') + group;
+  const auto ofGroup = [&oldPlace](const LayoutChange& change) {
+    return change.op != LayoutChange::Op::Group &&
+           (change.place == oldPlace || change.place.startsWith(oldPlace + QLatin1Char('/')));
+  };
+  // The group still under `from` too (mitcad#2859): its changes kept there
+  // and copied to `to`'s, in their order (one already there not again);
+  // `from`'s groups as they were.
+  if (defaults.group(from, group) != nullptr) {
+    const auto same = [](const LayoutChange& a, const LayoutChange& b) {
+      return a.op == b.op && a.place == b.place && a.id == b.id && a.after == b.after && a.on == b.on &&
+             a.ids == b.ids;
+    };
+    std::vector<LayoutChange> copies;
+    for (const LayoutChange& change : changes) {
+      if (!ofGroup(change)) {
+        continue;
+      }
+      LayoutChange copy = change;
+      copy.place = newPlace + change.place.mid(oldPlace.size());
+      if (std::none_of(changes.begin(), changes.end(),
+                       [&same, &copy](const LayoutChange& other) { return same(other, copy); })) {
+        copies.push_back(std::move(copy));
+      }
+    }
+    changes.insert(changes.end(), copies.begin(), copies.end());
+    return !copies.empty();
+  }
   bool changed = false;
   bool pastGroup = false;
   for (LayoutChange& change : changes) {
@@ -946,7 +975,7 @@ bool LayoutUserLayer::moveGroupToTab(const CommandLayout& defaults, const QStrin
       pastGroup = pastGroup || (change.place == from && (change.id == group || change.after == group));
       continue;
     }
-    if (change.place == oldPlace || change.place.startsWith(oldPlace + QLatin1Char('/'))) {
+    if (ofGroup(change)) {
       change.place = newPlace + change.place.mid(oldPlace.size());
       changed = true;
     }
@@ -1167,11 +1196,15 @@ void CommandLayoutStore::load() {
   // The toolbar's pins of an earlier version (mitcad#1951), once.
   const bool pinsMoved = migratePins();
   // The Assemble group on a tab of its own (mitcad#2690): a layer of an
-  // earlier version keeps its changes of the group there, once.
-  const bool groupMoved = m_user.moveGroupToTab(m_defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
-                                                QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY"));
+  // earlier version keeps its changes of the group there, once; with the
+  // group back on Solid (mitcad#2859) they are copied, kept on Solid too.
+  // Only for a layer of the first format: a later one's changes of
+  // SOLID/ASSEMBLE are the Solid group's own, and stay its own.
+  const bool groupMoved =
+      m_user.version < 2 && m_user.moveGroupToTab(m_defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
+                                                  QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY"));
   if (groupMoved) {
-    qInfo().noquote() << QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE moved to ASSEMBLY/ASSEMBLE");
+    qInfo().noquote() << QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE also applied to ASSEMBLY/ASSEMBLE");
   }
   if (pinsMoved || groupMoved) {
     save();

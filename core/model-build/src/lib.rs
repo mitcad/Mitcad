@@ -48,6 +48,10 @@ pub(crate) mod conditions;
 pub(crate) mod parallel;
 // End caps of profiles (mitcad#2243).
 pub(crate) mod end_cap;
+// Panel joints: a panel's edge in a dado, rabbet or groove (mitcad#2604).
+pub(crate) mod panel_joint;
+// Sheets in the cut list, wood grain (mitcad#2604).
+pub(crate) mod wood_list;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -91,6 +95,10 @@ pub use conditions::{Condition, Corners, JointEdit, JointKind, JointNow, LineEnd
 pub use parallel::{Across, MatchLength, ParallelPart, parallel_of};
 // End caps of profiles (mitcad#2243).
 pub use end_cap::{CapAt, CapInfo, CapMade, EndCapBuild, EndCapInput};
+// Panel joints (mitcad#2604).
+pub use panel_joint::{Growth, PanelJointBuild, PanelJointInput, PanelJointKind, PanelJointPlan};
+// Sheets in the cut list, wood grain (mitcad#2604).
+pub use wood_list::{BOARD_FEET_PER_CUBIC_METRE, Grain, SheetRow, grain_of};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -144,6 +152,8 @@ pub mod prelude {
     pub use super::lines::LinesBuild;
     // End caps (mitcad#2243).
     pub use super::end_cap::EndCapBuild;
+    // Panel joints (mitcad#2604).
+    pub use super::panel_joint::PanelJointBuild;
 }
 
 /// Items other Mitcad crates use; not part of this crate's API.

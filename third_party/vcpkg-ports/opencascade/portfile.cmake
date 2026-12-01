@@ -392,6 +392,18 @@ vcpkg_from_github(
         2582-chfi3d-whole-rims-rounded-closing-a-cap-to-a-pole-or-taking-every-face-away.patch
         2539-hlr-polygonal-hiding-by-faces-seen-edge-on.patch
         2631-brepoffset-intersection-piece-nearest-to-its-edge-kept.patch
+        2713-chfi3d-rounding-end-taking-a-narrow-face-away-ended-on-the-faces-beyond.patch
+        2714-chfi3d-closed-contact-along-an-arc-of-its-faces-boundary-and-inside-it.patch
+        2715-bopalgo-removefeatures-gap-closed-by-the-faces-beyond-the-adjacent-ones.patch
+        2751-brepoffset-input-check-of-a-located-face-in-its-surfaces-frame.patch
+        2768-chfi3d-rounding-end-at-a-crease-of-its-wall.patch
+        2770-brepoffset-equal-cylinders-joined.patch
+        2800-brepoffset-turned-over-piece-of-a-crease-and-seam-met-on-its-second-pcurve.patch
+        2459-bopalgo-defeaturing-adjacent-face-extension-limit.patch
+        2850-brepoffset-equal-cylinders-joined-arc-join.patch
+        2698-brepoffset-kept-offset-on-the-cap-closed-where-the-vanishing-offset-meets-it.patch
+        2858-chfi3d-meeting-point-of-two-periodic-contact-lines.patch
+        2933-chfi3d-chamfer-end-section-at-reflex-vertex.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg
@@ -426,6 +438,9 @@ vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
 set(MITCAD_OPTIONS "")
 if(VCPKG_TARGET_IS_LINUX)
     list(APPEND MITCAD_OPTIONS -DUSE_XLIB=OFF)
+    # MitCad (mitcad#2881): each library calls its own copies of the
+    # functions it defines (../README.md).
+    string(APPEND VCPKG_LINKER_FLAGS " -Wl,-Bsymbolic-functions")
 endif()
 
 # We turn off BUILD_MODULE_Draw as it requires TCL 8.6 and TK 8.6 specifically which conflicts with vcpkg only having TCL 9.0 

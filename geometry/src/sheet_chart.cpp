@@ -17,6 +17,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <variant>
 
 #include <Adaptor3d_CurveOnSurface.hxx>
 #include <Approx_Curve3d.hxx>
@@ -56,6 +57,7 @@
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
@@ -1084,6 +1086,85 @@ private:
   std::string m_unshown;
 };
 
+// Whether MITCAD_TRACE_SHEET_SEW is set (not empty, not 0): a sheet chart
+// construction whose walls do not sew into closed shells then says on the
+// standard error what it was given and which edges were left open or
+// shared by more than two faces (mitcad#2935), as lines starting
+// `sheet sew:`; nothing else changes.
+bool tracing_sew() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_TRACE_SHEET_SEW") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool set = value[0] != '\0' && std::string(value) != "0";
+    std::free(value);
+    return set;
+#else
+    const char* value = std::getenv("MITCAD_TRACE_SHEET_SEW");
+    return value != nullptr && value[0] != '\0' && std::string(value) != "0";
+#endif
+  }();
+  return on;
+}
+
+// The charts' material loops as given: per edge its piece's curve and its
+// chart points at both ends (tracing_sew()).
+void trace_spec(const SheetChartShapeSpec& spec) {
+  for (const auto& patch : spec.patches) {
+    const char* kind = std::holds_alternative<PlaneEmbedding>(patch.embedding) ? "plane" : "curved";
+    std::fprintf(stderr, "sheet sew: chart %s %s, %zu regions\n", domain_key(patch.domain).c_str(), kind,
+                 patch.regions.size());
+    for (std::size_t r = 0; r < patch.regions.size(); ++r) {
+      for (std::size_t l = 0; l < patch.regions[r].loops.size(); ++l) {
+        for (const auto& edge : patch.regions[r].loops[l].edges) {
+          const auto curve = detail::make_sheet_curve(edge.curve);
+          const gp_Pnt2d a = curve.curve->Value(curve.native_range.first);
+          const gp_Pnt2d b = curve.curve->Value(curve.native_range.last);
+          std::fprintf(stderr, "sheet sew: edge %zu %zu %s %.12g %.12g %.12g %.12g\n", r, l, edge.piece.curve.c_str(),
+                       a.X(), a.Y(), b.X(), b.Y());
+        }
+      }
+    }
+  }
+}
+
+// The edges of a sewing left open or shared by more than two faces, each
+// with its ends, its length and the faces (by their names) it bounds in the
+// sewn shape (tracing_sew()).
+void trace_sewing(const char* stage, const BRepBuilderAPI_Sewing& sewing,
+                  const std::vector<std::pair<TopoDS_Shape, std::string>>& named) {
+  using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+  Ancestors ancestors;
+  TopExp::MapShapesAndAncestors(sewing.SewedShape(), TopAbs_EDGE, TopAbs_FACE, ancestors);
+  std::fprintf(stderr, "sheet sew: %s: %d free edges, %d multiple edges\n", stage, sewing.NbFreeEdges(),
+               sewing.NbMultipleEdges());
+  const auto show = [&](const char* what, const TopoDS_Edge& edge) {
+    TopoDS_Vertex first, last;
+    TopExp::Vertices(edge, first, last);
+    const gp_Pnt a = first.IsNull() ? gp_Pnt() : BRep_Tool::Pnt(first);
+    const gp_Pnt b = last.IsNull() ? gp_Pnt() : BRep_Tool::Pnt(last);
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge, props);
+    std::string faces;
+    if (const auto* list = ancestors.Seek(edge)) {
+      for (const TopoDS_Shape& face : *list) {
+        std::string name = "?";
+        for (const auto& [shape, label] : named) {
+          if (shape.IsSame(face)) { name = label; break; }
+        }
+        faces += " " + name;
+      }
+    }
+    std::fprintf(stderr, "sheet sew: %s %s (%.12g %.12g %.12g) (%.12g %.12g %.12g) length %.6g faces%s\n", stage, what,
+                 a.X(), a.Y(), a.Z(), b.X(), b.Y(), b.Z(), props.Mass(), faces.c_str());
+  };
+  for (int i = 1; i <= sewing.NbFreeEdges(); ++i) show("free", sewing.FreeEdge(i));
+  for (int i = 1; i <= sewing.NbMultipleEdges(); ++i) show("multiple", sewing.MultipleEdge(i));
+}
+
 // A domain as the model names it in messages: `panel F4 slot 0`.
 std::string domain_label(const SheetDomainRef& d) {
   return std::string(d.kind == SheetDomainKind::Panel ? "panel " : "bend ") + d.feature + " slot " +
@@ -1719,14 +1800,31 @@ SheetChartGeometry construct(const SheetChartShapeSpec& spec, Pass pass) {
         region.SetMaxTolerance(spec.tolerance);
         for (const std::size_t i : indices) region.Add(mine[i]->face);
         detail::interruptible([&](const Message_ProgressRange& range) { region.Perform(range); });
-        if (region.NbMultipleEdges() != 0) throw std::runtime_error("sheet charts do not close into manifold shells");
         for (const std::size_t i : indices) {
           images[i] = region.IsModified(mine[i]->face) ? region.Modified(mine[i]->face) : mine[i]->face;
+        }
+        if (region.NbMultipleEdges() != 0) {
+          if (tracing_sew()) {
+            std::vector<std::pair<TopoDS_Shape, std::string>> named;
+            for (const std::size_t i : indices) named.emplace_back(images[i], mine[i]->name);
+            trace_spec(spec);
+            trace_sewing("region", region, named);
+          }
+          throw std::runtime_error("sheet charts do not close into manifold shells");
         }
         sewing.Add(region.SewedShape());
       }
       detail::interruptible([&](const Message_ProgressRange& range) { sewing.Perform(range); });
       if (sewing.NbFreeEdges() != 0 || sewing.NbMultipleEdges() != 0) {
+        if (tracing_sew()) {
+          std::vector<std::pair<TopoDS_Shape, std::string>> named;
+          for (std::size_t i = 0; i < mine.size(); ++i) {
+            const auto& sewn = images[i];
+            named.emplace_back(sewing.IsModifiedSubShape(sewn) ? sewing.ModifiedSubShape(sewn) : sewn, mine[i]->name);
+          }
+          trace_spec(spec);
+          trace_sewing("shells", sewing, named);
+        }
         throw std::runtime_error("sheet charts do not close into manifold shells");
       }
       for (TopExp_Explorer it(sewing.SewedShape(), TopAbs_SHELL); it.More(); it.Next()) {

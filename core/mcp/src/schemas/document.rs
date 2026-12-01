@@ -68,6 +68,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_selection_set_members",
     "rename_selection_set",
     "delete_selection_set",
+    // A body's print orientation (mitcad#2910).
+    "set_print_orientation",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -883,6 +885,18 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"name": text("The set")},
             "required": ["name"],
             "examples": [{"cmd": "delete_selection_set", "name": "Favourites"}]
+        }),
+        "set_print_orientation" => json!({
+            "description": "Sets how a body lies on the print bed: a planar face of it that goes down, or a direction in the body's own coordinates that points down onto the bed (it needs no face, so it stays where an option of the design changes the body's faces). It replaces the body's print bed face or direction; neither takes it away. The 3MF, STL and OBJ exports on the bed, the print plates and Print Analysis lay the body so. Result: print_orientation (face and faces, or down; error when it cannot be used), null when taken away.",
+            "properties": {
+                "uid": body("The body (a solid or mesh body)"),
+                "face": {"type": "string", "description": "A planar face of the body at the marker by its topological name"},
+                "down": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "A direction (any length) in the body's own coordinates pointing down onto the bed, e.g. [0, 0, 1] to print the body upside down"}
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "set_print_orientation", "uid": "F2.b0", "down": [0, 0, 1]},
+                         {"cmd": "set_print_orientation", "uid": "F2.b0", "face": "F2:end(r{c1})"},
+                         {"cmd": "set_print_orientation", "uid": "F2.b0"}]
         }),
         _ => return None,
     };

@@ -24,4 +24,9 @@ std::shared_ptr<geometry::Shape> gear_sweep(rust::Str feature, const Frame& fram
 std::shared_ptr<geometry::Shape> gear_cone(rust::Str feature, const Frame& frame, const Region& region, double apex,
                                            double scale, const Loop& blank);
 
+// geometry::gear_loft (mitcad#2607).
+std::shared_ptr<geometry::Shape> gear_loft(rust::Str feature, rust::Slice<const Frame> frames,
+                                           rust::Slice<const Region> regions, rust::Str start_name,
+                                           rust::Str end_name);
+
 } // namespace mitcad::bridge

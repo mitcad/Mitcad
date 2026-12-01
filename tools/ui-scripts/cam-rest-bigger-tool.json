@@ -1,0 +1,61 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Rest Machining's Bigger Tool (mitcad#2822, GitHub mitcad/Mitcad#881): an 80 x 60 block 10 high (F2.b0), a 50 x 40 rectangle on a second sketch (F3); a router whose tool 1 is a 20 mm flat end mill, tool 2 a 6 mm flat end mill, tool 3 a 6 mm bull nose end mill and tool 4 a 3 mm flat end mill, and a second router with only a 6 mm and a 3 mm flat end mill. Setup 1 on the first router, the stock 1 mm above the block, with Pocket 1 cut by the 20 mm end mill, Rest 1 by the 6 mm one saved without a bigger tool and Rest 2 by the 6 mm one saved following the 3 mm one, all on the same floor; Setup 2 on the second router."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 80, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [15, 10], "width": 50, "height": 40},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "20 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 20,
+       "flute_length": 30, "length": 50, "cutting": {"spindle_rpm": 12000, "feed": 1500, "plunge_feed": 300}},
+      {"number": 2, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}},
+      {"number": 3, "name": "6 mm bull nose end mill", "shape": {"kind": "bull", "corner_radius": 1}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}},
+      {"number": 4, "name": "3 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 3,
+       "flute_length": 9, "length": 20, "cutting": {"spindle_rpm": 20000, "feed": 800, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "small",
+    "machine": {
+      "name": "Small router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 18, "length": 25, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}},
+      {"number": 2, "name": "3 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 3,
+       "flute_length": 9, "length": 20, "cutting": {"spindle_rpm": 20000, "feed": 800, "plunge_feed": 200}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router", "stock": {"kind": "around_bodies", "top": 1}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "pocket"}, "tool": 1,
+    "inputs": [{"kind": "region", "sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"bottom": "-3 mm", "step_down": "3 mm"}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "rest"}, "tool": 2,
+    "inputs": [{"kind": "region", "sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"bottom": "-3 mm", "step_down": "3 mm"}}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "rest", "from_tool": 4}, "tool": 2,
+    "inputs": [{"kind": "region", "sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "depths": {"bottom": "-3 mm", "step_down": "3 mm"}}},
+  {"cmd": "cam_setup_add", "setup": {"machine": "small", "stock": {"kind": "around_bodies", "top": 1}}}
+]

@@ -22,6 +22,7 @@
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QIcon>
@@ -47,6 +48,7 @@
 #include <QStyledItemDelegate>
 #include <QStringList>
 #include <QTextDocument>
+#include <QThread>
 #include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
@@ -142,7 +144,15 @@ QIcon fxIcon(const QWidget& field) {
 // the other, in the line edit's rightmost trailing place. The upper half
 // steps up, the lower half down (ParameterField::stepButton); a press held
 // repeats after the platform's spin box delay at its rate, while the
-// pointer stays on the pressed half. Drawn in the field's text colour, a
+// pointer stays on the pressed half. The repeats follow the press itself
+// (mitcad#2873, GitHub mitcad/Mitcad#917): they stop when the system says
+// the button is up although its release did not come here (a dialog that
+// blocked the window took it), when another window or widget takes the
+// mouse (a modal dialog, a popup, a grab), and they make no step inside a
+// wait of the event loop the press came in (a job computing holds the
+// input back, a release with it): the first repeat after such a wait only
+// lets that input through first. A click is one step however busy the
+// preview is. Drawn in the field's text colour, a
 // hovered or pressed half with the text colour's tint of the control
 // radius; disabled in the palette's disabled text colour, without a tint.
 // They take no keyboard focus: the field keeps it.
@@ -204,9 +214,16 @@ protected:
     if (event->button() != Qt::LeftButton || !isEnabled()) {
       return;
     }
+    m_repeat.stop();
     m_pressed = halfAt(event->position().toPoint());
     m_hover = m_pressed;
     m_modifiers = event->modifiers();
+    // The system's own press (not one a test sends): its button state says
+    // whether it is still held. The event loop it came in: one of its own
+    // when sent outside any.
+    m_systemPress = event->spontaneous();
+    m_pressLevel = std::max(1, thread()->loopLevel());
+    m_heldBack = false;
     update();
     if (m_pressed == 0) {
       return;
@@ -275,6 +292,30 @@ private:
 
   void repeat() {
     if (m_pressed == 0 || !isEnabled() || !m_field) {
+      stop();
+      return;
+    }
+    const QString lost = pressLost();
+    if (!lost.isEmpty()) {
+      const bool up = m_pressed > 0;
+      stop();
+      m_field->stepButtonStopped(up, lost);
+      return;
+    }
+    const int rate = style()->styleHint(QStyle::SH_SpinBox_ClickAutoRepeatRate, nullptr, this);
+    if (thread()->loopLevel() > m_pressLevel) {
+      // A wait inside the press's event loop (a job computing, its
+      // progress): the input meanwhile, a release with it, is held back
+      // until it ends. No step; asked again at the rate.
+      m_heldBack = true;
+      m_repeat.start(rate);
+      return;
+    }
+    if (m_heldBack) {
+      // Back in the press's loop: the input held back goes first, then the
+      // next repeat steps if the button is still held.
+      m_heldBack = false;
+      m_repeat.start(0);
       return;
     }
     const QPointer<StepButtons> alive(this);
@@ -283,8 +324,28 @@ private:
       m_field->stepButton(m_pressed > 0, m_modifiers, true);
     }
     if (alive && m_pressed != 0) {
-      m_repeat.start(style()->styleHint(QStyle::SH_SpinBox_ClickAutoRepeatRate, nullptr, this));
+      m_repeat.start(rate);
     }
+  }
+
+  // Why the press no longer belongs to the buttons, empty while it does.
+  QString pressLost() const {
+    if (m_systemPress && !QGuiApplication::mouseButtons().testFlag(Qt::LeftButton)) {
+      return QStringLiteral("the button was released elsewhere");
+    }
+    const QWidget* grabber = QWidget::mouseGrabber();
+    if (grabber != nullptr && grabber != this) {
+      return QStringLiteral("another control took the mouse");
+    }
+    const QWidget* popup = QApplication::activePopupWidget();
+    if (popup != nullptr && popup != window()) {
+      return QStringLiteral("a popup took the mouse");
+    }
+    const QWidget* modal = QApplication::activeModalWidget();
+    if (modal != nullptr && modal != window()) {
+      return QStringLiteral("a dialog took the mouse");
+    }
+    return QString();
   }
 
   void stop() {
@@ -300,6 +361,9 @@ private:
   int m_pressed = 0; // the half pressed: 1 up, -1 down
   int m_hover = 0;   // the half under the pointer
   Qt::KeyboardModifiers m_modifiers;
+  bool m_systemPress = false; // the press came from the system (spontaneous)
+  int m_pressLevel = 1;       // the event loop the press came in
+  bool m_heldBack = false;    // a repeat came inside a wait since
 };
 
 bool selectable(const QTreeWidgetItem* item) {
@@ -1469,6 +1533,12 @@ void ParameterField::stepButton(bool up, Qt::KeyboardModifiers modifiers, bool h
     return;
   }
   stepValue(by, how + (held ? QStringLiteral(" button held") : QStringLiteral(" button")));
+}
+
+void ParameterField::stepButtonStopped(bool up, const QString& why) const {
+  const QString what = m_options.label.isEmpty() ? QStringLiteral("value") : m_options.label;
+  qDebug().noquote() << QStringLiteral("Value field %1: %2 button held stopped: %3")
+                            .arg(what, up ? QStringLiteral("Up") : QStringLiteral("Down"), why);
 }
 
 void ParameterField::updateStepButtons() {

@@ -6,15 +6,16 @@
 # check-all sources: core/model/src/joints.rs tools/cli tools/ui-scripts/build-gear-drive.json
 # check-all sources: tools/ui-scripts/build-gear-drive-planetary.mitcad-ui tools/ui-scripts/build-gear-drive-train.mitcad-ui
 # check-all sources: tools/ui-scripts/build-gear-drive-rack.mitcad-ui tools/ui-scripts/build-gear-drive-bevel.mitcad-ui
-# Gear Drive (mitcad#2608) through the real UI, a shared input script per
+# check-all sources: tools/ui-scripts/build-gear-drive-worm.mitcad-ui
+# Gear Drive (mitcad#2608, mitcad#2827) through the real UI, a shared input script per
 # type (tools/ui-scripts/build-gear-drive-<type>.mitcad-ui, also run by
 # tools/ui-windows-build-gear-drive-test.ps1 and
 # tools/ui-macos-build-gear-drive-test.sh), each in an application of its
 # own on a design of one shaft made here by mitcad-cli: each drive placed
 # on the shaft's axis by Place On, its ratios in the note, a set that
 # cannot be made refused in words, OK making it in one undo step; the
-# planetary set also opened again from its selected sun and made again
-# with other teeth.
+# planetary set also opened again from its selected sun and changed in
+# place to other teeth; the worm drive made in a housing.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-gear-drive-test.sh
@@ -33,7 +34,7 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
 ui_start_display
-for type in planetary train rack bevel; do
+for type in planetary train rack bevel worm; do
   echo "--- $type"
   export MITCAD_TEST_INPUT=$here/ui-scripts/build-gear-drive-$type.mitcad-ui
   ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/shaft.mitcad"
@@ -57,6 +58,9 @@ for type in planetary train rack bevel; do
     ;;
   bevel)
     ui_expect_log 'Added gear drive (bevel_pair), ratio 1.5' 'a bevel pair made on the shaft'
+    ;;
+  worm)
+    ui_expect_log 'Added gear drive (worm_drive), ratio 30' 'a worm drive made on the shaft in a housing'
     ;;
   esac
   ui_expect_log 'TestDriver: done' "the $type script ran to its end"

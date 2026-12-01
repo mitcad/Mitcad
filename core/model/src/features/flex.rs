@@ -792,6 +792,7 @@ fn place_node<K: Kernel>(
             let path = PathRef::Edges {
                 body: *body,
                 edges: vec![edge.clone()],
+                openings: Vec::new(),
             };
             match ctx.path_point(&path, PathParameter::Near(node.at)) {
                 Ok(found) => Placed::at(found.point, FlexSupport::Edge),

@@ -1081,7 +1081,7 @@ void ProjectsPanel::rebuild() {
   if (m_hasPending) {
     m_hasPending = false;
     if (folderItem(m_pending.root, m_pending.parent) != nullptr) {
-      startNew(m_pending.folder, m_pending.root, m_pending.parent);
+      startNew(m_pending.folder, m_pending.root, m_pending.parent, m_pending.preset);
     } else {
       qInfo().noquote() << QStringLiteral("Projects panel: %1 is not listed: nothing to name")
                                .arg(joinPath(m_pending.root, m_pending.parent));
@@ -1653,11 +1653,13 @@ void ProjectsPanel::reveal(const QString& root) {
 // ---------------------------------------------------------------------------
 // Names typed in place
 
-void ProjectsPanel::startNewDesign(const QString& root, const QString& folder) { startNew(false, root, folder); }
+void ProjectsPanel::startNewDesign(const QString& root, const QString& folder, const QString& preset) {
+  startNew(false, root, folder, preset);
+}
 
 void ProjectsPanel::startNewFolder(const QString& root, const QString& folder) { startNew(true, root, folder); }
 
-void ProjectsPanel::startNew(bool folder, const QString& root, const QString& parent) {
+void ProjectsPanel::startNew(bool folder, const QString& root, const QString& parent, const QString& preset) {
   if (m_isEditing) {
     cancelEditing();
   }
@@ -1670,7 +1672,7 @@ void ProjectsPanel::startNew(bool folder, const QString& root, const QString& pa
   if (host == nullptr || m_task != nullptr) {
     // Not read yet (a project just made, the panel just shown) or being
     // read: named once it is, from those rows.
-    m_pending = {folder, QDir::cleanPath(root), parent};
+    m_pending = {folder, QDir::cleanPath(root), parent, preset};
     m_hasPending = true;
     m_revealed.insert(QDir::cleanPath(root));
     m_reveal = QDir::cleanPath(root);
@@ -1694,6 +1696,7 @@ void ProjectsPanel::startNew(bool folder, const QString& root, const QString& pa
   m_editing.folder = folder;
   m_editing.root = rootOf(host);
   m_editing.parent = parent;
+  m_editing.preset = preset;
   m_editing.item = item;
   m_isEditing = true;
   ++m_editSerial;
@@ -2014,13 +2017,14 @@ void ProjectsPanel::editingClosed(bool accepted) {
   m_request.from = editing.kind == RowType::NewItem ? QString() : editing.from;
   m_request.folder = editing.folder;
   m_request.file = editing.file;
+  m_request.preset = editing.preset;
   m_hasRequest = true;
   if (editing.kind != RowType::NewItem) {
     emit moveRequested(editing.root, editing.from, path, editing.folder);
   } else if (editing.folder) {
     emit newFolderRequested(editing.root, path);
   } else {
-    emit newDesignRequested(editing.root, path);
+    emit newDesignRequested(editing.root, path, editing.preset);
   }
   scheduleNamingEnd();
 }
@@ -2040,6 +2044,7 @@ bool ProjectsPanel::nameRefused(const QString& root, const QString& path, const 
   Editing editing;
   editing.folder = request.folder;
   editing.file = request.file;
+  editing.preset = request.preset;
   QTreeWidgetItem* item = nullptr;
   if (from.isEmpty()) {
     QTreeWidgetItem* host = folderItem(root, parent);

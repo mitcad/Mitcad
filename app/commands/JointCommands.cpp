@@ -641,6 +641,11 @@ QVector<InputDef> limitInputs() {
                   .withVisible(has)
            << valueInput(QStringLiteral("rest_") + motion, QObject::tr("Rest Value"), kind,
                          isTurn(motion) ? QStringLiteral("0 deg") : QStringLiteral("0 mm"))
+                  .withVisible(resting)
+           // A drag's release sends the motion back to its rest value
+           // (mitcad#2812, the limit's `return_on_release`).
+           << checkInput(QStringLiteral("return_on_") + motion, QObject::tr("Return on Release"), false)
+                  .withTooltip(QObject::tr("After a drag, the motion springs back to its rest value"))
                   .withVisible(resting);
   }
   return inputs;
@@ -656,6 +661,9 @@ QJsonObject limitsOf(const CommandState& state) {
     }
     if (state.checked(QStringLiteral("rest_on_") + motion)) {
       limit.insert(QStringLiteral("rest"), state.expression(QStringLiteral("rest_") + motion));
+      if (state.checked(QStringLiteral("return_on_") + motion)) {
+        limit.insert(QStringLiteral("return_on_release"), true);
+      }
     }
     if (!limit.isEmpty()) {
       limits.insert(motion, limit);
@@ -677,6 +685,8 @@ void loadLimits(const QJsonObject& feature, CommandState& state, const CommandCo
     if (limit.contains(QStringLiteral("rest"))) {
       state.setChecked(QStringLiteral("rest_on_") + motion, true);
       loadValue(state, QStringLiteral("rest_") + motion, limit.value(QStringLiteral("rest")), feature, context);
+      state.setChecked(QStringLiteral("return_on_") + motion,
+                       limit.value(QStringLiteral("return_on_release")).toBool());
     }
   }
 }

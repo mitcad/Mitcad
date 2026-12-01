@@ -63,6 +63,7 @@
 #include "../projects/ProjectsTree.hpp"
 #include "RemoteTask.hpp"
 #include "StartBackdrop.hpp"
+#include "StartCardLayout.hpp"
 #include "../framework/UiSizes.hpp"
 
 namespace mitcad {
@@ -78,15 +79,14 @@ constexpr int kRadius = kCardRadius; // every card's (mitcad#1990)
 constexpr int kBackdropInset = FloatingLayout::kMargin;
 constexpr int kBackdropGap = FloatingLayout::kGap;
 constexpr int kBackdropPadding = start::kContentPadding;
-constexpr int kPreviewWidth = 168;
-constexpr int kPreviewHeight = 112;
+// The Cards view's card: files/StartCardLayout (mitcad#2862).
 constexpr int kCompactPreviewWidth = 54;
 constexpr int kCompactPreviewHeight = 36;
-constexpr int kStarSize = 18;
+constexpr int kStarSize = start::kCardStarSize;
 // The left column's width, a card's and a folder button's least width in
 // the right side's grids.
 constexpr int kRowsWidth = 210;
-constexpr int kCardWidth = 300;
+constexpr int kCardWidth = start::kCardMinWidth;
 constexpr int kFolderWidth = 170;
 // The project's tree in Tree (mitcad#2093): its width and least height.
 constexpr int kTreeWidth = 230;
@@ -342,10 +342,15 @@ private:
   bool m_active = false;
 };
 
-// A design's card (start::Card): its preview, name, type, folder (a
-// project's design: its project and folders) and when it was opened or
-// changed, the star that pins it at the top right; in the compact list a
-// row of the same. A missing file says so and has Remove.
+// The missing file's warning on its card.
+QString missingText() { return QCoreApplication::translate("StartPage", "Missing: the file is not there"); }
+
+// A design's card (start::Card): its name (without the suffix its type
+// shows) across the top with the star that pins it at the right end, below
+// them its preview, type, folder (a project's design: its project and
+// folders) and when it was opened or changed (files/StartCardLayout,
+// mitcad#2862); in the compact list a row of the same. A missing file says
+// so and has Remove, each in a place of its own.
 class RecentCard : public QAbstractButton {
 public:
   RecentCard(const start::Card& design, bool compact, std::function<void()> star,
@@ -363,18 +368,22 @@ public:
     if (!design.preview.isEmpty()) {
       m_preview = QPixmap(design.preview);
     }
+    // Every card has it, hidden unless the file is missing: its size sets
+    // the height that every card of the Cards view shares.
+    m_remove = new QToolButton(this);
+    m_remove->setObjectName(QStringLiteral("startPageRemove"));
+    m_remove->setText(QCoreApplication::translate("StartPage", "Remove"));
+    m_remove->setToolTip(QCoreApplication::translate("StartPage", "Takes the missing file off the list"));
+    m_remove->setAutoRaise(false);
     if (design.missing) {
-      m_remove = new QToolButton(this);
-      m_remove->setObjectName(QStringLiteral("startPageRemove"));
-      m_remove->setText(QCoreApplication::translate("StartPage", "Remove"));
-      m_remove->setToolTip(QCoreApplication::translate("StartPage", "Takes the missing file off the list"));
-      m_remove->setAutoRaise(false);
       connect(m_remove, &QToolButton::clicked, this, [run = std::move(remove)] { run(); });
+    } else {
+      m_remove->hide();
     }
   }
 
   const start::Card& design() const { return m_design; }
-  QWidget* removeButton() const { return m_remove; }
+  QWidget* removeButton() const { return m_design.missing ? m_remove : nullptr; }
   // The preview and the time found on this computer later (findLocally).
   void setFound(const start::Card& found) {
     if (found.preview != m_design.preview && !found.preview.isEmpty()) {
@@ -387,15 +396,32 @@ public:
   // The star's place in the card.
   QRect starRect() const {
     return m_compact ? QRect(width() - kStarSize - 12, (height() - kStarSize) / 2, kStarSize, kStarSize)
-                     : QRect(width() - kStarSize - 12, 12, kStarSize, kStarSize);
+                     : cardParts().star;
+  }
+  // Where a press pins the design rather than opening it.
+  QRect starHitRect() const { return m_compact ? starRect().adjusted(-4, -4, 4, 4) : cardParts().starHit; }
+
+  QSize sizeHint() const override { return m_compact ? QSize(360, 48) : QSize(380, start::cardHeight(metrics())); }
+  QSize minimumSizeHint() const override {
+    return m_compact ? QSize(240, 48) : QSize(start::kCardMinWidth, start::cardHeight(metrics()));
   }
 
-  QSize sizeHint() const override { return m_compact ? QSize(360, 48) : QSize(380, kPreviewHeight + 20); }
-  QSize minimumSizeHint() const override { return m_compact ? QSize(240, 48) : QSize(300, kPreviewHeight + 20); }
-
 protected:
+  QFont cardNameFont() const { return scaledFont(this, m_compact ? 1.0 : 1.08, true); }
+  QFont cardSmallFont() const { return scaledFont(this, 0.92, false); }
+  start::CardMetrics metrics() const {
+    return start::CardMetrics{QFontMetrics(cardNameFont()), QFontMetrics(cardSmallFont()), missingText(),
+                              m_remove->sizeHint()};
+  }
+  // The Cards view's places of the card's parts.
+  start::CardLayout cardParts() const { return start::cardLayout(width(), height(), metrics(), m_design.missing); }
+
   bool event(QEvent* event) override {
     hoverRepaint(this, event);
+    // Another font or style: another height (cardHeight).
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+      updateGeometry();
+    }
     // Enter is the card's (it opens the design), never a shortcut's.
     if (event->type() == QEvent::ShortcutOverride) {
       const auto* key = static_cast<QKeyEvent*>(event);
@@ -410,16 +436,21 @@ protected:
 
   void resizeEvent(QResizeEvent* event) override {
     QAbstractButton::resizeEvent(event);
-    if (m_remove != nullptr) {
+    if (!m_design.missing) {
+      return;
+    }
+    if (m_compact) {
       const QSize hint = m_remove->sizeHint();
-      const int across = (m_compact ? starRect().left() - 12 : width() - 12) - hint.width();
-      const int down = m_compact ? (height() - hint.height()) / 2 : height() - hint.height() - 10;
-      m_remove->setGeometry(QRect(QPoint(across, down), hint));
+      m_remove->setGeometry(
+          QRect(QPoint(starRect().left() - 12 - hint.width(), (height() - hint.height()) / 2), hint));
+    } else {
+      // Below the missing file's icon, clear of the location (mitcad#2862).
+      m_remove->setGeometry(cardParts().remove);
     }
   }
 
   void mousePressEvent(QMouseEvent* event) override {
-    if (event->button() == Qt::LeftButton && starRect().adjusted(-4, -4, 4, 4).contains(event->position().toPoint())) {
+    if (event->button() == Qt::LeftButton && starHitRect().contains(event->position().toPoint())) {
       m_starPressed = true;
       event->accept();
       return;
@@ -431,7 +462,7 @@ protected:
     if (m_starPressed) {
       m_starPressed = false;
       event->accept();
-      if (event->button() == Qt::LeftButton && starRect().adjusted(-4, -4, 4, 4).contains(event->position().toPoint())) {
+      if (event->button() == Qt::LeftButton && starHitRect().contains(event->position().toPoint())) {
         m_star();
       }
       return;
@@ -468,10 +499,12 @@ protected:
       painter.setBrush(roleColor(ColorRole::HoverFill, this));
       painter.drawRoundedRect(box, kRadius, kRadius);
     }
+    // The Cards view's places (unused in the compact list).
+    const start::CardLayout parts = m_compact ? start::CardLayout() : cardParts();
     // The preview, or the design's icon on a quiet box.
     const QRect picture = m_compact ? QRect(10, (height() - kCompactPreviewHeight) / 2, kCompactPreviewWidth,
                                             kCompactPreviewHeight)
-                                    : QRect(10, 10, kPreviewWidth, height() - 20);
+                                    : parts.picture;
     painter.setPen(Qt::NoPen);
     painter.setBrush(roleColor(ColorRole::Surface, this));
     painter.drawRoundedRect(QRectF(picture), kControlRadius, kControlRadius);
@@ -489,7 +522,7 @@ protected:
                          scaled, QRectF(QPointF(0, 0), QSizeF(scaled.size())));
       painter.restore();
     } else {
-      const int glyph = m_compact ? 22 : 40;
+      const int glyph = std::min(m_compact ? 22 : 40, picture.height());
       themeIcon(m_design.missing ? QStringLiteral("warning") : QStringLiteral("design"))
           .paint(&painter, QRect(picture.center().x() - glyph / 2, picture.center().y() - glyph / 2, glyph, glyph),
                  Qt::AlignCenter, m_design.missing ? QIcon::Normal : QIcon::Disabled);
@@ -497,16 +530,16 @@ protected:
     // The star.
     paintPartStar(&painter, QRectF(starRect()), m_design.pinned, roleColor(ColorRole::TextSecondary, this));
 
-    const int left = picture.right() + 14;
-    const int right = starRect().left() - 8 - (m_remove != nullptr && m_compact ? m_remove->width() + 12 : 0);
-    const int room = std::max(10, right - left);
-    const QFont nameFont = scaledFont(this, m_compact ? 1.0 : 1.08, true);
-    const QFont smallFont = scaledFont(this, 0.92, false);
+    const QFont nameFont = cardNameFont();
+    const QFont smallFont = cardSmallFont();
     const QFontMetrics nameMetrics(nameFont);
     const QFontMetrics smallMetrics(smallFont);
-    const QString missing = QCoreApplication::translate("StartPage", "Missing: the file is not there");
+    const QString missing = missingText();
     const QString opened = recent::openedText(m_design.when);
     if (m_compact) {
+      const int left = picture.right() + 14;
+      const int right = starRect().left() - 8 - (m_design.missing ? m_remove->width() + 12 : 0);
+      const int room = std::max(10, right - left);
       // name · type · folder · when, on one line, then nothing.
       painter.setFont(nameFont);
       painter.setPen(roleColor(m_design.missing ? ColorRole::TextSecondary : ColorRole::Text, this));
@@ -523,42 +556,37 @@ protected:
                        smallMetrics.elidedText(rest, Qt::ElideRight, std::max(10, right - restLeft)));
       return;
     }
-    int top = 14;
+    // The name across the top, without the suffix the type pill shows.
     painter.setFont(nameFont);
     painter.setPen(roleColor(m_design.missing ? ColorRole::TextSecondary : ColorRole::Text, this));
-    painter.drawText(QRect(left, top, room, nameMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                     nameMetrics.elidedText(m_design.name, Qt::ElideRight, room));
-    top += nameMetrics.height() + 6;
+    painter.drawText(parts.name, Qt::AlignLeft | Qt::AlignVCenter,
+                     nameMetrics.elidedText(start::cardTitle(m_design.name, m_design.type), Qt::ElideRight,
+                                            parts.name.width()));
     // The type on a pill in the accent's tint.
     painter.setFont(smallFont);
-    const int pillWidth = smallMetrics.horizontalAdvance(m_design.type) + 14;
-    const QRectF pill(left, top, pillWidth, smallMetrics.height() + 4);
+    const int pillWidth = std::min(smallMetrics.horizontalAdvance(m_design.type) + 14, parts.type.width());
+    const QRectF pill(parts.type.left(), parts.type.top(), pillWidth, parts.type.height());
     QColor tint = accentColor(palette());
     tint.setAlpha(isDarkPalette(palette()) ? 70 : 38);
     painter.setPen(Qt::NoPen);
     painter.setBrush(tint);
     painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
     painter.setPen(roleColor(ColorRole::Text, this));
-    painter.drawText(pill, Qt::AlignCenter, m_design.type);
-    top += static_cast<int>(pill.height()) + 8;
-    const int glyph = 16;
-    const int textLeft = left + glyph + 8;
-    const int textWidth = std::max(10, width() - 12 - textLeft);
+    painter.drawText(pill, Qt::AlignCenter, smallMetrics.elidedText(m_design.type, Qt::ElideRight, pillWidth - 8));
     if (m_design.missing) {
+      // Every line of the warning, in its own rectangle.
       painter.setPen(roleColor(ColorRole::WarningText, this));
-      themeIcon(QStringLiteral("warning")).paint(&painter, QRect(left, top, glyph, glyph));
-      painter.drawText(QRect(textLeft, top - 2, textWidth, glyph + 4), Qt::AlignLeft | Qt::AlignVCenter,
-                       smallMetrics.elidedText(missing, Qt::ElideRight, textWidth));
-      top += glyph + 8;
+      themeIcon(QStringLiteral("warning")).paint(&painter, parts.warningIcon);
+      painter.drawText(parts.warning, static_cast<int>(Qt::AlignLeft | Qt::AlignTop) | parts.warningFlags, missing);
     }
     painter.setPen(roleColor(ColorRole::TextSecondary, this));
-    themeIcon(QStringLiteral("folder")).paint(&painter, QRect(left, top, glyph, glyph));
-    painter.drawText(QRect(textLeft, top - 2, textWidth, glyph + 4), Qt::AlignLeft | Qt::AlignVCenter,
-                     smallMetrics.elidedText(m_design.location, Qt::ElideMiddle, textWidth));
-    top += glyph + 8;
+    themeIcon(QStringLiteral("folder")).paint(&painter, parts.folderIcon);
+    painter.drawText(parts.location, Qt::AlignLeft | Qt::AlignVCenter,
+                     smallMetrics.elidedText(m_design.location, Qt::ElideMiddle, parts.location.width()));
     if (!opened.isEmpty() && !m_design.missing) {
-      themeIcon(QStringLiteral("version-history")).paint(&painter, QRect(left, top, glyph, glyph));
-      painter.drawText(QRect(textLeft, top - 2, textWidth, glyph + 4), Qt::AlignLeft | Qt::AlignVCenter, opened);
+      themeIcon(QStringLiteral("version-history")).paint(&painter, parts.openedIcon);
+      painter.drawText(parts.opened, Qt::AlignLeft | Qt::AlignVCenter,
+                       smallMetrics.elidedText(opened, Qt::ElideRight, parts.opened.width()));
     }
   }
 

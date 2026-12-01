@@ -1377,7 +1377,7 @@ impl<K: Kernel> ExchangeLocal<K> for Document<K> {
                     json!({
                         "body": choice.body,
                         "name": self.body_name(choice.body),
-                        "face": choice.face,
+                        "face": (!choice.face.is_empty()).then_some(&choice.face),
                         "occurrence": uids.join("/"),
                         "occurrence_name": self.assembly().path_name(path),
                     })
@@ -1402,7 +1402,7 @@ impl<K: Kernel> ExchangeLocal<K> for Document<K> {
                 json!({
                     "name": object.name,
                     "body": object.face.as_ref().map(|(uid, _)| *uid),
-                    "face": object.face.as_ref().map(|(_, face)| face),
+                    "face": object.face.as_ref().map(|(_, face)| face).filter(|face| !face.is_empty()),
                     "auto": object.auto,
                     "occurrence": at.as_ref().map(|(uids, _)| uids),
                     "occurrence_name": at.as_ref().map(|(_, name)| name),
@@ -1418,10 +1418,12 @@ impl<K: Kernel> ExchangeLocal<K> for Document<K> {
             .iter()
             .map(|(uid, why)| json!({"body": uid, "name": self.body_name(*uid), "reason": why}))
             .collect();
+        // A body laid down by its print orientation's direction
+        // (mitcad#2910) is named with a null `face`.
         json!({
             "body": on_bed.face.as_ref().map(|(uid, _)| *uid),
             "name": on_bed.face.as_ref().map(|(uid, _)| self.body_name(*uid)),
-            "face": on_bed.face.as_ref().map(|(_, face)| face),
+            "face": on_bed.face.as_ref().map(|(_, face)| face).filter(|face| !face.is_empty()),
             "auto": on_bed.auto,
             "occurrence": at.as_ref().map(|(uids, _)| uids),
             "occurrence_name": at.as_ref().map(|(_, name)| name),

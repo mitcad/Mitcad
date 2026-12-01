@@ -198,11 +198,18 @@ pub enum HoleExtent<P = ParamId> {
     /// Through every participant body, with a flat end.
     ThroughAll,
     /// The cylindrical part ends where each hole's axis first meets the
-    /// object (moved by `offset`); the drill point is beyond it.
+    /// object (moved by `offset`); the drill point is beyond it. With
+    /// `follow` (mitcad#2834) the hole ends on the object instead, a plane
+    /// or a planar face: its flat end lies on it even where the object is
+    /// not square to the hole (a drafted wall), with no drill point; round,
+    /// straight holes only (no press fit, taper, print shape, nut pocket or
+    /// print bridging).
     ToObject {
         object: Box<ExtentObject>,
         #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
         offset: Option<P>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        follow: bool,
     },
 }
 
@@ -752,9 +759,14 @@ impl<P> HoleDef<P> {
                 depth: f("extent.depth", depth)?,
             },
             HoleExtent::ThroughAll => HoleExtent::ThroughAll,
-            HoleExtent::ToObject { object, offset } => HoleExtent::ToObject {
+            HoleExtent::ToObject {
+                object,
+                offset,
+                follow,
+            } => HoleExtent::ToObject {
                 object: object.clone(),
                 offset: map_option("extent.offset", offset, f)?,
+                follow: *follow,
             },
         };
         let thread = match &self.thread {
@@ -977,8 +989,23 @@ impl FeatureInfo for HoleDef {
                 }
             }
         }
-        if let HoleExtent::ToObject { object, .. } = &self.extent {
+        if let HoleExtent::ToObject { object, follow, .. } = &self.extent {
             object.check(ctx)?;
+            // A hole that ends on its object (mitcad#2834) is round and
+            // straight.
+            if *follow
+                && (self.press_fit.is_some()
+                    || self.taper.is_some()
+                    || !self.print_shape.is_round()
+                    || matches!(self.kind, HoleKind::NutPocket { .. })
+                    || !self.print_bridging.is_none())
+            {
+                return Err(
+                    "a hole that ends on its object is round and straight: no press fit, taper, \
+                     print shape, nut pocket or print bridging"
+                        .to_owned(),
+                );
+            }
         }
         if let Some(thread) = &self.thread {
             if thread.offset.is_some() && thread.length.is_none() {
@@ -1597,7 +1624,8 @@ impl HoleDef {
 
 /// The direction away from the print bed for a print-shaped hole
 /// (mitcad#1515): against the outward normal of the print bed face of the
-/// first participant that has one, found in its shape before the hole; up
+/// first participant that has one, found in its shape before the hole, or
+/// against its print orientation's direction (mitcad#2910); up
 /// the design's Z when none has one (its −Z is down, as the 3D print export
 /// and Print Analysis take it). None, with a warning, when the bed faces the
 /// participants have are not found here, saying what that means:
@@ -1609,8 +1637,14 @@ fn away_from_bed<K: Kernel>(
 ) -> Option<[f64; 3]> {
     let mut missing = Vec::new();
     for (body, _) in participants {
-        let Some(face) = ctx.print_bed_face(*body) else {
-            continue;
+        let face = match ctx.print_orientation(*body) {
+            None => continue,
+            Some(crate::document::PrintOrientation::Face(face)) => face,
+            // A direction down onto the bed (mitcad#2910), in the body's
+            // own coordinates: away from the bed is against it.
+            Some(crate::document::PrintOrientation::Down(down)) => {
+                return Some(down.map(|v| -v + 0.0));
+            }
         };
         // Its plane as the bed's is found (`document/print_bed.rs`), in
         // the body as it is before the hole.
@@ -1779,7 +1813,11 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
         let end = match &self.extent {
             HoleExtent::Distance { depth } => HoleEnd::Distance(ctx.positive(*depth)?),
             HoleExtent::ThroughAll => HoleEnd::ThroughAll,
-            HoleExtent::ToObject { object, offset } => {
+            HoleExtent::ToObject {
+                object,
+                offset,
+                follow,
+            } => {
                 let offset = offset.map(|id| ctx.param(id)).transpose()?.unwrap_or(0.0);
                 // A point or a line stands for the plane through it at
                 // right angles to the hole's axis (mitcad#1329).
@@ -1787,10 +1825,15 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
                     normal: p.direction,
                     lies: "in a plane at right angles to the hole's axis",
                 });
-                HoleEnd::Target(Bound {
+                let bound = Bound {
                     target: object.resolve_across(ctx, &Default::default(), across)?,
                     offset,
-                })
+                };
+                if *follow {
+                    HoleEnd::OnTarget(bound)
+                } else {
+                    HoleEnd::Target(bound)
+                }
             }
         };
         // A simple hole through a sheet cuts its material domain, so the
@@ -1807,7 +1850,7 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             }
             HoleEnd::Distance(d) => Some(Some(*d)),
             HoleEnd::ThroughAll => Some(None),
-            HoleEnd::Target(_) => None,
+            HoleEnd::Target(_) | HoleEnd::OnTarget(_) => None,
         };
         let sheet_body = match participants.as_slice() {
             [(body, _)] => Some(*body),

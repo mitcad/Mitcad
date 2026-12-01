@@ -37,6 +37,11 @@
 //! `write` (a line for Codex's stdin) and `end` (the conversation cannot go
 //! on: the process is ended, `text` says why). `models` lists the models
 //! Codex offers (`model/list`).
+//!
+//! A thread that cannot be resumed (`thread/resume` refused) is replaced by
+//! a new one (`resume_failed`); the earlier conversation the application
+//! gave with `start` (`handoff`, mitcad#2927) then goes as the first input
+//! of its first turn, before the waiting message, once.
 
 use std::collections::HashMap;
 
@@ -89,6 +94,9 @@ pub struct CodexStream {
     model: String,
     resume: Option<String>,
     resume_failed: bool,
+    // The earlier conversation (mitcad#2927): before the first turn of a
+    // new thread that replaces one that could not be resumed, then gone.
+    handoff: String,
     thread: Option<String>,
     // Messages given before the thread was there, as turn/start params.
     waiting: Vec<Value>,
@@ -246,8 +254,9 @@ impl CodexStream {
     }
 
     /// A control of the application: `start` (`session` to resume or
-    /// empty, `resume`, `bridge`, `instance`, `chat`, `model`, `cwd`),
-    /// `message` (`text`, `context`, `images`) or `interrupt`.
+    /// empty, `resume`, `bridge`, `instance`, `chat`, `model`, `cwd`,
+    /// `handoff`: the earlier conversation for a new thread should the
+    /// resume fail), `message` (`text`, `context`, `images`) or `interrupt`.
     pub fn control(&mut self, request: &Value) -> Result<Vec<Value>, String> {
         match text_field(request, "op") {
             "start" => self.start(request),
@@ -288,6 +297,11 @@ impl CodexStream {
             cwd: cwd.to_owned(),
             model: model.to_owned(),
             resume: resume.then(|| session.to_owned()),
+            handoff: if resume {
+                cut(text_field(request, "handoff").trim(), MAX_TEXT_CHARS)
+            } else {
+                String::new()
+            },
             ..CodexStream::default()
         };
         let initialize = self.request(
@@ -340,7 +354,8 @@ impl CodexStream {
     }
 
     /// The next waiting message as a turn, once the thread is there and no
-    /// turn runs.
+    /// turn runs. The first one of a thread that replaces one that could
+    /// not be resumed carries the earlier conversation before the message.
     fn next_turn(&mut self) -> Vec<Value> {
         let Some(thread) = self.thread.clone() else {
             return Vec::new();
@@ -349,8 +364,15 @@ impl CodexStream {
             return Vec::new();
         }
         let mut params = self.waiting.remove(0);
+        let handoff = std::mem::take(&mut self.handoff);
         if let Some(object) = params.as_object_mut() {
             object.insert("threadId".to_owned(), json!(thread));
+            if self.resume_failed
+                && !handoff.is_empty()
+                && let Some(Value::Array(input)) = object.get_mut("input")
+            {
+                input.insert(0, json!({"type": "text", "text": handoff}));
+            }
         }
         self.turn_asked = true;
         self.last_error.clear();
@@ -467,6 +489,7 @@ impl CodexStream {
                     "bridge": "pending",
                     "bridge_error": null,
                     "resume_failed": self.resume_failed,
+                    "handoff": self.resume_failed && !self.handoff.is_empty(),
                 })];
                 events.extend(self.next_turn());
                 events

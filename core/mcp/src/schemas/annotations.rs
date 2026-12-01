@@ -45,6 +45,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "align_point_cloud",
     "filter_point_cloud",
     "reconstruct_point_cloud",
+    // Trace Image (mitcad#2674, `image_references.rs`).
+    "trace_image_reference",
 ];
 
 /// An annotation's kinds (`MeasureKind`): the dimensions, then the leader
@@ -379,9 +381,51 @@ fn image_reference(command: &str) -> Option<Value> {
             "required": ["name"],
             "examples": [{"cmd": "delete_image_reference", "name": "Image1"}]
         }),
+        "trace_image_reference" => trace_image(),
         _ => return None,
     };
     Some(spec)
+}
+
+/// A place in the sketch's coordinates, mm.
+fn sketch_point(description: &str) -> Value {
+    json!({"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": description})
+}
+
+fn sketch_points(least: usize, description: &str) -> Value {
+    json!({"type": "array", "minItems": least, "items": sketch_point("A point, mm"), "description": description})
+}
+
+/// Trace Image's schema (mitcad#2674).
+fn trace_image() -> Value {
+    json!({
+        "description": "Trace Image: an image reference that lies on the sketch's plane (or a plane parallel to it) traced into the sketch's own lines, arcs, circles and splines, one undo step; the image is not changed. mode whole: every outline of the image; region: only inside box, polygon or painted strokes (brush_width); magnetic: the path along the strongest edges through points (each moved to the strongest edge near it), back to the first when closed; corridor: the one edge, or the middle of one thin stroke, that runs inside the corridor brushed along the polyline, brush_width wide. detect (whole and region): outline (the ink's outlines, closed loops), centerline (the middle lines of thin strokes), edges (a photo's edges), auto (middle lines for a line drawing, else outlines). Every place is in the sketch's coordinates (mm). Refused in words when the image lies on another plane or nothing is found. Result: curves (c<n>), lines, arcs, circles, splines, loops (closed outlines: profiles), relations, deviation and tolerance (mm), detected, level, left_out (smaller than least_size), and the sketch edit's fields. The image_reference_trace query takes the same fields and changes nothing.",
+        "properties": {
+            "name": image(),
+            "sketch": {"type": "string", "pattern": "^F(0|[1-9][0-9]*)$", "description": "The sketch the curves go into (F<n>)"},
+            "mode": choice(&["whole", "region", "magnetic", "corridor"], "What is traced (default whole)"),
+            "box": {"type": "array", "minItems": 2, "maxItems": 2, "items": sketch_point("A corner, mm"), "description": "region: two opposite corners of a box along the sketch's axes"},
+            "polygon": sketch_points(3, "region: a polygon's corners"),
+            "strokes": {"type": "array", "items": sketch_points(1, "A stroke"), "description": "region: painted strokes, brush_width wide"},
+            "points": sketch_points(2, "magnetic: the points the path runs through, in order"),
+            "closed": flag(false, "magnetic: back to the first point"),
+            "corridor": sketch_points(2, "corridor: the brushed polyline"),
+            "brush_width": {"type": "number", "exclusiveMinimum": 0, "description": "The brush's width, mm (painted strokes and the corridor)"},
+            "detect": choice(&["auto", "outline", "centerline", "edges"], "whole and region: what the image is traced into (default auto)"),
+            "level": {"type": "number", "minimum": 0, "maximum": 1, "description": "The ink's brightness level, 0 black to 1 white; automatic (Otsu) when left out"},
+            "sensitivity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Edge sensitivity: 0 only strong contrast is an edge, 1 faint contrast too (default 0.5)"},
+            "tolerance": {"type": "number", "exclusiveMinimum": 0, "description": "Straightness: the largest distance of the curves from the traced path, mm (at least half a pixel; default one and a half pixels)"},
+            "corner_angle": {"type": "number", "minimum": 1, "maximum": 179, "description": "Sharper turns than this are kept as corners, degrees (default 30)"},
+            "curves": choice(&["lines_arcs", "splines"], "lines_arcs: lines, arcs and circles only (default); splines: freeform stretches as splines"),
+            "least_size": {"type": "number", "minimum": 0, "description": "Outlines and lines smaller than this are left out, mm (default ten pixels)"},
+            "constraints": flag(true, "Horizontal, vertical and tangent relations where they are evident")
+        },
+        "required": ["name", "sketch"],
+        "examples": [
+            {"cmd": "trace_image_reference", "name": "Image1", "sketch": "F2"},
+            {"cmd": "trace_image_reference", "name": "Image1", "sketch": "F2", "mode": "magnetic", "points": [[0, 0], [40, 0], [40, 25]], "closed": true, "tolerance": 0.2}
+        ]
+    })
 }
 
 fn cloud() -> Value {

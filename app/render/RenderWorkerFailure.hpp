@@ -43,4 +43,24 @@ inline QString cpuRestartMessage(const QString& device, const QString& reason) {
   return QObject::tr("Rendering on the CPU: %1 stopped (%2)").arg(what, reason);
 }
 
+// The line the worker writes to its standard error when one of the
+// renderer's threads failed (RenderThreadGuard.hpp, RenderWorker.cpp):
+// "render-thread-failed <words> (<detail>)", the detail with the render
+// device, the stage the renderer reached and the memory figures. Returns
+// what follows the marker; empty for any other line.
+inline QString threadFailureText(const QString& line) {
+  const QLatin1String marker("render-thread-failed ");
+  const QString text = line.trimmed();
+  return text.startsWith(marker) ? text.mid(marker.size()).trimmed() : QString();
+}
+
+// The worker's last such failure in this run (threadFailureText), for the
+// diagnostics of a report (ReportCenter): the reports of a GPU worker that
+// stopped said nothing of its device, stage or memory (mitcad#2686). The
+// application's main thread only.
+inline QString& lastWorkerFailure() {
+  static QString text;
+  return text;
+}
+
 } // namespace mitcad::render

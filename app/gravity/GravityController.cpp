@@ -38,10 +38,6 @@ namespace {
 // next simulates the real time since the last began, at most one of the
 // model's frames (stepSeconds).
 constexpr int kTickMs = 16;
-// The settling is shown as it goes until the model says the item rests;
-// one that has not come to rest after this long stops where it is, as a
-// safety net (Enter keeps it so, a drag moves it again).
-constexpr qint64 kSettleLiveMs = 20000;
 // Kept while it still moves (OK at once after a drag): what is left of the
 // settling, at most this long, in one step the panel waits for.
 constexpr double kFinishSeconds = 2.0;
@@ -415,7 +411,6 @@ bool GravityController::hang(const QString& flex, double damping) {
   } catch (const std::exception&) {
     // Drawn as a thin line then, its colour kept.
   }
-  m_phase = Phase::Settling;
   m_gate.reset();
   m_pending.reset();
   m_times = StepTimes();
@@ -424,7 +419,7 @@ bool GravityController::hang(const QString& flex, double damping) {
   m_target.reset();
   m_pointer.reset();
   m_swallowing = false;
-  m_settle.start();
+  beginSettling();
   log(QStringLiteral("Hang started %1 (%2): %3").arg(flex, m_name, hangText(*m_hanging, down())));
   m_overlay->resize(m_viewer.size());
   updateOverlay();
@@ -451,7 +446,7 @@ bool GravityController::lock() {
   if (m_phase == Phase::Dragging || m_phase == Phase::Settling || !m_hanging || !m_hanging->atRest) {
     // Kept where it rests: what is left of the settling first, at once
     // (kFinishSeconds at most: then as it is).
-    m_phase = Phase::Settling;
+    beginSettling();
     if (m_gate.begin()) {
       ++m_settleSteps;
       const bool done = step(hangStepCommand(kFinishSeconds, std::nullopt));
@@ -459,7 +454,8 @@ bool GravityController::lock() {
       if (!done) {
         return false; // let go meanwhile
       }
-      rested(m_hanging && m_hanging->atRest);
+      m_settledSeconds = m_hanging->time;
+      rested(m_hanging->atRest);
     }
   }
   const QString name = m_name;
@@ -675,7 +671,7 @@ void GravityController::tick() {
   if (m_host.modelBusy() || m_host.idleCallsWaiting()) {
     return;
   }
-  if (m_phase == Phase::Settling && m_settle.isValid() && m_settle.elapsed() > kSettleLiveMs) {
+  if (m_phase == Phase::Settling && settlingTimedOut(m_settle.elapsed(), m_settledSeconds)) {
     rested(false); // not at rest after so long: it stops where it is
     return;
   }
@@ -737,8 +733,11 @@ void GravityController::stepDone(quint64 serial, Phase phase, const QJsonObject&
   if (!take(answer)) {
     return;
   }
-  if (phase == Phase::Settling && m_phase == Phase::Settling && m_hanging && m_hanging->atRest) {
-    rested(true);
+  if (phase == Phase::Settling && m_phase == Phase::Settling && m_hanging) {
+    m_settledSeconds += m_hanging->time;
+    if (m_hanging->atRest) {
+      rested(true);
+    }
   }
 }
 
@@ -764,12 +763,17 @@ bool GravityController::send(const QJsonObject& command) {
   return done;
 }
 
+void GravityController::beginSettling() {
+  m_phase = Phase::Settling;
+  m_settle.start();
+  m_settledSeconds = 0.0;
+}
+
 void GravityController::settleAgain() {
   if (!isHanging() || m_phase == Phase::Dragging) {
     return;
   }
-  m_phase = Phase::Settling;
-  m_settle.start();
+  beginSettling();
   startSteps();
 }
 
@@ -815,12 +819,13 @@ bool GravityController::take(const QJsonObject& answer) {
 void GravityController::rested(bool atRest) {
   m_timer.stop();
   m_phase = Phase::Held;
-  log(QStringLiteral("Hang rest %1: %2; %3 drag step(s), %4 settling step(s), %5 skipped, %6")
+  log(QStringLiteral("Hang rest %1: %2; %3 drag step(s), %4 settling step(s), %5 skipped, %6; %7 s simulated")
           .arg(m_flex, m_hanging ? hangText(*m_hanging, down()) : QString())
           .arg(m_dragSteps)
           .arg(m_settleSteps)
           .arg(m_gate.skipped())
-          .arg(m_times.text()));
+          .arg(m_times.text())
+          .arg(m_settledSeconds, 0, 'f', 3));
   if (m_hanging && m_hanging->taut) {
     status(tr("%1 is pulled tight between its pins: make it longer, or let a pin go.").arg(m_name));
   } else {
@@ -999,10 +1004,9 @@ bool GravityController::mouse(QEvent* event) {
     if (e->button() != Qt::LeftButton) {
       return true;
     }
-    m_phase = Phase::Settling;
+    beginSettling();
     m_pointer.reset();
     m_target.reset();
-    m_settle.start();
     setHand(OcctViewer::HandCursor::Open);
     log(QStringLiteral("Hang drag of %1 released after %2 step(s): it settles").arg(m_flex).arg(m_dragSteps));
     m_overlay->update();

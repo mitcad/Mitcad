@@ -1706,10 +1706,18 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
   QJsonArray commands;
   // CAM setups deleted take their operations with them (mitcad#1013).
   QStringList camSetups;
-  // A lathe setup's blocks of manual G-code (mitcad#2532), by setup id:
-  // their places in its `manual_code`, taken out by one edit of the setup.
-  QMap<int, QVector<int>> manualBlocks;
-  QStringList manualNames;
+  // A lathe setup's blocks of manual G-code (mitcad#2532) and points
+  // profiles (mitcad#2817), by setup id: the blocks' places in its
+  // `manual_code` and the profiles' ids, taken out by one edit of the
+  // setup, so that neither undoes the other.
+  struct LatheRows {
+    QVector<int> blocks;
+    QVector<int> profiles;
+  };
+  QMap<int, LatheRows> latheRows;
+  QStringList latheNames;
+  // The operations deleted, by setup id, in the order they go.
+  QMap<int, QVector<int>> operationsGone;
   for (const BrowserNode& node : nodes) {
     if (node.type == BrowserNode::Type::CamSetup) {
       camSetups << node.uid;
@@ -1808,16 +1816,32 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
       }
       command = cmd("cam_operation_delete", {{QStringLiteral("operation"), node.uid.toInt()}});
       name = tr("operation %1").arg(node.name);
+      if (!commands.contains(command)) {
+        operationsGone[node.camSetup.toInt()].append(node.uid.toInt());
+      }
       break;
     case BrowserNode::Type::CamManualCode: { // mitcad#2532: one edit of its setup, below
       const int block = cam::manualBlockOf(node.uid);
       if (camSetups.contains(node.camSetup) || block < 0) {
         continue;
       }
-      QVector<int>& blocks = manualBlocks[node.camSetup.toInt()];
+      QVector<int>& blocks = latheRows[node.camSetup.toInt()].blocks;
       if (!blocks.contains(block)) {
         blocks.append(block);
-        manualNames.append(tr("manual G-code %1").arg(node.name));
+        latheNames.append(tr("manual G-code %1").arg(node.name));
+      }
+      continue;
+    }
+    case BrowserNode::Type::CamPointsProfile: { // mitcad#2817: with the blocks, one edit of its setup
+      bool known = false;
+      const int profile = node.uid.section(QLatin1Char(':'), 1).toInt(&known);
+      if (camSetups.contains(node.camSetup) || !known) {
+        continue;
+      }
+      QVector<int>& profiles = latheRows[node.camSetup.toInt()].profiles;
+      if (!profiles.contains(profile)) {
+        profiles.append(profile);
+        latheNames.append(tr("points profile %1").arg(node.name));
       }
       continue;
     }
@@ -1827,21 +1851,41 @@ void BrowserController::deleteNodes(const QVector<BrowserNode>& allNodes) {
     if (command.isEmpty()) skipped.append(node.name);
     else if (!commands.contains(command)) { commands.append(command); names.append(name); }
   }
-  if (!manualBlocks.isEmpty()) {
-    // Each setup's blocks out by one cam_setup_edit, before any operation
-    // goes: the blocks that stay may follow it until the model moves them.
-    QJsonArray first;
-    for (auto it = manualBlocks.cbegin(); it != manualBlocks.cend(); ++it) {
-      const QJsonObject lathe = cam::manualCodeWithout(
-          m_snapshot.camSetup(it.key()).value(QStringLiteral("lathe")).toObject(), it.value());
-      first.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), it.key()},
-                                          {QStringLiteral("changes"), QJsonObject{{QStringLiteral("lathe"), lathe}}}}));
+  if (!latheRows.isEmpty()) {
+    // Each setup's blocks and profiles out by one cam_setup_edit, before
+    // any operation goes: the blocks that stay may follow it until the
+    // model moves them. A profile that an operation deleted with it
+    // follows goes after that operation (mitcad#2817): the model refuses a
+    // profile in use, naming its operations; that edit moves the blocks
+    // as the model does.
+    QJsonArray first, last;
+    for (auto it = latheRows.cbegin(); it != latheRows.cend(); ++it) {
+      const QJsonObject setup = m_snapshot.camSetup(it.key());
+      const QVector<int> gone = operationsGone.value(it.key());
+      bool afterOperations = false;
+      for (const QJsonValue& value : setup.value(QStringLiteral("operations")).toArray()) {
+        const QJsonObject op = value.toObject();
+        const QJsonValue followed =
+            op.value(QStringLiteral("turning")).toObject().value(QStringLiteral("profile"));
+        if (followed.isDouble() && it->profiles.contains(followed.toInt()) &&
+            gone.contains(op.value(QStringLiteral("id")).toInt())) {
+          afterOperations = true;
+        }
+      }
+      const QJsonObject lathe =
+          cam::latheWithout(setup, it->blocks, it->profiles, afterOperations ? gone : QVector<int>{});
+      (afterOperations ? last : first)
+          .append(cmd("cam_setup_edit", {{QStringLiteral("setup"), it.key()},
+                                         {QStringLiteral("changes"), QJsonObject{{QStringLiteral("lathe"), lathe}}}}));
     }
     for (const QJsonValue& command : std::as_const(commands)) {
       first.append(command);
     }
+    for (const QJsonValue& command : std::as_const(last)) {
+      first.append(command);
+    }
     commands = first;
-    names = manualNames + names;
+    names = latheNames + names;
   }
   if (!bodies.isEmpty() && features.isEmpty() && commands.isEmpty() && skipped.isEmpty()) {
     deleteBodies(bodyItems); // Delete Body's undo step and log
@@ -2633,6 +2677,53 @@ void BrowserController::paste(bool asNew) {
   });
 }
 
+// Copy and Paste of a planar sketch (mitcad#2904, commands.md "Paste a
+// sketch as a new sketch"): Copy keeps the sketch, and replaces a copied
+// occurrence (one thing copied at a time); Paste adds a sketch of its own
+// at the marker, on the source's plane with its geometry, constraints and
+// dimensions, in one undo step. Geometry copied inside an open sketch
+// (the system clipboard) is not touched.
+void BrowserController::copySketch(const QString& uid) {
+  const DocumentSnapshot::Feature* sketch = m_snapshot.feature(uid);
+  if (sketch == nullptr || !sketch->isSketch()) {
+    return;
+  }
+  m_sketchClipboard = uid;
+  m_sketchClipboardName = sketch->name;
+  m_clipboard.clear();
+  m_clipboardName.clear();
+  qDebug().noquote() << QStringLiteral("Copied %1").arg(sketch->name);
+}
+
+bool BrowserController::sketchToPaste() const {
+  if (m_sketchClipboard.isEmpty()) {
+    return false;
+  }
+  // Gone (deleted, undone) or turned into a 3D sketch: nothing to paste.
+  const DocumentSnapshot::Feature* sketch = m_snapshot.feature(m_sketchClipboard);
+  return sketch != nullptr && sketch->isSketch();
+}
+
+void BrowserController::pasteSketch() {
+  if (!sketchToPaste() || !canChange()) {
+    return;
+  }
+  QJsonObject result;
+  if (!m_host.runModelCommand(cmd("paste_sketch", {{QStringLiteral("sketch"), m_sketchClipboard}}), &result)) {
+    qDebug().noquote() << QStringLiteral("Paste of %1 refused: %2").arg(m_sketchClipboardName, m_host.lastError());
+    return;
+  }
+  const QString uid = result.value(QStringLiteral("uid")).toString();
+  const QString name = result.value(QStringLiteral("name")).toString();
+  qDebug().noquote() << QStringLiteral("Pasted %1 as %2 (%3)")
+                            .arg(m_sketchClipboardName, name, result.value(QStringLiteral("status")).toString());
+  // Selected in the timeline and the Browser; a reference of the source
+  // that does not resolve at the marker shows on the status line too.
+  if (!reveal(uid)) {
+    m_host.whenIdle(this, [this, uid] { reveal(uid); });
+  }
+}
+
 void BrowserController::changeUnits() {
   if (!canChange()) {
     return;
@@ -2946,6 +3037,10 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       menu.add(QStringLiteral("copy"), tr("Copy"), [this, node] {
         m_clipboard = node.occurrence;
         m_clipboardName = node.name;
+        // One thing copied at a time: a sketch copied before is not pasted
+        // any more (mitcad#2904).
+        m_sketchClipboard.clear();
+        m_sketchClipboardName.clear();
         qDebug().noquote() << QStringLiteral("Copied %1").arg(node.name);
       });
     }
@@ -3351,6 +3446,15 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     menu.add(QStringLiteral("look-at"), tr("Look At"), [this, item] { m_host.lookAt(item); });
     menu.add(QStringLiteral("export"), tr("Export DXF…"), [this, node] { m_host.exportSketch(node.uid); });
+    // Copy and Paste (mitcad#2904): a planar sketch pasted as a sketch of
+    // its own at the marker, on the same plane, for Redefine Sketch Plane
+    // to move.
+    if (node.featureType != QStringLiteral("spatial_sketch")) {
+      menu.add(QStringLiteral("copy"), tr("Copy"), [this, node] { copySketch(node.uid); });
+    }
+    if (sketchToPaste()) {
+      menu.add(QStringLiteral("paste"), tr("Paste"), [this] { pasteSketch(); });
+    }
     // The timeline's Move to Component (mitcad#218): the sketch from the
     // occurrence of the row, with what goes with it.
     menu.add(QStringLiteral("component"), tr("Move to Component…"), [this, node] {
@@ -3871,13 +3975,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
   }
   // A lathe setup's points profile (mitcad#2767): Edit opens Points
   // Profile on it (Save as a new profile there copies it); its eye's Show
-  // or Hide.
+  // or Hide; Delete takes it out of the setup with the other selected
+  // rows, as the Delete key (mitcad#2817), refused in words while an
+  // operation follows it.
   case BrowserNode::Type::CamPointsProfile: {
     const int setup = node.camSetup.toInt();
     const int id = node.uid.section(QLatin1Char(':'), 1).toInt();
     menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup, id] { m_host.editCamPointsProfile(setup, id); });
     menu.separator();
     visibility();
+    menu.separator();
+    menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     break;
   }
   // A folder of bodies or of components (mitcad#2103): its eye's Show or
@@ -4397,6 +4505,11 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
     });
     // Opened and turned into a 3D sketch in place (mitcad#1544).
     menu.add(QStringLiteral("sketch"), tr("Convert to 3D Sketch"), [this, uid] { m_host.convertSketchTo3d(uid); });
+    // Copy and Paste (mitcad#2904), as on the sketch's Browser row.
+    menu.add(QStringLiteral("copy"), tr("Copy"), [this, uid] { copySketch(uid); });
+  }
+  if (feature->isAnySketch() && sketchToPaste()) {
+    menu.add(QStringLiteral("paste"), tr("Paste"), [this] { pasteSketch(); });
   }
   // A 3D sketch opened and turned back into 2D in place (mitcad#1550).
   if (feature->isSpatialSketch()) {

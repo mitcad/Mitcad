@@ -12,6 +12,9 @@ mark
 command view.rendered
 wait-log '^Rendered view on' 30
 wait-log '^Render worker stopped: there was not enough memory to render; the render process ended [(]exit code 70[)]$' 120
+# The failure's record: the render device, the stage the renderer reached
+# and the memory figures, in the log and a report's diagnostics.
+wait-log '^Render worker thread failure: there was not enough memory to render [(]std::bad_alloc: [^;]*; render device [^;]+; stage [^;]+; Cycles memory [0-9]+ MiB in use, peak [0-9]+ MiB.*; host memory [0-9]+ MiB free of [0-9]+ MiB' 10
 wait-log '^View message: Rendering on the CPU: .+ stopped [(]there was not enough memory to render;' 10
 wait-log '^Render device: .+ [(]asked for cpu[)];' 60
 expect-widget-whole renderMessage

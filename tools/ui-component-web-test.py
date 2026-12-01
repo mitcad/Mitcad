@@ -32,6 +32,9 @@ import time
 from urllib.parse import unquote
 import zipfile
 
+# The browsing profile fresh in each run (tools/ui_web_profile.py, mitcad#2876).
+import ui_web_profile
+
 STEP = "6494K13_NO THREADS_Bearing.step"
 PINS = ("PA100_pin.step", "PB200_pin.step")
 # A download the test's server breaks off (mitcad#1716): no file in the site.
@@ -40,10 +43,12 @@ BROKEN = "broken.step"
 
 def prepare(cli, directory, environment=None):
     """The site's files: three STEP files MitCad exports, a zip of two of
-    them with a text file, a PDF and the page that links them."""
+    them with a text file, a PDF and the page that links them; the browsing
+    profile fresh."""
     directory.mkdir(parents=True, exist_ok=True)
-    for name in ("site", "downloads", "profile"):
+    for name in ("site", "downloads"):
         shutil.rmtree(directory / name, ignore_errors=True)
+    ui_web_profile.fresh(directory / "profile")
     site = directory / "site"
     site.mkdir()
     parts = directory / "parts"
@@ -338,6 +343,9 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
                        MITCAD_WEB_PROFILE_DIR=str(directory / "profile"),
                        # Never the user's installed components.
                        MITCAD_BROWSER_COMPONENTS_DIR=str(directory / "components"))
+    # No lock of Chromium's left in the profile by an earlier run, here or on
+    # another host of the test cluster (mitcad#2876).
+    ui_web_profile.drop_locks(directory / "profile")
     # The web browser component the build made (no download): CEF paints in
     # software and runs without its sandbox there.
     if component:

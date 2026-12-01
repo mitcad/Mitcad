@@ -4,15 +4,18 @@
 //! loose pieces (a loose tenon, dowels), the parts changed under their ids,
 //! the loose pieces new bodies, the refusals and a size edit. The volumes
 //! are checked with OCCT in `cli.wood_joint`
-//! (`tools/cli/tests/wood_joint.json`).
+//! (`tools/cli/tests/wood_joint.json`). Joints between members placed as
+//! sibling components, as Build places timber (mitcad#2825): each member
+//! changed in its own component and coordinates, a size edit and an undo,
+//! Mortise and Tenon's too, and a member placed twice refused.
 
 use serde_json::{Value, json};
 
-use mitcad_model::ids::{BodyUid, FeatureUid};
+use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::{Document, FeatureStatus, ModelError};
+use mitcad_model::{Document, FeatureStatus, ModelError, Transform};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, value: Value) -> Value {
@@ -406,5 +409,260 @@ fn shaped_joints_refuse_what_does_not_fit() {
         error(&doc, uid),
         "the dovetails' wide ends (30.2 mm with the clearance) leave no pins between them \
          (30 mm apart)"
+    );
+}
+
+// Members placed as sibling components (mitcad#2825).
+
+/// The boards as Build places timber members: the rail and the post each
+/// a body of a component of its own placed once in the root, where they
+/// meet as `boards()` has them. The rail's box runs from x = 0 to 100 in
+/// its component, placed 100 back along x; the post's from x = -10 to 30,
+/// placed 10 along x.
+struct Members {
+    doc: Document<MockKernel>,
+    rail: BodyUid,
+    post: BodyUid,
+    components: [ComponentUid; 2],
+    occurrences: [String; 2],
+}
+
+fn members() -> Members {
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    *doc.kernel().curves.borrow_mut() = vec![
+        line([0.0, 0.0, 0.0], [0.0, 20.0, 0.0]),
+        line([0.0, 20.0, 0.0], [0.0, 20.0, 60.0]),
+        line([0.0, 20.0, 60.0], [0.0, 0.0, 60.0]),
+        line([0.0, 0.0, 60.0], [0.0, 0.0, 0.0]),
+    ];
+    let mut bodies = Vec::new();
+    let mut components = Vec::new();
+    let mut occurrences = Vec::new();
+    for (name, at, corner, size) in [
+        ("Rail", -100.0, [0, 0], [100, 20, 60]),
+        ("Post", 10.0, [-10, -10], [40, 40, 100]),
+    ] {
+        doc.activate_component(ComponentUid::ROOT).unwrap();
+        let (component, occurrence) = doc
+            .create_component(Some(name), Transform::translation([at, 0.0, 0.0]), true)
+            .unwrap();
+        let uid = add(
+            &mut doc,
+            json!({"type": "box", "plane": {"type": "origin", "plane": "xy"}, "corner": corner,
+                   "length": size[0], "width": size[1], "height": size[2],
+                   "operation": "new_body"}),
+        )
+        .unwrap();
+        bodies.push(BodyUid::new(uid, 0));
+        components.push(component);
+        occurrences.push(occurrence.to_string());
+    }
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    Members {
+        doc,
+        rail: bodies[0],
+        post: bodies[1],
+        components: [components[0], components[1]],
+        occurrences: [occurrences[0].clone(), occurrences[1].clone()],
+    }
+}
+
+impl Members {
+    /// A wood joint of `kind` in the root from the rail's end into the
+    /// post, each picked where its occurrence places it, with `more`.
+    fn joint(&self, kind: &str, more: Value) -> Value {
+        let mut def = json!({"type": "wood_joint", "kind": kind,
+                             "body": self.rail.to_string(),
+                             "face": format!("{}:side1", self.rail.feature),
+                             "other": self.post.to_string(),
+                             "body_occurrence": self.occurrences[0],
+                             "other_occurrence": self.occurrences[1]});
+        for (key, value) in more.as_object().unwrap() {
+            def[key] = value.clone();
+        }
+        def
+    }
+
+    fn history(&self, body: BodyUid) -> String {
+        self.doc.body_shape(body).unwrap().history.clone()
+    }
+
+    /// The rail's far end in its own component: 100 before the joint.
+    fn rail_end(&self) -> f64 {
+        self.doc.body_shape(self.rail).unwrap().bounds.unwrap().max[0]
+    }
+
+    /// Both members are in their own components still.
+    fn assert_in_place(&self) {
+        assert_eq!(self.doc.body_component(self.rail), Some(self.components[0]));
+        assert_eq!(self.doc.body_component(self.post), Some(self.components[1]));
+    }
+}
+
+#[test]
+fn a_dado_between_sibling_members_changes_each_in_its_component() {
+    let mut m = members();
+    let def = m.joint("dado", json!({"depth": 6}));
+    let uid = add(&mut m.doc, def).unwrap();
+    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
+    // Made where the design shows the members: out of the rail's end at
+    // x = 0, as between the boards of one component.
+    assert_extrusions(&m.doc, &[(0.0, 6.1), (-0.3, 6.3)]);
+    // Each member read where it is placed, changed there and moved back
+    // into its own component.
+    assert!(
+        m.history(m.rail).starts_with("moved(join(moved(box("),
+        "{}",
+        m.history(m.rail)
+    );
+    assert!(
+        m.history(m.post).starts_with("moved(cut(moved(box("),
+        "{}",
+        m.history(m.post)
+    );
+    // The rail's end grew 6 in its own coordinates.
+    assert!((m.rail_end() - 106.0).abs() < 1e-9, "{}", m.rail_end());
+    m.assert_in_place();
+    // The paths are stored with the joint.
+    let stored = query(&m.doc, json!({"query": "feature", "uid": uid}));
+    assert_eq!(
+        stored["def"]["body_occurrence"], m.occurrences[0],
+        "{stored}"
+    );
+    assert_eq!(
+        stored["def"]["other_occurrence"], m.occurrences[1],
+        "{stored}"
+    );
+    // In the root, which holds both members' occurrences.
+    assert!(stored.get("component").is_none(), "{stored}");
+
+    // A size edit rebuilds both members.
+    let parameters = query(&m.doc, json!({"query": "parameters"}));
+    let depth = parameters
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["comment"] == "WoodJoint1 depth")
+        .expect("the depth's parameter")["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    m.doc.kernel().specs.borrow_mut().clear();
+    command(
+        &mut m.doc,
+        json!({"cmd": "set_parameter", "name": depth, "value": 10}),
+    );
+    assert_extrusions(&m.doc, &[(0.0, 10.1), (-0.5, 10.5)]);
+    assert!((m.rail_end() - 110.0).abs() < 1e-9, "{}", m.rail_end());
+    m.assert_in_place();
+
+    // One undo takes the edit back, another the joint.
+    m.doc.undo().unwrap();
+    assert!((m.rail_end() - 106.0).abs() < 1e-9, "{}", m.rail_end());
+    m.doc.undo().unwrap();
+    assert!((m.rail_end() - 100.0).abs() < 1e-9, "{}", m.rail_end());
+    assert!(
+        m.history(m.rail).starts_with("box("),
+        "{}",
+        m.history(m.rail)
+    );
+    assert!(
+        m.history(m.post).starts_with("box("),
+        "{}",
+        m.history(m.post)
+    );
+    m.assert_in_place();
+}
+
+#[test]
+fn bridles_and_loose_tenons_between_sibling_members() {
+    let mut m = members();
+    let def = m.joint("bridle", json!({"thickness": 8}));
+    let uid = add(&mut m.doc, def).unwrap();
+    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
+    assert!(
+        m.history(m.rail).starts_with("moved(join("),
+        "{}",
+        m.history(m.rail)
+    );
+    assert!(
+        m.history(m.post).starts_with("moved(cut("),
+        "{}",
+        m.history(m.post)
+    );
+    // Through the post's 40.
+    assert!((m.rail_end() - 140.0).abs() < 1e-9, "{}", m.rail_end());
+    m.assert_in_place();
+
+    // A loose tenon: holes in both members, the tenon a body of the
+    // joint's component (the root).
+    let mut m = members();
+    let def = m.joint(
+        "loose_tenon",
+        json!({"width": 40, "thickness": 8, "depth": 20, "body_depth": 15}),
+    );
+    let uid = add(&mut m.doc, def).unwrap();
+    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
+    assert!(
+        m.history(m.rail).starts_with("moved(cut("),
+        "{}",
+        m.history(m.rail)
+    );
+    assert!(
+        m.history(m.post).starts_with("moved(cut("),
+        "{}",
+        m.history(m.post)
+    );
+    m.assert_in_place();
+    assert_eq!(
+        m.doc.body_component(BodyUid::new(uid, 0)),
+        Some(ComponentUid::ROOT)
+    );
+}
+
+#[test]
+fn a_mortise_and_tenon_between_sibling_members() {
+    let mut m = members();
+    let def = json!({"type": "mortise_tenon", "body": m.rail.to_string(),
+                     "face": format!("{}:side1", m.rail.feature),
+                     "mortise_body": m.post.to_string(), "width": 40, "thickness": 8,
+                     "length": 25, "body_occurrence": m.occurrences[0],
+                     "mortise_occurrence": m.occurrences[1]});
+    let uid = add(&mut m.doc, def).unwrap();
+    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
+    assert!(
+        m.history(m.rail).starts_with("moved(join("),
+        "{}",
+        m.history(m.rail)
+    );
+    assert!(
+        m.history(m.post).starts_with("moved(cut("),
+        "{}",
+        m.history(m.post)
+    );
+    // The tenon 25 out of the rail's end, in the rail's coordinates.
+    assert!((m.rail_end() - 125.0).abs() < 1e-9, "{}", m.rail_end());
+    m.assert_in_place();
+}
+
+#[test]
+fn a_member_placed_twice_is_refused_in_words() {
+    let mut m = members();
+    let def = m.joint("dado", json!({"depth": 6}));
+    let uid = add(&mut m.doc, def).unwrap();
+    assert_eq!(status(&m.doc, uid), FeatureStatus::Ok);
+    // The post placed a second time: the joint would change both.
+    m.doc
+        .add_occurrence(
+            m.components[1],
+            ComponentUid::ROOT,
+            Transform::translation([200.0, 0.0, 0.0]),
+        )
+        .unwrap();
+    assert_eq!(
+        error(&m.doc, uid),
+        "a part of the joint is in a component placed more than once, and the joint would \
+         change every placement of it"
     );
 }

@@ -171,6 +171,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"reveal-widget", 1, 1, TestDriver::kInputOfMain},
     {"focus-widget", 1, 1, TestDriver::kInputOfTarget},
     {"expect-clear-of-cube", 1, 1, TestDriver::kIdle},
+    // The cube nested beside the toolbar panel's groups or below the rows
+    // (mitcad#2872).
+    {"expect-cube-corner", 1, 1, TestDriver::kIdle},
     {"expect-widget-property", 3, 3, TestDriver::kIdle},
     {"expect-no-qt-popup", 0, 0, TestDriver::kIdle},
     {"expect-projects-layout", 1, 1, TestDriver::kIdle},
@@ -475,6 +478,48 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         },
         6, QStringLiteral("%1 is not clear of the orientation cube").arg(widgetName),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: clear of the cube: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("expect-cube-corner")) {
+    // expect-cube-corner nested|below (mitcad#2872): wait until the
+    // orientation cube's corner is nested beside the toolbar panel's
+    // groups (above the view's free area, in the panel's cut-out) or below
+    // the rows (at the free area's top); either way no part of it is where
+    // the toolbar panel ("ribbon") takes the mouse.
+    const QString wanted = a.at(0);
+    if (wanted != QLatin1String("nested") && wanted != QLatin1String("below")) {
+      fail(line, QStringLiteral("expect-cube-corner nested|below"));
+      return;
+    }
+    whenReady(
+        [this, wanted] {
+          auto* window = qobject_cast<MainWindow*>(m_main.data());
+          if (window == nullptr) {
+            m_waitDetail = QStringLiteral("no main window");
+            return false;
+          }
+          OcctViewer& view = window->viewer();
+          const QRect cube = view.overlayCubeArea();
+          const int freeTop = view.overlayInsets().top();
+          const bool nested = cube.top() < freeTop;
+          bool clear = true;
+          QWidget* ribbon = namedWidget(m_main.data(), QStringLiteral("ribbon"));
+          if (ribbon != nullptr && ribbon->isVisible()) {
+            const QRect inRibbon(ribbon->mapFromGlobal(view.mapToGlobal(cube.topLeft())), cube.size());
+            const QRegion taken = ribbon->mask().isEmpty() ? QRegion(ribbon->rect()) : ribbon->mask();
+            clear = (taken & inRibbon).isEmpty();
+          }
+          m_waitDetail = QStringLiteral("cube %1,%2 %3x%4, free area top %5, %6, %7")
+                             .arg(cube.x())
+                             .arg(cube.y())
+                             .arg(cube.width())
+                             .arg(cube.height())
+                             .arg(freeTop)
+                             .arg(nested ? QStringLiteral("nested") : QStringLiteral("below"))
+                             .arg(clear ? QStringLiteral("clear of the toolbar panel")
+                                        : QStringLiteral("under the toolbar panel"));
+          return clear && nested == (wanted == QLatin1String("nested"));
+        },
+        6, QStringLiteral("the orientation cube's corner is not %1").arg(wanted),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: cube corner: %1").arg(m_waitDetail); });
   } else if (name == QLatin1String("expect-widget-property")) {
     QWidget* window = targetWindow();
     QObject* widget = namedWidget(window, a.at(0));

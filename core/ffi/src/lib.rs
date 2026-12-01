@@ -130,10 +130,13 @@ use web_downloads::{copy_web_gltf_resources, zip_extract, zip_list, zip_web_extr
 use kernel::abandon::bridge::{kernel_time_limit, set_kernel_time_limit, set_test_kernel_hang};
 // Edit in Place: a linked component edited inside its holder (mitcad#2321).
 mod edit_in_place;
-use edit_in_place::{begin_edit_in_place, finish_edit_in_place, linked_saved_in_place};
+use edit_in_place::{begin_edit_in_place, finish_edit_in_place};
 // What a tutorial's page reads of its design (mitcad#2371).
 mod tutorial_bridge;
 use tutorial_bridge::tutorial_query;
+// The view's display normals of mesh bodies (mitcad#2795; a bridge of its
+// own, mitcad_bridge/mesh_shading.h).
+mod mesh_shading;
 
 #[cxx::bridge(namespace = "mitcad")]
 mod ffi {
@@ -279,6 +282,7 @@ mod ffi {
         /// named (`mm`, `cm`, `m`, `in`, `ft`, as set_units reads it;
         /// mitcad#1036): no undo step, not modified.
         fn new_design_document_in(unit: &str) -> Result<Box<Document>>;
+        fn new_design_document_from_preset(unit: &str, preset: &str) -> Result<Box<Document>>;
         /// The temperature unit the user prefers, `C` or `F` (mitcad#1213):
         /// every temperature of materials shown follows it (parts lists and
         /// bills of materials too, and the queries that are given none).
@@ -973,7 +977,7 @@ mod ffi {
 
     extern "Rust" {
         /// `linked` (the design of the holder's linked component) shows the
-        /// assembly around it, its root active, without an undo step;
+        /// assembly around it without an undo step;
         /// `request`: `component`, `holder` (its name). JSON answer.
         fn begin_edit_in_place(
             linked: &mut Document,
@@ -981,16 +985,13 @@ mod ffi {
             request: &str,
         ) -> Result<String>;
         /// Ends it: the assembly goes from `linked`, and the holder takes
-        /// its bodies as one undo step when it changed; `request`:
-        /// `component`, `base` (the holder's folder). JSON answer.
+        /// its saved bodies as one undo step; `request`: `component`,
+        /// `base` (the holder's folder), `discard`, `keep_pending`. JSON answer.
         fn finish_edit_in_place(
             holder: &mut Document,
             linked: &mut Document,
             request: &str,
         ) -> Result<String>;
-        /// The holder's Save wrote the design it took: its link records the
-        /// file's digest, without an undo step. JSON answer.
-        fn linked_saved_in_place(holder: &mut Document, request: &str) -> Result<String>;
     }
 
     // The tutorials' bridge (mitcad#2371, tutorial_bridge.rs;
@@ -1047,6 +1048,15 @@ fn new_design_document_in(unit: &str) -> Result<Box<Document>, String> {
     Ok(Box::new(Document(mitcad_model::Document::new_design_in(
         OcctKernel, length,
     ))))
+}
+
+fn new_design_document_from_preset(unit: &str, preset: &str) -> Result<Box<Document>, String> {
+    let length = mitcad_model::file::parse_length_unit(unit)?;
+    let preset = mitcad_model::policy::DesignPreset::from_id(preset)
+        .ok_or_else(|| format!("{preset} is not a design preset"))?;
+    Ok(Box::new(Document(
+        mitcad_model::Document::new_design_from_preset(OcctKernel, length, preset),
+    )))
 }
 
 /// The temperature unit the user prefers (mitcad#1213).

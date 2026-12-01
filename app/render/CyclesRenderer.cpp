@@ -299,6 +299,8 @@ public:
       : m_sink(sink), m_interactive(options.interactive), m_options(options) {}
 
   ~CyclesRenderer() override {
+    CyclesRenderer* self = this;
+    s_noting.compare_exchange_strong(self, nullptr);
     if (m_session) {
       m_session->cancel(true);
       m_session.reset();
@@ -365,6 +367,7 @@ public:
     sceneParams.bvh_type = m_interactive ? ccl::BVH_TYPE_DYNAMIC : ccl::BVH_TYPE_STATIC;
     sceneParams.background = !m_interactive;
     m_session = std::make_unique<ccl::Session>(m_params, sceneParams);
+    s_noting.store(this);
     if (m_params.device.type == ccl::DEVICE_METAL && m_session->device) {
       // Query the device after construction: Cycles' CYCLES_METALRT
       // environment override can change its state from the default policy.
@@ -2341,6 +2344,7 @@ private:
     // made the renderer keeps its own handler (the crash report).
     if (std::this_thread::get_id() != m_owner) {
       guardThread();
+      noteStage();
       if (!m_options.testThreadException.empty() && !m_threadExceptionThrown.exchange(true)) {
         if (m_options.testThreadException == "bad_alloc") {
           throw std::bad_alloc();
@@ -2369,6 +2373,49 @@ private:
       m_sink.finished(view, m_session->progress.get_current_sample(), seconds);
     }
   }
+
+  // The session thread's note for a failure's log line (mitcad#2686,
+  // RenderThreadGuard.hpp): the render device and Cycles' stage as its
+  // progress says it ("Updating Scene", "Loading render kernels", ...),
+  // and at the failure the memory Cycles' devices hold. Cycles allocates
+  // the device's working memory right after its scene update, so the
+  // stage tells a failed allocation there from one while it renders.
+  void noteStage() {
+    std::string status;
+    std::string substatus;
+    m_session->progress.get_status(status, substatus);
+    std::string stage = "render device " + m_device + "; stage " + (status.empty() ? "not started" : status);
+    if (!substatus.empty()) {
+      stage += ", " + substatus;
+    }
+    noteThreadStage(stage.c_str());
+    setThreadNoteWriter(&CyclesRenderer::writeFigures, nullptr);
+  }
+
+  // At the failure: allocates nothing. Cycles counts an allocation it
+  // tried even when the device refused it, and keeps the refusal as the
+  // device's error ("System is out of GPU memory"). The renderer is the
+  // newest one's (s_noting), not one the thread noted for: Cycles' task
+  // threads outlive a renderer.
+  static void writeFigures(const void* /*context*/, char* text, std::size_t size) {
+    CyclesRenderer* self = s_noting.load();
+    if (self == nullptr || !self->m_session) {
+      return;
+    }
+    const ccl::Stats& stats = self->m_session->stats;
+    const auto mebibytes = [](std::size_t bytes) { return static_cast<unsigned long long>(bytes / (1024u * 1024u)); };
+    const int written = std::snprintf(text, size, "Cycles memory %llu MiB in use, peak %llu MiB",
+                                      mebibytes(stats.mem_used), mebibytes(stats.mem_peak));
+    if (written > 0 && static_cast<std::size_t>(written) < size && self->m_session->device) {
+      const std::string& error = self->m_session->device->error_message();
+      if (!error.empty()) {
+        std::snprintf(text + written, size - static_cast<std::size_t>(written), "; device error: %s", error.c_str());
+      }
+    }
+  }
+
+  // The renderer whose figures a failure's note writes (writeFigures).
+  static inline std::atomic<CyclesRenderer*> s_noting{nullptr};
 
   FrameSink& m_sink;
   bool m_interactive;

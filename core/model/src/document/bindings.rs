@@ -387,7 +387,9 @@ impl DocState {
                     .occurrence_visible_when
                     .values()
                     .map(String::as_str),
-            );
+            )
+            // And the purchased items' quantities and lengths (mitcad#2913).
+            .chain(self.purchased_items.iter().flat_map(|item| item.texts()));
         Self::expression_parameters(texts)
             .iter()
             .filter_map(|name| self.parameters.find(name))
@@ -435,6 +437,8 @@ impl DocState {
                 ));
             }
         }
+        // The purchased items (mitcad#2913).
+        users.extend(self.purchased_item_users(name));
         users
     }
 
@@ -465,6 +469,10 @@ impl DocState {
             .occurrence_visible_when
             .values_mut()
             .for_each(&mut edit);
+        // The purchased items' quantities and lengths (mitcad#2913).
+        for item in &mut self.purchased_items {
+            item.edit_texts(&mut edit);
+        }
     }
 
     /// A binding's expression as it is kept (trimmed, decimal points), or

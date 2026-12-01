@@ -7,7 +7,11 @@
 // the search's teal and reads on both themes; the solid features keep none
 // of it; and with the colours muted (the disabled drawing, one colour) the
 // sketches' outlines still differ from Extrude's, Hole's and Shell's at the
-// timeline's size with its thin outline and at the History list's.
+// timeline's size with its thin outline and at the History list's. The
+// icons stay calm (mitcad#2869): a faint sheet, line work of the common
+// weight, one violet hue on both themes; and they are the features' own
+// assets (`sketch-feature` and the rest): the Create Sketch and Finish Sketch
+// commands keep their pencil and check without the violet.
 #include "UnitTests.hpp"
 #include "browser/DocumentSnapshot.hpp"
 #include "framework/Icons.hpp"
@@ -44,7 +48,13 @@ void check(bool condition, const char* expression, int line) {
 using namespace mitcad;
 
 // The icons of the sketch features and their Browser variants.
-const char* const kSketchIcons[] = {"sketch", "sketch-locked", "sketch-3d", "sketch-3d-locked", "finish-sketch"};
+const char* const kSketchIcons[] = {"sketch-feature", "sketch-feature-locked", "sketch-3d-feature",
+                                    "sketch-3d-feature-locked"};
+
+// The commands' icons on the toolbar and in menus, which keep their pencil,
+// plane and check without the features' violet (mitcad#2869): Create Sketch,
+// Finish Sketch and the older sketch icons.
+const char* const kCommandIcons[] = {"sketch", "sketch-locked", "sketch-3d", "sketch-3d-locked", "finish-sketch"};
 
 // Solid features of a long timeline, which keep the blue family.
 const char* const kSolidIcons[] = {"extrude", "hole",  "shell",  "revolve", "fillet",
@@ -141,18 +151,26 @@ int pixelsNear(const QImage& image, const QColor& colour) {
 // The timeline strip and the History list both take the sketches' icons
 // from the one feature-icon mapping.
 void mappingTests() {
-  CHECK(featureIcon(QStringLiteral("sketch")) == QStringLiteral("sketch"));
-  CHECK(featureIcon(QStringLiteral("spatial_sketch")) == QStringLiteral("sketch-3d"));
+  CHECK(featureIcon(QStringLiteral("sketch")) == QStringLiteral("sketch-feature"));
+  CHECK(featureIcon(QStringLiteral("spatial_sketch")) == QStringLiteral("sketch-3d-feature"));
   CHECK(featureIcon(QStringLiteral("extrude")) == QStringLiteral("extrude"));
   CHECK(featureIcon(QStringLiteral("hole")) == QStringLiteral("hole"));
   CHECK(featureIcon(QStringLiteral("shell")) == QStringLiteral("shell"));
 }
 
-// The sketches carry the accent, the solid features none of it.
+// The sketch features carry the accent; the solid features and the sketch
+// commands' icons none of it.
 void accentUseTests() {
   for (const char* name : kSketchIcons) {
     if (!hasSketchAccent(QString::fromLatin1(name))) {
       std::fprintf(stderr, "%s: no sketch accent\n", name);
+      CHECK(false);
+    }
+  }
+  for (const char* name : kCommandIcons) {
+    CHECK(!iconSource(QString::fromLatin1(name)).isEmpty());
+    if (hasSketchAccent(QString::fromLatin1(name))) {
+      std::fprintf(stderr, "%s: a command's icon in the sketch features' accent\n", name);
       CHECK(false);
     }
   }
@@ -171,10 +189,15 @@ void accentColourTests() {
   for (const bool dark : {false, true}) {
     const QColor accent = iconRoleColour(IconRole::SketchAccent, dark, true);
     CHECK(accent.alphaF() > 0.99f);
-    // The sheet is a tint of it, paler than its line work.
+    // The sheet is a faint tint of it, so that the line work carries the
+    // hue (mitcad#2869: at most 10 %, on the dark theme too).
     const QColor sheet = iconRoleColour(IconRole::SketchAccent, dark, false);
     CHECK((sheet.rgb() & 0xffffff) == (accent.rgb() & 0xffffff));
-    CHECK(sheet.alphaF() > 0.05f && sheet.alphaF() < 0.5f);
+    CHECK(sheet.alphaF() > 0.02f && sheet.alphaF() <= 0.10f);
+    // The contour's end points are filled in the full accent, not in the
+    // sheet's tint (mitcad#2908).
+    const QColor point = iconRoleColour(IconRole::SketchAccent, dark, false, QColor(0xb0, 0x50, 0xe0));
+    CHECK(point.rgba() == accent.rgba());
     const QColor others[] = {
         iconRoleColour(IconRole::Action, dark, true),  iconRoleColour(IconRole::Sketch, dark, true),
         iconRoleColour(IconRole::ConstructionLine, dark, true), themeColor(ColorRole::Select, dark),
@@ -199,9 +222,11 @@ void accentColourTests() {
       }
     }
     // Drawn in the timeline: the sketches show the accent, the solid
-    // features do not.
+    // features do not. The 3D sketch's route lies on pixel edges at 24 and
+    // is drawn with no pixel quite opaque; its two solid end points carry
+    // the hue (mitcad#2908).
     const IconBackdrop backdrop = dark ? IconBackdrop::Dark : IconBackdrop::Light;
-    for (const char* name : {"sketch", "sketch-3d"}) {
+    for (const char* name : {"sketch-feature", "sketch-3d-feature"}) {
       CHECK(pixelsNear(render(QString::fromLatin1(name), backdrop, 24, kThinOutlineWeight, QIcon::Normal), accent) >=
             4);
     }
@@ -209,6 +234,68 @@ void accentColourTests() {
       CHECK(pixelsNear(render(QString::fromLatin1(name), backdrop, 24, kThinOutlineWeight, QIcon::Normal), accent) ==
             0);
     }
+  }
+}
+
+// The accent is one hue on both themes: the dark theme's violet is the light
+// theme's made lighter, not a greyer or bluer one (mitcad#2869).
+void accentHueTests() {
+  const QColor light = iconRoleColour(IconRole::SketchAccent, false, true);
+  const QColor dark = iconRoleColour(IconRole::SketchAccent, true, true);
+  if (hueDistance(light, dark) > 10.0) {
+    std::fprintf(stderr, "the sketch accent's hues differ by %.1f degrees\n", hueDistance(light, dark));
+    CHECK(false);
+  }
+  // A clear violet on the dark theme: fully saturated, and lighter than the
+  // light theme's.
+  CHECK(dark.hslSaturationF() > 0.95f);
+  CHECK(dark.lightnessF() > light.lightnessF());
+}
+
+// The sketches' line work is of the other icons' weight (mitcad#2869): the
+// contour no wider than the common 1.3, its end points the other icons'
+// filled points of radius 1.5 at most, without a ring around them, so that
+// the Sketch button sits calmly beside its neighbours. The points are filled
+// from the accent's point source, drawn in the full accent; a fill of the
+// accent's first source is the faint sheet (mitcad#2908).
+void weightTests() {
+  static const QRegularExpression element(QStringLiteral("<(path|circle|rect)\\b[^>]*>"));
+  static const QRegularExpression width(QStringLiteral("\\bstroke-width=\"([^\"]*)\""));
+  static const QRegularExpression radius(QStringLiteral("\\br=\"([^\"]*)\""));
+  const QString accent = QStringLiteral("\"#a040d0\"");
+  const QString pointSource = QStringLiteral("\"#b050e0\"");
+  for (const char* name : kSketchIcons) {
+    const QString source = QString::fromUtf8(iconSource(QString::fromLatin1(name)));
+    CHECK(!source.isEmpty());
+    int lines = 0;
+    int points = 0;
+    QRegularExpressionMatchIterator elements = element.globalMatch(source);
+    while (elements.hasNext()) {
+      const QRegularExpressionMatch match = elements.next();
+      const QString text = match.captured();
+      if (text.contains(QStringLiteral("stroke=") + accent)) {
+        ++lines;
+        const QRegularExpressionMatch own = width.match(text);
+        if (own.hasMatch() && own.captured(1).toDouble() > 1.3) {
+          std::fprintf(stderr, "%s: a contour of width %s\n", name, qPrintable(own.captured(1)));
+          CHECK(false);
+        }
+      }
+      if (match.captured(1) == QLatin1String("circle") && text.contains(QStringLiteral("fill=") + accent)) {
+        std::fprintf(stderr, "%s: an end point in the sheet's faint tint\n", name);
+        CHECK(false);
+      }
+      if (match.captured(1) == QLatin1String("circle") && text.contains(QStringLiteral("fill=") + pointSource)) {
+        ++points;
+        CHECK(radius.match(text).captured(1).toDouble() <= 1.5);
+        if (!text.contains(QStringLiteral("stroke=\"none\""))) {
+          std::fprintf(stderr, "%s: an end point with a ring\n", name);
+          CHECK(false);
+        }
+      }
+    }
+    CHECK(lines == 1);
+    CHECK(points == 2);
   }
 }
 
@@ -225,15 +312,15 @@ void mutedOutlineTests() {
       const auto mask = [&](const char* name) {
         return drawn(render(QString::fromLatin1(name), backdrop, size.side, size.weight, QIcon::Disabled));
       };
-      const std::vector<bool> sketch = mask("sketch");
-      const std::vector<bool> spatial = mask("sketch-3d");
+      const std::vector<bool> sketch = mask("sketch-feature");
+      const std::vector<bool> spatial = mask("sketch-3d-feature");
       CHECK(std::count(sketch.begin(), sketch.end(), true) > 0);
       CHECK(std::count(spatial.begin(), spatial.end(), true) > 0);
       struct Named {
         const char* name;
         const std::vector<bool>* drawing;
       };
-      const Named sketches[] = {{"sketch", &sketch}, {"sketch-3d", &spatial}};
+      const Named sketches[] = {{"sketch-feature", &sketch}, {"sketch-3d-feature", &spatial}};
       for (const char* solid : {"extrude", "hole", "shell"}) {
         const std::vector<bool> other = mask(solid);
         for (const Named& own : sketches) {
@@ -262,6 +349,8 @@ int sketchFeatureIconTests() {
   mappingTests();
   accentUseTests();
   accentColourTests();
+  accentHueTests();
+  weightTests();
   mutedOutlineTests();
   return failures;
 }

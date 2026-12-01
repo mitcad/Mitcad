@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# A lathe job without a model (mitcad#2816, app/COMMANDS.md "A lathe job
+# without a model"), the input script of tools/ui-cam-bar-only-test.sh
+# (Linux), on tools/ui-scripts/cam-bar-only.json (an empty design with only
+# a lathe on the Fanuc turning dialect):
+#
+#   1. A setup on the bar alone: Bar Diameter 30, Bar Length 60, Top
+#      Margin 1, no bodies, the points profile Pin (Ø20 with a chamfer to
+#      Z -25, Ø26 to -40);
+#   2. Turn Facing, and Turn Roughing and Turn Finishing following Pin;
+#   3. Generate: every operation up to date;
+#   4. Simulate: the turned section compared with Pin, and the whole
+#      program cut out of the bar in 3D and drawn, nothing cut into the
+#      profile; cleared on closing.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The setup on the bar alone, with Pin.
+mark
+model-command '{"cmd":"cam_setup_add","setup":{"machine":"lathe","stock":{"kind":"around_bodies","top":1},"post":{"canned_cycles":true},"lathe":{"program_number":3001,"stock_diameter":30,"stock_length":60,"profiles":[{"id":1,"name":"Pin","points":[{"x":0,"z":0},{"x":20,"z":0,"corner":1,"chamfer":true},{"x":20,"z":-25},{"x":26,"z":-25},{"x":26,"z":-40},{"x":30,"z":-40}]}]}}}'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin\]$'
+wait-idle
+
+# 2. The facing, and the roughing and finishing following Pin.
+mark
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_face"},"tool":1}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_rough","side":"outside"},"tool":1,"stock_to_leave":0.2,"turning":{"profile":1}}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_finish","side":"outside"},"tool":1,"turning":{"profile":1}}}'
+wait-log '^CAM states: Setup 1: Turn Facing 1 not_generated, Turn Roughing 1 not_generated, Turn Finishing 1 not_generated$'
+wait-idle
+
+# 3. Generate: up to date, the toolpaths drawn.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Turn Roughing 1 up_to_date, Turn Finishing 1 up_to_date$' 60
+wait-log '^CAM toolpaths drawn: 3 operation\(s\), [1-9][0-9]* moves$' 30
+expect-never 'CAM generate .* failed'
+
+# 4. Simulate: the section against Pin and the 3D stock cut out of the bar
+#    and drawn, no gouge in either.
+mark
+command make.cam_simulate
+wait-log '^CAM simulate: Setup 1, 3 operations, [1-9][0-9]* points$' 60
+wait-log '^CAM turned stock: Setup 1: left [0-9.]+, 0 gouge\(s\), 0 rapid cut\(s\)$' 120
+wait-log '^CAM mill-turn stock: Setup 1: [1-9][0-9]* triangles, milled 0, left [0-9.]+, gouge 0, 0 rapid cut\(s\)$' 120
+wait-log '^CAM stock overlay: [1-9][0-9]* vertices, [1-9][0-9]* triangles, plain$' 30
+focus-dialog '^Simulate$'
+key Escape
+wait-log '^CAM simulate closed$'
+wait-log '^CAM stock overlay: none$'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused'

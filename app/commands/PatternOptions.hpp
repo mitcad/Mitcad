@@ -69,4 +69,20 @@ QString patternOperationOf(const QJsonObject& def);
 // the choice is hidden for features and faces).
 void setPatternOperation(QJsonObject& def, const QString& objectType, const QString& operation);
 
+// Copies named by their cells (mitcad#2815; commands.md "Patterns",
+// `cell_names`): a pattern of features or faces that Rectangular Pattern,
+// Circular Pattern or Pattern on Path adds asks for it, so that what
+// refers to one copy (a pocket in copy (2, 1)) stays on that copy when the
+// counts change. A pattern of bodies does not: its copies are bodies
+// numbered by their elements whatever their faces are named. An edited
+// pattern keeps what it had: one loaded without `cell_names` (a design
+// made before, an import) keeps its element numbers' names.
+//
+// loadCellNames remembers, in the hidden check `element_names` of the
+// state, that the loaded pattern names its copies by their element
+// numbers; setCellNames sets `cell_names: true` in the definition unless
+// so, or for bodies, and leaves it out otherwise.
+void loadCellNames(const QJsonObject& feature, CommandState& state);
+void setCellNames(QJsonObject& def, const QString& objectType, const CommandState& state);
+
 } // namespace mitcad::cmd

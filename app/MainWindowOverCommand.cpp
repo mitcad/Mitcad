@@ -91,6 +91,7 @@ void MainWindow::returnToOverCommand(const QString& closed) {
     // The command ended meanwhile: the window as after any command.
     m_mode = Mode::Idle;
     m_commandPages->setCurrentWidget(m_idlePage);
+    endCommandDockReveal(); // a Command dock shown for it closes again (mitcad#2857)
     CommandSketches ended = std::exchange(m_commandSketches, CommandSketches());
     refreshScene();
     endCommandSketches(std::move(ended));

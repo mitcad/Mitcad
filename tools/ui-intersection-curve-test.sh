@@ -93,7 +93,10 @@ expect_preview_curve() {
   curve=$(curve_since_mark)
   echo "$curve" | grep -qE "$CURVE_ENDS" || ui_fail "$1: the preview curve is '$curve'"
   [ "${curve%% *}" -ge 3 ] || ui_fail "$1: only ${curve%% *} point(s)"
-  [ "$(echo "$curve" | grep -oE '\((-?20)\.000' | sort -u | wc -l)" -eq 2 ] ||
+  # One end at each of x = 20 and x = -20, by two plain matches: no sort,
+  # whose order and sameness of "(20" and "(-20" depend on the host's sort
+  # and locale (mitcad#2887).
+  grep -qF '(20.000, ' <<< "$curve" && grep -qF '(-20.000, ' <<< "$curve" ||
     ui_fail "$1: both ends of '$curve' at the same place"
   echo "ok   $1: $curve"
 }

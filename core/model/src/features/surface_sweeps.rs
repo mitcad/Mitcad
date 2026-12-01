@@ -11,7 +11,9 @@
 //! curves' walls another. The profiles and the curves may be a 3D
 //! sketch's (mitcad#1550): its regions and curves in its sketch plane,
 //! one curve out of the plane failing the feature, naming the sketch
-//! ([`SketchCurves::check_in_plane`]).
+//! ([`SketchCurves::check_in_plane`]); only a surface extrusion along a
+//! direction of its own takes curves out of the plane, each swept along
+//! the direction where it lies (mitcad#2829).
 
 use super::extrude::{Operation, ProfileRef, check_profiles};
 use super::path::{self, SketchCurves};
@@ -25,7 +27,9 @@ pub(crate) const CAPS: &[&str] = &["start", "end", "mid"];
 
 /// Checks the inputs of a surface sweep (`what`: "extrusion"): a new body
 /// or component, profiles or curves of one sketch; without `surface`, no
-/// curves.
+/// curves. `in_space`: a surface extrusion along a direction of its own,
+/// which takes a 3D sketch's curves where they lie, its reference curves
+/// too (mitcad#2856).
 pub(crate) fn check_inputs(
     ctx: &CheckContext<'_>,
     surface: bool,
@@ -33,6 +37,7 @@ pub(crate) fn check_inputs(
     profiles: &[ProfileRef],
     curves: Option<&SketchCurves>,
     what: &str,
+    in_space: bool,
 ) -> Result<(), String> {
     if !surface {
         if curves.is_some() {
@@ -52,8 +57,14 @@ pub(crate) fn check_inputs(
         check_profiles(ctx, profiles)?;
     }
     if let Some(curves) = curves {
-        // A 3D sketch's in its sketch plane too (mitcad#1550).
-        curves.check_in_plane(ctx)?;
+        // A 3D sketch's in its sketch plane too (mitcad#1550); `in_space`
+        // (a surface extrusion along a direction of its own) its reference
+        // curves too, each where its source lies (mitcad#2856).
+        if in_space {
+            curves.check_in_space(ctx)?;
+        } else {
+            curves.check_in_plane(ctx)?;
+        }
         if profiles.first().is_some_and(|p| p.sketch != curves.sketch) {
             return Err("the curves must be of the profiles' sketch".to_owned());
         }

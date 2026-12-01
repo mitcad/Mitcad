@@ -52,6 +52,11 @@ echo "--- 2. Two points from one stud's side to the next one's (mitcad#509)"
 ui_mark
 ui_step "Mode: Two points"                 ui_click_logged "Panel Timber input how=points"
 ui_expect_new "View hint Timber: Click where the member starts" "the view's hint for the start"
+# The wait for the start is guidance, not a failure, with Place off
+# (mitcad#2854).
+ui_expect_new "Inspect Timber: asks: Click where the member starts: a plane, a face or another member." \
+  "the panel asks for the start"
+ui_expect_new "Inspect Timber: OK off while it asks" "Place off while the panel waits for the start"
 ui_step "fit (F6)"                         ui_key F6
 ui_step "the start pick"                   ui_click_logged "Panel Timber input start"
 # The studs and king studs (2304 mm, 98 x 48: 10838016 mm3) and, of each,
@@ -73,6 +78,10 @@ read -r bx by <<< "$(tail -1 <<< "$sides")"
 ui_mark
 ui_step "the start on a stud's side"       xdotool mousemove $((X + ax * UI_SCALE)) $((Y + ay * UI_SCALE)) click 1
 ui_expect_new "View hint Timber: Click where it ends; Shift+click places at once" "the end next"
+ui_expect_new "Inspect Timber: asks: Click where the member ends." "the panel asks for the end"
+! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Timber: failed: " ||
+  ui_fail "the wait for the end shown as a failure"
+echo "ok   no failure while it waits for the end"
 ui_mark
 ui_step "the end on the next stud's side"  xdotool mousemove $((X + bx * UI_SCALE)) $((Y + by * UI_SCALE)) click 1
 expect_inspect Timber "points, length " "; free" "the member free between the studs' sides"

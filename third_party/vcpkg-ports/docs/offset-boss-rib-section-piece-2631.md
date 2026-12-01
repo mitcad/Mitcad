@@ -76,7 +76,9 @@ normal.
 
 A rib at 10 degrees moved in gives an invalid shape with and without the
 patch (3386.47 mm3); that is another fault of the inward offset, not this
-one.
+one: the short edge of the boss's foot between the seam and the rib's side
+turns over, fixed by
+[patch 2800](offset-crease-turned-over-at-a-seam-2800.md).
 
 ## Reports and tests
 

@@ -1,0 +1,359 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: two images of one crease that overlap on their periodic curve are
+one arc between their far ends, and an edge closed on a face is
+intersected in 2D on both its pcurves (mitcad#2800).
+
+A boss drafted 2 degrees (its seam at +x) on a plate, with a rib whose
+side passes just beside the seam, the boss's wall moved into the material
+by the offset of the body (Skin, the intersection join, the wall alone
+offset, every other face 0):
+
+- The boss's foot, the crease between the plate's top and the cone, is two
+  edges, split where the cone's seam meets it: a long arc round the free
+  side and a short one (about 1.4 degrees) from the seam to the rib's side.
+  With the cone shrunk, the rib's side cuts it on the other side of the
+  seam: the short arc's image turned over. TrimEdge trimmed each image on
+  its own copy of the foot circle, the short one between the seam's vertex
+  and the rib's side the long way round, over the long arc's image, and the
+  boss's foot came out as two overlapping arcs (an invalid shape).
+  TrimEdges now finds two trimmed pieces of one periodic curve that share
+  an end and overlap, with the far end of one inside the other, and keeps
+  the arc between their far ends (the shorter piece trimmed to it, the
+  other one taken out of the faces and the edges' images).
+- The rib's side then crosses the cone's offset on its seam. Where it
+  reached the seam on the seam's second pcurve (the rib on the other side
+  of the seam), the 2D intersection of the face's edges, which took each
+  edge's first pcurve only, did not find it: the seam was not split there
+  and the cone's offset closed a loop of its own round the seam.
+  EdgeInter now intersects both pcurves of an edge closed on the face.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2800.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 8f098ac3..b8aa12d9 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -480,26 +480,56 @@ static void EdgeInter(
+       }
+     }
+     //
+-    occ::handle<Geom2d_Curve> pcurve1 = BRep_Tool::CurveOnSurface(E1, F, f[1], l[1]);
+-    occ::handle<Geom2d_Curve> pcurve2 = BRep_Tool::CurveOnSurface(E2, F, f[2], l[2]);
+-    Geom2dAdaptor_Curve       GAC1(pcurve1, f[1], l[1]);
+-    Geom2dAdaptor_Curve       GAC2(pcurve2, f[2], l[2]);
+-    Geom2dInt_GInter          Inter2d(GAC1, GAC2, TolDub, TolDub);
+-    for (i = 1; i <= Inter2d.NbPoints(); i++)
+-    {
+-      gp_Pnt P3d;
+-      if (WithDegen)
+-      {
+-        P3d = DegPoint;
+-      }
+-      else
+-      {
+-        gp_Pnt2d P2d = Inter2d.Point(i).Value();
+-        P3d          = BAsurf.Value(P2d.X(), P2d.Y());
++    // (mitcad#2800) An edge closed on the face (its seam) has two
++    // pcurves, one at each side of the face's period, and the other edge
++    // may meet it on either: both are intersected. With the first alone,
++    // the side of a rib cutting a cone's offset across its seam was not
++    // found where it reached the seam on the second pcurve, the seam was
++    // not split there, and the cone's offset closed a loop of its own
++    // round the seam (an invalid shape; the mirrored rib, reaching the
++    // first pcurve, worked).
++    const bool aClosed1 = !WithDegen && BRep_Tool::IsClosed(E1, F);
++    const bool aClosed2 = !WithDegen && BRep_Tool::IsClosed(E2, F);
++    for (int aSide1 = 0; aSide1 < (aClosed1 ? 2 : 1); ++aSide1)
++    {
++      for (int aSide2 = 0; aSide2 < (aClosed2 ? 2 : 1); ++aSide2)
++      {
++        double                    aF1 = f[1], aL1 = l[1], aF2 = f[2], aL2 = l[2];
++        occ::handle<Geom2d_Curve> pcurve1 =
++          BRep_Tool::CurveOnSurface(aSide1 == 0 ? E1 : TopoDS::Edge(E1.Reversed()), F, aF1, aL1);
++        occ::handle<Geom2d_Curve> pcurve2 =
++          BRep_Tool::CurveOnSurface(aSide2 == 0 ? E2 : TopoDS::Edge(E2.Reversed()), F, aF2, aL2);
++        if (aSide1 == 0 && aSide2 == 0)
++        {
++          f[1] = aF1;
++          l[1] = aL1;
++          f[2] = aF2;
++          l[2] = aL2;
++        }
++        if (pcurve1.IsNull() || pcurve2.IsNull())
++        {
++          continue;
++        }
++        Geom2dAdaptor_Curve GAC1(pcurve1, aF1, aL1);
++        Geom2dAdaptor_Curve GAC2(pcurve2, aF2, aL2);
++        Geom2dInt_GInter    Inter2d(GAC1, GAC2, TolDub, TolDub);
++        for (i = 1; i <= Inter2d.NbPoints(); i++)
++        {
++          gp_Pnt P3d;
++          if (WithDegen)
++          {
++            P3d = DegPoint;
++          }
++          else
++          {
++            gp_Pnt2d P2d = Inter2d.Point(i).Value();
++            P3d          = BAsurf.Value(P2d.X(), P2d.Y());
++          }
++          ResPoints.Append(P3d);
++          ResParamsOnE1.Append(Inter2d.Point(i).ParamOnFirst());
++          ResParamsOnE2.Append(Inter2d.Point(i).ParamOnSecond());
++        }
+       }
+-      ResPoints.Append(P3d);
+-      ResParamsOnE1.Append(Inter2d.Point(i).ParamOnFirst());
+-      ResParamsOnE2.Append(Inter2d.Point(i).ParamOnSecond());
+     }
+ 
+     for (i = 1; i <= ResPoints.Length(); i++)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index cabca10d..00f7c9fe 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -6255,6 +6255,232 @@ static bool InsideChainOfPieces(const TopoDS_Edge&                 thePiece,
+   return false;
+ }
+ 
++//=======================================================================
++// function : MergeOverlappingPiecesOfPeriodicCurves
++// purpose  : (mitcad#2800) Two trimmed pieces of one periodic curve (the
++//            images of two edges of one crease, split by a vertex where
++//            a seam meets the crease) that share an end and overlap: the
++//            image of the shorter edge has turned over, its far end
++//            moved past the shared vertex, and its piece runs the other
++//            way round the curve, over its neighbour. The two images
++//            are one arc between their far ends, without the shared
++//            vertex: the shorter piece of the two is trimmed to it, and
++//            the other one leaves the faces.
++//            A boss's cone whose foot circle is split by its seam beside
++//            a rib, the cone's wall moved into the material: the rib's
++//            side then cuts the cone's offset on the other side of the
++//            seam, and the arc from the seam to the rib's side turned
++//            over; the foot came out as two overlapping arcs, and the
++//            offset gave an invalid shape.
++//=======================================================================
++static void MergeOverlappingPiecesOfPeriodicCurves(
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&            theNewEdges,
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theBuild,
++  occ::handle<BRepAlgo_AsDes>&                                              theAsDes,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++    theEdgesOrigins)
++{
++  struct Piece
++  {
++    TopoDS_Edge             Edge;
++    occ::handle<Geom_Curve> Curve;
++    double                  First;
++    double                  Last;
++    TopoDS_Vertex           VF;
++    TopoDS_Vertex           VL;
++  };
++  std::vector<Piece> aPieces;
++  for (int i = 1; i <= theNewEdges.Extent(); ++i)
++  {
++    if (theNewEdges(i).ShapeType() != TopAbs_EDGE)
++    {
++      continue;
++    }
++    const TopoDS_Edge aE = TopoDS::Edge(theNewEdges(i).Oriented(TopAbs_FORWARD));
++    if (BRep_Tool::Degenerated(aE) || !theAsDes->HasAscendant(aE))
++    {
++      continue;
++    }
++    Piece aP;
++    aP.Edge  = aE;
++    aP.Curve = BRep_Tool::Curve(aE, aP.First, aP.Last);
++    if (aP.Curve.IsNull() || !aP.Curve->IsPeriodic()
++        || aP.Last - aP.First > aP.Curve->Period() - Precision::PConfusion())
++    {
++      continue;
++    }
++    TopExp::Vertices(aE, aP.VF, aP.VL);
++    if (aP.VF.IsNull() || aP.VL.IsNull() || aP.VF.IsSame(aP.VL))
++    {
++      continue;
++    }
++    aPieces.push_back(aP);
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aDropped;
++  for (size_t i = 0; i < aPieces.size(); ++i)
++  {
++    for (size_t j = i + 1; j < aPieces.size(); ++j)
++    {
++      if (aPieces[i].Curve != aPieces[j].Curve || aDropped.Contains(aPieces[i].Edge)
++          || aDropped.Contains(aPieces[j].Edge))
++      {
++        continue;
++      }
++      // The piece kept is the shorter one; the other one is dropped.
++      const bool   bIKept  = aPieces[i].Last - aPieces[i].First <= aPieces[j].Last - aPieces[j].First;
++      Piece&       aKeep   = bIKept ? aPieces[i] : aPieces[j];
++      const Piece& aDrop   = bIKept ? aPieces[j] : aPieces[i];
++      const double aPeriod = aKeep.Curve->Period();
++      // One end shared, the other ends apart.
++      TopoDS_Vertex aFar;
++      bool          bSharedAtLast = false;
++      int           aNbShared     = 0;
++      for (const TopoDS_Vertex& aVK : {aKeep.VF, aKeep.VL})
++      {
++        for (const TopoDS_Vertex& aVD : {aDrop.VF, aDrop.VL})
++        {
++          if (aVK.IsSame(aVD))
++          {
++            ++aNbShared;
++            bSharedAtLast = aVK.IsSame(aKeep.VL);
++            aFar          = aVD.IsSame(aDrop.VF) ? aDrop.VL : aDrop.VF;
++          }
++        }
++      }
++      if (aNbShared != 1)
++      {
++        continue;
++      }
++      // The overlap of the two arcs, round the curve.
++      double aOverlap = 0.;
++      for (int k = -1; k <= 1; ++k)
++      {
++        const double aLo = std::max(aKeep.First, aDrop.First + k * aPeriod);
++        const double aHi = std::min(aKeep.Last, aDrop.Last + k * aPeriod);
++        aOverlap += std::max(0., aHi - aLo);
++      }
++      if (aOverlap < 1.e-3 * aPeriod)
++      {
++        continue;
++      }
++      // The far end of the dropped piece lies inside the kept one.
++      const double aUDrop = aFar.IsSame(aDrop.VF) ? aDrop.First : aDrop.Last;
++      const double aUFar  = ElCLib::InPeriod(aUDrop, aKeep.First, aKeep.First + aPeriod);
++      if (!(aUFar > aKeep.First + Precision::PConfusion() && aUFar < aKeep.Last - Precision::PConfusion()))
++      {
++        continue;
++      }
++      const TopoDS_Vertex aShared = bSharedAtLast ? aKeep.VL : aKeep.VF;
++      // The kept piece runs from its own far end to the dropped one's.
++      TopoDS_Edge        aE  = aKeep.Edge;
++      const TopAbs_Orientation anOr = aE.Orientation();
++      aE.Orientation(TopAbs_FORWARD);
++      aE.Free(true);
++      BRep_Builder aBB;
++      aBB.Remove(aE, aKeep.VF);
++      aBB.Remove(aE, aKeep.VL);
++      const TopoDS_Vertex aNewF = bSharedAtLast ? aKeep.VF : aFar;
++      const TopoDS_Vertex aNewL = bSharedAtLast ? aFar : aKeep.VL;
++      aBB.Add(aE, aNewF.Oriented(TopAbs_FORWARD));
++      aBB.Add(aE, aNewL.Oriented(TopAbs_REVERSED));
++      if (bSharedAtLast)
++      {
++        aBB.Range(aE, aKeep.First, aUFar);
++      }
++      else
++      {
++        aBB.Range(aE, aUFar, aKeep.Last);
++      }
++      BRepLib::SameParameter(aE, Precision::Confusion(), true);
++      aE.Orientation(anOr);
++      // Its vertices in AsDes: the far end instead of the shared vertex.
++      NCollection_List<TopoDS_Shape>& aLV = theAsDes->ChangeDescendant(aKeep.Edge);
++      for (NCollection_List<TopoDS_Shape>::Iterator itV(aLV); itV.More();)
++      {
++        if (itV.Value().IsSame(aShared))
++        {
++          aLV.Remove(itV);
++        }
++        else
++        {
++          itV.Next();
++        }
++      }
++      theAsDes->Add(aKeep.Edge, aFar.Oriented(bSharedAtLast ? TopAbs_REVERSED : TopAbs_FORWARD));
++      // The dropped piece leaves the faces.
++      const NCollection_List<TopoDS_Shape> aFaces = theAsDes->Ascendant(aDrop.Edge);
++      for (NCollection_List<TopoDS_Shape>::Iterator itF(aFaces); itF.More(); itF.Next())
++      {
++        NCollection_List<TopoDS_Shape>& aLE = theAsDes->ChangeDescendant(itF.Value());
++        for (NCollection_List<TopoDS_Shape>::Iterator itE(aLE); itE.More();)
++        {
++          if (itE.Value().IsSame(aDrop.Edge))
++          {
++            aLE.Remove(itE);
++          }
++          else
++          {
++            itE.Next();
++          }
++        }
++      }
++      aDropped.Add(aDrop.Edge);
++      // The edges whose image the dropped piece was have the kept one.
++      for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itB(theBuild);
++           itB.More();
++           itB.Next())
++      {
++        bool bHas = false, bHasKept = false;
++        for (TopExp_Explorer aExpB(itB.Value(), TopAbs_EDGE); aExpB.More(); aExpB.Next())
++        {
++          bHas     = bHas || aExpB.Current().IsSame(aDrop.Edge);
++          bHasKept = bHasKept || aExpB.Current().IsSame(aKeep.Edge);
++        }
++        if (!bHas)
++        {
++          continue;
++        }
++        if (itB.Value().ShapeType() == TopAbs_EDGE)
++        {
++          itB.ChangeValue() = aKeep.Edge.Oriented(itB.Value().Orientation());
++          continue;
++        }
++        BRep_Builder    aBC;
++        TopoDS_Compound aC;
++        aBC.MakeCompound(aC);
++        for (TopExp_Explorer aExpB(itB.Value(), TopAbs_EDGE); aExpB.More(); aExpB.Next())
++        {
++          if (!aExpB.Current().IsSame(aDrop.Edge))
++          {
++            aBC.Add(aC, aExpB.Current());
++          }
++          else if (!bHasKept)
++          {
++            aBC.Add(aC, aKeep.Edge.Oriented(aExpB.Current().Orientation()));
++          }
++        }
++        itB.ChangeValue() = aC;
++      }
++      if (const NCollection_List<TopoDS_Shape>* pLD = theEdgesOrigins.Seek(aDrop.Edge))
++      {
++        NCollection_List<TopoDS_Shape>* pLK = theEdgesOrigins.ChangeSeek(aKeep.Edge);
++        if (!pLK)
++        {
++          pLK = theEdgesOrigins.Bound(aKeep.Edge, NCollection_List<TopoDS_Shape>());
++        }
++        for (NCollection_List<TopoDS_Shape>::Iterator itO(*pLD); itO.More(); itO.Next())
++        {
++          AppendToList(*pLK, itO.Value());
++        }
++      }
++      aKeep.First = bSharedAtLast ? aKeep.First : aUFar;
++      aKeep.Last  = bSharedAtLast ? aUFar : aKeep.Last;
++      aKeep.VF    = aNewF;
++      aKeep.VL    = aNewL;
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ bool TrimEdges(
+@@ -6503,6 +6729,7 @@ bool TrimEdges(
+       }
+     }
+   }
++  MergeOverlappingPiecesOfPeriodicCurves(theNewEdges, theBuild, theAsDes, theEdgesOrigins);
+   return true;
+ }
+ 

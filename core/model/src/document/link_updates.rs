@@ -78,8 +78,9 @@ impl<K: Kernel> Document<K> {
                         .is_some_and(|tree| tree.options.is_some());
                 let (file, changed, problem) = match followed_link(&link.path, base.as_deref()) {
                     Err(why) => (None, false, Some(why.problem())),
-                    Ok(file) => match std::fs::read_to_string(&file) {
-                        Ok(text) => (Some(file), digest(&text) != link.digest, None),
+                    // A board's with its options and models (mitcad#2648).
+                    Ok(file) => match super::board_link::current_digest(&file, link) {
+                        Ok(now) => (Some(file), now != link.digest, None),
                         Err(e) => (
                             Some(file),
                             false,
@@ -191,7 +192,7 @@ impl<K: Kernel> Document<K> {
 
     /// The folder relative links are followed from: `base`, else the folder
     /// the design was read from.
-    fn link_base(&self, base: Option<&Path>) -> Option<PathBuf> {
+    pub(super) fn link_base(&self, base: Option<&Path>) -> Option<PathBuf> {
         base.map(Path::to_path_buf)
             .or_else(|| self.source_directory())
     }
@@ -245,16 +246,31 @@ impl<K: Kernel> Document<K> {
                     continue;
                 }
             };
-            let new_digest = digest(&text);
+            // A board's digest takes its options and its models' files
+            // too (mitcad#2648).
+            let new_digest = match &link.board {
+                Some(options) => super::board_link::board_digest(&text, &resolved, options),
+                None => digest(&text),
+            };
             // Unchanged: read only for the materials of a link made before
             // them (mitcad#1923); a link shown by its envelope has none.
             let once = new_digest == link.digest;
             if once && (link.looks || link.envelope.is_some()) {
                 continue;
             }
-            let source = crate::file::load_state_at(&text, &resolved)
-                .map(|(source, _)| source)
-                .map_err(|e| invalid(e.to_string()));
+            let source = match &link.board {
+                // A board's design built from its file, with a line for
+                // each footprint that did not come in as the file has it.
+                Some(options) => self
+                    .board_from_text(&text, &resolved, options)
+                    .map(|design| {
+                        messages.extend(design.messages.iter().map(|m| format!("{name}: {m}")));
+                        design.state
+                    }),
+                None => crate::file::load_state_at(&text, &resolved)
+                    .map(|(source, _)| source)
+                    .map_err(|e| invalid(e.to_string())),
+            };
             let read = LinkRead {
                 component,
                 source,

@@ -129,7 +129,13 @@ impl<K: Kernel> GearsOps<K> for Document<K> {
             let mate = self.gear_values_of(mesh.gear)?;
             match gear::mesh_values(&values, &mate) {
                 Ok((distance, ra, rb)) => {
-                    result["centre_distance"] = json!(distance);
+                    // A crown gear's axis crosses its pinion's (mitcad#2607):
+                    // the pinion's axis lies that far from its pitch plane.
+                    if values.kind == GearKind::Crown || mate.kind == GearKind::Crown {
+                        result["pitch_plane_distance"] = json!(distance);
+                    } else {
+                        result["centre_distance"] = json!(distance);
+                    }
                     result["mate"] = json!(mesh.gear);
                     if values.kind != GearKind::Rack && mate.kind != GearKind::Rack {
                         result["ratio"] = json!(mate.teeth / values.teeth);

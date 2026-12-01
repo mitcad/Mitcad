@@ -1604,6 +1604,12 @@ pub trait Kernel: Send {
         Err(KernelError::Unsupported("bevel gears"))
     }
 
+    /// A crown gear's tooth lofted through its planar sections
+    /// ([`GearLoftSpec`], mitcad#2607).
+    fn gear_loft(&self, _spec: &GearLoftSpec<'_>) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("crown gears"))
+    }
+
     // Sketch text shaped by the model (mitcad#473; `sketch::fonts`).
 
     /// The file of an installed font family and style ([`FontSource`]),
@@ -2604,6 +2610,27 @@ pub trait Kernel: Send {
     ) -> Result<Midsurface<Self::Shape>, KernelError> {
         Err(KernelError::Unsupported("midsurface"))
     }
+
+    // Solid offsets: a Combine cut's clearance grows temporary copies of
+    // its tools (mitcad#2928; `features::combine`).
+
+    /// The solid `body` grown by `distance` (mm, greater than zero) on every
+    /// side: each face moved along its normal out of the material by the
+    /// distance, the faces beside it extended along their own surfaces so
+    /// that its edges stay sharp (a 10 mm pin grown by 0.15 mm is a
+    /// 10.3 mm pin 0.3 mm longer). Each solid of a body of several is grown
+    /// on its own. The faces keep their names; a face the offset makes from
+    /// an edge or a vertex is `<feature>:offset(<edge or vertex>)`. A body
+    /// without a solid and an offset whose faces do not close up are
+    /// errors. The body is left as it is.
+    fn offset_solid(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _distance: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("solid offsets"))
+    }
 }
 
 /// What [`Kernel::midsurface`] made (mitcad#2643): the surface body, its
@@ -3082,7 +3109,10 @@ pub struct ShellFace {
 /// fixed plane. The pull direction is the plane's normal, or from a face of
 /// a body into its material, reversed by `flip`; a positive angle removes
 /// material on the pull side. With `angle2` the faces split at the plane and
-/// the other side tilts by `angle2` against the pull direction.
+/// the other side tilts by `angle2` against the pull direction. With
+/// `fixed_edges` (one straight edge per face, in the faces' order,
+/// mitcad#2834) each face turns about its own fixed edge instead, the plane
+/// giving only the pull direction; empty: about the plane.
 pub struct DraftSpec<'a, S> {
     pub faces: &'a [FaceName],
     pub plane: ToolInput<'a, S>,
@@ -3090,6 +3120,7 @@ pub struct DraftSpec<'a, S> {
     pub angle2: Option<f64>,
     pub flip: bool,
     pub tangent_chain: bool,
+    pub fixed_edges: &'a [EdgeName],
 }
 
 /// What a face operation works against.
@@ -3452,6 +3483,11 @@ pub enum HoleEnd<S> {
     ThroughAll,
     /// The cylindrical part ends where the axis first meets the target.
     Target(Bound<S>),
+    /// The hole ends on the target (mitcad#2834), a plane or a planar face:
+    /// it runs past it with a flat end and is cut off by it, so that its
+    /// end face lies on the target even where the target is not square to
+    /// the hole. Round, straight holes only.
+    OnTarget(Bound<S>),
 }
 
 /// Input of [`Kernel::hole_tool`]: one solid of revolution per position
@@ -3870,6 +3906,27 @@ pub struct GearConeSpec<'a> {
     pub apex: f64,
     pub scale: f64,
     pub blank: &'a [crate::segments::NamedSegment],
+}
+
+/// One section of a [`GearLoftSpec`]: a closed loop of named curves in its
+/// frame's plane.
+#[derive(Debug, Clone, Copy)]
+pub struct GearLoftSection<'a> {
+    pub frame: SketchFrame,
+    pub outline: &'a [crate::segments::NamedSegment],
+}
+
+/// Input of [`Kernel::gear_loft`] (mitcad#2607): a smooth solid through
+/// the sections in order, every one a loop of as many curves in the same
+/// order (the first section's curves name the faces, as
+/// [`Kernel::gear_sweep`] names them), the first and the last section's
+/// caps `<feature>:<start_name>` and `<feature>:<end_name>`.
+#[derive(Debug, Clone, Copy)]
+pub struct GearLoftSpec<'a> {
+    pub feature: FeatureUid,
+    pub sections: &'a [GearLoftSection<'a>],
+    pub start_name: &'a str,
+    pub end_name: &'a str,
 }
 
 // Extrusions of a planar body face (mitcad#535).

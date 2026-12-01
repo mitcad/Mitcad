@@ -209,6 +209,7 @@ public:
     bool newer = false;
   };
   WriteLock takeForWrite(const QString& path);
+  WriteLock recheckSourceWrite(const QString& path);
   // The lock takeForWrite() took released after the write.
   void releaseAfterWrite(const QString& path);
   // Another design of the window's project edited in this window for a
@@ -281,7 +282,7 @@ private:
   QJsonObject lockCommand(const char* name, QJsonObject fields = {}) const;
   // takeForWrite() and holdLock(): `forMode` words the refusal for starting
   // Edit in Place and logs "Edit lock for Edit in Place".
-  WriteLock takeAside(const QString& path, bool forMode);
+  WriteLock takeAside(const QString& path, bool forMode, bool strict = false);
   // releaseAfterWrite() and releaseHeld(), in the project at `root`.
   void releaseAside(const QString& absolute, const QString& root, bool forMode);
   // The held locks refreshed (`base`: after a save, "" as it was).

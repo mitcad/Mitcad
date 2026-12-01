@@ -2,7 +2,8 @@
 //! Preview images of a design without a GPU or a display (mitcad#1486):
 //! the MCP tool `model_render`'s arguments ([`args`]), its camera
 //! ([`camera`]), a software rasterizer over the bodies' display meshes
-//! ([`raster`]) and a PNG writer ([`png`]).
+//! ([`raster`]) and a PNG writer ([`png`]). The application's view takes
+//! its display normals of mesh bodies from here too ([`shading`]).
 //!
 //! Everything here is plain Rust on `f64` and integers, single threaded
 //! and in a fixed order, so the same scene, camera and size give the same
@@ -33,3 +34,10 @@ mod inspect_tests;
 mod overlay_tests;
 #[cfg(test)]
 mod tests;
+
+// Display normals of a mesh that keep its sharp edges (mitcad#2795): the
+// view's shading of mesh bodies.
+pub mod shading;
+pub use shading::{CREASE_DEGREES, CreaseShading, crease_shading};
+#[cfg(test)]
+mod shading_tests;

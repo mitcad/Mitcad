@@ -64,7 +64,8 @@ pub mod ffi {
     /// simple, 1 counterbore, 2 countersink, 3 counterdrill, 4 a nut pocket
     /// (mitcad#1518: `pocket_*`, a `pocket_slot` of 0 for none) (the
     /// counterbore's diameter and depth, the countersink's angle); `extent`
-    /// 0 distance, 1 through all (the first `through` bodies), 2 target.
+    /// 0 distance, 1 through all (the first `through` bodies), 2 target, 3
+    /// target with the end on its surface (mitcad#2834).
     #[derive(Clone, Debug)]
     struct HoleInput {
         origins: Vec<f64>,
@@ -498,6 +499,10 @@ pub fn hole_input(
         }
         HoleEnd::Target(b) => {
             input.extent = 2;
+            input.target = bound(b, bodies)?;
+        }
+        HoleEnd::OnTarget(b) => {
+            input.extent = 3;
             input.target = bound(b, bodies)?;
         }
     }

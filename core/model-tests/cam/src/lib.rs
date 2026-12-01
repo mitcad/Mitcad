@@ -10,6 +10,10 @@
 //! this crate (core/model-tests/README.md).
 #![cfg(test)]
 
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
 mod cam_tests;
 
 // The stock simulation (mitcad#1013, phase 3).
@@ -83,3 +87,29 @@ mod points_profile_2766_tests;
 // A points profile's copy and eye leave the toolpaths up to date; only the
 // profile an operation follows counts for it (mitcad#2767).
 mod points_profile_2767_tests;
+// Turn Threading from the thread table and the picked face: depths by
+// form, partial-profile inserts, tapered threads (mitcad#2782, GitHub
+// mitcad/Mitcad#852).
+mod threading_2782_tests;
+// A lathe setup without bodies end to end: facing, the stepped pin, a
+// tube's bore, the post and Simulate in 3D on an empty design
+// (mitcad#2816).
+mod bar_only_2816_tests;
+// A points profile deleted: refused naming its operations while they follow
+// it; the edit keeps the toolpaths up to date (mitcad#2817).
+mod points_profile_2817_tests;
+// Rest Machining from the earlier operations of its setup or a chosen
+// one, by the stock as they cut it (mitcad#2821).
+mod rest_2821_tests;
+// Posts of the user's own and the changed lines of a repeat post
+// (mitcad#2838).
+mod my_post_2838_tests;
+// Adaptive Clearing's maximum engagement; no stepover for it or Rest
+// Machining (mitcad#2824, GitHub mitcad/Mitcad#880).
+mod adaptive_engagement_2824_tests;
+// Each failed operation of a Generate marked with its reason until its
+// inputs change; a setup's own failure kept as the setup's (mitcad#2841).
+mod generate_failures_2841_tests;
+// Save as My Post for MillenniumOS and Estlcam: the tool table, probing,
+// one work zero and the notices by the units (mitcad#2880).
+mod my_post_2880_tests;

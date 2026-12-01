@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# The Make card's Lay Flat (mitcad#2910), the shared input script of
+# tools/ui-make-card-lay-flat-test.sh (Linux),
+# tools/ui-windows-make-card-lay-flat-test.ps1 and
+# tools/ui-macos-make-card-lay-flat-test.sh, on
+# tools/ui-scripts/make-card-lay-flat.json (Body1, a box): on the Make tab
+# the body selected shows its card with On the bed Automatic and Lay Flat
+# greyed; its top selected, Lay Flat sets the top as the body's print
+# orientation (one undo step, the card shows a face); the design is saved
+# with it (the wrappers read the face from the file), and undo takes it
+# away again.
+wait-idle
+key F6
+wait-idle
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_PRINT at '
+wait-log '^Ribbon tab shown: MAKE_PRINT$'
+
+# The body selected by its Browser row (a click at the body in the view
+# picks a face of it): its card, automatic on the bed, Lay Flat greyed (no
+# face to lay it on).
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Selected: 1 body \[body F1[.]b0\]$'
+wait-log '^Make card: Body1: .*; on the bed: automatic$'
+wait-log '^Make card on the bed at [0-9]+,[0-9]+$'
+wait-log '^Make card lay flat at [0-9]+,[0-9]+ \(disabled\)$'
+
+# Its top selected: Lay Flat can lay it there.
+mark
+click-pick-offset 'face F1.b0/F1:top' 0 0 '^face F1:top of F1.b0$'
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+wait-log '^Make card lay flat at [0-9]+,[0-9]+$'
+
+# Lay Flat: the top is the body's print orientation.
+mark
+click-logged '^Make card lay flat at [0-9]+,[0-9]+$'
+wait-log '^Make card lay flat: F1:top \(Body1\)$'
+wait-log '^Make card: Body1: .*; on the bed: a face$'
+
+# Saved: the wrappers read the face from the file.
+mark
+key ctrl+s
+wait-log 'Saved .*make-card-lay-flat[.]mitcad' 30
+
+# Undo takes it away again.
+mark
+key ctrl+z
+wait-log '^Make card: Body1: .*; on the bed: automatic$'
+expect-never 'TestDriver: FAIL|Make card lay flat: .* refused'

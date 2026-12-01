@@ -1,0 +1,155 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: the branch of a crease whose faces are tangent at an end ends at
+another point where the offsets touch (mitcad#2770).
+
+Two pipes of equal radius along lines of one plane, the branch ending on
+the first's axis, joined (GitHub #829), shelled inside with the three ends
+open (Skin, the intersection join):
+
+- The cylinders touch at two points of their intersection, above and below
+  the plane of the axes; the crease between them is two half ellipses
+  between those points, cut where the pipes' seams meet it (four edges, each
+  tangent at one end, concave elsewhere). The offset cylinders touch at the
+  offsets of both points, and the intersection of the enlarged offsets is
+  two whole ellipses crossing there (seven edges, all connected).
+- DropBranchesAtTangentEnd (port patch 2462) keeps, at the tangent end, the
+  edge that leaves the point back along the crease edge and the edges
+  connected to it other than through that point. The branch runs on along
+  the ellipse to the other point where the offsets touch, and there the
+  edges of the other ellipse were taken in too: 4 of 7 edges kept for each
+  crease edge, two of them running outside the wall. The offset faces got
+  no loop, and the thick solid was not done (MitCad: "the offset faces do
+  not close up").
+- The branch now ends at another point where the offsets touch as well: a
+  vertex where three or more of the intersection's edges meet and the
+  offset faces' normals are parallel (within 1e-4). The edges past it are
+  the branches of the pair's other crease edges, which the pair's second
+  intersection with each of those edges adds (port patch 2542). 2 of 7
+  edges are kept for each crease edge; the wall is valid, its volume that
+  of the body less the same pipes 4 mm narrower. Where the branch meets no
+  other such point, nothing changes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2770.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 0e7f5314..dc928034 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -3032,11 +3032,23 @@ static void JoinCreaseAcrossInnerTangency(
+ //            point. Only where the faces are tangent at the end and not at
+ //            the edge's middle, and the branch along the edge reaches the
+ //            point; elsewhere nothing changes.
++//            The branch ends at another point where the offsets touch as
++//            well (mitcad#2770: two pipes of equal radius joined, the
++//            branch's cylinder ending on the other's axis; their crease is
++//            two half ellipses between the two points where the cylinders
++//            touch, cut where the seams meet it, and the offsets touch at
++//            both points, where the two ellipses of their intersection
++//            cross): the edges past it, the other ellipse's, are not
++//            connected to the branch through it. They are the branches of
++//            the pair's other edges, found when the pair is intersected
++//            with those (BRepOffset_Inter3d::ConnexIntByInt); kept here they
++//            ran on outside the wall, and the offset faces got no loop.
+ //=======================================================================
+ static void DropBranchesAtTangentEnd(const TopoDS_Edge&                                             RefEdge,
+                                      const TopoDS_Face&                                             RefFace1,
+                                      const TopoDS_Face&                                             RefFace2,
+                                      const TopoDS_Face&                                             OffsetFace1,
++                                     const TopoDS_Face&                                             OffsetFace2,
+                                      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& TrueEdges)
+ {
+   if (RefEdge.IsNull() || RefFace1.IsNull() || RefFace2.IsNull() || TrueEdges.Extent() < 2
+@@ -3084,6 +3096,54 @@ static void DropBranchesAtTangentEnd(const TopoDS_Edge&
+   {
+     return;
+   }
++  // (mitcad#2770) Whether the offsets touch at a vertex of the
++  // intersection: three or more of its edges meet there (two surfaces
++  // crossing at an angle meet along one curve through a point), and the
++  // offset faces' normals there are parallel.
++  const auto aOffsetsTouchAt = [&](const TopoDS_Shape& theV) {
++    int aMeeting = 0;
++    for (int i = 1; i <= TrueEdges.Extent() && aMeeting < 3; i++)
++    {
++      for (TopExp_Explorer aV(TrueEdges(i), TopAbs_VERTEX); aV.More(); aV.Next())
++      {
++        if (aV.Current().IsSame(theV))
++        {
++          aMeeting++;
++          break;
++        }
++      }
++    }
++    if (aMeeting < 3 || OffsetFace2.IsNull())
++    {
++      return false;
++    }
++    const gp_Pnt aP = BRep_Tool::Pnt(TopoDS::Vertex(theV));
++    gp_Vec       aN[2];
++    for (int k = 0; k < 2; k++)
++    {
++      const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(k == 0 ? OffsetFace1 : OffsetFace2);
++      if (aS.IsNull())
++      {
++        return false;
++      }
++      GeomAPI_ProjectPointOnSurf aProj(aP, aS);
++      if (!aProj.IsDone() || aProj.NbPoints() == 0)
++      {
++        return false;
++      }
++      double aU, aV;
++      aProj.LowerDistanceParameters(aU, aV);
++      gp_Pnt aQ;
++      gp_Vec aDU, aDV;
++      aS->D1(aU, aV, aQ, aDU, aDV);
++      aN[k] = aDU.Crossed(aDV);
++      if (aN[k].Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++    }
++    return aN[0].Crossed(aN[1]).Magnitude() / (aN[0].Magnitude() * aN[1].Magnitude()) <= aTolAngle;
++  };
+   for (int aEnd = 0; aEnd < 2 && TrueEdges.Extent() > 1; aEnd++)
+   {
+     const double aT = aEnd == 0 ? aT1 : aT2;
+@@ -3144,7 +3204,8 @@ static void DropBranchesAtTangentEnd(const TopoDS_Edge&
+     {
+       continue;
+     }
+-    // The edges connected to the kept ones other than through the point.
++    // The edges connected to the kept ones other than through the point,
++    // nor through another point where the offsets touch (mitcad#2770).
+     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aKept;
+     for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aIt(aAtPoint); aIt.More(); aIt.Next())
+     {
+@@ -3162,6 +3223,16 @@ static void DropBranchesAtTangentEnd(const TopoDS_Edge&
+         {
+           continue;
+         }
++        if (aOffsetsTouchAt(aV))
++        {
++          if (TracingCrease())
++          {
++            const gp_Pnt aAt = BRep_Tool::Pnt(TopoDS::Vertex(aV));
++            std::fprintf(stderr, "offset crease: the branch ends where the offsets touch again, at (%.6f %.6f %.6f)\n",
++                         aAt.X(), aAt.Y(), aAt.Z());
++          }
++          continue;
++        }
+         for (int i = 1; i <= TrueEdges.Extent(); i++)
+         {
+           if (aKept.Contains(TrueEdges(i)) || aDrop.Contains(TrueEdges(i)))
+@@ -3268,7 +3339,7 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+       if (aMerged.IsNull() && aCut.IsEmpty())
+       {
+         // (mitcad#2462)
+-        DropBranchesAtTangentEnd(RefEdge, theRefFace1, theRefFace2, F1, TrueEdges);
++        DropBranchesAtTangentEnd(RefEdge, theRefFace1, theRefFace2, F1, F2, TrueEdges);
+       }
+     }
+     // (The pieces' curves on both offset faces first: where one cannot be

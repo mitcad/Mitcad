@@ -117,8 +117,22 @@ if [ "$platform" = macos-arm64 ]; then
   identity=${MITCAD_SIGN_IDENTITY:--}
   options=()
   [ "$identity" = - ] || options=(--options runtime --timestamp)
-  # The framework, the helper apps, then the module.
-  codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$component/Chromium Embedded Framework.framework"
+  framework="$component/Chromium Embedded Framework.framework"
+  # The helper apps put themselves in Chromium's sandbox with CEF's sandbox
+  # library from the framework (mitcad#2679, app/webbrowser/BrowserSandbox.hpp):
+  # without it no helper starts.
+  if [ -z "$(find "$framework" -name libcef_sandbox.dylib -type f | head -1)" ]; then
+    echo "browser-package.sh: CEF's framework has no libcef_sandbox.dylib, which the sandboxed helper apps load" >&2
+    exit 1
+  fi
+  # The framework's own libraries (the sandbox library, ANGLE's, SwiftShader's)
+  # first: a helper with the hardened runtime loads only libraries signed as
+  # it is. Then the framework, the helper apps, then the module.
+  find "$framework" -name '*.dylib' -type f -print0 |
+    while IFS= read -r -d '' library; do
+      codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$library"
+    done
+  codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$framework"
   for helper in "$component"/*.app; do
     codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$helper"
   done

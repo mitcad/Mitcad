@@ -392,6 +392,12 @@ CommandDef surfaceHelixCommand(const CommandContext& context) {
 
 // --- Surface Sweep
 
+// Paths of named and free edges (mitcad#2820), below ("Free edges").
+QJsonValue sheetPathOf(const Selection& items, bool chain, Built& result, const QString& input,
+                       const CommandContext& context, bool reversed);
+std::optional<Selection> sheetPathItems(const QJsonValue& path, const CommandContext& context,
+                                        bool* chain = nullptr);
+
 CommandDef surfaceSweepCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.sweep", QObject::tr("Surface Sweep"), "surface-sweep",
                                   QObject::tr("Sweeps profiles' boundaries and sketch curves along a path into "
@@ -400,13 +406,15 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
   def.inputs = sheetInputs(context);
   def.inputs += {
       // A 3D sketch's curves too, as the typed path a Pipe's is
-      // (mitcad#1550).
+      // (mitcad#1550); a surface body's free edges, single ones
+      // (mitcad#2820).
       selectionInput(QStringLiteral("path"), QObject::tr("Path"), kPathKinds, 1, 0)
           .withTooltip(QObject::tr("Sketch curves or edges, joined end to end"))
           .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
             return spatialPathRefusal(item, context);
-          }),
+          })
+          .withFreeEdges(),
       choiceInput(QStringLiteral("orientation"), QObject::tr("Orientation"),
                   {{QStringLiteral("perpendicular"), QStringLiteral("Perpendicular")},
                    {QStringLiteral("parallel"), QStringLiteral("Parallel")}},
@@ -419,9 +427,10 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
     if (!addSheetInputs(definition, state, result)) {
       return result;
     }
-    // An edited 3D sketch's path keeps its direction (mitcad#1550).
-    const QJsonValue path = pathOf(state.items(QStringLiteral("path")), false, result, QStringLiteral("path"), model,
-                                   keptPathReversed(state, QStringLiteral("path")));
+    // An edited 3D sketch's path keeps its direction (mitcad#1550); free
+    // edges as `openings` (mitcad#2820).
+    const QJsonValue path = sheetPathOf(state.items(QStringLiteral("path")), false, result, QStringLiteral("path"),
+                                        model, keptPathReversed(state, QStringLiteral("path")));
     if (!result.error.isEmpty()) {
       return result;
     }
@@ -436,7 +445,7 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadSheetInputs(feature, state, context);
-    if (const auto path = pathItems(feature.value(QStringLiteral("path")), context)) {
+    if (const auto path = sheetPathItems(feature.value(QStringLiteral("path")), context)) {
       state.setItems(QStringLiteral("path"), *path);
     }
     keepPathDirection(feature.value(QStringLiteral("path")), state, QStringLiteral("path"));
@@ -456,7 +465,7 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
     }
     const QJsonObject path = feature.value(QStringLiteral("path")).toObject();
     return sheetEditable(feature, context) && !path.value(QStringLiteral("chain")).toBool() &&
-           pathItems(path, context).has_value();
+           sheetPathItems(path, context).has_value();
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added surface sweep of %1").arg(sheetCount(state));
@@ -670,7 +679,8 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
   def.inputs += loftEndInputs(true);
   def.inputs += {
       // Rails guide a loft of profiles; a 3D sketch's curves in any plane
-      // too, typed as a Pipe's path (mitcad#1550).
+      // too, typed as a Pipe's path (mitcad#1550); a surface body's free
+      // edges, single ones (mitcad#2820).
       listInput(kLoftRails, QObject::tr("Rails"),
                 {selectionInput(QStringLiteral("path"), QObject::tr("Rail"), kPathKinds | SelectKind::Sketch, 1, 0)
                      .withTooltip(QObject::tr("Sketch or 3D sketch curves or edges joined end to end, meeting "
@@ -678,7 +688,8 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                      .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
                      .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
                        return spatialPathRefusal(item, context);
-                     })},
+                     })
+                     .withFreeEdges()},
                 QObject::tr("Add Rail"), QObject::tr("Rail %1"), 0),
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("Also take the curves joined to the selected ones"))
@@ -757,8 +768,8 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
         continue;
       }
       // A 3D sketch's curves in their typed form, running as an edited
-      // rail ran.
-      rails.append(pathOf(picked, chain, result, key, model, keptPathReversed(state, key)));
+      // rail ran; free edges as `openings` (mitcad#2820).
+      rails.append(sheetPathOf(picked, chain, result, key, model, keptPathReversed(state, key)));
       if (!result.error.isEmpty()) {
         return result;
       }
@@ -814,7 +825,7 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     for (int i = 0; i < rails.size(); ++i) {
       bool chained = false;
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
-      if (const auto path = pathItems(rails[i], context, &chained)) {
+      if (const auto path = sheetPathItems(rails[i], context, &chained)) {
         state.setItems(key, *path);
       }
       // A 3D sketch's rail keeps its direction (mitcad#1550).
@@ -841,9 +852,11 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     for (const QJsonValue& rail : feature.value(kLoftRails).toArray()) {
       const QJsonObject o = rail.toObject();
       const bool chain = o.value(QStringLiteral("chain")).toBool();
+      // Free edges too (mitcad#2820).
       const bool shown = o.contains(QStringLiteral("curves")) || o.contains(QStringLiteral("curve")) ||
-                         o.contains(QStringLiteral("edges")) || o.contains(QStringLiteral("feature"));
-      if (!shown || !pathItems(rail, context) || (chained && *chained != chain)) {
+                         o.contains(QStringLiteral("edges")) || o.contains(QStringLiteral("openings")) ||
+                         o.contains(QStringLiteral("feature"));
+      if (!shown || !sheetPathItems(rail, context) || (chained && *chained != chain)) {
         return false;
       }
       chained = chain;
@@ -976,6 +989,68 @@ bool wholeOpeningsIn(const QJsonArray& entries) {
   return std::none_of(entries.begin(), entries.end(), [](const QJsonValue& value) {
     return !value.toObject().value(QStringLiteral("at")).toArray().isEmpty();
   });
+}
+
+// A path of a surface feature (Surface Sweep's Path, Surface Loft's Rail,
+// mitcad#2820): as pathOf writes it, but with free edges among the picks,
+// the body's named edges (`edges`) and its free edges (`openings`, as
+// openingEntries writes them), all of one body.
+QJsonValue sheetPathOf(const Selection& items, bool chain, Built& result, const QString& input,
+                       const CommandContext& context, bool reversed) {
+  const bool free =
+      std::any_of(items.begin(), items.end(), [](const SelectionItem& item) { return isOpeningEdge(item); });
+  if (!free) {
+    return pathOf(items, chain, result, input, context, reversed);
+  }
+  Selection named;
+  Selection open;
+  for (const SelectionItem& item : items) {
+    if (item.kind != SelectKind::Edge || item.owner != items.first().owner) {
+      result = Built::failure(QObject::tr("Select edges of one body."), input);
+      return QJsonValue();
+    }
+    (isOpeningEdge(item) ? open : named).append(item);
+  }
+  QJsonObject path{{QStringLiteral("body"), items.first().owner}};
+  if (!named.isEmpty()) {
+    path.insert(QStringLiteral("edges"), names(named, SelectKind::Edge));
+  }
+  path.insert(QStringLiteral("openings"), openingEntries(open));
+  return path;
+}
+
+// The picks of such a path: as pathItems gives them, or its named edges
+// and then its free edges; none when the panel cannot show it (free edges
+// other than picked ones).
+std::optional<Selection> sheetPathItems(const QJsonValue& path, const CommandContext& context, bool* chain) {
+  const QJsonObject o = path.toObject();
+  if (!o.contains(QStringLiteral("openings"))) {
+    return pathItems(path, context, chain);
+  }
+  if (chain != nullptr) {
+    *chain = false;
+  }
+  const QString body = str(o, "body");
+  Selection items;
+  if (o.contains(QStringLiteral("edges"))) {
+    const auto named = pathItems(
+        QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("edges"), o.value(QStringLiteral("edges"))}},
+        context);
+    if (!named) {
+      return std::nullopt;
+    }
+    items += *named;
+  }
+  for (const QJsonValue& value : o.value(QStringLiteral("openings")).toArray()) {
+    if (!pickedOpeningEntry(value.toObject())) {
+      return std::nullopt;
+    }
+    items += openingEntryItems(body, value.toObject());
+  }
+  if (items.isEmpty()) {
+    return std::nullopt;
+  }
+  return items;
 }
 
 // --- Patch, Stitch and Thicken (mitcad#456)

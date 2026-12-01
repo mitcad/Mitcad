@@ -152,7 +152,7 @@ pub use drawings::deleted_views;
 // A body's print bed face, which the 3D print export turns down onto the
 // plate (mitcad#731).
 mod print_bed;
-pub use print_bed::PrintBedFace;
+pub use print_bed::{PrintBedDown, PrintBedFace, PrintOrientation};
 // Runtime caches kept beside the results, one per type (mitcad#777).
 mod side_caches;
 // Redefine Sketch Plane: a sketch moved to another plane and placed there
@@ -226,7 +226,7 @@ pub use analyses::{EstimateCheck, MinGapCheck, OverhangCheck, PrintAnalysis, Thi
 pub use analyses::{MinRadiusAnalysis, check_min_radius_limit};
 pub use analyses::{check_minimum_wall, check_overhang_angle, print_material};
 pub use appearances::DeletedAppearance;
-pub use bodies::{BodyAttributes, FaceAppearance};
+pub use bodies::{BodyAttributes, FaceAppearance, PrintDown};
 pub use components::{InsertOptions, InstanceView};
 pub use datums::{DatumView, DocResolver};
 pub use display::{DisplayState, Folder, Isolated};
@@ -454,6 +454,10 @@ pub struct DocState {
     /// named Browser groups of a component's sketches, construction
     /// geometry and surface bodies, at most one of them active.
     pub construction_sets: Vec<ConstructionSet>,
+    /// Purchased items of the design (mitcad#2913), in the order they were
+    /// added: what is bought or cut beside its bodies, their quantities and
+    /// lengths expressions of its parameters.
+    pub purchased_items: Vec<PurchasedItem>,
 }
 
 impl Default for DocState {
@@ -513,6 +517,7 @@ impl Default for DocState {
             explode_views: Vec::new(),
             drawing_book: DrawingBook::default(),
             construction_sets: Vec::new(),
+            purchased_items: Vec::new(),
         }
     }
 }
@@ -791,6 +796,11 @@ impl DocState {
                 Some(FeatureDef::RectangularPattern(before)),
             ) => pattern.cell_names |= before.cell_names,
             (FeatureDef::CircularPattern(pattern), Some(FeatureDef::CircularPattern(before))) => {
+                pattern.cell_names |= before.cell_names;
+            }
+            // And a path pattern that names its copies by their steps
+            // (mitcad#2815).
+            (FeatureDef::PathPattern(pattern), Some(FeatureDef::PathPattern(before))) => {
                 pattern.cell_names |= before.cell_names;
             }
             _ => {}
@@ -2036,6 +2046,7 @@ pub struct Document<K: Kernel> {
     /// The design edited in place in a holder (mitcad#2321,
     /// `document/edit_in_place.rs`). Runtime context only.
     in_place: Option<edit_in_place::InPlaceMode>,
+    in_place_checkpoint: Option<CommandCheckpoint>,
     /// Whether a planar sketch hides when a feature first uses it
     /// (mitcad#2393, [`Document::set_hide_used_sketches`]): the user's
     /// preference, on by default. Runtime context only: never saved or
@@ -2111,6 +2122,7 @@ impl<K: Kernel> Document<K> {
             sketch_step_changes: Vec::new(),
             slicer_folders: None,
             in_place: None,
+            in_place_checkpoint: None,
             hide_used_sketches: true,
         }
     }
@@ -2523,6 +2535,7 @@ impl<K: Kernel> Document<K> {
             sketch_step_changes: Vec::new(),
             slicer_folders: self.slicer_folders.clone(),
             in_place: self.in_place.clone(),
+            in_place_checkpoint: None,
             hide_used_sketches: self.hide_used_sketches,
         })
     }
@@ -5163,15 +5176,19 @@ impl<K: Kernel> Document<K> {
             .next_command_token
             .checked_add(1)
             .ok_or_else(|| invalid("command checkpoint tokens are exhausted"))?;
-        self.command_checkpoint = Some(CommandCheckpoint {
-            token: token.clone(),
+        self.command_checkpoint = Some(self.checkpoint(token.clone()));
+        Ok(token)
+    }
+
+    fn checkpoint(&self, token: String) -> CommandCheckpoint {
+        CommandCheckpoint {
+            token,
             state: self.state.clone(),
             revision: self.revision,
             saved_revision: self.saved_revision,
             undo: self.undo.clone(),
             redo: self.redo.clone(),
-        });
-        Ok(token)
+        }
     }
 
     /// Restores a checkpoint only after computing its scene succeeds.
@@ -5387,6 +5404,9 @@ impl<K: Kernel> Document<K> {
     /// saving or opening it; no undo step.
     pub fn mark_saved(&mut self) {
         self.saved_revision = Some(self.revision);
+        if self.in_place.is_some() {
+            self.in_place_checkpoint = Some(self.checkpoint(String::new()));
+        }
     }
 
     /// The steps between the state last marked saved and this one, oldest
@@ -6186,6 +6206,19 @@ mod thickness_analysis;
 pub use thickness_analysis::{
     LimitSource, ThicknessAnalysis, ThicknessLimits, ThicknessScale, check_thickness_limits,
 };
+// Trace Image: an image reference traced into a sketch's curves
+// (mitcad#2674).
+mod image_trace;
+pub use image_trace::{
+    ImageTrace, TraceMode, TraceOutcome, TracePreview, TraceRegion, TraceSettings,
+};
+// Purchased items of a design: rows of what is bought or cut beside its
+// bodies, quantities and lengths by expressions of its parameters
+// (mitcad#2913).
+mod purchased_items;
+pub use purchased_items::{
+    EvaluatedItem, MAX_PURCHASED_QUANTITY, PurchasedItem, PurchasedItemEdit, PurchasedRow,
+};
 
 /// Results taken from a document for its result store
 /// ([`Document::take_results_to_write`], mitcad#1796), written by
@@ -6237,3 +6270,10 @@ impl ResultWrites {
 }
 // A Midsurface's patches with their walls' thicknesses (mitcad#2643).
 mod midsurface;
+// Printed circuit boards linked from their .kicad_pcb files (mitcad#2648):
+// the board's design built from the file, and the link that reads it.
+mod board_design;
+mod board_link;
+pub use board_link::{BoardInsert, BoardInserted, is_board_path};
+// Copy and paste of a planar sketch as a sketch of its own (mitcad#2904).
+mod sketch_paste;

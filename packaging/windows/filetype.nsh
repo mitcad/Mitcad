@@ -88,6 +88,7 @@
   !insertmacro ${OPERATION} 3dm
   !insertmacro ${OPERATION} glb
   !insertmacro ${OPERATION} gltf
+  !insertmacro ${OPERATION} kicad_pcb
 !macroend
 
 ; Explorer's thumbnails of designs (mitcad#1695): the thumbnail handler

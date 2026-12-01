@@ -634,3 +634,175 @@ fn worms_and_wheels_refuse_what_does_not_mesh() {
     );
     assert!(message.contains("needs the wheel's teeth"), "{message}");
 }
+
+#[test]
+fn a_crown_gear_makes_its_pinion_and_meshes_with_spur_gears() {
+    let mut doc = Document::new(MockKernel::default());
+    // A crown gear of 40 teeth (mitcad#2607), module 2, for a pinion of 20
+    // teeth, its teeth 4 mm along the radius on a rim of 5; its pair makes
+    // the pinion along x, its axis at the rim, the dedendum and its pitch
+    // radius above the back: 5 + 2.5 + 20.
+    let crown = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "crown", "plane": "xy", "module": 2, "teeth": 40,
+               "mate_teeth": 20, "face_width": 4, "rim": 5, "pair": true,
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, crown), FeatureStatus::Ok);
+    // A tooth lofted at a time.
+    let lofts = specs(&doc)
+        .iter()
+        .filter(|s| s.starts_with("gear_loft "))
+        .count();
+    assert_eq!(lofts, 40);
+    let values = gear_values(&doc, crown);
+    assert!(values.get("error").is_none(), "{values}");
+    for (key, expected) in [
+        ("pitch_diameter", 80.0),
+        ("mate_teeth", 20.0),
+        ("mate_pitch_diameter", 40.0),
+        ("ratio", 2.0),
+        ("mate_axis_height", 27.5),
+        ("height", 9.5),
+        ("mate_face_width", 8.0),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    assert_eq!(values["computed"], json!(["mate_face_width"]), "{values}");
+    // The teeth 4 mm along the radius, from about the pitch circle.
+    let (inside, outside) = (
+        number(&values, "inside_diameter"),
+        number(&values, "outside_diameter"),
+    );
+    assert!((outside - inside - 8.0).abs() < 1.0e-9, "{values}");
+    assert!(inside > 78.0 && inside < 84.0, "{values}");
+    assert!(number(&values, "max_face_width") > 4.0, "{values}");
+    // The pinion: 8 wide along x, centred on the teeth, its axis 27.5 up.
+    let (min, max) = bounds(&doc, "F1.b1");
+    assert!(near(max[0] - min[0], 8.0), "{min:?} {max:?}");
+    assert!(
+        ((min[0] + max[0]) / 2.0 - (inside + outside) / 4.0).abs() < 1.0e-6,
+        "{min:?} {max:?}"
+    );
+    assert!(
+        ((min[2] + max[2]) / 2.0 - 27.5).abs() < 0.5,
+        "{min:?} {max:?}"
+    );
+    assert!(((min[1] + max[1]) / 2.0).abs() < 0.5, "{min:?} {max:?}");
+
+    // A crown gear of its own and a spur pinion meshing it at 90 degrees:
+    // the pinion's axis along y over the crown's teeth.
+    let alone = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "crown", "plane": "xy", "center": [300, 0], "module": 2,
+               "teeth": 30, "mate_teeth": 15, "face_width": 2, "rim": 4, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, alone), FeatureStatus::Ok);
+    let pinion = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "spur", "module": 2, "teeth": 15, "face_width": 6,
+               "mesh_with": {"gear": alone, "angle": "90 deg"}, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, pinion), FeatureStatus::Ok);
+    let (min, max) = bounds(&doc, "F3.b0");
+    assert!(near(max[1] - min[1], 6.0), "{min:?} {max:?}");
+    assert!(
+        ((min[0] + max[0]) / 2.0 - 300.0).abs() < 0.5,
+        "{min:?} {max:?}"
+    );
+    // Its axis 4 + 2.5 + 15 above the crown's back.
+    assert!(
+        ((min[2] + max[2]) / 2.0 - 21.5).abs() < 0.5,
+        "{min:?} {max:?}"
+    );
+    let values = gear_values(&doc, pinion);
+    assert!(
+        (number(&values, "pitch_plane_distance") - 15.0).abs() < 1.0e-9,
+        "{values}"
+    );
+    assert!((number(&values, "ratio") - 2.0).abs() < 1.0e-9, "{values}");
+    assert!(values.get("centre_distance").is_none(), "{values}");
+}
+
+#[test]
+fn crown_gears_refuse_what_does_not_mesh() {
+    let mut doc = Document::new(MockKernel::default());
+    let crown = |extra: Value| {
+        let mut def = json!({"type": "gear", "kind": "crown", "plane": "xy", "module": 2,
+                             "teeth": 40, "mate_teeth": 20, "face_width": 4, "rim": 5,
+                             "operation": "new_body"});
+        for (key, value) in extra.as_object().unwrap() {
+            if value.is_null() {
+                def.as_object_mut().unwrap().remove(key);
+            } else {
+                def[key] = value.clone();
+            }
+        }
+        def
+    };
+    for (extra, expected) in [
+        (
+            json!({"mate_teeth": null}),
+            "a crown gear needs its pinion's number of teeth",
+        ),
+        (
+            json!({"rim": null}),
+            "a crown gear needs a rim thickness below its teeth",
+        ),
+        (json!({"teeth": 20}), "needs more teeth than its pinion"),
+        (json!({"face_width": 20}), "make the face width at most"),
+        (
+            json!({"helix_angle": "10 deg"}),
+            "a crown gear has no helix angle",
+        ),
+        (
+            json!({"profile_shift": 0.2}),
+            "a crown gear has no profile shift",
+        ),
+        (
+            json!({"tooth_form": "cycloid", "pressure_angle": null}),
+            "a crown gear has involute teeth",
+        ),
+        (
+            json!({"teeth": 40, "mate_teeth": 6, "face_width": 1}),
+            "has no room for its teeth",
+        ),
+    ] {
+        let message = rejected(&mut doc, crown(extra));
+        assert!(message.contains(expected), "{message}");
+    }
+    let crown = add(&mut doc, crown(json!({}))).unwrap();
+    assert_eq!(status(&doc, crown), FeatureStatus::Ok);
+    for (gear, expected) in [
+        (
+            json!({"kind": "helical", "teeth": 20, "helix_angle": "10 deg"}),
+            "a crown gear meshes only with a spur gear",
+        ),
+        (
+            json!({"kind": "spur", "teeth": 18}),
+            "made for a pinion of 20 teeth",
+        ),
+        (
+            json!({"kind": "spur", "teeth": 20, "pressure_angle": "25 deg"}),
+            "different pressure angles do not mesh",
+        ),
+        (
+            json!({"kind": "spur", "teeth": 20, "profile_shift": 0.3}),
+            "a crown gear's pinion has no profile shift",
+        ),
+    ] {
+        let mut def = json!({"type": "gear", "module": 2, "face_width": 10,
+                             "mesh_with": {"gear": crown}, "operation": "new_body"});
+        for (key, value) in gear.as_object().unwrap() {
+            def[key] = value.clone();
+        }
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{message}");
+    }
+}

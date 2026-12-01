@@ -55,7 +55,7 @@ run_layout() {
     grep -E '^Panel Extrude busy')
   [ "$(printf '%s\n' "$lines" | grep -c '^Panel Extrude busy mark shown after ')" -ge 1 ] ||
     ui_fail "$1: the busy mark did not show during the drag"
-  sizes=$(printf '%s\n' "$lines" | sed -n 's/.*, \(panel [0-9]*x[0-9]*, needs [0-9]*\)$/\1/p' | sort -u)
+  sizes=$(printf '%s\n' "$lines" | sed -n 's/.*, \(panel [0-9]*x[0-9]*, needs [0-9]*\)$/\1/p' | LC_ALL=C sort -u)
   [ "$(printf '%s\n' "$sizes" | grep -c .)" = 1 ] ||
     ui_fail "$1: the panel's size changed while previews computed: $(printf '%s' "$sizes" | tr '\n' ';')"
   echo "ok   $1: $(printf '%s\n' "$lines" | grep -c .) busy lines, all with $sizes"

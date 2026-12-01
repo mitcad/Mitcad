@@ -1618,6 +1618,14 @@ CommandDef combineCommand(const CommandContext& context) {
                   QStringLiteral("join")),
       checkInput(QStringLiteral("new_component"), QObject::tr("New Component"), false),
       checkInput(QStringLiteral("keep_tools"), QObject::tr("Keep Tools"), false),
+      // A cut's gap around the tools (mitcad#2928): grown copies of them
+      // cut, the tools stay as they are; 0 cuts with the tools as they are.
+      valueInput(QStringLiteral("clearance"), QObject::tr("Clearance"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The gap the cut leaves around the tool bodies on every side"))
+          .withStepMinimum(0.0)
+          .withVisible([](const CommandState& state) {
+            return state.choice(QStringLiteral("operation")) == QStringLiteral("cut");
+          }),
   };
   def.enabled = [&context] { return context.queryArray(QStringLiteral("bodies")).size() > 1; };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -1653,9 +1661,14 @@ CommandDef combineCommand(const CommandContext& context) {
     if (state.checked(QStringLiteral("new_component"))) {
       result.def.insert(QStringLiteral("new_component"), true);
     }
+    // Only a cut takes a clearance; 0 makes no parameter (mitcad#2928).
+    if (state.choice(QStringLiteral("operation")) == QStringLiteral("cut") &&
+        nonZero(state, QStringLiteral("clearance"))) {
+      result.def.insert(QStringLiteral("clearance"), state.expression(QStringLiteral("clearance")));
+    }
     return result;
   };
-  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext&) {
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     // Tools in occurrences where they were picked, the target where they
     // see it; a plain id linked by tool_links as earlier versions wrote it
     // (mitcad#544).
@@ -1687,6 +1700,9 @@ CommandDef combineCommand(const CommandContext& context) {
     state.setChoice(QStringLiteral("operation"), str(feature, "operation"));
     state.setChecked(QStringLiteral("keep_tools"), feature.value(QStringLiteral("keep_tools")).toBool());
     state.setChecked(QStringLiteral("new_component"), feature.value(QStringLiteral("new_component")).toBool());
+    if (feature.contains(QStringLiteral("clearance"))) {
+      loadValue(state, QStringLiteral("clearance"), feature.value(QStringLiteral("clearance")), feature, context);
+    }
   };
   def.note = combineNote;
   def.describe = [](const CommandState& state, const CommandContext&) {

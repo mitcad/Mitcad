@@ -1727,12 +1727,11 @@ bool SketchController::selectionHasProjected() const {
     if (item.kind == SelectKind::Profile) {
       return m_model.convertibleRegions.contains(item.name);
     }
-    const PointData* p = m_model.point(item.name);
-    const CurveData* c = m_model.curve(item.name);
-    // A curve an offset made converts too: the offset's curves are freed
-    // from its source (mitcad#1755).
-    const bool offsetCurve = c != nullptr && m_model.offsetOf(c->id) != nullptr;
-    return (p != nullptr && p->reference) || (c != nullptr && c->reference) || offsetCurve;
+    // Projected curves and points as the model tells them: reference
+    // geometry, or listed by a linked projection without the reference
+    // flag (mitcad#2840, GitHub mitcad/Mitcad#906), and the curves an
+    // offset made (mitcad#1755).
+    return m_model.convertible(item.name);
   });
 }
 

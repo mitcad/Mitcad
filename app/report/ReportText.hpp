@@ -197,4 +197,12 @@ IssueLink issueLink(const QString& tracker, const QString& title, const QString&
 // "Feature: "), then the summary; the summary alone for another kind.
 QString feedbackTitle(const QString& kind, const QString& summary);
 
+// The diagnostics' Window line (mitcad#2923): the layout ("floating",
+// "docked"), the window's size in logical pixels and the device pixel
+// ratio the window itself draws at, fractional as it is ("1.35" at a
+// system scale of 135 %, "2" at 200 %; at most three decimals). The
+// window's ratio, not its screen's: with fractional scaling a screen can
+// report the next whole number while the window draws at the fraction.
+QString windowDiagnosticsLine(const QString& layout, int width, int height, double devicePixelRatio);
+
 } // namespace mitcad::report

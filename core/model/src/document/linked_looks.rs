@@ -46,19 +46,37 @@
 //! their materials (`ExternalLink::looks` false): its next `update_links`
 //! gives them once, from the file read again or the source the design
 //! keeps, even when nothing changed.
+//!
+//! Faces painted in the source design (mitcad#2926: an appearance of
+//! their own, `set_face_appearance`) show it in the linked base feature
+//! too. The source's face names are found on the body's shape there, and
+//! each face found takes the appearance by its place among the body's
+//! faces: in the base feature it is the face `<feature>:import(<n>)`, `n`
+//! the body's first face plus that place. The appearance is brought in as
+//! a body's is, and the base body records it (`BaseBody::face_appearances`,
+//! by `n`). When the link is read again, a face whose appearance is still
+//! the one its source gave (or that has none, where the source gave none)
+//! takes the source's new one, or loses it when the source's face shows
+//! the body's look again; a face painted in the assembly by hand, or bound
+//! to an expression, keeps its own. A linked design with options (a
+//! derived part) does not bring face appearances.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use super::copy::CopySource;
-use super::{DocState, Document, ModelError};
+use super::{BodyAttributes, DocState, Document, ModelError, PrintDown};
 use crate::appearance::{self, Appearance, library_appearance};
 use crate::assembly::{Instance, LinkLook};
+use crate::features::renamed::faces_found;
 use crate::features::{BaseBody, FeatureDef};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::library::LibraryRequest;
 use crate::material::{self, Material};
+use crate::topo::{FaceName, RoleKey};
 
 /// Densities this close (g/cm³) are the same.
 const SAME_DENSITY: f64 = 1e-9;
@@ -75,6 +93,149 @@ pub(crate) struct SourceLook {
     /// The body's own appearance, or that of the component whose default
     /// material it takes.
     pub appearance: Option<Appearance>,
+    /// How the body lies on the print bed there (mitcad#2910): its print
+    /// orientation as a direction in the linked body's coordinates (a
+    /// print bed face by its outward normal), [`source_print_down`].
+    pub print_down: Option<PrintDown>,
+    /// How many faces the body has; counted only when the source design
+    /// gives a face an appearance of its own (mitcad#2926), else 0.
+    pub faces: u32,
+    /// The appearances of the body's faces painted in the source design,
+    /// by the face's place among the body's faces (mitcad#2926).
+    pub face_looks: BTreeMap<u32, Appearance>,
+}
+
+/// Whether `source` gives any face an appearance of its own (mitcad#2926).
+fn paints_faces(source: &DocState) -> bool {
+    source
+        .body_attributes
+        .values()
+        .any(|a| !a.face_appearances.is_empty())
+}
+
+/// Adds to `look` (what `source` gives its body `body`) the appearances of
+/// the body's faces painted there (mitcad#2926): `shape` is the body's
+/// shape in the source, whose faces are in the order the linked body's
+/// faces take. Every body counts its faces when any face of the source is
+/// painted, so that the next bodies' faces are numbered right.
+pub(super) fn add_face_looks<K: Kernel>(
+    kernel: &K,
+    source: &DocState,
+    body: BodyUid,
+    shape: &K::Shape,
+    origin: &CopySource<'_>,
+    look: &mut SourceLook,
+) {
+    if !paints_faces(source) {
+        return;
+    }
+    let Ok(faces) = kernel.faces(shape) else {
+        return;
+    };
+    look.faces = u32::try_from(faces.len()).unwrap_or(u32::MAX);
+    let Some(painted) = source
+        .body_attributes
+        .get(&body)
+        .map(|a| &a.face_appearances)
+        .filter(|painted| !painted.is_empty())
+    else {
+        return;
+    };
+    let names: Vec<Vec<FaceName>> = faces
+        .iter()
+        .map(|face| {
+            face.names
+                .iter()
+                .filter_map(|n| FaceName::from_str(n).ok())
+                .collect()
+        })
+        .collect();
+    for (reference, id) in painted {
+        let Ok(reference) = FaceName::from_str(reference) else {
+            continue;
+        };
+        let found = faces_found(&names, &reference);
+        if found.is_empty() {
+            continue;
+        }
+        // One the source does not know shows the body's look there too.
+        let Some(appearance) = design_look(source, id, origin) else {
+            continue;
+        };
+        for (i, _) in found {
+            if let Ok(i) = u32::try_from(i) {
+                look.face_looks.insert(i, appearance.clone());
+            }
+        }
+    }
+}
+
+/// The face of a linked base feature `feature` whose number is `face`
+/// (`<feature>:import(<face>)`), as body attributes name it.
+fn linked_face(feature: FeatureUid, face: u32) -> String {
+    FaceName::new(feature, "import", Some(RoleKey::Index(face))).to_string()
+}
+
+/// A body's attributes follow what its source gives its faces now (`now`,
+/// appearance ids by face number) instead of what it gave before (`was`):
+/// a face whose appearance is still the one given before (none where none
+/// was given) takes the new one, or loses it; one painted by hand or
+/// bound to an expression keeps its own (mitcad#2926).
+fn follow_face_looks(
+    feature: FeatureUid,
+    attributes: &mut super::BodyAttributes,
+    was: &BTreeMap<u32, String>,
+    now: &BTreeMap<u32, String>,
+) {
+    for face in was.keys().chain(now.keys()) {
+        let name = linked_face(feature, *face);
+        if attributes.face_appearance_exprs.contains_key(&name)
+            || attributes.face_appearances.get(&name) != was.get(face)
+        {
+            continue;
+        }
+        match now.get(face) {
+            Some(id) => {
+                attributes.face_appearances.insert(name, id.clone());
+            }
+            None => {
+                attributes.face_appearances.remove(&name);
+            }
+        }
+    }
+}
+
+/// The print orientation the source design gives the body `instance`
+/// places (mitcad#2910), as a direction down onto the bed in the linked
+/// body's coordinates (the source body moved by its placement there): its
+/// direction, or its print bed face's outward normal on `shape` (the body
+/// as the source made it). A direction is what the linked body keeps, as
+/// its faces are named anew. None without one, or when the face is not
+/// found as a plane.
+pub(super) fn source_print_down<K: Kernel>(
+    kernel: &K,
+    source: &DocState,
+    instance: &Instance,
+    shape: &K::Shape,
+) -> Option<PrintDown> {
+    let attributes = source.body_attributes.get(&instance.body)?;
+    let down = match super::PrintOrientation::of(attributes)? {
+        super::PrintOrientation::Down(down) => down,
+        super::PrintOrientation::Face(face) => {
+            let name = face.parse::<FaceName>().ok()?;
+            kernel.face_plane(shape, &name).ok()?.normal
+        }
+    };
+    PrintDown::of(instance.transform.apply_vector(down))
+}
+
+/// A linked body takes the print orientation its source gives it
+/// (mitcad#2910) when it has none of its own: one set on it in this design
+/// stays.
+fn take_print_down(attributes: &mut BodyAttributes, given: Option<PrintDown>) {
+    if attributes.print_bed_face.is_none() && attributes.print_down.is_none() {
+        attributes.print_down = given;
+    }
 }
 
 /// What `source` gives the body `instance` places (see the module).
@@ -121,6 +282,10 @@ pub(super) fn source_look(
             .and_then(|m| m.appearance.as_deref())
             .and_then(|id| design_look(source, id, origin)),
         appearance: look.and_then(|id| design_look(source, id, origin)),
+        faces: 0,
+        face_looks: BTreeMap::new(),
+        // Filled where the body's shape is known (`source_print_down`).
+        print_down: None,
     }
 }
 
@@ -271,8 +436,10 @@ impl DocState {
     /// replace `before`, empty for a new link) take what their source gives
     /// them, `looks`, one per body: each records it, and the body takes it
     /// unless what it has was set by hand (a material or appearance other
-    /// than the one its source gave before, or a binding). Nothing changes
-    /// when `looks` is not one per body (a link shown by its envelope).
+    /// than the one its source gave before, or a binding); its faces the
+    /// appearances painted on them there likewise, face by face
+    /// (mitcad#2926). Nothing changes when `looks` is not one per body (a
+    /// link shown by its envelope).
     pub(super) fn give_linked_looks(
         &mut self,
         feature: FeatureUid,
@@ -283,17 +450,34 @@ impl DocState {
         if looks.len() != after.len() {
             return;
         }
+        // The first face of a body that keeps none follows the faces of
+        // the bodies before it, as the base feature numbers them.
+        let mut next_face = 0u32;
         for ((body, given), i) in after.iter_mut().zip(looks).zip(0u32..) {
             let (material, appearance) = self.take_source_look(given);
+            let first_face = body.first_face.unwrap_or(next_face);
+            next_face = first_face.saturating_add(given.faces);
+            let face_looks: BTreeMap<u32, String> = given
+                .face_looks
+                .iter()
+                .map(|(face, look)| (first_face.saturating_add(*face), self.take_look(look)))
+                .collect();
             let number = body.number.unwrap_or(i);
-            let (was_material, was_appearance) = before
+            let (was_material, was_appearance, was_faces) = before
                 .iter()
                 .zip(0u32..)
                 .find(|(b, j)| b.number.unwrap_or(*j) == number)
-                .map(|(b, _)| (b.material.clone(), b.appearance.clone()))
+                .map(|(b, _)| {
+                    (
+                        b.material.clone(),
+                        b.appearance.clone(),
+                        b.face_appearances.clone(),
+                    )
+                })
                 .unwrap_or_default();
             body.material = material.clone();
             body.appearance = appearance.clone();
+            body.face_appearances = face_looks.clone();
             let uid = BodyUid::new(feature, number);
             let mut attributes = self.body_attributes.get(&uid).cloned().unwrap_or_default();
             if attributes.material_expr.is_none() && attributes.material == was_material {
@@ -302,6 +486,8 @@ impl DocState {
             if attributes.appearance_expr.is_none() && attributes.appearance == was_appearance {
                 attributes.appearance = appearance;
             }
+            follow_face_looks(feature, &mut attributes, &was_faces, &face_looks);
+            take_print_down(&mut attributes, given.print_down);
             if attributes.is_default() {
                 self.body_attributes.remove(&uid);
             } else {
@@ -332,11 +518,12 @@ impl DocState {
     }
 }
 
-/// Whether `looks` give any body a material or an appearance.
+/// Whether `looks` give any body a material or an appearance, or any face
+/// an appearance (mitcad#2926).
 pub(super) fn gives_any(looks: &[SourceLook]) -> bool {
-    looks
-        .iter()
-        .any(|look| look.material.is_some() || look.appearance.is_some())
+    looks.iter().any(|look| {
+        look.material.is_some() || look.appearance.is_some() || !look.face_looks.is_empty()
+    })
 }
 
 /// Where the images of a source design's own appearances are read from
@@ -368,6 +555,9 @@ fn gives_nothing(source: &DocState) -> bool {
                 .and_then(|id| source.material(id))
                 .is_none()
                 && a.appearance.is_none()
+                // Nor a print orientation (mitcad#2910).
+                && a.print_bed_face.is_none()
+                && a.print_down.is_none()
         })
 }
 
@@ -423,6 +613,8 @@ impl DocState {
             .map(|l| l.given.clone())
             .unwrap_or_default();
         let mut given = Vec::new();
+        // The print orientations given (mitcad#2910), one per body.
+        let downs: Vec<Option<PrintDown>> = looks.iter().flatten().map(|l| l.print_down).collect();
         for look in looks.iter().flatten() {
             let (material, appearance) = self.take_source_look(look);
             given.push(LinkLook {
@@ -442,6 +634,7 @@ impl DocState {
             if attributes.appearance_expr.is_none() && attributes.appearance == was.appearance {
                 attributes.appearance = now.appearance;
             }
+            take_print_down(&mut attributes, downs.get(i).copied().flatten());
             if attributes.is_default() {
                 self.body_attributes.remove(&uid);
             } else {

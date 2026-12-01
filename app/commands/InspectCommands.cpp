@@ -29,6 +29,7 @@
 #include <vector>
 
 #include <QClipboard>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -36,6 +37,7 @@
 #include <QFont>
 #include <QFormLayout>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -2909,8 +2911,8 @@ QString valuesLog(const PropertyValues& values) {
 // A body's values in their groups (Physical, Place and size, More), with
 // the line the log gives them: "<name>: Physical: Material Steel, ...;
 // Place and size: ...; More (collapsed): ...".
-QWidget* bodyGroups(const PropertiesBody& body, const QString& unit, QString& logged) {
-  const PropertiesGroups groups = propertiesGroups(body, unit);
+QWidget* bodyGroups(const PropertiesBody& body, const PropertiesUnits& units, QString& logged) {
+  const PropertiesGroups groups = propertiesGroups(body, units);
   auto* widget = new QWidget;
   widget->setObjectName(QStringLiteral("propertiesGroups"));
   auto* layout = new QVBoxLayout(widget);
@@ -2973,6 +2975,29 @@ QJsonArray rowPlaces(const PropertiesReport& report, int row) {
   return places;
 }
 
+// Takes a layout's items out and deletes their widgets: values shown again.
+void clearPropertiesLayout(QLayout* layout) {
+  while (QLayoutItem* old = layout->takeAt(0)) {
+    delete old->widget();
+    delete old;
+  }
+}
+
+// The Properties window's Units choice (mitcad#2905): the design's units
+// (saying which system they are), metric or imperial ones.
+QComboBox* propertiesUnitsChoice(PropertiesSystem designSystem) {
+  auto* choice = new QComboBox;
+  choice->setObjectName(QStringLiteral("propertiesUnits"));
+  const QString system =
+      designSystem == PropertiesSystem::Imperial ? QObject::tr("Imperial") : QObject::tr("Metric");
+  choice->addItem(QObject::tr("Design (%1)").arg(system), static_cast<int>(PropertiesUnitChoice::Design));
+  choice->addItem(QObject::tr("Metric"), static_cast<int>(PropertiesUnitChoice::Metric));
+  choice->addItem(QObject::tr("Imperial"), static_cast<int>(PropertiesUnitChoice::Imperial));
+  choice->setToolTip(QObject::tr("Show the values in the design's units, in metric or in imperial units"));
+  choice->setAccessibleName(QObject::tr("Units"));
+  return choice;
+}
+
 void presentProperties(const Inspection& result, QWidget* window, CommandHost* host, const QString& unit) {
   qDebug().noquote() << QStringLiteral("Physical properties: %1").arg(result.log);
   const QString title = result.report.value(QStringLiteral("title")).toString(QObject::tr("Properties"));
@@ -2986,21 +3011,41 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
   }
   const auto report = std::make_shared<PropertiesReport>(
       propertiesReport(result.report.value(QStringLiteral("answer")).toObject(), materialNames));
+  // The units the values are shown in: the design's until Units says
+  // otherwise (mitcad#2905); a choice only changes what is shown.
+  const auto units =
+      std::make_shared<PropertiesUnits>(propertiesUnits(PropertiesUnitChoice::Design, unit, report->designSystem));
 
   QDialog dialog(window);
   dialog.setObjectName(QStringLiteral("physicalPropertiesDialog"));
   dialog.setWindowTitle(title);
   auto* layout = new QVBoxLayout(&dialog);
+  auto* unitsRow = new QHBoxLayout;
+  auto* unitsLabel = new QLabel(QObject::tr("Units"));
+  QComboBox* unitsBox = propertiesUnitsChoice(report->designSystem);
+  unitsLabel->setBuddy(unitsBox);
+  unitsRow->addWidget(unitsLabel);
+  unitsRow->addWidget(unitsBox);
+  unitsRow->addStretch(1);
+  layout->addLayout(unitsRow);
+  qDebug().noquote() << QStringLiteral("Properties units: %1").arg(unitsBox->currentText());
   auto* content = new QWidget;
   content->setObjectName(QStringLiteral("physicalPropertiesReport"));
   auto* contentLayout = new QVBoxLayout(content);
   contentLayout->setContentsMargins(4, 4, 4, 4);
+  // Shows the values again in `units` (a Units choice).
+  std::function<void()> refresh;
   if (report->bodies.size() == 1) {
-    QString logged;
-    contentLayout->addWidget(groupHeading(report->bodies.front().name, QStringLiteral("propertiesBodyName")));
-    contentLayout->addWidget(bodyGroups(report->bodies.front(), unit, logged));
-    contentLayout->addStretch(1);
-    qDebug().noquote() << QStringLiteral("Properties body: %1").arg(logged);
+    const auto showBody = [contentLayout, report, units] {
+      clearPropertiesLayout(contentLayout);
+      QString logged;
+      contentLayout->addWidget(groupHeading(report->bodies.front().name, QStringLiteral("propertiesBodyName")));
+      contentLayout->addWidget(bodyGroups(report->bodies.front(), *units, logged));
+      contentLayout->addStretch(1);
+      qDebug().noquote() << QStringLiteral("Properties body: %1").arg(logged);
+    };
+    showBody();
+    refresh = showBody;
     auto* scroll = new QScrollArea;
     scroll->setObjectName(QStringLiteral("physicalPropertiesScroll"));
     scroll->setWidget(content);
@@ -3011,10 +3056,18 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     // The summary of all the bodies.
     auto* summary = new QWidget;
     summary->setObjectName(QStringLiteral("propertiesSummary"));
-    const PropertyValues summaryValues = propertiesSummaryValues(report->summary, unit);
-    addValueRows(valueForm(summary), summaryValues, QStringLiteral("propertiesSummary"));
+    auto* summaryLayout = new QVBoxLayout(summary);
+    summaryLayout->setContentsMargins(0, 0, 0, 0);
     contentLayout->addWidget(summary);
-    qDebug().noquote() << QStringLiteral("Properties summary: %1").arg(valuesLog(summaryValues));
+    const auto showSummary = [summaryLayout, report, units] {
+      clearPropertiesLayout(summaryLayout);
+      auto* values = new QWidget;
+      const PropertyValues summaryValues = propertiesSummaryValues(report->summary, *units);
+      addValueRows(valueForm(values), summaryValues, QStringLiteral("propertiesSummary"));
+      summaryLayout->addWidget(values);
+      qDebug().noquote() << QStringLiteral("Properties summary: %1").arg(valuesLog(summaryValues));
+    };
+    showSummary();
     // The table, one row per part.
     auto* table = new QTreeWidget;
     table->setObjectName(QStringLiteral("propertiesTable"));
@@ -3026,20 +3079,31 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     table->setHeaderLabels(propertiesHeadings());
     table->setAccessibleName(QObject::tr("Bodies"));
     for (int row = 0; row < static_cast<int>(report->rows.size()); ++row) {
-      const QStringList cells = propertiesRowCells(*report, row, unit);
-      auto* item = new QTreeWidgetItem(cells);
+      auto* item = new QTreeWidgetItem;
       item->setData(0, Qt::UserRole, row);
       for (const int column : {0, 3, 4}) {
         item->setTextAlignment(column, Qt::AlignRight | Qt::AlignVCenter);
       }
       table->addTopLevelItem(item);
-      qDebug().noquote() << QStringLiteral("Properties row %1: %2")
-                                .arg(row + 1)
-                                .arg(propertiesLogText(cells.join(QStringLiteral(" | "))));
     }
-    for (int column = 0; column < table->columnCount(); ++column) {
-      table->resizeColumnToContents(column);
-    }
+    // The rows' texts; the rows themselves, their bodies and the one
+    // chosen stay as they are when the units change.
+    const auto showRows = [table, report, units] {
+      for (int row = 0; row < table->topLevelItemCount(); ++row) {
+        QTreeWidgetItem* item = table->topLevelItem(row);
+        const QStringList cells = propertiesRowCells(*report, item->data(0, Qt::UserRole).toInt(), *units);
+        for (int column = 0; column < cells.size(); ++column) {
+          item->setText(column, cells.at(column));
+        }
+        qDebug().noquote() << QStringLiteral("Properties row %1: %2")
+                                  .arg(row + 1)
+                                  .arg(propertiesLogText(cells.join(QStringLiteral(" | "))));
+      }
+      for (int column = 0; column < table->columnCount(); ++column) {
+        table->resizeColumnToContents(column);
+      }
+    };
+    showRows();
     contentLayout->addWidget(table, 1);
     // A row clicked: its (first) body's values below the table.
     auto* details = new QWidget;
@@ -3053,11 +3117,8 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     contentLayout->addWidget(scroll, 1);
-    QObject::connect(table, &QTreeWidget::itemSelectionChanged, details, [table, details, detailsLayout, report, unit] {
-      while (QLayoutItem* old = detailsLayout->takeAt(0)) {
-        delete old->widget();
-        delete old;
-      }
+    const auto showDetails = [table, details, detailsLayout, report, units] {
+      clearPropertiesLayout(detailsLayout);
       const QList<QTreeWidgetItem*> chosen = table->selectedItems();
       if (chosen.isEmpty()) {
         details->hide();
@@ -3068,11 +3129,17 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
           report->bodies[static_cast<std::size_t>(report->rows[static_cast<std::size_t>(row)].front())];
       QString logged;
       detailsLayout->addWidget(groupHeading(body.name, QStringLiteral("propertiesBodyName")));
-      detailsLayout->addWidget(bodyGroups(body, unit, logged));
+      detailsLayout->addWidget(bodyGroups(body, *units, logged));
       detailsLayout->addStretch(1);
       details->show();
       qDebug().noquote() << QStringLiteral("Properties details of row %1: %2").arg(row + 1).arg(logged);
-    });
+    };
+    QObject::connect(table, &QTreeWidget::itemSelectionChanged, details, showDetails);
+    refresh = [showSummary, showRows, showDetails] {
+      showSummary();
+      showRows();
+      showDetails();
+    };
     if (host != nullptr) {
       new PropertiesRowHover(table, [host, report](int row) {
         host->hoverNoticePlaces(QStringLiteral("properties"), rowPlaces(*report, row), std::vector<BodyDisplay>());
@@ -3081,13 +3148,19 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     layout->addWidget(content);
     dialog.resize(680, 520);
   }
+  QObject::connect(unitsBox, &QComboBox::currentIndexChanged, &dialog, [unitsBox, units, report, unit, refresh] {
+    *units = propertiesUnits(static_cast<PropertiesUnitChoice>(unitsBox->currentData().toInt()), unit,
+                             report->designSystem);
+    qDebug().noquote() << QStringLiteral("Properties units: %1").arg(unitsBox->currentText());
+    refresh();
+  });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
   auto* copy = buttons->addButton(QObject::tr("Copy"), QDialogButtonBox::ActionRole);
   copy->setObjectName(QStringLiteral("propertiesCopy"));
   copy->setAutoDefault(false);
   copy->setToolTip(QObject::tr("Copy the values as tab-separated text"));
-  QObject::connect(copy, &QPushButton::clicked, &dialog, [report, unit] {
-    const QString text = propertiesCopyText(*report, unit);
+  QObject::connect(copy, &QPushButton::clicked, &dialog, [report, units] {
+    const QString text = propertiesCopyText(*report, *units);
     if (QClipboard* clipboard = QGuiApplication::clipboard()) {
       clipboard->setText(text);
     }

@@ -450,6 +450,13 @@ impl<K: Kernel> Document<K> {
     /// placement with no rotation near it moves nothing, and so does a
     /// drag after which a joint that held would fail in the timeline
     /// (mitcad#1666).
+    ///
+    /// A motion that returns on release (mitcad#2812, the limit's
+    /// `return_on_release`) goes back to its rest value instead: the drag
+    /// keeps no position for it and takes away one the joint had. A drag
+    /// that moved nothing but such motions leaves the occurrences'
+    /// placements as they were (no undo step when nothing changes); the
+    /// answer's values are then the rest values and its placements empty.
     pub fn drag_occurrence(
         &mut self,
         occurrence: OccurrenceUid,
@@ -477,6 +484,12 @@ impl<K: Kernel> Document<K> {
         // A carriage that follows another (mitcad#2274) takes its offset
         // from its leader's in this step (`build/follow.rs`).
         let released = crate::build::follow::released_joints(&self.state, &self.result.joints);
+        // The motions that go back to their rest values on release
+        // (mitcad#2812), with those values; and whether the drag keeps
+        // anything else (a joint's value, a start, a flexible occurrence's
+        // own values or placements).
+        let mut returned: Vec<(FeatureUid, Motion, f64)> = Vec::new();
+        let mut keeps_other = false;
         for joint in self
             .result
             .joints
@@ -487,9 +500,27 @@ impl<K: Kernel> Document<K> {
             let Some(values) = dragged.values.get(&joint.uid) else {
                 continue;
             };
+            // Those the drag moved off their driven values (by more than a
+            // solve's noise) return: no position is kept for them, and one
+            // the joint has is taken away below, so that they are at their
+            // rest values. One the drag did not move keeps its position.
+            let returning: Vec<Motion> = joint
+                .motions
+                .iter()
+                .filter_map(|spec| {
+                    let rest = spec.release?;
+                    let v = *values.get(&spec.motion)?;
+                    let moved_off = spec.target.is_some_and(|t| (v - t).abs() > 1e-6);
+                    moved_off.then(|| {
+                        returned.push((joint.uid, spec.motion, rest));
+                        spec.motion
+                    })
+                })
+                .collect();
             let moved: BTreeMap<Motion, Option<ValueInput>> = joint
                 .motions
                 .iter()
+                .filter(|spec| spec.release.is_none())
                 .filter_map(|spec| {
                     let target = spec.target?;
                     // Within its limits, also by a rounding past one where
@@ -528,7 +559,16 @@ impl<K: Kernel> Document<K> {
             });
             let mut def = self.joint_input(joint.uid)?;
             let keeps_start = free_moved && matches!(def, FeatureDef::Joint(_));
-            if moved.is_empty() && !keeps_start {
+            keeps_other |= !moved.is_empty() || keeps_start;
+            let drops = {
+                let position = match &def {
+                    FeatureDef::Joint(j) => &j.position,
+                    FeatureDef::AsBuiltJoint(j) => &j.position,
+                    _ => unreachable!("a joint"),
+                };
+                returning.iter().any(|m| position.contains_key(m))
+            };
+            if moved.is_empty() && !keeps_start && !drops {
                 continue;
             }
             let position = match &mut def {
@@ -544,11 +584,15 @@ impl<K: Kernel> Document<K> {
             for (m, v) in moved {
                 position.insert(m, v.expect("a value"));
             }
+            for m in &returning {
+                position.remove(m);
+            }
             edits.push((joint.uid, def));
         }
         // The joints of flexible occurrences that moved (mitcad#1793): their
         // new values become the occurrences' own.
         let mut flex_edits: Vec<(OccurrenceUid, crate::assembly::Flex)> = Vec::new();
+        let mut returned_flex: Vec<(OccurrenceUid, FeatureUid, Motion, f64)> = Vec::new();
         for (f, by_joint) in &dragged.flex_values {
             let Some(mut flex) = self
                 .state
@@ -574,6 +618,22 @@ impl<K: Kernel> Document<K> {
                     let Some(v) = values.get(&spec.motion).copied() else {
                         continue;
                     };
+                    // One that returns on release (mitcad#2812): back to its
+                    // rest value, the occurrence's own position taken away.
+                    if let (Some(rest), Some(target)) = (spec.release, spec.target) {
+                        if (v - target).abs() > 1e-6 {
+                            let mut taken = false;
+                            if let Some(own) = flex.position.get_mut(&joint.uid) {
+                                taken = own.remove(&spec.motion).is_some();
+                                if own.is_empty() {
+                                    flex.position.remove(&joint.uid);
+                                }
+                            }
+                            any |= taken;
+                            returned_flex.push((*f, joint.uid, spec.motion, rest));
+                        }
+                        continue;
+                    }
                     let kept = match spec.target {
                         Some(target) => changed(v, target).then_some(&mut flex.position),
                         None => {
@@ -588,6 +648,7 @@ impl<K: Kernel> Document<K> {
                     if let Some(kept) = kept {
                         kept.entry(joint.uid).or_default().insert(spec.motion, v);
                         any = true;
+                        keeps_other = true;
                     }
                 }
             }
@@ -603,6 +664,7 @@ impl<K: Kernel> Document<K> {
             let Some(path) = self.free_part_moved(chain, *part, transform) else {
                 continue;
             };
+            keeps_other = true;
             let outer = chain[0];
             let at = match flex_edits.iter().position(|(o, _)| *o == outer) {
                 Some(at) => at,
@@ -626,6 +688,36 @@ impl<K: Kernel> Document<K> {
             flex_edits[at].1.keep_placement(path, base);
         }
         let name = self.state.assembly.occurrence_name(occurrence);
+        // The values the answer gives for the motions that returned on
+        // release (mitcad#2812): their rest values.
+        let any_returned = !returned.is_empty() || !returned_flex.is_empty();
+        for (uid, motion, rest) in &returned {
+            dragged
+                .values
+                .entry(*uid)
+                .or_default()
+                .insert(*motion, *rest);
+        }
+        for (f, uid, motion, rest) in &returned_flex {
+            dragged
+                .flex_values
+                .entry(*f)
+                .or_default()
+                .entry(*uid)
+                .or_default()
+                .insert(*motion, *rest);
+        }
+        // A drag that moved nothing but motions that return on release
+        // leaves every occurrence where it was: what it moved is where
+        // those motions put it, back at their rest values.
+        let back_only = any_returned && !keeps_other;
+        if back_only {
+            dragged.placements.clear();
+            dragged.flexed.clear();
+            if edits.is_empty() && flex_edits.is_empty() {
+                return Ok(dragged);
+            }
+        }
         // Kept as rotations and translations to rounding (mitcad#1664,
         // mitcad#1666): rounding that piled up over many drags once made
         // designs that no longer opened, and links that came apart.
@@ -673,6 +765,16 @@ impl<K: Kernel> Document<K> {
                 (!by.is_empty()).then(|| (*o, by.join(", ")))
             })
             .collect();
+        // Where those are before the drag: with motions that returned on
+        // release (mitcad#2812), one may stay there instead.
+        let before: BTreeMap<OccurrenceUid, crate::transform::Transform> = if any_returned {
+            positioned
+                .iter()
+                .filter_map(|(o, _)| Some((*o, *self.result.placements.get(o)?)))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
         self.apply_checked(
             |state| {
                 for (o, transform) in &placements {
@@ -694,7 +796,10 @@ impl<K: Kernel> Document<K> {
                 for (o, by) in &positioned {
                     let wanted = placements.iter().find(|(p, _)| p == o).map(|(_, t)| t);
                     let kept = match (wanted, result.placements.get(o)) {
-                        (Some(w), Some(at)) => same_placement(w, at),
+                        (Some(w), Some(at)) => {
+                            same_placement(w, at)
+                                || before.get(o).is_some_and(|b| same_placement(b, at))
+                        }
                         _ => false,
                     };
                     if !kept {

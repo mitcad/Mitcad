@@ -35,6 +35,8 @@ use crate::cam::{
     CamState, CamToolInput, CamValue, Entry, MAX_OPERATIONS, MAX_SETUPS, MachineOrigin,
     OperationKind, SetupRef, Stock, StockPoint, ValueKind, WcsOrigin, check_operation, check_setup,
 };
+// Rest machining from earlier operations' cut (mitcad#2821).
+use crate::cam::RestSource;
 use crate::datum::DatumPlane;
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
@@ -45,7 +47,9 @@ use crate::kernel::Kernel;
 use crate::topo::TopoName;
 use crate::transform::Transform;
 use mitcad_cam::geom::{Contour, Region};
+use mitcad_cam::ops::RestStockOp;
 use mitcad_cam::ops::{ContourOp, DrillOp, FaceOp, PocketOp, RestOp, Side};
+use mitcad_cam::stock::{self as sim, HeightMap, MAX_NODES, MIN_STEP, NODES_ACROSS_TOOL};
 // The 3-axis operations (phase 3).
 use crate::exchange::MeshTolerance;
 use mitcad_cam::TriMesh;
@@ -54,6 +58,8 @@ use mitcad_vec3::{cross, norm, scale, sub};
 
 mod depths;
 use depths::{BottomSource, ResolvedBottom};
+// The values of an operation's empty fields for its panel (mitcad#2813).
+mod auto_values;
 
 // The stock simulation's query (mitcad#1013, phase 3).
 mod simulate;
@@ -61,7 +67,13 @@ mod simulate;
 mod turning;
 // Live tools on a lathe with a C axis (mitcad#2067).
 mod live;
+// Machines and Tools…' libraries edited in place and tool tables
+// (mitcad#2839).
+mod tools;
 use crate::cam::{LiveMount, LivePlace};
+// Posts of the user's own and the program last posted (mitcad#2838).
+mod my_post;
+use my_post::PostRecordFields;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -170,6 +182,43 @@ fn state(op: &CamOperation, fingerprint: u128) -> &'static str {
     }
 }
 
+/// What the last Generate of each operation could not compute
+/// (mitcad#2841): per operation id the fingerprint it failed at and the
+/// reason in words. A side cache of the document: never saved or undone.
+/// A failure counts only while the operation's fingerprint is still the
+/// one it failed at, so an edit or an undo that changes its inputs leaves
+/// it behind, and one that brings them back brings it back (Generate would
+/// fail the same way). A setup that cannot be computed (its work frame,
+/// no machine) records no operation failure: it is the setup's.
+#[derive(Default)]
+struct CamFailures(std::sync::Mutex<std::collections::HashMap<u32, (u128, String)>>);
+
+impl CamFailures {
+    /// Records an operation's outcome: its failure, or none (it computed,
+    /// is suppressed or its setup failed).
+    fn record(&self, id: u32, failure: Option<(u128, String)>) {
+        let mut map = match self.0.lock() {
+            Ok(map) => map,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match failure {
+            Some(failure) => map.insert(id, failure),
+            None => map.remove(&id),
+        };
+    }
+
+    /// The reason an operation failed at this fingerprint, if it did.
+    fn error(&self, id: u32, fingerprint: u128) -> Option<String> {
+        let map = match self.0.lock() {
+            Ok(map) => map,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        map.get(&id)
+            .filter(|(at, _)| *at == fingerprint)
+            .map(|(_, error)| error.clone())
+    }
+}
+
 /// An engine operation read from its JSON with the extra options, and
 /// computed.
 fn run<T: DeserializeOwned>(
@@ -193,6 +242,7 @@ fn run<T: DeserializeOwned>(
 fn rest_previous<'a>(setup: &'a CamSetup, op: &CamOperation) -> Option<&'a CamOperation> {
     let OperationKind::Rest {
         from_tool: Some(from),
+        source: RestSource::BiggerTool,
     } = op.kind
     else {
         return None;
@@ -203,6 +253,212 @@ fn rest_previous<'a>(setup: &'a CamSetup, op: &CamOperation) -> Option<&'a CamOp
         .take_while(|o| o.id != op.id)
         .filter(|o| o.tool == from && !o.suppressed)
         .last()
+}
+
+/// The operations whose cut a rest machining works from (mitcad#2821),
+/// in their order: none for a bigger tool; every earlier operation of its
+/// setup that is not suppressed (Previous Operations); or the one chosen,
+/// which must be an earlier operation of the same setup that is not
+/// suppressed. Refused in words, with no clearance assumed instead.
+fn rest_upstream<'a>(
+    cam: &'a CamState,
+    setup: &'a CamSetup,
+    op: &CamOperation,
+) -> Result<Option<Vec<&'a CamOperation>>, String> {
+    let OperationKind::Rest { source, .. } = op.kind else {
+        return Ok(None);
+    };
+    let earlier = || setup.operations.iter().take_while(|o| o.id != op.id);
+    match source {
+        RestSource::BiggerTool => Ok(None),
+        RestSource::PreviousOperations => {
+            let found: Vec<&CamOperation> = earlier().filter(|o| !o.suppressed).collect();
+            if found.is_empty() {
+                return Err(
+                    "The rest machining follows the earlier operations of its setup, and \
+                            none comes before it: add the roughing before it, or choose another \
+                            source."
+                        .to_owned(),
+                );
+            }
+            Ok(Some(found))
+        }
+        RestSource::Operation { operation: None } => {
+            Err("Choose the operation the rest machining follows.".to_owned())
+        }
+        RestSource::Operation {
+            operation: Some(id),
+        } => {
+            if id == op.id {
+                return Err(
+                    "The rest machining cannot follow itself: choose an earlier operation."
+                        .to_owned(),
+                );
+            }
+            if let Some(found) = earlier().find(|o| o.id == id) {
+                if found.suppressed {
+                    return Err("The operation the rest machining follows is suppressed: \
+                                unsuppress it, or choose another."
+                        .to_owned());
+                }
+                return Ok(Some(vec![found]));
+            }
+            if setup.operations.iter().any(|o| o.id == id) {
+                return Err(
+                    "The operation the rest machining follows comes after it: move \
+                            the rest machining below it, or choose an earlier operation."
+                        .to_owned(),
+                );
+            }
+            if cam
+                .setups
+                .iter()
+                .any(|s| s.operations.iter().any(|o| o.id == id))
+            {
+                return Err(
+                    "The operation the rest machining follows is in another setup: \
+                            choose one of its own setup."
+                        .to_owned(),
+                );
+            }
+            Err("The operation the rest machining follows was deleted: choose another.".to_owned())
+        }
+    }
+}
+
+// What an operation's empty fields work out to, shared by its toolpath
+// and the operation panels' Auto values (`cam_operation_auto`,
+// mitcad#2813, `cam/auto_values.rs`).
+
+/// Where an operation's cut starts and its tool travels (work Z).
+#[derive(Debug, Clone, Copy)]
+struct OpLevels {
+    /// Its Top; the stock's top when empty.
+    top: f64,
+    /// Its Clearance Height; the setup's safe height when empty.
+    clearance: f64,
+    /// Its Retract Height; 2 mm above the top, at most the clearance,
+    /// when empty.
+    retract: f64,
+}
+
+/// How far above the top rapids end when Retract Height is empty (mm).
+const RETRACT_ABOVE_TOP: f64 = 2.0;
+
+/// A value an empty field takes from the tool: `share` of its `of`
+/// (`diameter`, `flutes`: its flute length, `flat`: the width its end
+/// cuts flat).
+#[derive(Debug, Clone, Copy)]
+struct ToolShare {
+    value: f64,
+    of: &'static str,
+    share: f64,
+}
+
+/// The step down of an operation whose Step Down is empty: a pecking
+/// drill's diameter, a drill's flutes, a tenth of the diameter between
+/// waterline levels, else the flutes or the diameter, the shorter.
+fn default_step_down(kind: &OperationKind, tool: &crate::cam::CamTool) -> ToolShare {
+    let whole = |value: f64, of: &'static str| ToolShare {
+        value,
+        of,
+        share: 1.0,
+    };
+    match kind {
+        OperationKind::Drill { peck: true, .. } => whole(tool.diameter, "diameter"),
+        OperationKind::Drill { .. } => whole(tool.flute_length, "flutes"),
+        // Waterline finishing's levels a tenth of the diameter apart.
+        OperationKind::WaterlineFinish { .. } => ToolShare {
+            value: tool.diameter / 10.0,
+            of: "diameter",
+            share: 0.1,
+        },
+        _ if tool.flute_length <= tool.diameter => whole(tool.flute_length, "flutes"),
+        _ => whole(tool.diameter, "diameter"),
+    }
+}
+
+/// A helix entry's radius when none is set: a quarter of the diameter.
+fn default_helix_radius(diameter: f64) -> ToolShare {
+    ToolShare {
+        value: diameter / 4.0,
+        of: "diameter",
+        share: 0.25,
+    }
+}
+
+/// The stepover the engine takes when an operation sets none (its
+/// operation's `DEFAULT_STEPOVER_SHARE`); none for the operations that
+/// space their passes otherwise (adaptive clearing, rest machining, the
+/// contour, drilling and waterline finishing).
+fn default_stepover(kind: &OperationKind, tool: &engine::Tool) -> Option<ToolShare> {
+    use mitcad_cam::ops::{face, pocket, raster};
+    let of = |of: &'static str, width: f64, share: f64| ToolShare {
+        value: width * share,
+        of,
+        share,
+    };
+    match kind {
+        OperationKind::Facing => Some(of("diameter", tool.diameter, face::DEFAULT_STEPOVER_SHARE)),
+        OperationKind::Pocket => Some(of(
+            "flat",
+            tool.flat_width(),
+            pocket::DEFAULT_STEPOVER_SHARE,
+        )),
+        // 3D roughing's pockets are spaced for the tool's whole diameter.
+        OperationKind::Roughing3d { adaptive: false } => Some(of(
+            "diameter",
+            tool.diameter,
+            pocket::DEFAULT_STEPOVER_SHARE,
+        )),
+        OperationKind::RasterFinish { .. } => Some(of(
+            "diameter",
+            tool.diameter,
+            raster::DEFAULT_STEPOVER_SHARE,
+        )),
+        _ => None,
+    }
+}
+
+/// A facing's bottom when none is set: the top of the bodies it
+/// machines, when that is below the cut's top.
+fn facing_auto_bottom(sf: &SetupFrame, top: f64) -> Option<f64> {
+    (sf.bodies_top < top - 1e-6).then_some(sf.bodies_top)
+}
+
+/// A clearing region's bottom when none is set: its floor, when that is
+/// below the cut's top.
+fn region_auto_bottom(z: f64, top: f64) -> Option<f64> {
+    (z < top - 1e-6).then_some(z)
+}
+
+/// The outlines a contour follows: every one on the line, else the outer
+/// and open ones.
+fn contour_outlines(outlines: &Outlines, side: Side) -> &[(Contour, f64)] {
+    if side == Side::On {
+        &outlines.all
+    } else {
+        &outlines.contours
+    }
+}
+
+/// A contour's or a drilling's Bottom on a mill: the one set; with Bottom
+/// empty the stock's bottom for a saved operation that keeps it (no
+/// `auto_bottom_from_selection`), else what its picks resolve.
+fn mill_bottom(
+    op: &CamOperation,
+    sf: &SetupFrame,
+    bottom_given: Option<f64>,
+    from_selection: &dyn Fn() -> Result<ResolvedBottom, String>,
+) -> Result<ResolvedBottom, String> {
+    match bottom_given {
+        Some(z) => Ok(ResolvedBottom::new(z, BottomSource::Explicit)),
+        None if !op.auto_bottom_from_selection => Ok(ResolvedBottom::new(
+            sf.stock_min[2],
+            BottomSource::LegacyStockBottom,
+        )),
+        None => from_selection(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -232,6 +488,10 @@ const NO_MACHINE: &str = "Choose a machine for the setup: the tools are in its t
 const NO_OUTLINES: &str =
     "The contour has no outlines: pick faces, profiles, edges or sketch curves.";
 const NO_KIND: &str = "An operation needs its kind: Facing, Contour, Pocket, Adaptive Clearing, Rest Machining, Drill, 3D Roughing, Raster Finishing, Waterline Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.";
+/// Adaptive clearing's maximum engagement out of its range (mitcad#2824;
+/// the engine's own words).
+const MAX_ENGAGEMENT: &str =
+    "The maximum engagement must be more than 0 and less than 180 degrees.";
 
 /// How far the meshes the 3-axis operations machine may be from the
 /// bodies' surfaces (mm): the toolpaths follow the meshes.
@@ -790,7 +1050,7 @@ impl<K: Kernel> Document<K> {
                     .as_ref()
                     .map(length)
                     .transpose()?
-                    .unwrap_or(diameter / 4.0);
+                    .unwrap_or_else(|| default_helix_radius(diameter).value);
                 out.insert(
                     "entry".to_owned(),
                     json!({"kind": "helix", "angle": angle(a)?, "radius": radius}),
@@ -810,23 +1070,135 @@ impl<K: Kernel> Document<K> {
         Ok(out)
     }
 
-    /// One operation's toolpath with its tool and speeds.
+    /// One operation's toolpath with its tool and speeds; `done` the
+    /// setup's operations computed before it (a rest machining from
+    /// earlier operations takes theirs, computing the others it needs).
     fn cam_compute_operation(
         &self,
         setup: &CamSetup,
         sf: &SetupFrame,
         machine: &CamMachine,
         op: &CamOperation,
+        done: &[Computed],
     ) -> Result<MilledOperation, String> {
         if op.kind.is_turning() {
             return Err("Turning operations need a lathe as the setup's machine.".to_owned());
         }
-        self.cam_compute_with(setup, sf, machine, op, None)
+        self.cam_compute_with(setup, sf, machine, op, None, done)
+    }
+
+    /// The stock as the operations a rest machining follows cut it
+    /// (mitcad#2821, [`rest_upstream`]): the setup's stock on a grid an
+    /// eighth of the smallest tool's diameter apart (this one's too, at
+    /// most [`MAX_NODES`] nodes), their toolpaths cut into it in order by
+    /// the stock simulation. None for a bigger tool. Refused when one of
+    /// them fails: what it leaves is not known.
+    fn cam_rest_stock(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        machine: &CamMachine,
+        op: &CamOperation,
+        diameter: f64,
+        done: &[Computed],
+    ) -> Result<Option<HeightMap>, String> {
+        let Some(upstream) = rest_upstream(&self.state.cam, setup, op)? else {
+            return Ok(None);
+        };
+        if machine.machine.lathe.is_some() {
+            return Err(
+                "Rest machining from earlier operations works on a milling machine: on \
+                        a lathe, follow a bigger tool."
+                    .to_owned(),
+            );
+        }
+        let chosen = matches!(
+            op.kind,
+            OperationKind::Rest {
+                source: RestSource::Operation { .. },
+                ..
+            }
+        );
+        let mut program = Program::new(&setup.name, sf.safe_z);
+        for earlier in upstream {
+            let computed = done
+                .iter()
+                .find(|c| c.id == earlier.id)
+                .and_then(|c| c.result.clone());
+            let result = match computed {
+                Some(result) => result,
+                None => self.cam_compute_operation(setup, sf, machine, earlier, done),
+            };
+            let milled = result.map_err(|_| {
+                if chosen {
+                    "The operation the rest machining follows fails, so the material it leaves \
+                     is not known."
+                } else {
+                    "An earlier operation of the setup fails, so the material it leaves is not \
+                     known."
+                }
+                .to_owned()
+            })?;
+            program.operations.push(milled.program);
+        }
+        let finest = sim::finest_step(&program).min((diameter / NODES_ACROSS_TOOL).max(MIN_STEP));
+        let initial = self.cam_stock_map(setup, sf, finest, MAX_NODES)?;
+        Ok(Some(
+            sim::simulate(&program, initial, None, |_, _| {}).stock,
+        ))
+    }
+
+    /// The outlines of the areas an operation cuts: its own, or for a rest
+    /// machining that follows a chosen operation and has no areas of its
+    /// own, the chosen operation's (mitcad#2821); `true` with those. The
+    /// toolpath ([`Self::cam_compute_with`]) and the panels' Auto values
+    /// (`cam_operation_auto`, mitcad#2915) both take them from here.
+    /// Refused as the rest machining is when the chosen operation cannot
+    /// be followed ([`rest_upstream`]).
+    fn cam_area_outlines(
+        &self,
+        setup: &CamSetup,
+        op: &CamOperation,
+        sf: &SetupFrame,
+    ) -> Result<(Outlines, bool), String> {
+        let follows_chosen = op.inputs.is_empty()
+            && matches!(
+                op.kind,
+                OperationKind::Rest {
+                    source: RestSource::Operation { operation: Some(_) },
+                    ..
+                }
+            );
+        if follows_chosen
+            && let Some(chosen) = rest_upstream(&self.state.cam, setup, op)?
+                .and_then(|upstream| upstream.first().copied())
+        {
+            return Ok((self.cam_outlines(chosen, sf)?, true));
+        }
+        Ok((self.cam_outlines(op, sf)?, false))
+    }
+
+    /// An operation's top, clearance and retract heights ([`OpLevels`]).
+    fn cam_op_levels(&self, op: &CamOperation, sf: &SetupFrame) -> Result<OpLevels, String> {
+        let top = self
+            .cam_value(&op.depths.top, ValueKind::Length)?
+            .unwrap_or(sf.stock_max[2]);
+        let clearance = self
+            .cam_value(&op.heights.clearance, ValueKind::Length)?
+            .unwrap_or(sf.safe_z);
+        let retract = self
+            .cam_value(&op.heights.retract, ValueKind::Length)?
+            .unwrap_or((top + RETRACT_ABOVE_TOP).min(clearance));
+        Ok(OpLevels {
+            top,
+            clearance,
+            retract,
+        })
     }
 
     /// An operation's toolpath from its outlines (those of its inputs when
     /// none are given: a live tool on a lathe's diameter gives its own,
-    /// mitcad#2067).
+    /// mitcad#2067); `done` as [`Self::cam_compute_operation`] has it.
     fn cam_compute_with(
         &self,
         setup: &CamSetup,
@@ -834,6 +1206,7 @@ impl<K: Kernel> Document<K> {
         machine: &CamMachine,
         op: &CamOperation,
         outlines: Option<Outlines>,
+        done: &[Computed],
     ) -> Result<MilledOperation, String> {
         use ValueKind::{Length, Number};
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
@@ -859,31 +1232,29 @@ impl<K: Kernel> Document<K> {
                 .map(|c| c.plunge_feed)
                 .ok_or_else(|| "Set the operation's plunge feed: its tool has none.".to_owned())?,
         };
+        // A rest machining from earlier operations: the stock as they cut
+        // it (mitcad#2821); one following a chosen operation without
+        // areas of its own cleans up that operation's.
+        let rest_stock = match op.kind {
+            OperationKind::Rest { .. } => {
+                self.cam_rest_stock(setup, sf, machine, op, tool.diameter, done)?
+            }
+            _ => None,
+        };
         let outlines = match outlines {
             Some(outlines) => outlines,
-            None => self.cam_outlines(op, sf)?,
+            None => self.cam_area_outlines(setup, op, sf)?.0,
         };
-        let top = self
-            .cam_value(&op.depths.top, Length)?
-            .unwrap_or(sf.stock_max[2]);
-        let clearance = self
-            .cam_value(&op.heights.clearance, Length)?
-            .unwrap_or(sf.safe_z);
-        let retract = self
-            .cam_value(&op.heights.retract, Length)?
-            .unwrap_or((top + 2.0).min(clearance));
+        let OpLevels {
+            top,
+            clearance,
+            retract,
+        } = self.cam_op_levels(op, sf)?;
         let stepover = self.cam_value(&op.stepover, Length)?;
         let stock_to_leave = self.cam_value(&op.stock_to_leave, Length)?.unwrap_or(0.0);
-        let step_default = match op.kind {
-            OperationKind::Drill { peck: true, .. } => tool.diameter,
-            OperationKind::Drill { .. } => tool.flute_length,
-            // Waterline finishing's levels a tenth of the diameter apart.
-            OperationKind::WaterlineFinish { .. } => tool.diameter / 10.0,
-            _ => tool.flute_length.min(tool.diameter),
-        };
         let step_down = self
             .cam_value(&op.depths.step_down, Length)?
-            .unwrap_or(step_default);
+            .unwrap_or_else(|| default_step_down(&op.kind, tool).value);
         let bottom_given = self.cam_value(&op.depths.bottom, Length)?;
         let heights = json!({"clearance": clearance, "retract": retract});
         let cutting = json!({"spindle_rpm": rpm, "feed": feed, "plunge_feed": plunge});
@@ -896,13 +1267,7 @@ impl<K: Kernel> Document<K> {
                 if !on_mill {
                     return Ok(bottom_given.unwrap_or(sf.stock_min[2]));
                 }
-                let resolution = match bottom_given {
-                    Some(z) => ResolvedBottom::new(z, BottomSource::Explicit),
-                    None if !op.auto_bottom_from_selection => {
-                        ResolvedBottom::new(sf.stock_min[2], BottomSource::LegacyStockBottom)
-                    }
-                    None => from_selection()?,
-                };
+                let resolution = mill_bottom(op, sf, bottom_given, from_selection)?;
                 resolved_bottom = Some(resolution);
                 Ok(resolution.z)
             };
@@ -912,9 +1277,8 @@ impl<K: Kernel> Document<K> {
                     [sf.stock_min[0], sf.stock_min[1]],
                     [sf.stock_max[0], sf.stock_max[1]],
                 ));
-                let bottom = match bottom_given {
+                let bottom = match bottom_given.or_else(|| facing_auto_bottom(sf, top)) {
                     Some(bottom) => bottom,
-                    None if sf.bodies_top < top - 1e-6 => sf.bodies_top,
                     None => {
                         return Err(
                             "Nothing to face: set the facing's bottom below the stock's top."
@@ -930,11 +1294,7 @@ impl<K: Kernel> Document<K> {
                 )?
             }
             OperationKind::Contour { side } => {
-                let source = if *side == Side::On {
-                    &outlines.all
-                } else {
-                    &outlines.contours
-                };
+                let source = contour_outlines(&outlines, *side);
                 if source.is_empty() {
                     return Err(NO_OUTLINES.to_owned());
                 }
@@ -949,7 +1309,7 @@ impl<K: Kernel> Document<K> {
                     |o| engine::ops::contour(o, &engine_tool),
                 )?
             }
-            OperationKind::Pocket | OperationKind::Adaptive | OperationKind::Rest { .. } => {
+            OperationKind::Pocket | OperationKind::Adaptive { .. } | OperationKind::Rest { .. } => {
                 if outlines.regions.is_empty() {
                     return Err(
                         "The operation has no region to clear: pick faces or sketch profiles."
@@ -958,35 +1318,58 @@ impl<K: Kernel> Document<K> {
                 }
                 let mut all = Toolpath::default();
                 for (region, z) in &outlines.regions {
-                    let bottom = match bottom_given {
+                    let bottom = match bottom_given.or_else(|| region_auto_bottom(*z, top)) {
                         Some(bottom) => bottom,
-                        None if *z < top - 1e-6 => *z,
                         None => {
                             return Err("The operation has no depth: set its bottom.".to_owned());
                         }
                     };
-                    let value = json!({"region": region, "stepover": stepover,
+                    // The stepover only spaces a pocket's offset loops:
+                    // adaptive clearing and rest machining have none, and
+                    // one an older design saved with them is not used
+                    // (mitcad#2824).
+                    let value = json!({"region": region,
                                        "direction": op.direction, "depths": depths(bottom),
                                        "heights": heights, "stock_to_leave": stock_to_leave,
                                        "cutting": cutting});
                     let path = match &op.kind {
-                        OperationKind::Pocket => run::<PocketOp>(value, &extra, |o| {
-                            engine::ops::pocket(o, &engine_tool)
-                        })?,
-                        // Adaptive clearing is the engine's pocket with its
-                        // `adaptive` option (phase 2, part b), its settings
-                        // the engine's defaults.
-                        OperationKind::Adaptive => {
+                        OperationKind::Pocket => {
                             let mut value = value;
-                            value["adaptive"] = json!({});
+                            value["stepover"] = json!(stepover);
                             run::<PocketOp>(value, &extra, |o| {
                                 engine::ops::pocket(o, &engine_tool)
                             })?
                         }
-                        // Rest machining: the bigger tool by its number in
-                        // the machine's tool library, the stock it left
-                        // from the operation before that cut with it.
-                        OperationKind::Rest { from_tool } => {
+                        // Adaptive clearing is the engine's pocket with its
+                        // `adaptive` option (phase 2, part b): its maximum
+                        // engagement, the engine's 45 degrees when left out
+                        // (mitcad#2824).
+                        OperationKind::Adaptive { max_engagement } => {
+                            let mut value = value;
+                            let mut adaptive = json!({});
+                            if let Some(degrees) =
+                                self.cam_value(max_engagement, ValueKind::Angle)?
+                            {
+                                adaptive["max_engagement"] = json!(degrees);
+                            }
+                            value["adaptive"] = adaptive;
+                            run::<PocketOp>(value, &extra, |o| {
+                                engine::ops::pocket(o, &engine_tool)
+                            })?
+                        }
+                        // Rest machining from earlier operations: what
+                        // their cut left (mitcad#2821).
+                        OperationKind::Rest { .. } if rest_stock.is_some() => {
+                            let stock = rest_stock.as_ref().expect("the stock");
+                            run::<RestStockOp>(value, &extra, |o| {
+                                engine::ops::rest_from_stock(o, stock, &engine_tool)
+                            })?
+                        }
+                        // Rest machining after a bigger tool: the tool by
+                        // its number in the machine's tool library, the
+                        // stock it left from the operation before that cut
+                        // with it.
+                        OperationKind::Rest { from_tool, .. } => {
                             let from = from_tool.ok_or_else(|| {
                                 "Choose the bigger tool the rest machining follows.".to_owned()
                             })?;
@@ -1163,6 +1546,7 @@ impl<K: Kernel> Document<K> {
         // A rest machining follows the bigger tool and what it left.
         if let OperationKind::Rest {
             from_tool: Some(from),
+            source: RestSource::BiggerTool,
         } = op.kind
         {
             let bigger = machine.and_then(|m| m.tools.get(from));
@@ -1172,6 +1556,49 @@ impl<K: Kernel> Document<K> {
                     .map(|v| v.evaluate(params, ValueKind::Length))
             });
             let _ = serde_json::to_writer(&mut f, &(bigger, left));
+        }
+        // A rest machining from earlier operations follows what they cut
+        // (mitcad#2821): their own fingerprints in order (editing, moving,
+        // suppressing or deleting one changes it, as does a source it
+        // cannot follow) and the stock body they cut.
+        if let OperationKind::Rest { source, .. } = op.kind
+            && !source.is_bigger_tool()
+        {
+            match rest_upstream(&self.state.cam, setup, op) {
+                Ok(upstream) => {
+                    for earlier in upstream.into_iter().flatten() {
+                        f.u128(u128::from(earlier.id));
+                        f.u128(self.cam_fingerprint(setup, sf, machine, earlier));
+                    }
+                }
+                Err(e) => {
+                    f.str(&e);
+                }
+            }
+            if let Stock::Body { body, occurrence } = &setup.stock {
+                f.option(self.body_version(*body), |f, v| {
+                    f.u128(v);
+                });
+                let placed = self.cam_body_placed(&CamBody {
+                    body: *body,
+                    occurrence: occurrence.clone(),
+                });
+                match placed {
+                    Ok((_, placement)) => {
+                        for c in placement
+                            .linear
+                            .iter()
+                            .flatten()
+                            .chain(&placement.translation)
+                        {
+                            f.f64(*c);
+                        }
+                    }
+                    Err(e) => {
+                        f.str(&e);
+                    }
+                }
+            }
         }
         // A finish into undercuts follows the roughings of its side before
         // it on its spindle (mitcad#2549): what they leave decides whether
@@ -1310,25 +1737,27 @@ impl<K: Kernel> Document<K> {
             .as_deref()
             .and_then(|m| self.state.cam.machine(m));
         let frame = self.cam_setup_frame(setup);
-        let operations = setup
+        // In order: a rest machining from earlier operations takes their
+        // toolpaths as computed here (mitcad#2821).
+        let mut operations: Vec<Computed> = Vec::new();
+        for op in setup
             .operations
             .iter()
             .filter(|op| only.is_none_or(|ids| ids.contains(&op.id)))
-            .map(|op| {
-                let fingerprint = self.cam_fingerprint(setup, &frame, machine, op);
-                let result = (!op.suppressed).then(|| match (&frame, machine) {
-                    (Err(e), _) => Err(e.clone()),
-                    (Ok(_), None) => Err(NO_MACHINE.to_owned()),
-                    (Ok(sf), Some(m)) => self.cam_compute_operation(setup, sf, m, op),
-                });
-                Computed {
-                    id: op.id,
-                    name: op.name.clone(),
-                    fingerprint,
-                    result,
-                }
-            })
-            .collect();
+        {
+            let fingerprint = self.cam_fingerprint(setup, &frame, machine, op);
+            let result = (!op.suppressed).then(|| match (&frame, machine) {
+                (Err(e), _) => Err(e.clone()),
+                (Ok(_), None) => Err(NO_MACHINE.to_owned()),
+                (Ok(sf), Some(m)) => self.cam_compute_operation(setup, sf, m, op, &operations),
+            });
+            operations.push(Computed {
+                id: op.id,
+                name: op.name.clone(),
+                fingerprint,
+                result,
+            });
+        }
         SetupRun {
             frame,
             machine,
@@ -1354,18 +1783,20 @@ impl<K: Kernel> Document<K> {
         Ok(program)
     }
 
-    /// The machine check's findings of a computed program, when the setup
-    /// has a machine and the work zero's machine position.
+    /// The machine check's findings of a computed program. Only the
+    /// travel and keep-out checks need the work zero's machine position.
     fn cam_findings(setup: &CamSetup, run: &SetupRun<'_>, program: &Program) -> Value {
-        let (Some(machine), Some(origin)) = (run.machine, setup.placement) else {
+        let Some(machine) = run.machine else {
             return json!([]);
         };
-        let Ok(placement) =
-            serde_json::from_value::<engine::Placement>(json!({"work_origin": origin}))
-        else {
-            return json!([]);
-        };
-        json!(engine::check(&machine.machine, program, &placement))
+        let placement = setup
+            .placement
+            .map(|work_origin| engine::Placement { work_origin });
+        json!(engine::machine::check_with_optional_placement(
+            &machine.machine,
+            program,
+            placement.as_ref(),
+        ))
     }
 
     /// The post settings of a setup, with its probing option.
@@ -1606,6 +2037,19 @@ impl<K: Kernel> Document<K> {
         for (value, kind) in op.values() {
             value.evaluate(self.parameters(), kind).map_err(invalid)?;
         }
+        // Adaptive clearing's maximum engagement (mitcad#2824), as its
+        // generation takes it.
+        if let OperationKind::Adaptive {
+            max_engagement: Some(engagement),
+        } = &op.kind
+        {
+            let degrees = engagement
+                .evaluate(self.parameters(), ValueKind::Angle)
+                .map_err(invalid)?;
+            if !(degrees.is_finite() && degrees > 0.0 && degrees < 180.0) {
+                return Err(invalid(MAX_ENGAGEMENT));
+            }
+        }
         if let Some(Entry::Helix { .. } | Entry::Ramp { .. }) = &op.entry
             && matches!(
                 op.kind,
@@ -1671,7 +2115,10 @@ impl<K: Kernel> Document<K> {
     /// fields given, the design unchanged: a new setup's (`setup` left
     /// out) or an edited one's. The setup panel draws its work zero from
     /// it while it is open. Fields the setup would be refused for give
-    /// `{"error"}`.
+    /// `{"error", "refused": true}`; fields it would be kept with but
+    /// cannot be machined with (a bar shorter than the part, no spindle
+    /// axis, mitcad#2837) give the setup's own work `{"error"}`, as
+    /// `cam_setups` would after OK.
     pub fn cam_setup_work_json(
         &self,
         setup: Option<&SetupRef>,
@@ -1689,7 +2136,7 @@ impl<K: Kernel> Document<K> {
         };
         input.apply(&mut edited);
         let work = match dialect.and_then(|()| self.check_cam_setup(cam, &edited)) {
-            Err(e) => json!({"error": e.to_string()}),
+            Err(e) => json!({"error": e.to_string(), "refused": true}),
             Ok(()) if self.cam_on_lathe(&edited) => {
                 Self::turn_frame_json(&self.turn_frame(&edited))
             }
@@ -1717,6 +2164,8 @@ impl<K: Kernel> Document<K> {
             crate::cam::check_dialect(dialect.as_deref()).map_err(invalid)?;
         }
         input.apply(&mut edited);
+        // A points profile in use stays (mitcad#2817): its operations named.
+        crate::cam::check_profiles_kept(&cam.setups[index], &edited).map_err(invalid)?;
         self.check_cam_setup(&cam, &edited)?;
         cam.setups[index] = edited;
         self.commit_cam(cam, "Edit CAM Setup", ())
@@ -1747,7 +2196,9 @@ impl<K: Kernel> Document<K> {
     pub fn delete_cam_setup(&mut self, setup: &SetupRef) -> Result<(), ModelError> {
         let index = self.cam_setup_index(setup)?;
         let mut cam = self.state.cam.clone();
-        cam.setups.remove(index);
+        let removed = cam.setups.remove(index);
+        // With the program last posted for it (mitcad#2838).
+        cam.posted.retain(|p| p.setup != removed.id);
         self.commit_cam(cam, "Delete CAM Setup", ())
     }
 
@@ -1798,8 +2249,10 @@ impl<K: Kernel> Document<K> {
         self.commit_cam(cam, "Add CAM Operation", id)
     }
 
-    /// A new operation of `setup` with its defaults: a milling Contour or
-    /// Drill resolves an empty Bottom from its picks (mitcad#2702).
+    /// A new operation of `kind` cutting with `tool` in `setup`, its values
+    /// empty: a contour or drilling on a mill resolves an empty Bottom from
+    /// its picks (mitcad#2702; `cam_operation_add` before its fields are set,
+    /// and the new operations `cam_auto_bottom` and `cam_operation_auto` ask of).
     fn new_cam_operation(
         &self,
         setup: &CamSetup,
@@ -1993,7 +2446,11 @@ impl<K: Kernel> Document<K> {
     /// fingerprint of its inputs (one undo step, `Generate Toolpaths`,
     /// none when every one was up to date). Returns per operation its
     /// state (`up_to_date`, `failed`, `suppressed`), cut length (mm), time
-    /// (minutes) and `error`; per setup the machine check's `findings`.
+    /// (minutes) and `error`; per setup the machine check's `findings` and
+    /// the setup's own `error` (its work frame, or no machine). Milling
+    /// setups also report `spatial_checks_skipped`. An operation that
+    /// fails for its own reason is kept as failed for the queries until
+    /// its inputs change ([`CamFailures`], mitcad#2841).
     pub fn generate_cam(&mut self, setup: Option<&SetupRef>) -> Result<Value, ModelError> {
         let indices: Vec<usize> = match setup {
             Some(setup) => vec![self.cam_setup_index(setup)?],
@@ -2001,6 +2458,7 @@ impl<K: Kernel> Document<K> {
         };
         let mut cam = self.state.cam.clone();
         let mut setups = Vec::new();
+        let failures = self.side_cache::<CamFailures>();
         for index in indices {
             if self.cam_on_lathe(&self.state.cam.setups[index]) {
                 setups.push(self.generate_turning(index, &mut cam)?);
@@ -2008,9 +2466,17 @@ impl<K: Kernel> Document<K> {
             }
             let run = self.compute_cam_setup(index, None);
             let rapid = run.machine.map_or(5000.0, |m| m.machine.rapid_feed);
+            // The setup's own failure (its work frame, no machine) fails
+            // every operation: it is reported as the setup's (mitcad#2841).
+            let setup_failed = run.frame.is_err() || run.machine.is_none();
             let mut operations = Vec::new();
             for computed in &run.operations {
                 let mut entry = json!({"id": computed.id, "name": computed.name});
+                let failure = match &computed.result {
+                    Some(Err(e)) if !setup_failed => Some((computed.fingerprint, e.clone())),
+                    _ => None,
+                };
+                failures.record(computed.id, failure);
                 match &computed.result {
                     None => entry["state"] = json!("suppressed"),
                     Some(Ok(milled)) => {
@@ -2047,9 +2513,14 @@ impl<K: Kernel> Document<K> {
                 "name": setup_ref.name,
                 "operations": operations,
                 "findings": findings,
+                "spatial_checks_skipped": run.machine.is_some() && setup_ref.placement.is_none(),
             });
-            if let Err(e) = &run.frame {
-                value["error"] = json!(e);
+            // No machine is the setup's error once an operation needs one.
+            let needs_machine = run.operations.iter().any(|c| c.result.is_some());
+            match (&run.frame, run.machine) {
+                (Err(e), _) => value["error"] = json!(e),
+                (Ok(_), None) if needs_machine => value["error"] = json!(NO_MACHINE),
+                _ => {}
             }
             setups.push(value);
         }
@@ -2058,10 +2529,24 @@ impl<K: Kernel> Document<K> {
 
     // Queries.
 
-    /// An operation as JSON with its state.
-    fn cam_operation_json(op: &CamOperation, fingerprint: u128) -> Value {
+    /// An operation as JSON with its state: `failed` with its `error` while
+    /// the last Generate's failure still holds for its inputs
+    /// (mitcad#2841, [`CamFailures`]), unless it is up to date or
+    /// suppressed.
+    fn cam_operation_json(&self, op: &CamOperation, fingerprint: u128) -> Value {
         let mut value = serde_json::to_value(op).unwrap_or_else(|_| json!({}));
-        value["state"] = json!(state(op, fingerprint));
+        let state = state(op, fingerprint);
+        let failure = match state {
+            "up_to_date" | "suppressed" => None,
+            _ => self.side_cache::<CamFailures>().error(op.id, fingerprint),
+        };
+        match failure {
+            Some(error) => {
+                value["state"] = json!("failed");
+                value["error"] = json!(error);
+            }
+            None => value["state"] = json!(state),
+        }
         value
     }
 
@@ -2077,9 +2562,7 @@ impl<K: Kernel> Document<K> {
         let mut operations: Vec<Value> = setup
             .operations
             .iter()
-            .map(|op| {
-                Self::cam_operation_json(op, self.cam_fingerprint(setup, &frame, machine, op))
-            })
+            .map(|op| self.cam_operation_json(op, self.cam_fingerprint(setup, &frame, machine, op)))
             .collect();
         let lathe = self.cam_on_lathe(setup);
         if lathe {
@@ -2109,6 +2592,11 @@ impl<K: Kernel> Document<K> {
             .clone()
             .or_else(|| machine.map(|m| m.machine.controller.clone()));
         value["effective_dialect"] = json!(dialect);
+        // The program last posted to a file (mitcad#2838), in brief.
+        if let Some(posted) = self.state.cam.posted.iter().find(|p| p.setup == setup.id) {
+            value["last_post"] = json!({"date": posted.date, "dialect": posted.dialect,
+                                         "units": posted.units, "lines": posted.lines});
+        }
         value
     }
 
@@ -2142,7 +2630,8 @@ impl<K: Kernel> Document<K> {
     /// operations, or `operations`), in work coordinates with the work
     /// frame to place them; per operation its `toolpath` (`moves`),
     /// `tool`, `cut_length`, `duration`, `bounds` or `error`; the machine
-    /// check's `findings` when every operation computed.
+    /// check's `findings` when every operation computed. Milling setups
+    /// also report `spatial_checks_skipped`.
     pub fn cam_toolpaths_json(
         &self,
         setup: &SetupRef,
@@ -2194,13 +2683,17 @@ impl<K: Kernel> Document<K> {
             "work": Self::cam_frame_json(&run.frame),
             "operations": ops,
             "findings": findings,
+            "spatial_checks_skipped": run.machine.is_some() && setup.placement.is_none(),
         }))
     }
 
     /// The `cam_post` query: a setup's program as the G-code of its
     /// dialect (or `dialect`), in its units (or `units`); `{text,
-    /// extension, dialect, label, units}`. Refused while an operation
-    /// fails.
+    /// extension, dialect, label, units, compare, record}`, `compare` the
+    /// repeat post against the program last posted and `record` what
+    /// `cam_post_record` keeps when it is written (mitcad#2838). A post of
+    /// the user's own (`my:<id>`) writes as the design keeps it. Refused
+    /// while an operation fails.
     pub fn cam_post_json(
         &self,
         setup: &SetupRef,
@@ -2218,22 +2711,74 @@ impl<K: Kernel> Document<K> {
             .map(str::to_owned)
             .or_else(|| setup.dialect.clone())
             .unwrap_or_else(|| machine.machine.controller.clone());
-        let post = engine::dialect(&id)
-            .ok_or_else(|| invalid("MitCad does not write G-code for that controller."))?;
+        // A post of the user's own the design keeps, refused in words
+        // before anything is written when it is missing or does not fit.
+        let mine = self.cam_my_post(&id, false)?;
+        let builtin = match &mine {
+            Some(_) => None,
+            None => Some(
+                engine::dialect(&id)
+                    .ok_or_else(|| invalid("MitCad does not write G-code for that controller."))?,
+            ),
+        };
         let program = Self::cam_program(setup, &run).map_err(invalid)?;
         let mut settings = Self::cam_post_settings(setup);
         if let Some(units) = units {
             settings.units = units;
         }
-        let text = engine::post(&program, post.as_ref(), &settings, Some(&machine.machine))
-            .map_err(|e| invalid(e.message))?;
-        Ok(json!({
+        let (text, extension, label) = match (&mine, &builtin) {
+            (Some((post, _)), _) => {
+                let template = post
+                    .milling
+                    .as_ref()
+                    .ok_or_else(|| invalid("This post of your own is no milling post."))?;
+                let text = engine::my_post::post_milling(
+                    &program,
+                    template,
+                    &settings,
+                    Some(&machine.machine),
+                )
+                .map_err(|e| invalid(e.message))?;
+                (text, post.extension().to_owned(), post.name.clone())
+            }
+            (None, Some(post)) => {
+                let text = engine::post(&program, post.as_ref(), &settings, Some(&machine.machine))
+                    .map_err(|e| invalid(e.message))?;
+                (text, post.extension().to_owned(), post.label().to_owned())
+            }
+            (None, None) => {
+                return Err(invalid("MitCad does not write G-code for that controller."));
+            }
+        };
+        let fields = PostRecordFields {
+            dialect: id.clone(),
+            units: settings.units,
+            program: my_post::fingerprint("mitcad-cam-posted-program", &program),
+            choices: my_post::fingerprint(
+                "mitcad-cam-posting-choices",
+                &(
+                    &id,
+                    &settings,
+                    &machine.machine,
+                    mine.as_ref().map(|(_, d)| &d.post),
+                ),
+            ),
+        };
+        let (compare, record) = self.cam_post_compare(setup.id, &text, fields);
+        let mut value = json!({
             "text": text,
-            "extension": post.extension(),
-            "dialect": post.id(),
-            "label": post.label(),
+            "extension": extension,
+            "dialect": id,
+            "label": label,
             "units": settings.units,
-        }))
+            "compare": compare,
+            "record": record,
+        });
+        if let Some((post, _)) = &mine {
+            value["my_post"] = json!({"name": post.name, "version": post.version,
+                                      "base": post.base});
+        }
+        Ok(value)
     }
 
     /// The `cam_machines` query: the design's machines with their tool
@@ -2301,7 +2846,10 @@ impl<K: Kernel> Document<K> {
                 }));
             }
         }
-        json!({"machines": machines, "folders": folders, "problems": problems})
+        // The posts of the user's own (mitcad#2838).
+        let (posts, trouble) = self.cam_library_posts(project);
+        problems.extend(trouble);
+        json!({"machines": machines, "posts": posts, "folders": folders, "problems": problems})
     }
 
     /// Copies a library's machine with its tools into the design
@@ -2325,7 +2873,11 @@ impl<K: Kernel> Document<K> {
             copy.id = as_id.to_owned();
         }
         let kept = copy.id.clone();
+        let controller = copy.machine.controller.clone();
         self.put_cam_machine(copy)?;
+        // The post of the user's own it writes with, from the same library
+        // when the design does not keep it yet (mitcad#2838).
+        self.bring_cam_my_post(&controller, library_kind, project)?;
         Ok(kept)
     }
 

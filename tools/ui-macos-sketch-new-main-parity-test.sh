@@ -13,7 +13,6 @@ fi
 cli=$2
 frontend=$4
 ui_init "$1" "$3"
-UI_TIMEOUT=180
 for scheme in light dark; do
   for scenario in rounded fillet symmetry first-dimension measure; do
     export MITCAD_TEST_WORK=$UI_OUT/$scenario-$scheme/files
@@ -28,7 +27,11 @@ for scheme in light dark; do
       > "$MITCAD_TEST_WORK/workflow.mitcad-ui" || exit 1
     scale=0
     if [ "$scenario" = first-dimension ]; then scale=1; fi
-    MITCAD_SKETCH_FIRST_DIMENSION_SCALE=$scale MITCAD_TEST_COLOR_SCHEME=$scheme \
+    # Measure has 124 driver steps and several composed viewport captures,
+    # which take longer with the software renderer.
+    timeout=180
+    if [ "$scenario" = measure ]; then timeout=240; fi
+    UI_TIMEOUT=$timeout MITCAD_SKETCH_FIRST_DIMENSION_SCALE=$scale MITCAD_TEST_COLOR_SCHEME=$scheme \
       MITCAD_TEST_INPUT=$MITCAD_TEST_WORK/workflow.mitcad-ui \
       ui_run_app "$scenario-$scheme" --ui="$frontend" --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/model.mitcad"
     ui_expect_log 'TestDriver: done' "$frontend/$scenario/$scheme: genuine input completed"

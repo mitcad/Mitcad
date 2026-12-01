@@ -1,0 +1,152 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, the arc join: where the offsets of the faces round a vertex meet in
+one point (every face there with the same offset and outward normal, an
+edge between them not tangential), MakeOffsetFaces gives the faces one
+offset vertex there, so that a rounding tube along a crease edge ending at
+it closes in a degenerated edge. Two equal pipes joined, the branch ending
+on the first's axis, shelled inside Rounded: the cylinders touch at two
+points of their crease and so do their offsets; each tube ended there in an
+edge of no length on no other face and the offset shell was left open
+(mitcad#2850, GitHub mitcad/Mitcad#829).
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 05c43ec3..229c2dca 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -1453,6 +1453,90 @@ const TopoDS_Shape& BRepOffset_MakeOffset::Shape() const
+ 
+ //=================================================================================================
+ 
++//! The point where the offsets of the faces round the vertex meet, if they
++//! meet in one: every face round it has the same offset and, at the vertex,
++//! the same outward normal (sine within 1e-4), and an edge between two of
++//! them is not tangential (where every edge is, the tangential edges share
++//! the vertex already). Two faces meeting at an angle along a crease that
++//! is tangent at the vertex, as two cylinders of equal radius whose axes
++//! meet touch at two points of their crease (mitcad#2850).
++static bool OffsetsMeetAtVertex(
++  const TopoDS_Vertex&                                                      theV,
++  const BRepOffset_Analyse&                                                 theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++  const double                                                              theOffset,
++  gp_Pnt&                                                                   theMeet)
++{
++  if (!theAnalyse.HasAncestor(theV))
++  {
++    return false;
++  }
++  const gp_Pnt aP       = BRep_Tool::Pnt(theV);
++  bool         hasFirst = false;
++  bool         hasCrease = false;
++  gp_Vec       aN0;
++  double       anOff0 = 0.;
++  for (NCollection_List<TopoDS_Shape>::Iterator aItE(theAnalyse.Ancestors(theV)); aItE.More();
++       aItE.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aItE.Value());
++    if (BRep_Tool::Degenerated(aE) || !theAnalyse.HasAncestor(aE))
++    {
++      continue;
++    }
++    const NCollection_List<TopoDS_Shape>& aLF = theAnalyse.Ancestors(aE);
++    if (aLF.Extent() == 2)
++    {
++      const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(aE);
++      hasCrease = hasCrease || (!aLI.IsEmpty() && aLI.First().Type() != ChFiDS_Tangential);
++    }
++    const double aT = BRep_Tool::Parameter(theV, aE);
++    for (NCollection_List<TopoDS_Shape>::Iterator aItF(aLF); aItF.More(); aItF.Next())
++    {
++      const TopoDS_Face&              aF = TopoDS::Face(aItF.Value());
++      double                          aF2, aL2;
++      const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(aE, aF, aF2, aL2);
++      if (aC2d.IsNull())
++      {
++        return false;
++      }
++      const gp_Pnt2d      aUV = aC2d->Value(aT);
++      BRepAdaptor_Surface aS(aF, false);
++      gp_Pnt              aQ;
++      gp_Vec              aDU, aDV;
++      aS.D1(aUV.X(), aUV.Y(), aQ, aDU, aDV);
++      gp_Vec aN = aDU.Crossed(aDV);
++      if (aN.Magnitude() < gp::Resolution())
++      {
++        return false;
++      }
++      aN.Normalize();
++      if (aF.Orientation() == TopAbs_REVERSED)
++      {
++        aN.Reverse();
++      }
++      const double anOff = theFaceOffset.IsBound(aF) ? theFaceOffset(aF) : theOffset;
++      if (!hasFirst)
++      {
++        hasFirst = true;
++        aN0      = aN;
++        anOff0   = anOff;
++      }
++      else if (std::abs(anOff - anOff0) > Precision::Confusion() || aN0.Dot(aN) <= 0.
++               || aN0.Crossed(aN).Magnitude() > 1.e-4)
++      {
++        return false;
++      }
++    }
++  }
++  if (!hasFirst || !hasCrease)
++  {
++    return false;
++  }
++  theMeet = aP.Translated(aN0 * anOff0);
++  return true;
++}
++
+ void BRepOffset_MakeOffset::MakeOffsetFaces(
+   NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& theMapSF,
+   const Message_ProgressRange&                                                   theRange)
+@@ -1478,6 +1562,43 @@ void BRepOffset_MakeOffset::MakeOffsetFaces(
+     const TopoDS_Face& aF = TopoDS::Face(aItLF.Value());
+     aCurOffset            = myFaceOffset.IsBound(aF) ? myFaceOffset(aF) : myOffset;
+     BRepOffset_Offset              OF(aF, aCurOffset, ShapeTgt, OffsetOutside, myJoin);
++    if (myJoin == GeomAbs_Arc)
++    {
++      // A vertex where the offsets of the faces round it meet in one point
++      // (OffsetsMeetAtVertex): the faces offset later take this face's
++      // offset vertex, so that the tube along a crease edge ending there
++      // closes in a degenerated edge (mitcad#2850).
++      for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++        if (BRep_Tool::Degenerated(aE))
++        {
++          continue;
++        }
++        TopoDS_Vertex aV[2], aOV[2];
++        TopExp::Vertices(aE, aV[0], aV[1]);
++        TopExp::Vertices(TopoDS::Edge(OF.Generated(aE)), aOV[0], aOV[1]);
++        for (int k = 0; k < 2; ++k)
++        {
++          gp_Pnt aMeet;
++          if (aV[k].IsNull() || aOV[k].IsNull() || ShapeTgt.IsBound(aV[k])
++              || !OffsetsMeetAtVertex(aV[k], myAnalyse, myFaceOffset, myOffset, aMeet))
++          {
++            continue;
++          }
++          // (the edge's vertex at this end: its offset is there)
++          int aK = k;
++          if (BRep_Tool::Pnt(aOV[k]).Distance(aMeet) > BRep_Tool::Pnt(aOV[1 - k]).Distance(aMeet))
++          {
++            aK = 1 - k;
++          }
++          if (BRep_Tool::Pnt(aOV[aK]).Distance(aMeet) <= BRep_Tool::Tolerance(aOV[aK]) + myTol)
++          {
++            ShapeTgt.Bind(aV[k], aOV[aK]);
++          }
++        }
++      }
++    }
+     NCollection_List<TopoDS_Shape> Let;
+     myAnalyse.Edges(aF, ChFiDS_Tangential, Let);
+     NCollection_List<TopoDS_Shape>::Iterator itl(Let);

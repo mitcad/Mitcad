@@ -200,6 +200,13 @@ pub struct Limit<P> {
     pub max: Option<P>,
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub rest: Option<P>,
+    /// The motion goes back to its rest value when a drag of the
+    /// occurrences lets go (mitcad#2812): it follows the drag within its
+    /// limits, and the drag keeps no position for it (it takes away one
+    /// the joint had). Needs a rest value; a joint's limits only, not a
+    /// constraint set's.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub return_on_release: bool,
 }
 
 pub type Limits<P> = BTreeMap<Motion, Limit<P>>;
@@ -246,6 +253,7 @@ fn map_limits<P, Q, E>(
                 min: slot("min", &limit.min)?,
                 max: slot("max", &limit.max)?,
                 rest: slot("rest", &limit.rest)?,
+                return_on_release: limit.return_on_release,
             },
         );
     }
@@ -309,6 +317,12 @@ fn check_limits(
         }
         if at.is_some_and(outside) {
             return Err(format!("the position of {motion} is outside its limits"));
+        }
+        // Return on release goes back to a rest value (mitcad#2812).
+        if limit.return_on_release && rest.is_none() {
+            return Err(format!(
+                "limits of {motion}: returning on release needs a rest value"
+            ));
         }
     }
     for id in position.values() {

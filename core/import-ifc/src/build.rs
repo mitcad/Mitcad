@@ -462,6 +462,7 @@ impl<'b, 'a> Builder<'b, 'a> {
                     cage: None,
                     material: None,
                     appearance: None,
+                    face_appearances: std::collections::BTreeMap::new(),
                 }]);
                 if let Op::With(o, participants) = &op {
                     def.operation = match *o {

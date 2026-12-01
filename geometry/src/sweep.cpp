@@ -49,6 +49,7 @@
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <ElCLib.hxx>
 #include <ElSLib.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_BezierCurve.hxx>
@@ -84,11 +85,13 @@
 #include <gp.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Circ.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
+#include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
 
 #include "face_select.hpp"
@@ -162,14 +165,338 @@ TopoDS_Face band(const gp_Pln& plane, const TopoDS_Face& base, const TopoDS_Wire
   return face;
 }
 
+// Sharp corners next to splines (mitcad#2730). OCCT's wire offset with the
+// intersection join (GeomAbs_Intersection) runs the offsets of lines and
+// circles on until they meet their neighbours' (BRepFill_OffsetWire.cxx,
+// MakeOffset: a line's offset made endless, a circle's a whole circle), but
+// the offset of any other curve (a B-spline, an ellipse) ends where the
+// curve ends, and with that join its bisecting locus has no element for a
+// corner (MAT2d_Circuit::IsSharpCorner). Outside a corner where such a
+// curve ends the two offsets therefore never meet, and the offset fell
+// apart into several wires (an open chain) or failed (a loop). Such a chain
+// is offset with round joins (GeomAbs_Arc), the exact offset, which joins
+// the two offsets outside a corner with an arc about it, tangent to both;
+// each of those arcs is then replaced by the sharp corner the intersection
+// join makes: the two offsets run on to where they meet, a line's along
+// itself, a circle's along its circle and any other curve's straight on
+// along its end tangent.
+
+// Corners where unit tangents differ by less than this are smooth joins
+// (MAT2d_Circuit's angular tolerance).
+constexpr double kCornerAngle = 1.0e-8;
+
+std::vector<TopoDS_Edge> edges_of(const TopoDS_Wire& wire) {
+  std::vector<TopoDS_Edge> edges;
+  for (BRepTools_WireExplorer it(wire); it.More(); it.Next()) {
+    edges.push_back(it.Current());
+  }
+  return edges;
+}
+
+// The edge's start (`at_end` false) or end as the wire runs it.
+gp_Pnt run_point(const TopoDS_Edge& edge, bool at_end) {
+  TopoDS_Vertex first;
+  TopoDS_Vertex last;
+  TopExp::Vertices(edge, first, last, true);
+  return BRep_Tool::Pnt(at_end ? last : first);
+}
+
+// The edge's unit tangent at its start or end, the way the wire runs it;
+// zero where it has none.
+gp_Vec run_tangent(const TopoDS_Edge& edge, bool at_end) {
+  const BRepAdaptor_Curve curve(edge);
+  const bool reversed = edge.Orientation() == TopAbs_REVERSED;
+  const double u = at_end != reversed ? curve.LastParameter() : curve.FirstParameter();
+  gp_Pnt at;
+  gp_Vec tangent;
+  curve.D1(u, at, tangent);
+  if (reversed) {
+    tangent.Reverse();
+  }
+  const double length = tangent.Magnitude();
+  return length > gp::Resolution() ? tangent / length : gp_Vec(0.0, 0.0, 0.0);
+}
+
+// Whether OCCT's intersection join runs the edge's offset on to its
+// neighbours': lines and circles.
+bool joins_by_intersection(const TopoDS_Edge& edge) {
+  const GeomAbs_CurveType type = BRepAdaptor_Curve(edge).GetType();
+  return type == GeomAbs_Line || type == GeomAbs_Circle;
+}
+
+// Whether the edges, in order (`closed`: the last joins the first), meet
+// at a corner where at least one of the two is neither a line nor a circle.
+bool free_curve_corner(const std::vector<TopoDS_Edge>& edges, bool closed) {
+  if (edges.empty()) {
+    return false;
+  }
+  const std::size_t joins = closed ? edges.size() : edges.size() - 1;
+  for (std::size_t i = 0; i < joins; ++i) {
+    const TopoDS_Edge& one = edges[i];
+    const TopoDS_Edge& two = edges[(i + 1) % edges.size()];
+    if (joins_by_intersection(one) && joins_by_intersection(two)) {
+      continue;
+    }
+    const gp_Vec a = run_tangent(one, true);
+    const gp_Vec b = run_tangent(two, false);
+    if (a.Magnitude() < 0.5 || b.Magnitude() < 0.5) {
+      continue;
+    }
+    if (a.Crossed(b).Magnitude() > kCornerAngle || a.Dot(b) < 0.0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+gp_Pnt2d in_plane(const gp_Pln& plane, const gp_Pnt& point) {
+  double u = 0.0;
+  double v = 0.0;
+  ElSLib::Parameters(plane, point, u, v);
+  return gp_Pnt2d(u, v);
+}
+
+gp_Vec2d in_plane(const gp_Pln& plane, const gp_Vec& vector) {
+  return gp_Vec2d(vector.Dot(gp_Vec(plane.XAxis().Direction())), vector.Dot(gp_Vec(plane.YAxis().Direction())));
+}
+
+// How an offset edge runs on past one of its ends towards a sharp corner,
+// in the plane's coordinates: from `from` in the direction `along` (unit),
+// round its circle when `circle`, else straight on.
+struct Reach {
+  gp_Pnt2d from;
+  gp_Vec2d along;
+  bool circle = false;
+  gp_Pnt2d centre;
+  double radius = 0.0;
+};
+
+// How the edge runs on past its end (`at_end`) or back past its start.
+Reach reach_of(const gp_Pln& plane, const TopoDS_Edge& edge, bool at_end) {
+  Reach reach;
+  reach.from = in_plane(plane, run_point(edge, at_end));
+  gp_Vec tangent = run_tangent(edge, at_end);
+  if (!at_end) {
+    tangent.Reverse();
+  }
+  reach.along = in_plane(plane, tangent);
+  if (reach.along.Magnitude() > gp::Resolution()) {
+    reach.along.Normalize();
+  }
+  const BRepAdaptor_Curve curve(edge);
+  if (curve.GetType() == GeomAbs_Circle) {
+    const gp_Circ circle = curve.Circle();
+    reach.circle = true;
+    reach.centre = in_plane(plane, circle.Location());
+    reach.radius = circle.Radius();
+  }
+  return reach;
+}
+
+// How far the reach runs from its end to `point`, which lies on its line
+// or circle; below zero when the point lies behind it on its line.
+double travel(const Reach& reach, const gp_Pnt2d& point) {
+  if (!reach.circle) {
+    return gp_Vec2d(reach.from, point).Dot(reach.along);
+  }
+  const gp_Vec2d a(reach.centre, reach.from);
+  const gp_Vec2d b(reach.centre, point);
+  const double sense = a.Crossed(reach.along) >= 0.0 ? 1.0 : -1.0;
+  double angle = sense * std::atan2(a.Crossed(b), a.Dot(b));
+  if (angle < -1.0e-9) {
+    angle += kTwoPi;
+  }
+  return angle * reach.radius;
+}
+
+// The points where a line through `from` along `along` (unit) crosses the
+// circle.
+std::vector<gp_Pnt2d> line_circle(const gp_Pnt2d& from, const gp_Vec2d& along, const gp_Pnt2d& centre,
+                                  double radius) {
+  const gp_Vec2d f(centre, from);
+  const double b = f.Dot(along);
+  double square = b * b - (f.SquareMagnitude() - radius * radius);
+  if (square < 0.0 && square > -1.0e-12 * radius * radius) {
+    square = 0.0;
+  }
+  if (square < 0.0) {
+    return {};
+  }
+  const double root = std::sqrt(square);
+  return {from.Translated(along * (-b - root)), from.Translated(along * (-b + root))};
+}
+
+// Where the two reaches meet: of the points their lines or circles share,
+// the one both run to (neither behind its end) the shortest way together.
+std::optional<gp_Pnt2d> meeting(const Reach& one, const Reach& two) {
+  std::vector<gp_Pnt2d> shared;
+  if (!one.circle && !two.circle) {
+    const double cross = one.along.Crossed(two.along);
+    if (std::abs(cross) > 1.0e-12) {
+      const double s = gp_Vec2d(one.from, two.from).Crossed(two.along) / cross;
+      shared.push_back(one.from.Translated(one.along * s));
+    }
+  } else if (!one.circle) {
+    shared = line_circle(one.from, one.along, two.centre, two.radius);
+  } else if (!two.circle) {
+    shared = line_circle(two.from, two.along, one.centre, one.radius);
+  } else {
+    const gp_Vec2d between(one.centre, two.centre);
+    const double d = between.Magnitude();
+    if (d > gp::Resolution()) {
+      const double a = (one.radius * one.radius - two.radius * two.radius + d * d) / (2.0 * d);
+      double square = one.radius * one.radius - a * a;
+      if (square < 0.0 && square > -1.0e-12 * one.radius * one.radius) {
+        square = 0.0;
+      }
+      if (square >= 0.0) {
+        const gp_Vec2d e = between / d;
+        const gp_Vec2d across(-e.Y(), e.X());
+        const gp_Pnt2d foot = one.centre.Translated(e * a);
+        const double h = std::sqrt(square);
+        shared.push_back(foot.Translated(across * h));
+        shared.push_back(foot.Translated(across * -h));
+      }
+    }
+  }
+  std::optional<gp_Pnt2d> best;
+  double shortest = std::numeric_limits<double>::infinity();
+  for (const gp_Pnt2d& point : shared) {
+    const double a = travel(one, point);
+    const double b = travel(two, point);
+    if (a < -Precision::Confusion() || b < -Precision::Confusion()) {
+      continue;
+    }
+    if (a + b < shortest) {
+      shortest = a + b;
+      best = point;
+    }
+  }
+  return best;
+}
+
+// The line or circle edge with its start and end moved to the points
+// given, running the same way.
+TopoDS_Edge moved_ends(const TopoDS_Edge& edge, const std::optional<gp_Pnt>& start,
+                       const std::optional<gp_Pnt>& end) {
+  const gp_Pnt from = start ? *start : run_point(edge, false);
+  const gp_Pnt to = end ? *end : run_point(edge, true);
+  const BRepAdaptor_Curve curve(edge);
+  if (curve.GetType() == GeomAbs_Line) {
+    return BRepBuilderAPI_MakeEdge(from, to).Edge();
+  }
+  // An arc of the circle, round it the way the edge runs.
+  const gp_Circ circle = curve.Circle();
+  const double u = ElCLib::Parameter(circle, run_point(edge, false));
+  const bool counter_clockwise = ElCLib::DN(u, circle, 1).Dot(run_tangent(edge, false)) > 0.0;
+  if (counter_clockwise) {
+    return BRepBuilderAPI_MakeEdge(circle, from, to).Edge();
+  }
+  return TopoDS::Edge(BRepBuilderAPI_MakeEdge(circle, to, from).Edge().Reversed());
+}
+
+// The wire of an offset made with round joins on a face in `plane`, its
+// corner arcs (its circular edges not in `generated`, the edges the offset
+// made from the curves) replaced by sharp corners (see above). `pieces`
+// gets each edge of the result and the offset edge it comes from or
+// continues.
+TopoDS_Wire sharp_corners(const gp_Pln& plane, const TopoDS_Wire& wire, const ShapeMap& generated, bool closed,
+                          std::vector<std::pair<TopoDS_Edge, TopoDS_Edge>>& pieces) {
+  const std::vector<TopoDS_Edge> edges = edges_of(wire);
+  const std::size_t count = edges.size();
+  std::vector<bool> corner(count, false);
+  for (std::size_t i = 0; i < count; ++i) {
+    if (generated.FindIndex(edges[i]) > 0) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edges[i]);
+    // An arc too short to tell its tangents apart is left as it is.
+    corner[i] = curve.GetType() == GeomAbs_Circle &&
+                curve.Circle().Radius() * std::abs(curve.LastParameter() - curve.FirstParameter()) >
+                    10.0 * Precision::Confusion();
+  }
+  std::vector<std::optional<gp_Pnt>> new_start(count);
+  std::vector<std::optional<gp_Pnt>> new_end(count);
+  std::vector<std::optional<gp_Pnt>> lead_in(count);
+  std::vector<std::optional<gp_Pnt>> lead_out(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    if (!corner[i]) {
+      continue;
+    }
+    if (count < 3 || (!closed && (i == 0 || i + 1 == count))) {
+      throw std::invalid_argument("the thin wall is too thick for the curves it follows");
+    }
+    const std::size_t before = (i + count - 1) % count;
+    const std::size_t after = (i + 1) % count;
+    if (corner[before] || corner[after]) {
+      // A curve between two corners whose offset vanished.
+      throw std::invalid_argument("the thin wall is too thick for the curves it follows");
+    }
+    const std::optional<gp_Pnt2d> meet =
+        meeting(reach_of(plane, edges[before], true), reach_of(plane, edges[after], false));
+    if (!meet) {
+      throw std::invalid_argument("the thin wall's corner could not be closed; it may be too thick for its curves");
+    }
+    const gp_Pnt at = ElSLib::Value(meet->X(), meet->Y(), plane);
+    if (joins_by_intersection(edges[before])) {
+      new_end[before] = at;
+    } else {
+      lead_out[before] = at;
+    }
+    if (joins_by_intersection(edges[after])) {
+      new_start[after] = at;
+    } else {
+      lead_in[after] = at;
+    }
+  }
+  BRepBuilderAPI_MakeWire maker;
+  const auto add = [&](const TopoDS_Edge& edge, const TopoDS_Edge& source) {
+    maker.Add(edge);
+    if (!maker.IsDone()) {
+      throw std::runtime_error("the thin wall's outline does not close at a corner");
+    }
+    pieces.emplace_back(maker.Edge(), source);
+  };
+  // A straight edge between two points, none where they are one.
+  const auto add_straight = [&](const gp_Pnt& from, const gp_Pnt& to, const TopoDS_Edge& source) {
+    if (from.Distance(to) > Precision::Confusion()) {
+      add(BRepBuilderAPI_MakeEdge(from, to).Edge(), source);
+    }
+  };
+  for (std::size_t i = 0; i < count; ++i) {
+    if (corner[i]) {
+      continue;
+    }
+    const TopoDS_Edge& edge = edges[i];
+    if (lead_in[i]) {
+      add_straight(*lead_in[i], run_point(edge, false), edge);
+    }
+    if (new_start[i] || new_end[i]) {
+      add(moved_ends(edge, new_start[i], new_end[i]), edge);
+    } else {
+      add(edge, edge);
+    }
+    if (lead_out[i]) {
+      add_straight(run_point(edge, true), *lead_out[i], edge);
+    }
+  }
+  return maker.Wire();
+}
+
 // The outlines of the face's loops offset by `distance` (positive: away
 // from the material), by the index of the loop's wire in `loops`. A loop
 // that the offset closes up has none. `origin` maps each offset edge to the
-// loop edge it comes from.
+// loop edge it comes from. Loops with a corner next to a curve other than a
+// line or a circle are offset with round joins and get their corners
+// sharp again (`sharp_corners`, mitcad#2730).
 std::map<int, TopoDS_Wire> offset_loops(const TopoDS_Face& face, const std::vector<TopoDS_Wire>& loops,
                                         double distance, ShapeMap& offset_edges,
                                         std::vector<TopoDS_Shape>& origin) {
-  BRepOffsetAPI_MakeOffset offset(face, GeomAbs_Intersection);
+  bool round = false;
+  for (const TopoDS_Wire& loop : loops) {
+    round = round || free_curve_corner(edges_of(loop), true);
+  }
+  BRepOffsetAPI_MakeOffset offset(face, round ? GeomAbs_Arc : GeomAbs_Intersection);
   offset.Perform(distance);
   if (!offset.IsDone()) {
     throw std::runtime_error("the thin wall could not be offset from the profile; it may be too thick");
@@ -186,12 +513,30 @@ std::map<int, TopoDS_Wire> offset_loops(const TopoDS_Face& face, const std::vect
       }
     }
   }
+  const gp_Pln plane = BRepAdaptor_Surface(face, false).Plane();
   std::map<int, TopoDS_Wire> result;
   for (TopExp_Explorer w(offset.Shape(), TopAbs_WIRE); w.More(); w.Next()) {
-    for (TopExp_Explorer e(w.Current(), TopAbs_EDGE); e.More(); e.Next()) {
+    TopoDS_Wire outline = TopoDS::Wire(w.Current());
+    if (round) {
+      std::vector<std::pair<TopoDS_Edge, TopoDS_Edge>> pieces;
+      outline = sharp_corners(plane, outline, offset_edges, true, pieces);
+      // The edges the corners changed or added come from the curve of the
+      // offset edge they replace or continue.
+      for (const auto& [piece, source] : pieces) {
+        const int from = offset_edges.FindIndex(source);
+        if (from > 0 && offset_edges.FindIndex(piece) == 0) {
+          const TopoDS_Shape curve = origin[static_cast<std::size_t>(from - 1)];
+          const int loop = loop_of[static_cast<std::size_t>(from - 1)];
+          offset_edges.Add(piece);
+          origin.push_back(curve);
+          loop_of.push_back(loop);
+        }
+      }
+    }
+    for (TopExp_Explorer e(outline, TopAbs_EDGE); e.More(); e.Next()) {
       const int index = offset_edges.FindIndex(e.Current());
       if (index > 0) {
-        result.emplace(loop_of[static_cast<std::size_t>(index - 1)], TopoDS::Wire(w.Current()));
+        result.emplace(loop_of[static_cast<std::size_t>(index - 1)], outline);
         break;
       }
     }
@@ -560,9 +905,12 @@ std::pair<TopoDS_Wire, NamedEdges> offset_open(const gp_Pln& plane, const TopoDS
     throw std::invalid_argument("a thin wall curve has no direction");
   }
   const gp_Vec to_left = gp_Vec(plane.Axis().Direction()).Crossed(tangent).Normalized();
+  // A corner next to a curve other than a line or a circle: round joins,
+  // made sharp again (`sharp_corners`, mitcad#2730).
+  const bool round = free_curve_corner(edges_of(wire), false);
   for (const bool reversed : {!left, left}) {
     BRepOffsetAPI_MakeOffset offset;
-    offset.Init(base, GeomAbs_Intersection, true);
+    offset.Init(base, round ? GeomAbs_Arc : GeomAbs_Intersection, true);
     offset.AddWire(reversed ? TopoDS::Wire(wire.Reversed()) : wire);
     offset.Perform(distance);
     if (!offset.IsDone()) {
@@ -583,18 +931,38 @@ std::pair<TopoDS_Wire, NamedEdges> offset_open(const gp_Pln& plane, const TopoDS
     if ((side > 0.0) != left) {
       continue;
     }
+    // Each edge of the outline and the offset edge it comes from.
+    std::vector<std::pair<TopoDS_Edge, TopoDS_Edge>> pieces;
+    TopoDS_Wire outline = wires.front();
+    if (round) {
+      ShapeMap generated;
+      for (const auto& entry : names) {
+        for (const TopoDS_Shape& image : offset.Generated(entry.first)) {
+          if (image.ShapeType() == TopAbs_EDGE) {
+            generated.Add(image);
+          }
+        }
+      }
+      outline = sharp_corners(plane, outline, generated, false, pieces);
+    } else {
+      for (TopExp_Explorer e(outline, TopAbs_EDGE); e.More(); e.Next()) {
+        pieces.emplace_back(TopoDS::Edge(e.Current()), TopoDS::Edge(e.Current()));
+      }
+    }
     NamedEdges named;
-    ShapeMap edges;
-    TopExp::MapShapes(wires.front(), TopAbs_EDGE, edges);
     for (const auto& [edge, curve_name] : names) {
       for (const TopoDS_Shape& image : offset.Generated(edge)) {
-        const int index = edges.FindIndex(image);
-        if (image.ShapeType() == TopAbs_EDGE && index > 0) {
-          named.emplace_back(TopoDS::Edge(edges(index)), face_name(feature, role, curve_name));
+        if (image.ShapeType() != TopAbs_EDGE) {
+          continue;
+        }
+        for (const auto& [piece, source] : pieces) {
+          if (source.IsSame(image)) {
+            named.emplace_back(piece, face_name(feature, role, curve_name));
+          }
         }
       }
     }
-    return {wires.front(), named};
+    return {outline, named};
   }
   throw std::runtime_error("the thin wall could not be offset to the side asked for");
 }

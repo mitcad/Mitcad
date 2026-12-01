@@ -1091,6 +1091,27 @@ mod tests {
     }
 
     #[test]
+    fn lists_the_free_edges_of_an_open_shell() {
+        // mitcad#2731: a cube without its first face is an open shell whose
+        // four edges around the gap are each used by one face.
+        let data = cube_blob();
+        let file = AsmFile::parse(&data).unwrap();
+        let mut b = convert_file(&file, &Options::default()).remove(0).body;
+        assert!(b.free_edges().is_empty());
+        let gap: Vec<usize> = b.faces[0].loops.iter().flatten().map(|c| c.edge).collect();
+        b.lumps[0].shells[0].faces.retain(|&f| f != 0);
+        let free = b.free_edges();
+        assert_eq!(free.len(), 4, "{free:?}");
+        let mut edges: Vec<usize> = free.iter().map(|(e, _)| *e).collect();
+        edges.sort_unstable();
+        let mut want = gap;
+        want.sort_unstable();
+        assert_eq!(edges, want);
+        assert!(free.iter().all(|(_, f)| *f != 0));
+        assert_eq!(b.check(1e-3).free_edges, 4);
+    }
+
+    #[test]
     fn reports_broken_loops() {
         let data = cube_blob();
         let file = AsmFile::parse(&data).unwrap();

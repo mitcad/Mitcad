@@ -24,3 +24,5 @@ mitcad-import-ifc = { path = "../../import-ifc" }
 # The .solidcraft reader and its import.
 mitcad-solidcraft = { path = "../../solidcraft" }
 mitcad-import-solidcraft = { path = "../../import-solidcraft" }
+# The api's commands for the mock kernel, compiled there once (mitcad#2867).
+mitcad-model-tests-support = { path = "../support" }

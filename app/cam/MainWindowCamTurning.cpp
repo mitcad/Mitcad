@@ -16,6 +16,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -50,6 +51,8 @@
     // mitcad#2767).
     QT_TRANSLATE_NOOP("Choice", "From model"),
     QT_TRANSLATE_NOOP("Choice", "New profile"),
+    // Threading's Standard typed in (mitcad#2782).
+    QT_TRANSLATE_NOOP("Choice", "None"),
 };
 
 namespace mitcad {
@@ -305,10 +308,18 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
       *input = QStringLiteral("pitch");
     }
     kind.insert(QStringLiteral("pitch"), pitch);
-    kindValue("diameter", MainWindow::tr("Thread Diameter"));
-    kindValue("z_start", MainWindow::tr("Thread Start"));
-    kindValue("z_end", MainWindow::tr("Thread End"));
+    kindValue("diameter", MainWindow::tr("X1 Start Diameter"));
+    kindValue("diameter_end", MainWindow::tr("X2 End Diameter"));
+    kindValue("z_start", MainWindow::tr("Z Start"));
+    kindValue("z_end", MainWindow::tr("Z End"));
     kindValue("depth", MainWindow::tr("Thread Depth"));
+    // The standard thread it was filled from: its form sets the depth.
+    const QString standard = state.choice(QStringLiteral("thread_standard"));
+    const QString designation = state.choice(QStringLiteral("thread_size"));
+    if (!standard.isEmpty() && standard != QStringLiteral("none") && !designation.isEmpty()) {
+      kind.insert(QStringLiteral("thread"), QJsonObject{{QStringLiteral("standard"), standard},
+                                                        {QStringLiteral("designation"), designation}});
+    }
   }
   op.insert(QStringLiteral("kind"), kind);
   const QString tool = state.choice(QStringLiteral("tool"));
@@ -405,6 +416,244 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
   return op;
 }
 
+// Turn Threading from the thread table and the picked face (mitcad#2782,
+// GitHub mitcad/Mitcad#852): the model's thread table (`thread_sizes`) as
+// the Standard and Size choices. A size fills Pitch and X1 from
+// `cam_thread_standard` and keeps Z Start and Z End; a face picked fills Z
+// Start, Z End and X1 from `cam_turn_face` and keeps the size and the
+// pitch; every value stays editable and is sent as shown. X2 and the depth
+// left empty are worked out as the generation works them out (a taper pipe
+// thread's 1:16 from the X1 and the Z span in use, the form's depth), shown
+// in their placeholders.
+const QJsonObject& threadSizes(const CommandContext& context) {
+  static QJsonObject sizes;
+  if (sizes.isEmpty()) {
+    try {
+      sizes = context.queryObject({{QStringLiteral("query"), QStringLiteral("thread_sizes")}});
+    } catch (const std::exception&) {
+    }
+  }
+  return sizes;
+}
+
+Choices threadStandards(const QJsonObject& sizes) {
+  Choices choices{qMakePair(QStringLiteral("none"), QStringLiteral("None"))};
+  for (const QJsonValue& value : sizes.value(QStringLiteral("standards")).toArray()) {
+    const QJsonObject standard = value.toObject();
+    if (str(standard, "standard") == QStringLiteral("custom")) {
+      continue;
+    }
+    choices.append(qMakePair(str(standard, "standard"), str(standard, "title")));
+  }
+  return choices;
+}
+
+Choices threadDesignations(const QJsonObject& sizes, const QString& id) {
+  Choices choices;
+  for (const QJsonValue& value : sizes.value(QStringLiteral("standards")).toArray()) {
+    const QJsonObject standard = value.toObject();
+    if (str(standard, "standard") != id) {
+      continue;
+    }
+    for (const QJsonValue& size : standard.value(QStringLiteral("sizes")).toArray()) {
+      for (const QJsonValue& designation : size.toObject().value(QStringLiteral("designations")).toArray()) {
+        choices.append(qMakePair(designation.toString(), designation.toString()));
+      }
+    }
+  }
+  return choices;
+}
+
+// The chosen threading tool's shape (its angle, a partial-profile insert's
+// tip radius); empty when the turret has no such tool.
+QJsonObject threadToolShape(const CommandState& state) {
+  const QString number = state.choice(QStringLiteral("tool"));
+  for (const QJsonValue& value : toolsOf(camData(state), state.choice(QStringLiteral("setup")).toInt())) {
+    const QJsonObject tool = value.toObject();
+    if (QString::number(tool.value(QStringLiteral("number")).toInt()) == number) {
+      return tool.value(QStringLiteral("shape")).toObject();
+    }
+  }
+  return {};
+}
+
+// A length in a field, in millimetres, when the field has one.
+std::optional<double> typedLength(const CommandState& state, const QString& id) {
+  const double mm = state.value(id);
+  if (state.text(id).trimmed().isEmpty() || !std::isfinite(mm)) {
+    return std::nullopt;
+  }
+  return mm;
+}
+
+bool threadInside(const CommandState& state) { return state.choice(QStringLiteral("side")) == QStringLiteral("inside"); }
+
+// The chosen standard thread's numbers (`cam_thread_standard`): X1 and the
+// pitch as the table has them, its taper, its depth at the pitch in the
+// panel for the tool chosen; empty when none is chosen or it is refused.
+QJsonObject standardThread(const CommandState& state, const CommandContext& context) {
+  const QString standard = state.choice(QStringLiteral("thread_standard"));
+  const QString designation = state.choice(QStringLiteral("thread_size"));
+  if (standard.isEmpty() || standard == QStringLiteral("none") || designation.isEmpty()) {
+    return {};
+  }
+  QJsonObject asked{{QStringLiteral("query"), QStringLiteral("cam_thread_standard")},
+                    {QStringLiteral("standard"), standard},
+                    {QStringLiteral("designation"), designation},
+                    {QStringLiteral("inside"), threadInside(state)}};
+  if (const std::optional<double> pitch = typedLength(state, QStringLiteral("pitch")); pitch && *pitch > 0.0) {
+    asked.insert(QStringLiteral("pitch"), *pitch);
+  }
+  const QJsonObject shape = threadToolShape(state);
+  if (str(shape, "kind") == QStringLiteral("threading")) {
+    asked.insert(QStringLiteral("tool_angle"), shape.value(QStringLiteral("angle")).toDouble(60.0));
+    if (const QJsonValue tip = shape.value(QStringLiteral("tip_radius")); tip.isDouble()) {
+      asked.insert(QStringLiteral("tip_radius"), tip.toDouble());
+    }
+  }
+  try {
+    return context.queryObject(asked);
+  } catch (const std::exception& e) {
+    qInfo().noquote() << QStringLiteral("CAM thread not in the library: %1").arg(QString::fromUtf8(e.what()));
+    return {};
+  }
+}
+
+// X2 left empty, as the generation works it out: a taper pipe thread's
+// 1:16 from the X1 in the panel over its Z span (narrowing into a bore),
+// else X1.
+QString autoEndDiameter(const CommandState& state, const CommandContext& context) {
+  const QJsonObject thread = standardThread(state, context);
+  const double taper = thread.value(QStringLiteral("taper")).toDouble(0.0);
+  if (taper <= 0.0) {
+    return MainWindow::tr("As X1");
+  }
+  const std::optional<double> x1 = typedLength(state, QStringLiteral("diameter"));
+  const std::optional<double> a = typedLength(state, QStringLiteral("z_start"));
+  const std::optional<double> b = typedLength(state, QStringLiteral("z_end"));
+  if (!x1 || !a || !b) {
+    return MainWindow::tr("1:16 from X1");
+  }
+  const double change = std::abs(*a - *b) * taper;
+  return cmd::lengthText(threadInside(state) ? *x1 - change : *x1 + change, context);
+}
+
+// The depth left empty, as the generation works it out.
+QString autoThreadDepth(const CommandState& state, const CommandContext& context) {
+  const QJsonObject thread = standardThread(state, context);
+  if (thread.isEmpty()) {
+    return MainWindow::tr("From the pitch");
+  }
+  if (!thread.contains(QStringLiteral("depth"))) {
+    return MainWindow::tr("Not known for this insert");
+  }
+  return cmd::lengthText(thread.value(QStringLiteral("depth")).toDouble(), context);
+}
+
+// A length set in a field by the panel: its text, expression and value
+// together, as if typed (the panel sends the expression); the value is
+// the text's, to the four decimals it shows, so that what the panel works
+// out from it is what the model works out from what is sent.
+void setLength(CommandState& state, const QString& id, double mm, const CommandContext& context) {
+  const QString text = cmd::lengthText(mm, context);
+  const double unit = context.unitMillimetres();
+  state.setText(id, text);
+  state.setExpression(id, text);
+  state.setValue(id, std::round(mm / unit * 1e4) / 1e4 * unit);
+}
+
+void clearValue(CommandState& state, const QString& id) {
+  state.setText(id, QString());
+  state.setExpression(id, QString());
+  state.setValue(id, std::numeric_limits<double>::quiet_NaN());
+}
+
+// The Z the panel itself filled in from a taper pipe thread's standard
+// length (`thread_filled`): a field still showing it counts as the
+// panel's, worked out again for the next size; any other value counts as
+// typed and is kept.
+const QString kThreadFilled = QStringLiteral("thread_filled");
+
+void logThreadValues(const CommandState& state, const QString& from) {
+  const auto shown = [&state](const char* id) {
+    const QString text = state.text(QString::fromLatin1(id)).trimmed();
+    return text.isEmpty() ? QStringLiteral("auto") : text;
+  };
+  qInfo().noquote() << QStringLiteral("CAM thread from the %1: Z %2 to %3, X1 %4, X2 %5, pitch %6")
+                           .arg(from, shown("z_start"), shown("z_end"), shown("diameter"), shown("diameter_end"),
+                                shown("pitch"));
+}
+
+// A standard size chosen: Pitch and X1 from the table, Z Start and Z End
+// kept (a face's or typed); with Z End empty a taper pipe thread's
+// standard length from Z Start (0 when empty too). An X2 typed stays.
+void fillStandardThread(CommandState& state, const CommandContext& context) {
+  QJsonObject filled = state.object(kThreadFilled);
+  const auto ours = [&](const char* id) {
+    const QString text = state.text(QString::fromLatin1(id)).trimmed();
+    return filled.contains(QLatin1String(id)) && text == filled.value(QLatin1String(id)).toString();
+  };
+  if (ours("z_end")) {
+    // The last size's standard length: worked out again for this size.
+    clearValue(state, QStringLiteral("z_end"));
+    if (ours("z_start")) {
+      clearValue(state, QStringLiteral("z_start"));
+    }
+  }
+  filled = {};
+  const QJsonObject thread = standardThread(state, context);
+  if (thread.isEmpty()) {
+    state.setObject(kThreadFilled, filled);
+    return;
+  }
+  setLength(state, QStringLiteral("pitch"), thread.value(QStringLiteral("pitch")).toDouble(), context);
+  setLength(state, QStringLiteral("diameter"), thread.value(QStringLiteral("diameter")).toDouble(), context);
+  const QJsonValue length = thread.value(QStringLiteral("length"));
+  if (length.isDouble() && state.text(QStringLiteral("z_end")).trimmed().isEmpty()) {
+    const std::optional<double> typed = typedLength(state, QStringLiteral("z_start"));
+    if (!typed) {
+      setLength(state, QStringLiteral("z_start"), 0.0, context);
+      filled.insert(QStringLiteral("z_start"), state.text(QStringLiteral("z_start")));
+    }
+    setLength(state, QStringLiteral("z_end"), typed.value_or(0.0) - length.toDouble(), context);
+    filled.insert(QStringLiteral("z_end"), state.text(QStringLiteral("z_end")));
+  }
+  state.setObject(kThreadFilled, filled);
+  logThreadValues(state, QStringLiteral("library ") + str(thread, "designation"));
+}
+
+// The face picked: Z Start, Z End and X1 from it (`cam_turn_face`, measured
+// as the generation measures it), each still to change; the size and the
+// pitch kept. Its values count as typed: a size chosen after keeps the Z.
+void fillThreadFromFace(CommandState& state, const CommandContext& context) {
+  const Selection items = state.items(QStringLiteral("face"));
+  if (items.isEmpty()) {
+    return;
+  }
+  const SelectionItem& item = items.first();
+  QJsonObject input{{QStringLiteral("kind"), QStringLiteral("face")},
+                    {QStringLiteral("body"), item.owner},
+                    {QStringLiteral("face"), item.name}};
+  if (!item.occurrence.isEmpty()) {
+    input.insert(QStringLiteral("occurrence"), item.occurrence);
+  }
+  QJsonObject face;
+  try {
+    face = context.queryObject({{QStringLiteral("query"), QStringLiteral("cam_turn_face")},
+                                {QStringLiteral("setup"), state.choice(QStringLiteral("setup")).toInt()},
+                                {QStringLiteral("input"), input},
+                                {QStringLiteral("inside"), threadInside(state)},
+                                {QStringLiteral("sub_spindle"), handsOver(state) && state.checked(QStringLiteral("sub_spindle"))}});
+  } catch (const std::exception& e) {
+    qInfo().noquote() << QStringLiteral("CAM thread face not read: %1").arg(QString::fromUtf8(e.what()));
+    return;
+  }
+  setLength(state, QStringLiteral("z_start"), face.value(QStringLiteral("z_start")).toDouble(), context);
+  setLength(state, QStringLiteral("z_end"), face.value(QStringLiteral("z_end")).toDouble(), context);
+  setLength(state, QStringLiteral("diameter"), face.value(QStringLiteral("diameter")).toDouble(), context);
+  state.setObject(kThreadFilled, {});
+  logThreadValues(state, QStringLiteral("face"));
+}
 } // namespace
 
 void MainWindow::registerCamTurningCommands() {
@@ -860,12 +1109,23 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                       defaultLatheTool(camData(state), setup, type, state.choice(QStringLiteral("side"))));
     }
   };
-  const auto sideChanged = [type](CommandState& state, const CommandContext&) {
+  const auto sideChanged = [type](CommandState& state, const CommandContext& context) {
     const int setup = state.choice(QStringLiteral("setup")).toInt();
     state.setChoice(QStringLiteral("tool"),
                     defaultLatheTool(camData(state), setup, type, state.choice(QStringLiteral("side"))));
+    // A thread's X1 is measured or looked up again for the other side
+    // (mitcad#2782): from the face picked, else from the size chosen.
+    if (type == QStringLiteral("turn_thread")) {
+      if (!state.items(QStringLiteral("face")).isEmpty()) {
+        fillThreadFromFace(state, context);
+      } else {
+        fillStandardThread(state, context);
+      }
+    }
   };
-  const auto fromDefaults = [](const CommandState&, const CommandContext&) { return MainWindow::tr("Auto"); };
+  // Empty: the placeholder stays "Auto" (Threading's placeholders follow
+  // its inputs, mitcad#2782, and would read "Auto (Auto)").
+  const auto fromDefaults = [](const CommandState&, const CommandContext&) { return QString(); };
   const auto constant = [](const CommandState& state) { return state.checked(QStringLiteral("constant_rpm")); };
   def.inputs = {
       choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString())
@@ -923,9 +1183,16 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
   if (picksFace(type)) {
     def.inputs.append(selectionInput(QStringLiteral("face"), tr("Face"), SelectKind::Face, 0, 1)
                           .withAccepts([](const SelectionItem& item) { return item.geometry == QStringLiteral("cylinder"); })
+                          // A thread's face fills its Z Start, Z End and X1
+                          // (mitcad#2782).
+                          .withOnChange([type](CommandState& state, const CommandContext& context) {
+                            if (type == QStringLiteral("turn_thread")) {
+                              fillThreadFromFace(state, context);
+                            }
+                          })
                           .withTooltip(type == QStringLiteral("turn_groove")
                                            ? tr("The groove's bottom face; or give its Z from and to")
-                                           : tr("The threaded face; or give the thread's diameter, start and end")));
+                                           : tr("The threaded face: it fills Z Start, Z End and X1")));
   }
   def.inputs.append(choiceInput(QStringLiteral("tool"), tr("Tool"), {}, QString())
                         .withChoices([](const CommandState& state) {
@@ -973,21 +1240,51 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("The part's back"); })
                           .withTooltip(tr("Where the part is cut off, in the work's Z")));
   } else if (type == QStringLiteral("turn_thread")) {
-    def.inputs.append(valueInput(QStringLiteral("pitch"), tr("Pitch"), ValueKind::Length, QStringLiteral("1.5 mm"))
+    // The thread (mitcad#2782): a standard and a size fill Pitch and X1,
+    // the face picked fills the Z and X1, each still to change; or every
+    // value typed. X2 and the depth left empty are worked out.
+    def.inputs.append(choiceInput(QStringLiteral("thread_standard"), tr("Standard"), {}, QStringLiteral("none"))
                           .withHeading(tr("Thread"))
-                          .withTooltip(tr("The thread's lead per turn")));
-    def.inputs.append(valueInput(QStringLiteral("diameter"), tr("Thread Diameter"), ValueKind::Length, QString())
-                          .withAuto(fromDefaults)
-                          .withTooltip(tr("The major diameter outside, the minor in a bore; empty: from the face")));
-    def.inputs.append(valueInput(QStringLiteral("z_start"), tr("Thread Start"), ValueKind::Length, QString())
+                          .withChoices([](const CommandState& state) {
+                            return threadStandards(state.object(QStringLiteral("threads")));
+                          })
+                          .withOnChange([](CommandState& state, const CommandContext& context) {
+                            const Choices sizes = threadDesignations(state.object(QStringLiteral("threads")),
+                                                                     state.choice(QStringLiteral("thread_standard")));
+                            state.setChoice(QStringLiteral("thread_size"), sizes.isEmpty() ? QString() : sizes.first().first);
+                            fillStandardThread(state, context);
+                          })
+                          .withTooltip(tr("A standard thread from the thread table fills Pitch and X1")));
+    def.inputs.append(choiceInput(QStringLiteral("thread_size"), tr("Size"), {}, QString())
+                          .withChoices([](const CommandState& state) {
+                            return threadDesignations(state.object(QStringLiteral("threads")),
+                                                      state.choice(QStringLiteral("thread_standard")));
+                          })
+                          .withOnChange([](CommandState& state, const CommandContext& context) {
+                            fillStandardThread(state, context);
+                          })
+                          .withVisible([](const CommandState& state) {
+                            return state.choice(QStringLiteral("thread_standard")) != QStringLiteral("none");
+                          })
+                          .withTooltip(tr("The thread's size: it fills Pitch and X1 and keeps the Z")));
+    def.inputs.append(valueInput(QStringLiteral("z_start"), tr("Z Start"), ValueKind::Length, QString())
                           .withAuto(fromDefaults)
                           .withTooltip(tr("Where the thread starts, towards the face; empty: from the face")));
-    def.inputs.append(valueInput(QStringLiteral("z_end"), tr("Thread End"), ValueKind::Length, QString())
+    def.inputs.append(valueInput(QStringLiteral("z_end"), tr("Z End"), ValueKind::Length, QString())
                           .withAuto(fromDefaults)
                           .withTooltip(tr("Where the thread ends, towards the chuck; empty: from the face")));
-    def.inputs.append(valueInput(QStringLiteral("depth"), tr("Thread Depth"), ValueKind::Length, QString())
+    def.inputs.append(valueInput(QStringLiteral("diameter"), tr("X1 Start Diameter"), ValueKind::Length, QString())
                           .withAuto(fromDefaults)
-                          .withTooltip(tr("How deep the thread is cut on its radius; empty: from the pitch")));
+                          .withTooltip(tr("The crest at Z Start: the major diameter, or the bore; empty: from the face")));
+    def.inputs.append(valueInput(QStringLiteral("diameter_end"), tr("X2 End Diameter"), ValueKind::Length, QString())
+                          .withAuto(autoEndDiameter)
+                          .withTooltip(tr("The crest at Z End; empty: a taper pipe thread's 1:16 from X1, else X1")));
+    def.inputs.append(valueInput(QStringLiteral("pitch"), tr("Pitch"), ValueKind::Length, QStringLiteral("1.5 mm"))
+                          .withTooltip(tr("The thread's lead per turn")));
+    def.inputs.append(valueInput(QStringLiteral("depth"), tr("Thread Depth"), ValueKind::Length, QString())
+                          .withAuto(autoThreadDepth)
+                          .withTooltip(tr("How deep the thread is cut on its radius; empty: from its standard or "
+                                          "the pitch")));
   }
   def.inputs.append(valueInput(QStringLiteral("surface_speed"), tr("Surface Speed (m/min)"), ValueKind::Unitless, QString())
                         .withHeading(tr("Feeds and Speeds"))
@@ -1069,8 +1366,11 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                                 {{QStringLiteral("off"), QStringLiteral("Off")}, {QStringLiteral("flood"), QStringLiteral("Flood")}},
                                 QStringLiteral("off")));
 
-  def.init = [this, type](CommandState& state, const CommandContext&) {
+  def.init = [this, type](CommandState& state, const CommandContext& context) {
     state.setObject(QStringLiteral("cam"), camPanelData());
+    if (type == QStringLiteral("turn_thread")) {
+      state.setObject(QStringLiteral("threads"), threadSizes(context));
+    }
     const int setup = latheSetup(camData(state), camDefaultSetup());
     state.setChoice(QStringLiteral("setup"), setup > 0 ? QString::number(setup) : QString());
     state.setChoice(QStringLiteral("tool"), defaultLatheTool(camData(state), setup, type, QStringLiteral("outside")));
@@ -1084,6 +1384,7 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
   def.load = [this](const QJsonObject& op, CommandState& state, const CommandContext& context) {
     state.setObject(QStringLiteral("edited"), op);
     state.setObject(QStringLiteral("cam"), camPanelData());
+    state.setObject(QStringLiteral("threads"), threadSizes(context));
     state.setChoice(QStringLiteral("setup"), QString::number(op.value(QStringLiteral("setup_id")).toInt()));
     state.setText(QStringLiteral("name"), str(op, "name"));
     const QJsonObject kind = op.value(QStringLiteral("kind")).toObject();
@@ -1092,7 +1393,11 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     }
     state.setChoice(QStringLiteral("plunge"),
                     kind.contains(QStringLiteral("plunge")) ? str(kind, "plunge") : QStringLiteral("none"));
-    for (const char* key : {"z_from", "z_to", "z", "pitch", "diameter", "z_start", "z_end", "depth"}) {
+    if (const QJsonObject thread = kind.value(QStringLiteral("thread")).toObject(); !thread.isEmpty()) {
+      state.setChoice(QStringLiteral("thread_standard"), str(thread, "standard"));
+      state.setChoice(QStringLiteral("thread_size"), str(thread, "designation"));
+    }
+    for (const char* key : {"z_from", "z_to", "z", "pitch", "diameter", "diameter_end", "z_start", "z_end", "depth"}) {
       loadTurningValue(state, QString::fromLatin1(key), kind.value(QLatin1String(key)), ValueKind::Length, context);
     }
     Selection faces;
@@ -1158,6 +1463,9 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     }
     return done;
   };
+  // X2 and the depth left empty show what the model will take (mitcad#2782);
+  // their functions read the thread table and the panel's own values only.
+  def.autoTextsFollowInputs = type == QStringLiteral("turn_thread");
   def.ended = [this](bool committed) {
     m_camEditedOperation = 0;
     drawCamScene();

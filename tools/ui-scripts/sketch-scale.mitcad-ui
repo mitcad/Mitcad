@@ -7,6 +7,9 @@
 #      circle's center picked with the sketch's snaps: the radius 7.5 mm,
 #      the line 15 mm from (12.5, 15) to (27.5, 15), both dimensions
 #      15 mm. OK is one undo step; undone.
+#   1a, 1b. The line alone scaled by 0.75 and turned by the Angle
+#      (mitcad#2811): 30 degrees about its start, then a quarter turn
+#      about the sketch origin; each one undo step, undone.
 #   2. Again with Keep Values and Create Copy: the circle and the line
 #      with their dimensions as they were (also the undo's check), the
 #      copies scaled, the circle's radius 7.5 mm and the line 15 mm long.
@@ -47,6 +50,69 @@ wait-log '^Preview Sketch Scale sizes: c3 radius 7\.500, c5 length 15\.000, k[0-
 expect-log '^Preview Sketch Scale positions: p4 \(-10\.000, 0\.000\), p6 \(12\.500, 15\.000\), p7 \(27\.500, 15\.000\)$'
 expect-no-log '^Preview Sketch Scale: failed'
 screenshot '${MITCAD_TEST_WORK}/sketch-scale.png'
+mark
+key Return
+wait-log '^Added Sketch Scale'
+wait-idle
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 1a. Scaled and turned (mitcad#2811): the line alone by 0.75 and 30
+# degrees about its start p6, in one preview and one undo step; p7 goes
+# to (5 + 7.5 cos 30, 10 + 7.5 sin 30).
+mark
+sketch-click 7 10
+expect-selection 1 0
+mark
+command sketch.scale
+wait-log '^Command Sketch Scale started'
+wait-log '^Preview Sketch Scale: ok'
+mark
+click-logged '^Panel Sketch Scale input center at '
+wait-idle
+mark
+sketch-click 5 10
+wait-log '^Sketch point picked for the command: p6 at \(5\.000, 10\.000\)'
+wait-log '^Sketch Scale Base Point: '
+mark
+type-in '^Panel Sketch Scale input factor at ' '0.75'
+wait-log '^Preview Sketch Scale sizes: c5 length 7\.500, k[0-9]+ 7\.500$'
+mark
+type-in '^Panel Sketch Scale input angle at ' '30 deg'
+wait-log '^Preview Sketch Scale positions: p6 \(5\.000, 10\.000\), p7 \(11\.495, 13\.750\)$'
+expect-log '^Preview Sketch Scale sizes: c5 length 7\.500, k[0-9]+ 7\.500$'
+expect-no-log '^Preview Sketch Scale: failed'
+screenshot '${MITCAD_TEST_WORK}/sketch-scale-turned.png'
+mark
+key Return
+wait-log '^Added Sketch Scale'
+wait-idle
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+
+# 1b. A quarter turn about the sketch origin (no Base Point picked): the
+# line by 0.75 and 90 degrees, p6 (5, 10) to (-7.5, 3.75), p7 (15, 10) to
+# (-7.5, 11.25); undone.
+mark
+sketch-click 7 10
+expect-selection 1 0
+mark
+command sketch.scale
+wait-log '^Command Sketch Scale started'
+wait-log '^Preview Sketch Scale: ok'
+mark
+type-in '^Panel Sketch Scale input factor at ' '0.75'
+wait-log '^Preview Sketch Scale sizes: c5 length 7\.500, k[0-9]+ 7\.500$'
+mark
+type-in '^Panel Sketch Scale input angle at ' '90 deg'
+wait-log '^Preview Sketch Scale positions: p6 \(-7\.500, 3\.750\), p7 \(-7\.500, 11\.250\)$'
+expect-no-log '^Preview Sketch Scale: failed'
 mark
 key Return
 wait-log '^Added Sketch Scale'

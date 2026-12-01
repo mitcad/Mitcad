@@ -8,7 +8,8 @@
 //!   placement's x axis and rises along its z axis, counter-clockwise
 //!   about it (Right-handed) or clockwise (Left-handed). A conical one
 //!   (Angle) has no fixed helix path: its stored edges (the B-splines
-//!   FreeCAD builds of it) are a path of fixed curves.
+//!   FreeCAD builds of it) are a path of fixed curves. Both also as model
+//!   curves, which a Part extrusion extrudes (mitcad#2856).
 //! - [`fixed_curves`]: curves in model space (an object's stored edges in
 //!   no plane) as a `fixed_curves` path.
 
@@ -28,8 +29,10 @@ pub(super) struct PartHelix {
     /// The whole path: `{"helix": {...}}`, or `{"fixed_curves": [...]}`
     /// for a conical helix.
     pub path: Value,
-    /// Where the helix starts (Radius along its placement's x axis).
-    pub start: [f64; 3],
+    /// The helix as model curves (mitcad#2856, what a Part extrusion
+    /// extrudes): a cylindrical one's exact helix from its sizes, a
+    /// conical one's stored curves.
+    pub curves: Vec<Curve3>,
     /// What the report says of it (the import is partial: FreeCAD's sizes
     /// are not carried over).
     pub note: String,
@@ -53,7 +56,6 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let frame = super::sketches::frame_of(&target.place.transform, &super::placement_of(h));
         let axis = unit(frame.normal()).ok_or("the helix has no axis")?;
         let x = unit(frame.x_axis).ok_or("the helix has no axes")?;
-        let start: [f64; 3] = std::array::from_fn(|i| frame.origin[i] + radius * x[i]);
         // A conical helix: its stored curves (mitcad#548).
         if h.f64("Angle").is_some_and(|a| a != 0.0) {
             let shape = self
@@ -75,7 +77,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             return Ok(PartHelix {
                 path: fixed_curves(&curves)?,
-                start,
+                curves,
                 note: format!(
                     "{}'s conical helix is its stored curves as a fixed path (FreeCAD's sizes \
                      are not carried over)",
@@ -87,38 +89,29 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .enum_text(h, "LocalCoord")
             .is_some_and(|t| t.starts_with("Left"));
         let turn = std::f64::consts::TAU * height / pitch;
+        // As a model curve (counter-clockwise about its axis, rising a
+        // pitch per turn along it): a left-handed one about the reversed
+        // axis, rising against it.
+        let helix = Curve3::Helix {
+            center: frame.origin,
+            axis: if left { axis.map(|v| -v) } else { axis },
+            x_axis: x,
+            radius,
+            pitch: if left { -pitch } else { pitch },
+            start: 0.0,
+            end: turn,
+        };
         let (pitch, end) = if left { (-pitch, -turn) } else { (pitch, turn) };
         Ok(PartHelix {
             path: json!({"helix": {"center": frame.origin, "axis": axis, "x_axis": x,
                 "radius": radius, "pitch": pitch, "start_angle": 0.0, "end_angle": end}}),
-            start,
+            curves: vec![helix],
             note: format!(
                 "{}'s helix is a fixed helix path (FreeCAD's sizes are not carried over)",
                 h.name
             ),
         })
     }
-}
-
-/// Where a clamped spline starts (mitcad#548): its first pole, when its
-/// first `degree + 1` knots are the same; None for other curves and for a
-/// spline that is not clamped there (its start is not a pole).
-pub(super) fn spline_start(curve: &Curve3) -> Option<[f64; 3]> {
-    let Curve3::BSpline {
-        degree,
-        poles,
-        knots,
-        ..
-    } = curve
-    else {
-        return None;
-    };
-    let d = *degree as usize;
-    let first = *poles.first()?;
-    let clamped = knots.len() == poles.len() + d + 1
-        && d < knots.len()
-        && knots[..=d].iter().all(|k| *k == knots[0]);
-    clamped.then_some(first)
 }
 
 /// Curves in model space as a path of fixed curves (`{"fixed_curves":

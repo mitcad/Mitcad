@@ -173,7 +173,7 @@ impl Context<'_> {
     }
 
     /// Body references for the bodies of a list.
-    fn body_references(&self, record: Option<usize>, t: &[u8; 16]) -> Vec<Value> {
+    pub(crate) fn body_references(&self, record: Option<usize>, t: &[u8; 16]) -> Vec<Value> {
         self.bodies_in(record, t)
             .into_iter()
             .map(|b| self.bodies.reference(b, None))
@@ -465,7 +465,13 @@ pub fn split(
 /// files)*. Its label shows the profile's sketch and the path's: the
 /// profile's is the one whose plane holds the selected profile. The path
 /// is given as points along it (model coordinates, cm) with the label's
-/// sketches (`_ipt_path`): [`path_curves`] names the curves on it.
+/// sketches and the wire's edges (`_ipt_path`): [`path_curves`] names the
+/// curves on it, or the edges where no sketch curve lies on it (a path of
+/// a body's edges, mitcad#2826). Slots 4 (an extent `297d6392…`), 7 (a
+/// list of one record) and 8–10 (u32 values of three types) are not
+/// decoded: one sweep of the test files has them all, a path-following
+/// one along its whole path, which does not tell which is the profile's
+/// orientation, so the import tries both orientations.
 pub fn sweep(
     cx: &Context,
     record: usize,
@@ -519,9 +525,25 @@ pub fn sweep(
         .map(|p| p.map(|v| v / 10.0))
         .collect();
     let all: Vec<i64> = sketches.iter().map(|s| s.1).collect();
-    d["_ipt_path"] = json!({"sketches": all, "points": points});
+    // The wire's edges too: a path of a body's edges lies in no sketch.
+    let edges: Vec<Value> = slot(1)
+        .and_then(|p| cx.profiles.borrow_mut().edges(cx.dc, p))
+        .unwrap_or_default()
+        .iter()
+        .map(path_edge_reference)
+        .collect();
+    d["_ipt_path"] = json!({"sketches": all, "points": points, "edges": edges});
     t.detail = d;
     Ok(t)
+}
+
+/// An edge of a path's wire ([`crate::profile::WireEdge`], mm) as the dump's
+/// edge reference (a fingerprint in cm: its ends, middle and length), by
+/// which the import finds the body's edge in its own replay.
+fn path_edge_reference(e: &crate::profile::WireEdge) -> Value {
+    let cm = |p: [f64; 3]| p.map(|v| v / 10.0);
+    json!({"kind": "edge", "objectType": "BRepEdge", "start_point": cm(e.start),
+           "end_point": cm(e.end), "mid_point": cm(e.mid), "length": e.length / 10.0})
 }
 
 /// The list of a loft's sections (`509e2f31…`: the prefix and a list).
@@ -531,12 +553,14 @@ pub const LOFT_SECTIONS: [u8; 16] = type_id("509e2f31d1110344000881ba32a3dc09");
 /// `e850314b…`, `profile::LOFT_SECTION`, whose wire bodies are their
 /// boundaries), 1 the operation *(seen: every loft of the test files)*.
 /// Each section is the profile of the first of `sketches` whose plane
-/// holds its boundary, measured there; rails and conditions are not
-/// decoded.
+/// holds its boundary, measured there, else the planar face of the bodies
+/// before the loft that its boundary runs round (mitcad#2790,
+/// [`section_face`]); rails and conditions are not decoded.
 pub fn loft(
     cx: &Context,
     record: usize,
     sketches: &[(usize, i64, String)],
+    names: &crate::naming::Resolver,
 ) -> Result<Translated, String> {
     let slots = cx.slots(record)?;
     let slot = |i: usize| slots.get(i).copied().flatten();
@@ -572,10 +596,12 @@ pub fn loft(
                 })
             })
         };
-        let (sketch, index, name) = sketches
-            .iter()
-            .find(|(s, _, _)| on_plane(*s))
-            .ok_or_else(|| at("its boundary lies in none of its sketches"))?;
+        let Some((sketch, index, name)) = sketches.iter().find(|(s, _, _)| on_plane(*s)) else {
+            // A face of the bodies (mitcad#2790).
+            let face = section_face(names, record, &loops).map_err(|e| at(&e))?;
+            out.push(json!({"index": k, "entity": face}));
+            continue;
+        };
         let m = crate::sketch::sketch_matrix(cx.dc, *sketch)?;
         let measured = cx
             .profiles
@@ -596,6 +622,103 @@ pub fn loft(
     participants(cx, &slots, operation, &mut d);
     t.detail = d;
     Ok(t)
+}
+
+/// The planar face of the bodies in the history state before `record`
+/// that a loft section's boundary (`loops`: points along them, mm, model
+/// coordinates) runs round, as the dump's face reference (mitcad#2790): the
+/// face lies in the boundary's plane and every end of its edges lies on the
+/// boundary, within the import's geometric tolerance, 0.01 mm (mitcad#224)
+/// *(seen: a loft's section on the planar end face of a cylinder, its
+/// boundary that face's circle)*.
+pub fn section_face(
+    names: &crate::naming::Resolver,
+    record: usize,
+    loops: &[Vec<[f64; 3]>],
+) -> Result<Value, String> {
+    const TOLERANCE: f64 = 0.001;
+    let points: Vec<[f64; 3]> = loops
+        .iter()
+        .flatten()
+        .map(|p| p.map(|v| v / 10.0))
+        .collect();
+    if points.len() < 3 {
+        return Err("its boundary lies in none of its sketches".to_owned());
+    }
+    let before = names.before(record).ok_or(
+        "its boundary lies in none of its sketches, and the bodies before it are not in the file",
+    )?;
+    let brep = names.brep().ok_or("the part's bodies were not read")?;
+    let state = brep
+        .state(before)
+        .ok_or("the history state before it was not read")?;
+    let named = brep
+        .named_state(before)
+        .ok_or("the history state before it was not read")?;
+    let on_boundary = |p: [f64; 3]| {
+        loops.iter().any(|l| {
+            let pts: Vec<[f64; 3]> = l.iter().map(|q| q.map(|v| v / 10.0)).collect();
+            (0..pts.len()).any(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+                segment_distance(p, a, b) <= TOLERANCE
+            })
+        })
+    };
+    let mut found: Vec<Value> = Vec::new();
+    for face in &state.faces {
+        let ends_on = !face.edges.is_empty()
+            && face.edges.iter().all(|e| {
+                state
+                    .edges
+                    .get(e)
+                    .is_some_and(|edge| edge.ends.iter().all(|&p| on_boundary(p)))
+            });
+        if !ends_on {
+            continue;
+        }
+        let Some(i) = named.faces.iter().position(|f| f.entity == face.entity) else {
+            continue;
+        };
+        let fp = crate::appearance::face_fingerprint(&named, i)?;
+        let planar = fp
+            .geometry
+            .as_ref()
+            .is_some_and(|g| g.geometry_type.as_deref() == Some("Plane"));
+        let Some((point, normal)) = fp.point_on_face.zip(fp.normal_at_point) else {
+            continue;
+        };
+        let in_plane = points.iter().all(|&p| {
+            let d = [0, 1, 2].map(|k| p[k] - point[k]);
+            mitcad_vec3::dot(d, normal).abs() <= TOLERANCE
+        });
+        if planar && in_plane {
+            found.push(
+                serde_json::to_value(mitcad_dump::Reference::Face(Box::new(fp)))
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+    }
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        0 => Err(
+            "its boundary lies in none of its sketches and runs round no planar face of the \
+                  bodies"
+                .to_owned(),
+        ),
+        _ => Err("its boundary runs round more than one face of the bodies".to_owned()),
+    }
+}
+
+/// The distance from `p` to the segment from `a` to `b`.
+fn segment_distance(p: [f64; 3], a: [f64; 3], b: [f64; 3]) -> f64 {
+    let ab = [0, 1, 2].map(|i| b[i] - a[i]);
+    let l2 = mitcad_vec3::dot(ab, ab);
+    let t = if l2 > 0.0 {
+        (mitcad_vec3::dot([0, 1, 2].map(|i| p[i] - a[i]), ab) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    mitcad_vec3::distance(p, [0, 1, 2].map(|i| a[i] + t * ab[i]))
 }
 
 /// The curves of a sweep's sketches that lie on its path (`_ipt_path`,
@@ -629,6 +752,12 @@ pub fn path_curves(items: &mut [Value]) {
             }
         }
         let Some((sketch, on)) = best else {
+            // No sketch curve lies on it: the path is a body's edges, given
+            // as the wire's edges (their ends, middles and lengths).
+            if let Some(edges) = path["edges"].as_array().filter(|e| !e.is_empty()) {
+                items[k]["detail"]["path"] =
+                    Value::Array(edges.iter().map(|e| json!({"entity": e.clone()})).collect());
+            }
             continue;
         };
         items[k]["detail"]["path"] = Value::Array(
@@ -645,7 +774,7 @@ pub fn path_curves(items: &mut [Value]) {
 /// The lines, arcs and circles of a sketch's detail that lie on a polyline (model
 /// coordinates, cm), with where along it each lies (its middle's segment),
 /// in that order.
-fn curves_on_path(detail: &Value, points: &[[f64; 3]]) -> Vec<(usize, String)> {
+pub(crate) fn curves_on_path(detail: &Value, points: &[[f64; 3]]) -> Vec<(usize, String)> {
     let vec3 = |v: &Value| -> Option<[f64; 3]> { serde_json::from_value(v.clone()).ok() };
     let frame = &detail["model_frame"];
     let (Some(o), Some(x), Some(y)) = (
@@ -769,7 +898,7 @@ pub const HOLE_POINTS: [u8; 16] = type_id("b1226593d2115359a00021803603c8c9");
 
 /// One profile reference per selected profile, with its sketch, and its
 /// area and centroid where they are measured (all or none).
-fn profiles(
+pub(crate) fn profiles(
     cx: &Context,
     patch: Option<usize>,
     index: i64,
@@ -858,9 +987,15 @@ fn profiles(
 /// face), 1 diameter, 2 depth, 3 counterbore or countersink diameter, 4
 /// counterbore depth, 5 countersink angle, 6 drill point angle, 8 its
 /// placement (a transform whose origin is the hole's start point, model
-/// coordinates), 9 extent (1 distance, 5 through all, 7 up to a face), 16
-/// its direction *(seen)*.
-pub fn hole(cx: &Context, record: usize, sketch: Option<usize>) -> Result<Translated, String> {
+/// coordinates), 9 extent (1 distance, 5 through all, 7 up to a face), 14
+/// the face it ends at (a face item, mitcad#2830), 16 its direction (the
+/// outward normal of the face it starts from) *(seen)*.
+pub fn hole(
+    cx: &Context,
+    record: usize,
+    sketch: Option<usize>,
+    resolver: &crate::naming::Resolver,
+) -> Result<Translated, String> {
     let slots = cx.slots(record)?;
     let slot = |i: usize| slots.get(i).copied().flatten();
     let mut t = Translated::default();
@@ -907,11 +1042,27 @@ pub fn hole(cx: &Context, record: usize, sketch: Option<usize>) -> Result<Transl
             d["extentDefinition"] = depth;
         }
         Some(5) => d["extentDefinition"] = json!({"_type": "ThroughAllExtentDefinition"}),
-        Some(7) => {
-            d["extentDefinition"] = json!({"_type": "ThroughAllExtentDefinition"});
-            t.notes
-                .push("a hole up to a face, made through all".to_owned());
-        }
+        // Up to a face: slot 14 names it (a face item `ccb59f50…`), found in
+        // the history state the hole starts from (mitcad#2830).
+        Some(7) => match slot(14).map(|item| resolver.face_input(item, record)) {
+            Some(Ok(face)) => {
+                // The hole ends on the face, not flat where its axis meets
+                // it (mitcad#2834: a hole up to a drafted wall leaves no
+                // wedge in the history state after it).
+                d["extentDefinition"] = json!({"_type": "ToEntityExtentDefinition",
+                    "entity": face, "_ipt_end_on_face": true});
+            }
+            found => {
+                if let Some(Err(why)) = found
+                    && std::env::var_os("MITCAD_IMPORT_TRACE").is_some()
+                {
+                    eprintln!("import: the face hole {record} ends at: {why}");
+                }
+                d["extentDefinition"] = json!({"_type": "ThroughAllExtentDefinition"});
+                t.notes
+                    .push("a hole up to a face, made through all".to_owned());
+            }
+        },
         other => return Err(format!("hole extent {other:?} is not known")),
     }
     // A hole on sketch points: slot 7 lists them (`b1226593…`), in the
@@ -941,8 +1092,12 @@ pub fn hole(cx: &Context, record: usize, sketch: Option<usize>) -> Result<Transl
     {
         d["position"] = json!([m[0][3], m[1][3], m[2][3]]);
     }
+    // The outward normal of the face the hole starts from, against which
+    // it is drilled *(seen: every hole of the test files whose face the
+    // history shows)*: the import takes the face through its points that
+    // faces this way (mitcad#2830).
     if let Some(v) = cx.direction(slot(16)) {
-        d["direction"] = json!(v);
+        d["_ipt_direction"] = json!(v);
     }
     t.detail = d;
     Ok(t)
@@ -1341,8 +1496,12 @@ pub fn rectangular_pattern(
 ) -> Result<Translated, String> {
     let (copied, props) = copies(cx, record)?;
     let mut t = Translated::default();
+    // The compute option is not decoded (a record `5a4a6899…` among the
+    // properties holds zeros in both patterns of the test file that has
+    // two): the import tries the copies moved, then rebuilt (mitcad#2830).
     let mut d = json!({"inputEntities": inputs(items, &copied)?,
-                       "patternEntityType": "FeaturesPatternType"});
+                       "patternEntityType": "FeaturesPatternType",
+                       "_ipt_compute": "undecoded"});
     let counts: Vec<usize> = props
         .iter()
         .copied()

@@ -188,7 +188,7 @@ std::optional<QString> MainWindow::versionAuthor(const Project& project) {
 
 bool MainWindow::saveVersion() {
   if (m_inPlaceHolder) {
-    return saveInPlaceDesign(true);
+    return m_mcpRequestActive ? save() : saveInPlaceDesign(true);
   }
   QString why;
   if (m_filePath.isEmpty() && m_project.hasHistory()) {

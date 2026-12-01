@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Installs the per-user Mitcad toolchain with pinned versions: Rust, vcpkg,
-# Qt and cargo-deny, builds the render worker's libraries (build-cycles.sh)
+# Qt, cargo-deny, sccache and mold (install-mold.sh), builds the render worker's libraries (build-cycles.sh)
 # and writes CMakeUserPresets.json for this checkout.
 # Run as the developer, not as root, after install-packages.sh.
 #
@@ -82,6 +82,9 @@ if [ "$("$HOME/.local/bin/sccache" --version 2> /dev/null || true)" != "sccache 
   rm -rf -- "${work:?}"
 fi
 "$HOME/.local/bin/sccache" --version
+
+# mold, the linker of the crates' test builds (mitcad#2844): ~/.local/opt/mold.
+"$SCRIPT_DIR/install-mold.sh"
 
 # ccache (install-packages.sh) compiles MitCad's C++ and vcpkg's port builds,
 # OCCT among them; its default 5G limit would let one OCCT build evict the

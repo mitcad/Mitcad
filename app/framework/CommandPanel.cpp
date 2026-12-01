@@ -937,6 +937,15 @@ private:
   QString m_option;
 };
 
+// A text field's own tooltip: a value field's says what it takes when the
+// input gives none.
+QString fieldTooltip(const InputDef& input) {
+  if (input.type == InputDef::Type::Value && input.tooltip.isEmpty()) {
+    return CommandPanel::tr("A value or an expression, such as 20, 2 in or d1 * 2");
+  }
+  return input.tooltip;
+}
+
 } // namespace
 
 CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, bool editing,
@@ -1555,13 +1564,7 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     }
     row.edit = new QLineEdit(scope.text(input.id));
     row.edit->setCursorPosition(0); // a long expression from its start
-    if (input.type == InputDef::Type::Value) {
-      row.edit->setToolTip(input.tooltip.isEmpty()
-                               ? tr("A value or an expression, such as 20, 2 in or d1 * 2")
-                               : input.tooltip);
-    } else {
-      row.edit->setToolTip(input.tooltip);
-    }
+    row.edit->setToolTip(fieldTooltip(input));
     connect(row.edit, &QLineEdit::textEdited, this,
             [this, key](const QString& text) { emit textEdited(key, text); });
     if (input.type == InputDef::Type::Value && input.autoText) {
@@ -2777,6 +2780,19 @@ void CommandPanel::setPlaceholder(const QString& key, const QString& text) {
   }
   row->edit->setPlaceholderText(text);
   qDebug().noquote() << QStringLiteral("Panel %1 placeholder %2: %3").arg(m_def.name, key, text);
+}
+
+void CommandPanel::setAutoSource(const QString& key, const QString& source) {
+  Row* row = m_byKey.value(key);
+  if (row == nullptr || row->edit == nullptr || row->input == nullptr) {
+    return;
+  }
+  const QString tip = source.isEmpty() ? fieldTooltip(*row->input) : source;
+  if (row->edit->toolTip() == tip) {
+    return;
+  }
+  row->edit->setToolTip(tip);
+  qDebug().noquote() << QStringLiteral("Panel %1 auto source %2: %3").arg(m_def.name, key, source);
 }
 
 void CommandPanel::updatePicksShown(Row& row, bool changed) {

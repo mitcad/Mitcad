@@ -25,7 +25,7 @@ mkdir -p "$files"
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }
-for type in planetary train rack bevel; do
+for type in planetary train rack bevel worm; do
   MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/build-gear-drive-$type.mitcad-ui \
     ui_run_app "build-gear-drive-$type" --ui=qt --no-recovery --no-mcp --open "$files/shaft.mitcad"
   case $type in
@@ -41,6 +41,9 @@ for type in planetary train rack bevel; do
     ;;
   bevel)
     ui_expect_log 'Added gear drive \(bevel_pair\), ratio 1\.5' 'a bevel pair made on the shaft'
+    ;;
+  worm)
+    ui_expect_log 'Added gear drive \(worm_drive\), ratio 30' 'a worm drive made on the shaft in a housing'
     ;;
   esac
   ui_expect_log 'TestDriver: done' "the $type script ran to its end"

@@ -18,8 +18,9 @@
 #   - The tabs Solid, Surface, Sheet Parts, Assembly (mitcad#2690), Build
 #     and Manage (mitcad#1975), 3D Print, Laser and CNC in the Make
 #     workspace; the Solid tab's groups without the moved commands
-#     (Modify without Edit Materials…, Inspect without Remove Section
-#     Analysis, no Sheet Parts, Surface, Assemble or Render group).
+#     (Modify without Edit Materials…, Assemble (again since mitcad#2859)
+#     without Insert Component, Inspect without Remove Section Analysis, no
+#     Sheet Parts, Surface or Render group).
 #   - 3D Print's groups Printers and Prepare (every command a button),
 #     Laser's Export, CNC's Setup, 2D Milling, 3D Milling, Turning and
 #     Toolpath, and on each tab Materials (the Material tool, mitcad#1975),
@@ -211,7 +212,7 @@ for tab in MAKE_PRINT MAKE_LASER MAKE_CNC; do
   ui_expect_log "Ribbon tab $tab out of sight" "the $tab tab in the Make workspace"
 done
 ui_expect_log "Ribbon workspace at" "the workspace selector"
-for group in "SOLID/MODIFY:Edit Materials" "SOLID/INSPECT:Remove Section Analysis"; do
+for group in "SOLID/MODIFY:Edit Materials" "SOLID/ASSEMBLE:Insert Component" "SOLID/INSPECT:Remove Section Analysis"; do
   ui_mark
   ui_step "open the ${group%%:*} menu"      ui_click_logged "Ribbon ${group%%:*}"
   ui_expect_new "Ribbon menu ${group%%:*}: " "the ${group%%:*} menu opened"
@@ -231,9 +232,9 @@ echo "ok   no Make group on the Solid tab"
 # Surface and Sheet Parts are tabs of their own (mitcad#1975).
 grep -E "Ribbon SOLID/(SURFACE|SHEET PARTS) at" "$UI_LOG" && ui_fail "a Surface or Sheet Parts group on the Solid tab"
 echo "ok   no Surface or Sheet Parts group on the Solid tab"
-# The Assemble group is the Assembly tab's (mitcad#2690).
-grep -F "Ribbon SOLID/ASSEMBLE at" "$UI_LOG" && ui_fail "an Assemble group on the Solid tab"
-echo "ok   no Assemble group on the Solid tab"
+# The Assemble group on the Solid tab as well as the Assembly tab's
+# (mitcad#2690, on Solid again since mitcad#2859).
+ui_expect_log "Ribbon SOLID/ASSEMBLE at" "the Assemble group on the Solid tab"
 
 echo "--- The Make workspace's tabs and their groups"
 ui_mark

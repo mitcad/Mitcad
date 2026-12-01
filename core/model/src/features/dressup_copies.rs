@@ -457,18 +457,80 @@ const DRESSED_AT_ONCE: usize = 128;
 /// Rounds, bevels or threads `shape` (of `body`) by the copies' definitions
 /// of the elements in `group` (one operation), their new faces named after
 /// `pattern`. A modelled thread's copies are turned as the original moved
-/// to each (`moves`: the elements' transforms, mitcad#733).
+/// to each (`moves`: the elements' transforms, mitcad#733). `feature`: the
+/// fillet, chamfer or thread repeated. A fillet or chamfer that fails is
+/// kept for the import's failure dump while a recording runs
+/// ([`crate::dressup_record`], mitcad#2722).
 fn dress<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    pattern: FeatureUid,
+    (pattern, feature): (FeatureUid, FeatureUid),
     group: &[(u32, FeatureDef)],
     moves: &HashMap<u32, Transform>,
     body: BodyUid,
     shape: &K::Shape,
 ) -> Result<K::Shape, String> {
-    match merged(group) {
+    let def = merged(group);
+    let result = match &def {
         FeatureDef::Fillet(fillet) => fillet.round(ctx, pattern, shape),
         FeatureDef::Chamfer(chamfer) => chamfer.bevel(ctx, pattern, shape),
+        _ => return dress_threads(ctx, pattern, def, group, moves, body, shape),
+    };
+    if let Err(error) = &result {
+        crate::dressup_record::record(|| {
+            failure(ctx, (pattern, feature), group, &def, shape, error)
+        });
+    }
+    result
+}
+
+/// What the kernel was given for a fillet's or chamfer's copies that it
+/// failed (`def`, the copies of `group` merged, on `shape`), for the
+/// import's failure dump (mitcad#2722): the definition with its parameters
+/// as their values, the body as the kernel stores it.
+fn failure<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    (pattern, feature): (FeatureUid, FeatureUid),
+    group: &[(u32, FeatureDef)],
+    def: &FeatureDef,
+    shape: &K::Shape,
+    error: &str,
+) -> crate::dressup_record::DressupFailure {
+    let params = ctx.env.params;
+    let valued = def.map_params(&mut |_, id| {
+        // (A parameter without a value is written as null.)
+        Ok::<_, ()>(super::ValueInput::Number(
+            params.value(*id).unwrap_or(f64::NAN),
+        ))
+    });
+    crate::dressup_record::DressupFailure {
+        kind: if matches!(def, FeatureDef::Fillet(_)) {
+            "fillet"
+        } else {
+            "chamfer"
+        },
+        pattern,
+        feature,
+        elements: group.iter().map(|(index, _)| *index).collect(),
+        def: valued
+            .ok()
+            .and_then(|d| serde_json::to_value(d).ok())
+            .unwrap_or(serde_json::Value::Null),
+        input: ctx.kernel.shape_bytes(shape).unwrap_or_default(),
+        error: error.to_owned(),
+    }
+}
+
+/// [`dress`] for threads.
+fn dress_threads<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    pattern: FeatureUid,
+    def: FeatureDef,
+    group: &[(u32, FeatureDef)],
+    moves: &HashMap<u32, Transform>,
+    body: BodyUid,
+    shape: &K::Shape,
+) -> Result<K::Shape, String> {
+    match def {
         FeatureDef::Thread(thread) => {
             let faces: Vec<(FaceName, Option<Transform>)> = group
                 .iter()
@@ -679,7 +741,7 @@ pub(crate) fn repeat_dressup<K: Kernel>(
         // every pair of the roundings of one operation (a thousand copies of
         // a rounding took a minute in that alone).
         for group in copies.chunks(DRESSED_AT_ONCE) {
-            dressed = match dress(ctx, pattern, group, &moves, body, &dressed) {
+            dressed = match dress(ctx, (pattern, uid), group, &moves, body, &dressed) {
                 Ok(dressed) => dressed,
                 Err(e) if group.len() == 1 => {
                     return Err(format!("{} at element {}: {e}", entry.name, group[0].0));
@@ -691,7 +753,7 @@ pub(crate) fn repeat_dressup<K: Kernel>(
                     for one in group {
                         dressed = dress(
                             ctx,
-                            pattern,
+                            (pattern, uid),
                             std::slice::from_ref(one),
                             &moves,
                             body,

@@ -104,6 +104,33 @@ impl Default for PostSettings {
     }
 }
 
+/// How many decimals a program's numbers get (mitcad#2838): lengths and
+/// feeds per minute, in millimetres and in inches, and whether a number
+/// always carries its decimal point (`10.`). Every built-in dialect writes
+/// the default; a post of the user's own ([`crate::my_post`]) may choose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NumberFormat {
+    pub length_mm: usize,
+    pub length_inch: usize,
+    pub feed_mm: usize,
+    pub feed_inch: usize,
+    /// A decimal point in every length and feed, even a whole one.
+    pub point: bool,
+}
+
+impl Default for NumberFormat {
+    fn default() -> Self {
+        NumberFormat {
+            length_mm: 3,
+            length_inch: 4,
+            feed_mm: 1,
+            feed_inch: 2,
+            point: false,
+        }
+    }
+}
+
 /// How a dialect writes comments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommentStyle {
@@ -253,6 +280,16 @@ pub trait PostProcessor {
         out.line(format!("G53 G0 X{} Y{}", out.len(at[0]), out.len(at[1])));
         out.forget_position();
     }
+    // Posts of the user's own (mitcad#2838, `crate::my_post`).
+    /// The decimals of lengths and feeds.
+    fn number_format(&self) -> NumberFormat {
+        NumberFormat::default()
+    }
+    /// The first line number and the step between two (with line numbers
+    /// on).
+    fn line_numbering(&self) -> (u32, u32) {
+        (10, 10)
+    }
 }
 
 /// Every dialect, in the order people choose from.
@@ -305,6 +342,10 @@ pub struct Output {
     /// Whether a whole turn may be one arc ([`PostProcessor::full_circles`]).
     full_circles: bool,
     next_number: u32,
+    /// The step between two line numbers ([`PostProcessor::line_numbering`]).
+    number_step: u32,
+    /// The decimals of lengths and feeds ([`PostProcessor::number_format`]).
+    format: NumberFormat,
     words: [Option<String>; 3],
     feed: Option<String>,
     at: [Option<f64>; 3],
@@ -331,6 +372,8 @@ impl Output {
             stream_commands: "",
             full_circles: true,
             next_number: 10,
+            number_step: 10,
+            format: NumberFormat::default(),
             words: [None, None, None],
             feed: None,
             at: [None; 3],
@@ -346,7 +389,7 @@ impl Output {
         let text = text.into();
         if self.numbers {
             self.lines.push(format!("N{} {text}", self.next_number));
-            self.next_number += 10;
+            self.next_number += self.number_step;
         } else {
             self.lines.push(text);
         }
@@ -408,22 +451,56 @@ impl Output {
         self.lines.push(line);
     }
 
+    /// The first line number and the step between two (see
+    /// [`PostProcessor::line_numbering`]).
+    pub fn set_line_numbering(&mut self, first: u32, step: u32) {
+        self.next_number = first;
+        self.number_step = step;
+    }
+
+    /// The decimals of lengths and feeds (see
+    /// [`PostProcessor::number_format`]).
+    pub fn set_number_format(&mut self, format: NumberFormat) {
+        self.format = format;
+    }
+
+    /// Whether comments are written ([`Output::comment`]).
+    pub fn comments_on(&self) -> bool {
+        self.comments
+    }
+
+    /// The comment style of the lines.
+    pub fn comment_style(&self) -> CommentStyle {
+        self.style
+    }
+
+    /// A number with its decimal point when the format asks for one.
+    fn pointed(&self, s: String) -> String {
+        if self.format.point && !s.contains('.') {
+            s + "."
+        } else {
+            s
+        }
+    }
+
     /// A length (mm) in the program's units.
     pub fn len(&self, mm: f64) -> String {
-        if self.inches {
-            number(mm / 25.4, 4)
+        let s = if self.inches {
+            number(mm / 25.4, self.format.length_inch)
         } else {
-            number(mm, 3)
-        }
+            number(mm, self.format.length_mm)
+        };
+        self.pointed(s)
     }
 
     /// A feed (mm/min) in the program's units.
     pub fn feed(&self, mm_per_min: f64) -> String {
-        if self.inches {
-            number(mm_per_min / 25.4, 2)
+        let s = if self.inches {
+            number(mm_per_min / 25.4, self.format.feed_inch)
         } else {
-            number(mm_per_min, 1)
-        }
+            number(mm_per_min, self.format.feed_mm)
+        };
+        self.pointed(s)
     }
 
     pub fn rpm(&self, rpm: f64) -> String {
@@ -935,6 +1012,9 @@ fn write(
     let mut out = Output::new(settings, dialect.comment_style());
     out.set_stream_commands(dialect.stream_commands());
     out.set_full_circles(dialect.full_circles());
+    out.set_number_format(dialect.number_format());
+    let (first_number, number_step) = dialect.line_numbering();
+    out.set_line_numbering(first_number, number_step);
     dialect.start(&mut out);
     for line in EXPERIMENTAL_NOTICE {
         out.notice(line);

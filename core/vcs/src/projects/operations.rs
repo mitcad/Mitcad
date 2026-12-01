@@ -30,8 +30,8 @@ use gix::ObjectId;
 use mitcad_model::Project;
 use mitcad_model::file::settings::ProjectSettings;
 use mitcad_model::file::{
-    brep_references, empty_design, empty_design_in, parse_length_unit, rename_retrying,
-    write_atomically,
+    brep_references, empty_design, empty_design_from_preset, empty_design_in, parse_length_unit,
+    rename_retrying, write_atomically,
 };
 use serde_json::{Value, json};
 
@@ -452,7 +452,23 @@ impl ProjectRepo {
                 ));
             }
         };
+        let preset = match command.get("preset") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(
+                value
+                    .as_str()
+                    .and_then(mitcad_model::policy::DesignPreset::from_id)
+                    .ok_or_else(|| {
+                        VcsError::Command("preset must be hybrid, assembly or part".to_owned())
+                    })?,
+            ),
+        };
         let design = match command.get("text").and_then(Value::as_str) {
+            Some(_) if preset.is_some() => {
+                return Err(VcsError::Command(
+                    "\"preset\" is for an empty design, not with \"text\"".to_owned(),
+                ));
+            }
             Some(_) if units.is_some() => {
                 return Err(VcsError::Command(
                     "\"units\" is for an empty design, not with \"text\"".to_owned(),
@@ -463,7 +479,13 @@ impl ProjectRepo {
                     .map_err(|e| VcsError::Command(format!("\"text\" is not a design: {e}")))?;
                 design.to_owned()
             }
-            None => units.map_or_else(empty_design, empty_design_in),
+            None => match preset {
+                Some(preset) => empty_design_from_preset(
+                    units.unwrap_or(mitcad_model::expr::LengthUnit::Millimetre),
+                    preset,
+                ),
+                None => units.map_or_else(empty_design, empty_design_in),
+            },
         };
         let author = self.ready(command)?;
         write_atomically(&full, design.as_bytes()).map_err(|e| io_error("write", &full, e))?;

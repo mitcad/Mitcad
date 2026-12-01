@@ -1095,8 +1095,8 @@ pub(crate) struct Env<'a, S> {
     pub changed_pieces: &'a BTreeMap<BodyUid, String>,
     pub gone_pieces: &'a BTreeMap<BodyUid, FeatureUid>,
     /// The bodies' attributes (`DocState::body_attributes`): print-shaped
-    /// holes read their bodies' print bed faces (mitcad#1515), through
-    /// [`EvalContext::print_bed_face`].
+    /// holes read their bodies' print orientations (mitcad#1515,
+    /// mitcad#2910), through [`EvalContext::print_orientation`].
     pub body_attributes: &'a BTreeMap<BodyUid, crate::document::BodyAttributes>,
     /// The layer height the design prints with
     /// (`DocState::design_layer_height`), None without one: print-bridged
@@ -1333,16 +1333,24 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         self.warn(message);
     }
 
-    /// A body's print bed face as it was assigned (mitcad#731), None
-    /// without one; a read, so that a result that used it is evaluated
-    /// again when it changes (print-shaped holes, mitcad#1515).
-    pub(crate) fn print_bed_face(&mut self, body: BodyUid) -> Option<String> {
-        let face = crate::recompute::print_bed_of(self.env.body_attributes, body).cloned();
-        let read = Read::PrintBed(body, face.clone());
+    /// A body's print orientation as it was assigned: its print bed face
+    /// (mitcad#731) or its direction (mitcad#2910), None without one; a
+    /// read, so that a result that used it is evaluated again when it
+    /// changes (print-shaped holes, mitcad#1515).
+    pub(crate) fn print_orientation(
+        &mut self,
+        body: BodyUid,
+    ) -> Option<crate::document::PrintOrientation> {
+        let orientation = self
+            .env
+            .body_attributes
+            .get(&body)
+            .and_then(crate::document::PrintOrientation::of);
+        let read = Read::PrintBed(body, orientation.as_ref().map(|o| o.key()));
         if !self.reads.contains(&read) {
             self.reads.push(read);
         }
-        face
+        orientation
     }
 
     /// The layer height the design prints with, its print process's
@@ -1461,6 +1469,17 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             }
         }
         self.kernel.unite(shapes)
+    }
+
+    /// The document's join tolerance (mitcad#298), read: a result that
+    /// used it is evaluated again when it changes (a Combine's test of
+    /// whether it left its target unchanged, mitcad#2810).
+    pub(crate) fn join_tolerance(&mut self) -> Option<f64> {
+        let read = Read::JoinTolerance(self.env.join_tolerance.map(f64::to_bits));
+        if !self.reads.contains(&read) {
+            self.reads.push(read);
+        }
+        self.env.join_tolerance
     }
 
     pub fn param(&mut self, id: ParamId) -> Result<f64, String> {

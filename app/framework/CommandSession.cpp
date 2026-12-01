@@ -2936,6 +2936,7 @@ void CommandSession::showCancelledInspection() {
   if (m_done || !m_presenter) { return; }
   m_previewOk = true; // Close remains available after cancellation.
   m_failed = false;
+  m_inspectionAsks = false;
   m_shownKey = QByteArrayLiteral("inspection");
   m_presenter->setResult(QString());
   showPanelMessage(tr("Inspection canceled; change an input to try again."), NoticeLevel::Information);
@@ -2949,7 +2950,10 @@ void CommandSession::showCancelledInspection() {
 
 void CommandSession::acceptInspection(const Inspection& result) {
   if (m_done || !m_presenter) { return; }
-  m_failed = !result.error.isEmpty();
+  // What the inspection waits for next is a hint, not a failure
+  // (mitcad#2819: Build's next placement before its click).
+  m_inspectionAsks = result.asks && !result.error.isEmpty();
+  m_failed = !result.error.isEmpty() && !m_inspectionAsks;
   m_presenter->setInspection(result);
   // The panel's notice before the answer (mitcad#2769: Measure over a
   // command set aside says which geometry it measures).
@@ -2957,7 +2961,9 @@ void CommandSession::acceptInspection(const Inspection& result) {
   if (!m_activationNotice.isEmpty()) {
     message = message.isEmpty() ? m_activationNotice : m_activationNotice + QLatin1Char('\n') + message;
   }
-  showPanelMessage(message, m_failed ? NoticeLevel::Error : NoticeLevel::Information);
+  showPanelMessage(message, m_failed           ? NoticeLevel::Error
+                            : m_inspectionAsks ? NoticeLevel::Hint
+                                               : NoticeLevel::Information);
   const auto style = result.red ? OcctViewer::PreviewStyle::Interference
                    : result.measurementWire ? OcctViewer::PreviewStyle::MeasurementWire
                                             : OcctViewer::PreviewStyle::Add;
@@ -3000,8 +3006,9 @@ void CommandSession::acceptInspection(const Inspection& result) {
     m_host.showPrintAnalysis(result.printOverlay);
   }
   qDebug().noquote() << QStringLiteral("Inspect %1: %2")
-                            .arg(m_def.name, m_failed ? QStringLiteral("failed: ") + result.error
-                                                      : result.log);
+                            .arg(m_def.name, m_failed           ? QStringLiteral("failed: ") + result.error
+                                             : m_inspectionAsks ? QStringLiteral("asks: ") + result.error
+                                                                : result.log);
   m_previewOk = true;
   m_shownKey = QByteArrayLiteral("inspection");
   // A finished measurement goes into the panel's history (mitcad#648).
@@ -3010,7 +3017,13 @@ void CommandSession::acceptInspection(const Inspection& result) {
   }
   // Commands with their own model commands (mitcad#375): OK applies only
   // what the model would take.
-  m_presenter->setOkEnabled(!m_def.apply || !m_failed);
+  // A waiting one keeps OK off until its input is given (mitcad#2819).
+  const bool okEnabled = !m_def.apply || (!m_failed && !m_inspectionAsks);
+  m_presenter->setOkEnabled(okEnabled);
+  if (m_inspectionAsks) {
+    qDebug().noquote() << QStringLiteral("Inspect %1: OK %2 while it asks")
+                              .arg(m_def.name, okEnabled ? QStringLiteral("on") : QStringLiteral("off"));
+  }
   // What the inspection points at (BUILD's auto-length target), and its
   // labelled points through previewMarkers (the junctions).
   m_previewHighlights = result.highlights;
@@ -3091,7 +3104,7 @@ void CommandSession::runPreview(bool timed) {
   // An application panel that reads nothing of the model gets its OK also
   // while a job computes it (CommandDef::okWhileBusy, mitcad#1121); OK then
   // waits for the job (commit).
-  const bool readyWhileBusy = m_def.okWhileBusy && m_def.accept && !m_def.acceptPreview && !m_def.modelCommand &&
+  const bool readyWhileBusy = m_def.okWhileBusy && m_def.accept && !m_def.acceptPreview && !runsModelCommands() &&
                               !m_def.inspect && !m_def.sketchCommand;
   // The timer's preview also leaves the model to the calls that wait for
   // its idle point (inputAction: a click while the last preview computed):
@@ -3127,7 +3140,7 @@ void CommandSession::runPreview(bool timed) {
   // A row that waits for a pick leaves the others' preview (mitcad#1813):
   // the complete rows previewed, what the row needs said, OK waiting.
   std::optional<RowsLeftOut> partial;
-  if (!ready && !error && !m_def.modelCommand && !m_def.accept && !m_def.sketchCommand) {
+  if (!ready && !error && !runsModelCommands() && !m_def.accept && !m_def.sketchCommand) {
     partial = rowsLeftOut();
     if (partial) {
       message.clear();
@@ -3179,20 +3192,25 @@ void CommandSession::runPreview(bool timed) {
         error ? QJsonObject{{QStringLiteral("status"), QStringLiteral("error")},
                             {QStringLiteral("error"), message}}
               : QJsonObject{{QStringLiteral("status"), QStringLiteral("incomplete")}});
-    if (m_def.modelCommand) {
+    if (runsModelCommands()) {
       // A model command's rows read the model, not a preview (mitcad#1059:
       // what the Material tool's bodies are made of, before a material is
       // chosen).
       refreshRowNotes();
+    } else if (m_def.autoTextsFollowInputs) {
+      // An application panel's placeholders that follow its inputs
+      // (mitcad#2782).
+      refreshRowNotes();
     } else if (m_def.accept) {
       // An application panel's Auto values from the model (mitcad#2792: a
-      // CAM operation's Bottom back to plain Auto).
+      // CAM operation's Bottom back to plain Auto; mitcad#2813: its feeds
+      // from the tool before anything is picked).
       refreshModelAutoValues();
     }
     updateHighlights();
     return;
   }
-  if (m_def.modelCommand || m_def.accept) {
+  if (runsModelCommands() || m_def.accept) {
     // Nothing to show before it runs, unless the panel shows its own
     // preview (mitcad#1097), or why there is none.
     if (m_def.acceptPreview && !m_host.asynchronousCommands()) {
@@ -3213,15 +3231,25 @@ void CommandSession::runPreview(bool timed) {
     m_shownKey = compactJson(built.def);
     m_previewOk = true;
     m_failed = false;
-    showPanelMessage(QString(), NoticeLevel::Hint);
+    // What OK keeps but cannot be used as it stands, said with OK enabled
+    // (mitcad#2837); nothing otherwise.
+    const QString warning =
+        m_def.acceptPreview && m_def.acceptWarning && !m_host.asynchronousCommands() ? m_def.acceptWarning()
+                                                                                     : QString();
+    showPanelMessage(warning, warning.isEmpty() ? NoticeLevel::Hint : NoticeLevel::Warning);
+    if (!warning.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Preview %1: warning: %2").arg(m_def.name, warning);
+    }
     m_presenter->setOkEnabled(true);
     // A model command's rows follow its inputs (mitcad#1059: what the
     // Material tool's bodies are made of now). Not an application panel's
     // (3D Print): its rows read the design, which its own jobs may be
     // computing (the export asserted "the document was read while a job
     // computes it"); only its Auto values that read the model while it is
-    // idle (InputDef::autoFromModel, mitcad#2792: a CAM operation's Bottom).
-    if (m_def.modelCommand) {
+    // idle (InputDef::autoFromModel, mitcad#2792: a CAM operation's Bottom),
+    // or all of them where they read its own inputs only
+    // (autoTextsFollowInputs, mitcad#2782).
+    if (runsModelCommands() || m_def.autoTextsFollowInputs) {
       refreshRowNotes();
     } else {
       refreshModelAutoValues();
@@ -3709,6 +3737,24 @@ bool CommandSession::refreshRowNotes(bool modelAutoOnly) {
         m_rowNotes.insert(autoKey, placeholder);
         if (m_presenter) {
           m_presenter->setPlaceholder(input.id, placeholder);
+        }
+      }
+      if (input.autoSource) {
+        // Where that value comes from, as the field's tooltip (mitcad#2813).
+        QString source;
+        if (!worked.isEmpty()) {
+          try {
+            source = input.autoSource(m_state, m_host);
+          } catch (const std::exception&) {
+            source.clear();
+          }
+        }
+        const QString sourceKey = QStringLiteral("source:") + input.id;
+        if (m_rowNotes.value(sourceKey) != source) {
+          m_rowNotes.insert(sourceKey, source);
+          if (m_presenter) {
+            m_presenter->setAutoSource(input.id, source);
+          }
         }
       }
     }
@@ -4541,7 +4587,7 @@ void CommandSession::clearPreview() {
     }
     return;
   }
-  if (m_def.modelCommand || m_def.accept) {
+  if (runsModelCommands() || m_def.accept) {
     // An application panel's own preview goes (mitcad#1097).
     if (m_def.acceptPreview) {
       m_def.acceptPreview(QJsonObject());
@@ -4563,8 +4609,12 @@ void CommandSession::clearPreview() {
   }
 }
 
+bool CommandSession::runsModelCommands() const {
+  return m_def.modelCommand || (m_def.modelCommandWhen && m_def.modelCommandWhen(m_state));
+}
+
 bool CommandSession::keepsDrawnPreview(bool typing) const {
-  if (m_def.sketchCommand || m_def.modelCommand || m_def.accept || !m_drawnPreview) {
+  if (m_def.sketchCommand || runsModelCommands() || m_def.accept || !m_drawnPreview) {
     return false;
   }
   // An edit's preview that places occurrences: without it the view would
@@ -5241,7 +5291,7 @@ bool CommandSession::commitAsync() {
     });
     return true;
   }
-  if (m_def.modelCommand) {
+  if (runsModelCommands()) {
     const Built built = m_def.build(m_state, m_host);
     const int depth = undoDepth();
     const QString label = built.def.value(QStringLiteral("label")).toString(m_def.name);
@@ -5542,7 +5592,7 @@ bool CommandSession::commit() {
   if (m_def.accept) {
     return acceptCommand();
   }
-  if (m_def.modelCommand) {
+  if (runsModelCommands()) {
     const Built built = m_def.build(m_state, m_host);
     const QString label = built.def.value(QStringLiteral("label")).toString(m_def.name);
     if (!m_host.runCommands(built.def.value(QStringLiteral("commands")).toArray(), label)) {
@@ -5732,7 +5782,7 @@ bool CommandSession::commitAgain() {
 
 bool CommandSession::applyAndContinue() {
   if (m_done || !m_def.applyNext || isEditing() || m_host.asynchronousCommands() || m_def.inspect ||
-      m_def.sketchCommand || m_def.modelCommand || m_def.accept || m_def.apply) {
+      m_def.sketchCommand || runsModelCommands() || m_def.accept || m_def.apply) {
     return false;
   }
   m_continueAfterCommit = true;
@@ -5825,7 +5875,7 @@ bool CommandSession::askBeforeComponent(const Built& built, bool& done) {
   }
   ComponentRequest request;
   bool makes = false;
-  if (m_def.modelCommand) {
+  if (runsModelCommands()) {
     for (const QJsonValue& value : built.def.value(QStringLiteral("commands")).toArray()) {
       const QJsonObject command = value.toObject();
       const QString name = command.value(QStringLiteral("cmd")).toString();
@@ -5921,6 +5971,11 @@ bool CommandSession::applyCommand() {
     qDebug().noquote() << QStringLiteral("%1: OK refused").arg(m_def.name);
     return false;
   }
+  if (m_inspectionAsks) {
+    // The inspection still waits for an input (mitcad#2819).
+    qDebug().noquote() << QStringLiteral("%1: OK refused: it asks for an input").arg(m_def.name);
+    return false;
+  }
   if (!m_def.apply(m_state, m_host)) {
     qDebug().noquote() << QStringLiteral("%1: OK not done").arg(m_def.name);
     if (m_presenter) {
@@ -5942,6 +5997,7 @@ bool CommandSession::applyCommand() {
   qDebug().noquote() << QStringLiteral("Applied %1 (%2)").arg(m_def.name).arg(m_applied);
   m_shownKey.clear();
   m_failed = false;
+  m_inspectionAsks = false;
   m_host.viewer().setPreview(TopoDS_Shape());
   for (const Slot& slot : slotsOf(false)) {
     if (slot.def->type == InputDef::Type::Value && std::isnan(m_state.value(slot.key))) {

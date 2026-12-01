@@ -1,0 +1,892 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the end of a rounding that takes a face at the end narrower than
+the ball away whole, ended on the faces beyond that face grown up to it
+(mitcad#2713).
+
+The case: a recess 3 deep with 45 degree sides and vertical end walls over
+a pocket of its floor's size whose vertical corners are rounded with 2,
+tangent to the slopes' feet and the end walls, so that the recess floor is
+left only as curvilinear triangles 2 across at its corners (a reported
+design's 809-face body, eight such corners). The concave edges between the
+end walls and the slopes rounded with 3: at its low end each rounding
+takes its triangle away, and the pocket's corner cylinder and side wall
+grow up to meet it (the file's stored result: 809 faces, each corner
+adding 7.1676 mm3). OCCT gave an invalid solid for one corner (open,
+unorientable, a second shell) and failed for the eight; MitCad's way round
+a narrow face took about 10 s a corner for a result 14 % off.
+
+- ChFi3d_Builder::PerformOneCorner (OnDiff, no face at the end found):
+  the stripe's end section lies past the vertex, one contact on the end
+  wall's far edge, the other where it leaves the slope across the slope's
+  edge with the pocket wall; no face holds both, and
+  PerformIntersectionAtEnd cut the rounding only with the faces round the
+  vertex. Now, before that, ChFi3d_EndOnFacesBeyond: at a vertex of three
+  faces, the two the constant rounding rolls on (Fa, Fw) and the face at
+  the end (Fv, its vertices within the ball's width of the vertex), where
+  the contact on Fw leaves it across an arc running from a vertex of Fv
+  into a face W that does not hold the vertex, and Fv has besides its
+  edges with Fa and Fw one edge with one face beyond it, B, which meets Fa
+  along an edge La and W along an edge Lb from Fv's vertices: La is
+  prolonged past its vertex to the contact on Fa (at A; La lies on Fa,
+  which the rounding touches there, so the point is the meeting of La's
+  line with the contact, not a crossing of the rounding's surface), Lb up
+  to the rounding's surface (at P); the rounding is cut by B's surface
+  from A to P and by W's from P to its point on the arc
+  (ChFi3d_ComputeCurves, the faces' bounds widened to the points); the
+  contact on Fa ends at A; La and Lb prolonged go into the data structure
+  as curves on both of their faces, oriented as the edges they prolong,
+  so that B and W grow up to the cut (as JoinAcrossCorner's growths); the
+  cut's pieces are oriented in B and W so that each goes on from Lb
+  prolonged through P in the face's wire, and on the rounding the other
+  way round (composed with the faces' orientations, as a cap on the face
+  at the end and on the rounding are); Fv's edges are cut at their
+  vertices so that the builder drops them with it. Where the corner is not
+  of that kind the data structure is left as it was and
+  PerformIntersectionAtEnd runs as before. With MITCAD_TRACE_FILLET_WALK
+  set it prints A, P and the arc's point.
+
+- mitcad#2726, ChFi3d_EndOnFacesBeyond in general: Fv's edges besides its
+  two with the faces the rounding rolls on (F1, F2) run as one path
+  between those edges' far vertices; round each vertex of the path, away
+  from Fv, the faces are walked from F1 over the faces beyond to F2, each
+  meeting the next along one edge from that vertex (the fan: faces G1 ..
+  Gn between F1 and F2 and the edges between them). Each end edge of the
+  fan is the arc its contact leaves across (the cut ends at the contact's
+  point, the arc kept from it on) or is prolonged to meet that contact
+  (2713's A; one end at least an arc); the inner edges are prolonged up
+  to the rounding's surface. The rounding is cut by every Gj between its
+  edges' points (a bounded surface's bounds kept: a variable rounding's),
+  every prolonged edge grows on both its faces, and each piece is
+  oriented to go on from a prolonged edge at its end or start, or between
+  two arcs into the arc at its end. A variable rounding takes its largest
+  radius. So the end takes several faces beyond (a pocket's corners cut
+  by facets), faces beyond meeting neither face the rounding rolls on
+  (both contacts leaving their slopes into the pocket's walls) and
+  variable roundings; 2713's corner comes out as before. The trace prints
+  each fan point and each piece's orientations.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2713.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 537a5547..8951ef6d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -22,7 +22,9 @@
+ #include <BRepAdaptor_Curve.hxx>
+ #include <OSD_Environment.hxx>
+ 
++#include <algorithm>
+ #include <cstdio>
++#include <vector>
+ #include <BRepAlgo_NormalProjection.hxx>
+ #include <BRepBlend_Line.hxx>
+ #include <BRepClass_FaceClassifier.hxx>
+@@ -7830,6 +7832,789 @@ static bool ChFi3d_CapWhollyAcrossTangentEdge(const ChFiDS_Map&                E
+   return !Fg.IsNull() && ChFi3d::IsTangentFaces(Ea, Fv, Fg);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndOnFacesBeyond
++// purpose  : (mitcad#2713, mitcad#2726) The end of a rounding at a vertex
++//            of three faces, the two it rolls on (F1, F2) and a face at
++//            the end (Fv) narrower than the ball, which the rounding takes
++//            away whole. Fv's edges besides its two with F1 and F2 run as
++//            one path between their far vertices, each with a face beyond
++//            it; round each vertex of the path, away from Fv, the faces go
++//            from F1 over the faces beyond to F2, each meeting the next
++//            along an edge from that vertex (the fan). The faces of the fan
++//            between F1 and F2 (G1, ..., Gn) end the rounding, grown up to
++//            it: the fan's first edge (F1 | G1) is the arc the contact on F1
++//            leaves its face across, or is prolonged past its vertex to
++//            where its line meets that contact (it lies on F1, which the
++//            rounding touches along the contact); the same for the last
++//            edge (Gn | F2) and the contact on F2, one of the two at least
++//            an arc; every other edge of the fan is prolonged past its
++//            vertex up to the rounding's surface. The rounding is cut by
++//            each Gj's surface between its two edges' points; the prolonged
++//            edges go into the data structure as curves on both of their
++//            faces, so that the faces grow up to the cut; Fv goes with its
++//            edges. (A recess's corner rounded where the corners of a
++//            pocket below it, rounded smaller or cut by facets, leave the
++//            recess floor as triangles narrower than the ball: the pocket's
++//            corner and walls grow up to the rounding.) Constant and
++//            variable roundings. False, the data structure unchanged, where
++//            the corner is not of that kind.
++//=======================================================================
++
++static bool ChFi3d_EndOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
++                                    const occ::handle<ChFiDS_Stripe>&   theStripe,
++                                    const occ::handle<ChFiDS_SurfData>& Fd,
++                                    const bool                          isfirst,
++                                    const TopoDS_Vertex&                Vtx,
++                                    const ChFiDS_Map&                   EFMap,
++                                    const ChFiDS_Map&                   VFMap,
++                                    const double                        tol3d,
++                                    const double                        tol2d)
++{
++  const bool aTrace = !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
++  const occ::handle<ChFiDS_FilSpine> aFsp = occ::down_cast<ChFiDS_FilSpine>(theStripe->Spine());
++  if (aFsp.IsNull() || !VFMap.Contains(Vtx) || Fd->Surf() == 0)
++  {
++    return false;
++  }
++  // The ball's radius: a constant rounding's, the largest of a variable
++  // one's.
++  const double R = aFsp->IsConstant() ? aFsp->Radius() : aFsp->MaxRadFromSeqAndLaws();
++  if (!(R > Precision::Confusion()))
++  {
++    return false;
++  }
++  const TopoDS_Face F[2] = {TopoDS::Face(DStr.Shape(Fd->IndexOfS1())), TopoDS::Face(DStr.Shape(Fd->IndexOfS2()))};
++  // The faces at the vertex: the two the rounding rolls on and the face at
++  // the end.
++  NCollection_List<TopoDS_Shape> aAtV;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(VFMap(Vtx)); it.More(); it.Next())
++  {
++    bool has = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator jt(aAtV); jt.More() && !has; jt.Next())
++    {
++      has = jt.Value().IsSame(it.Value());
++    }
++    if (!has)
++    {
++      aAtV.Append(it.Value());
++    }
++  }
++  if (aAtV.Extent() != 3 || F[0].IsSame(F[1]))
++  {
++    return false;
++  }
++  TopoDS_Face Fv;
++  int         nOn = 0;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(aAtV); it.More(); it.Next())
++  {
++    if (it.Value().IsSame(F[0]) || it.Value().IsSame(F[1]))
++    {
++      nOn++;
++    }
++    else
++    {
++      Fv = TopoDS::Face(it.Value());
++    }
++  }
++  if (nOn != 2 || Fv.IsNull())
++  {
++    return false;
++  }
++  const auto holds = [](const TopoDS_Shape& S, const TopoDS_Shape& X, const TopAbs_ShapeEnum T) {
++    for (TopExp_Explorer ex(S, T); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(X))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  const auto otherFace = [&EFMap](const TopoDS_Edge& E, const TopoDS_Face& G) {
++    TopoDS_Face O;
++    if (EFMap.Contains(E))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++      {
++        if (!it.Value().IsSame(G))
++        {
++          O = TopoDS::Face(it.Value());
++        }
++      }
++    }
++    return O;
++  };
++  // (The face at the end narrower than the ball: its vertices within the
++  // ball's width of the corner's vertex.)
++  const gp_Pnt aPVtx = BRep_Tool::Pnt(Vtx);
++  for (TopExp_Explorer exv(Fv, TopAbs_VERTEX); exv.More(); exv.Next())
++  {
++    if (BRep_Tool::Pnt(TopoDS::Vertex(exv.Current())).Distance(aPVtx) > 2. * R)
++    {
++      return false;
++    }
++  }
++  // Fv's edges: one with each of F1 and F2 from the vertex, the others
++  // (with the faces beyond) a path between those two edges' far vertices.
++  TopoDS_Edge              Ef[2];
++  std::vector<TopoDS_Edge> aRest;
++  for (TopExp_Explorer ex(Fv.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (BRep_Tool::Degenerated(E))
++    {
++      continue;
++    }
++    const TopoDS_Face O = otherFace(E, Fv);
++    if (O.IsNull())
++    {
++      return false;
++    }
++    bool done = false;
++    for (int k = 0; k < 2 && !done; k++)
++    {
++      if (O.IsSame(F[k]) && holds(E, Vtx, TopAbs_VERTEX))
++      {
++        if (!Ef[k].IsNull() && !Ef[k].IsSame(E))
++        {
++          return false;
++        }
++        Ef[k] = E;
++        done  = true;
++      }
++    }
++    if (!done && std::none_of(aRest.begin(), aRest.end(), [&E](const TopoDS_Edge& X) { return X.IsSame(E); }))
++    {
++      aRest.push_back(E);
++    }
++  }
++  if (Ef[0].IsNull() || Ef[1].IsNull() || aRest.empty())
++  {
++    return false;
++  }
++  const auto farVertex = [&Vtx](const TopoDS_Edge& E) {
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(E, v1, v2);
++    return v1.IsSame(Vtx) ? v2 : v1;
++  };
++  const TopoDS_Vertex Vf[2] = {farVertex(Ef[0]), farVertex(Ef[1])};
++  if (Vf[0].IsNull() || Vf[1].IsNull() || Vf[0].IsSame(Vtx) || Vf[1].IsSame(Vtx) || Vf[0].IsSame(Vf[1]))
++  {
++    return false;
++  }
++  std::vector<TopoDS_Edge>   aPath;
++  std::vector<TopoDS_Vertex> aPathV(1, Vf[0]);
++  std::vector<bool>          used(aRest.size(), false);
++  while (!aPathV.back().IsSame(Vf[1]))
++  {
++    size_t found = aRest.size();
++    for (size_t i = 0; i < aRest.size(); i++)
++    {
++      if (!used[i] && holds(aRest[i], aPathV.back(), TopAbs_VERTEX))
++      {
++        if (found != aRest.size())
++        {
++          return false;
++        }
++        found = i;
++      }
++    }
++    if (found == aRest.size())
++    {
++      return false;
++    }
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(aRest[found], v1, v2);
++    if (v1.IsNull() || v2.IsNull() || v1.IsSame(v2))
++    {
++      return false;
++    }
++    used[found] = true;
++    aPath.push_back(aRest[found]);
++    aPathV.push_back(v1.IsSame(aPathV.back()) ? v2 : v1);
++  }
++  if (aPath.size() != aRest.size())
++  {
++    return false;
++  }
++  std::vector<TopoDS_Face> aBeyond;
++  for (const TopoDS_Edge& E : aPath)
++  {
++    const TopoDS_Face O = otherFace(E, Fv);
++    if (O.IsNull() || O.IsSame(F[0]) || O.IsSame(F[1]))
++    {
++      return false;
++    }
++    aBeyond.push_back(O);
++  }
++  // The fan: round each vertex of the path, from the face before to the
++  // face after, away from Fv, the faces each meeting the one before along
++  // an edge from the vertex.
++  struct FanEdge
++  {
++    TopoDS_Edge   L;
++    TopoDS_Vertex V;
++    TopoDS_Face   Left, Right;
++  };
++  std::vector<FanEdge> aFan;
++  const auto fan = [&](const TopoDS_Vertex& U, const TopoDS_Edge& Efv, const TopoDS_Face& X, const TopoDS_Face& Y) {
++    TopoDS_Face Cur  = X;
++    TopoDS_Edge Prev = Efv;
++    for (int n = 0; n < 8; n++)
++    {
++      TopoDS_Edge Next;
++      int         nE = 0;
++      for (TopExp_Explorer ex(Cur, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++        if (BRep_Tool::Degenerated(E) || E.IsSame(Prev) || !holds(E, U, TopAbs_VERTEX))
++        {
++          continue;
++        }
++        if (Next.IsNull() || !Next.IsSame(E))
++        {
++          nE++;
++          Next = E;
++        }
++      }
++      if (nE != 1)
++      {
++        return false;
++      }
++      const TopoDS_Face O = otherFace(Next, Cur);
++      if (O.IsNull() || O.IsSame(Fv) || O.IsSame(Cur))
++      {
++        return false;
++      }
++      aFan.push_back({Next, U, Cur, O});
++      if (O.IsSame(Y))
++      {
++        return true;
++      }
++      if (O.IsSame(F[0]) || O.IsSame(F[1]))
++      {
++        return false;
++      }
++      Cur  = O;
++      Prev = Next;
++    }
++    return false;
++  };
++  if (!fan(Vf[0], Ef[0], F[0], aBeyond.front()))
++  {
++    return false;
++  }
++  for (size_t i = 1; i < aPath.size(); i++)
++  {
++    if (!aBeyond[i - 1].IsSame(aBeyond[i]) && !fan(aPathV[i], aPath[i - 1], aBeyond[i - 1], aBeyond[i]))
++    {
++      return false;
++    }
++  }
++  if (!fan(Vf[1], aPath.back(), aBeyond.back(), F[1]))
++  {
++    return false;
++  }
++  // The faces that end the rounding, between the fan's edges.
++  const size_t m = aFan.size();
++  if (m < 2)
++  {
++    return false;
++  }
++  for (size_t j = 0; j + 1 < m; j++)
++  {
++    for (size_t k = 0; k < j; k++)
++    {
++      if (aFan[k].Right.IsSame(aFan[j].Right))
++      {
++        return false;
++      }
++    }
++  }
++  // The fan's end edges: the arc the contact leaves its face across, or
++  // prolonged to that contact.
++  const size_t        jEnd[2]  = {0, m - 1};
++  ChFiDS_CommonPoint* CV[2]    = {&Fd->ChangeVertex(isfirst, 1), &Fd->ChangeVertex(isfirst, 2)};
++  bool                isArc[2] = {false, false};
++  for (int k = 0; k < 2; k++)
++  {
++    isArc[k] = CV[k]->IsOnArc() && CV[k]->Arc().IsSame(aFan[jEnd[k]].L);
++  }
++  if (!isArc[0] && !isArc[1])
++  {
++    return false;
++  }
++  const occ::handle<Geom_Surface> Ss = DStr.Surface(Fd->Surf()).Surface();
++  // An edge's curve, its trims removed.
++  const auto basisOf = [](const TopoDS_Edge& L, double& f, double& l) {
++    occ::handle<Geom_Curve> C = BRep_Tool::Curve(L, f, l);
++    while (!C.IsNull() && !occ::down_cast<Geom_TrimmedCurve>(C).IsNull())
++    {
++      C = occ::down_cast<Geom_TrimmedCurve>(C)->BasisCurve();
++    }
++    return C;
++  };
++  // An edge's curve past its vertex V, by ext at most (within the curve's
++  // own bounds).
++  const auto pastVertex = [&basisOf](const TopoDS_Edge& L, const TopoDS_Vertex& V, const double ext, double& wV,
++                                     bool& atFirst) {
++    double                  f = 0., l = 0.;
++    occ::handle<Geom_Curve> C = basisOf(L, f, l);
++    occ::handle<Geom_TrimmedCurve> aPast;
++    if (C.IsNull())
++    {
++      return aPast;
++    }
++    wV      = BRep_Tool::Parameter(V, L);
++    atFirst = std::abs(wV - f) < std::abs(wV - l);
++    double t1 = atFirst ? wV - ext : wV, t2 = atFirst ? wV : wV + ext;
++    if (!C->IsPeriodic())
++    {
++      t1 = std::max(t1, C->FirstParameter());
++      t2 = std::min(t2, C->LastParameter());
++    }
++    if (t2 - t1 > Precision::PConfusion())
++    {
++      aPast = new Geom_TrimmedCurve(C, t1, t2);
++    }
++    return aPast;
++  };
++  // Each fan edge's point: Q, its parameter on the edge wQ, its point on
++  // the rounding's surface sQ; wV the vertex's parameter on the edge.
++  std::vector<gp_Pnt>   Q(m);
++  std::vector<double>   wQ(m, 0.), wV(m, 0.), tC(2, 0.);
++  std::vector<gp_Pnt2d> sQ(m);
++  for (int k = 0; k < 2; k++)
++  {
++    const size_t                   j  = jEnd[k];
++    const ChFiDS_FaceInterference& FI = Fd->Interference(k + 1);
++    if (FI.PCurveOnSurf().IsNull())
++    {
++      return false;
++    }
++    wV[j] = BRep_Tool::Parameter(aFan[j].V, aFan[j].L);
++    if (isArc[k])
++    {
++      Q[j]  = CV[k]->Point();
++      wQ[j] = CV[k]->ParameterOnArc();
++      sQ[j] = FI.PCurveOnSurf()->Value(FI.Parameter(isfirst));
++      continue;
++    }
++    // The edge prolonged meets the contact (it lies on the contact's face,
++    // which the rounding touches along the contact: there it touches the
++    // rounding's surface, a point a surface's intersection does not find).
++    const occ::handle<Geom_Curve>& Cc = DStr.Curve(FI.LineIndex()).Curve();
++    if (Cc.IsNull())
++    {
++      return false;
++    }
++    double f = 0., l = 0.;
++    basisOf(aFan[j].L, f, l);
++    bool                                 atFirst = true;
++    const occ::handle<Geom_TrimmedCurve> aPast   = pastVertex(aFan[j].L, aFan[j].V, 4. * R + (l - f), wV[j], atFirst);
++    if (aPast.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ExtremaCurveCurve anExt(aPast, Cc);
++    double                    best = Precision::Infinite();
++    for (int i = 1; i <= anExt.NbExtrema(); i++)
++    {
++      double u1 = 0., u2 = 0.;
++      anExt.Parameters(i, u1, u2);
++      const double d = atFirst ? wV[j] - u1 : u1 - wV[j];
++      if (anExt.Distance(i) <= std::max(10. * tol3d, 1.e-5) && d > Precision::Confusion() && d < best)
++      {
++        best  = d;
++        wQ[j] = u1;
++        tC[k] = u2;
++        Q[j]  = Cc->Value(u2);
++      }
++    }
++    if (best == Precision::Infinite())
++    {
++      return false;
++    }
++    sQ[j] = FI.PCurveOnSurf()->Value(tC[k]);
++  }
++  // The other fan edges prolonged up to the rounding's surface.
++  const gp_Pnt2d sMid(0.5 * (sQ[0].XY() + sQ[m - 1].XY()));
++  for (size_t j = 1; j + 1 < m; j++)
++  {
++    bool                                 atFirst = true;
++    const occ::handle<Geom_TrimmedCurve> aPast   = pastVertex(aFan[j].L, aFan[j].V, 4. * R, wV[j], atFirst);
++    if (aPast.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_IntCS anInter(aPast->BasisCurve(), Ss);
++    if (!anInter.IsDone())
++    {
++      return false;
++    }
++    double best = Precision::Infinite();
++    for (int i = 1; i <= anInter.NbPoints(); i++)
++    {
++      double u = 0., v = 0., t = 0.;
++      anInter.Parameters(i, u, v, t);
++      const double d = atFirst ? wV[j] - t : t - wV[j];
++      if (d > Precision::Confusion() && t >= aPast->FirstParameter() - Precision::PConfusion()
++          && t <= aPast->LastParameter() + Precision::PConfusion() && d < best)
++      {
++        best  = d;
++        Q[j]  = anInter.Point(i);
++        wQ[j] = t;
++      }
++    }
++    if (best == Precision::Infinite())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnSurf aProj(Q[j], Ss);
++    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > std::max(10. * tol3d, 1.e-5))
++    {
++      return false;
++    }
++    double u = 0., v = 0.;
++    aProj.LowerDistanceParameters(u, v);
++    if (Ss->IsUPeriodic())
++    {
++      u = ElCLib::InPeriod(u, sMid.X() - 0.5 * Ss->UPeriod(), sMid.X() + 0.5 * Ss->UPeriod());
++    }
++    if (Ss->IsVPeriodic())
++    {
++      v = ElCLib::InPeriod(v, sMid.Y() - 0.5 * Ss->VPeriod(), sMid.Y() + 0.5 * Ss->VPeriod());
++    }
++    sQ[j].SetCoord(u, v);
++  }
++  if (aTrace)
++  {
++    for (size_t j = 0; j < m; j++)
++    {
++      std::fprintf(stderr,
++                   "fillet end on the faces beyond: %s point %d (%.4f %.4f %.4f)\n",
++                   (j == 0 && isArc[0]) || (j == m - 1 && isArc[1]) ? "arc" : (j == 0 || j == m - 1) ? "touch" : "cross",
++                   (int)j,
++                   Q[j].X(),
++                   Q[j].Y(),
++                   Q[j].Z());
++    }
++  }
++  const auto onFace = [](const TopoDS_Edge& E, const TopoDS_Face& G, const double t, gp_Pnt2d& uv) {
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(E, TopoDS::Face(G.Oriented(TopAbs_FORWARD)), f, l);
++    if (pc.IsNull())
++    {
++      return false;
++    }
++    uv = pc->Value(t);
++    return true;
++  };
++  // The rounding cut by a face's surface between two points.
++  double aSu1 = 0., aSu2 = 0., aSv1 = 0., aSv2 = 0.;
++  Ss->Bounds(aSu1, aSu2, aSv1, aSv2);
++  const auto cut = [&](const TopoDS_Face&         G,
++                       const gp_Pnt2d&            s1,
++                       const gp_Pnt2d&            g1,
++                       const gp_Pnt2d&            s2,
++                       const gp_Pnt2d&            g2,
++                       const gp_Pnt&              P1,
++                       occ::handle<Geom_Curve>&   C,
++                       occ::handle<Geom2d_Curve>& PcS,
++                       occ::handle<Geom2d_Curve>& PcG,
++                       double&                    tolr) {
++    occ::handle<BRepAdaptor_Surface> HBg = new BRepAdaptor_Surface(TopoDS::Face(G.Oriented(TopAbs_FORWARD)));
++    double                           gu1 = 0., gu2 = 0., gv1 = 0., gv2 = 0.;
++    ChFi3d_Boite(g1, g2, gu1, gu2, gv1, gv2);
++    ChFi3d_BoundFac(*HBg, gu1, gu2, gv1, gv2);
++    double su1 = 0., su2 = 0., sv1 = 0., sv2 = 0.;
++    ChFi3d_Boite(s1, s2, su1, su2, sv1, sv2);
++    const double dS = std::max(su2 - su1, sv2 - sv1);
++    su1 -= dS;
++    su2 += dS;
++    sv1 -= dS;
++    sv2 += dS;
++    // (Within the bounds of a bounded surface: a variable rounding's.)
++    if (!Ss->IsUPeriodic() && !Precision::IsInfinite(aSu1) && !Precision::IsInfinite(aSu2))
++    {
++      su1 = std::max(su1, aSu1);
++      su2 = std::min(su2, aSu2);
++    }
++    if (!Ss->IsVPeriodic() && !Precision::IsInfinite(aSv1) && !Precision::IsInfinite(aSv2))
++    {
++      sv1 = std::max(sv1, aSv1);
++      sv2 = std::min(sv2, aSv2);
++    }
++    occ::handle<GeomAdaptor_Surface> HSs = new GeomAdaptor_Surface(Ss, su1, su2, sv1, sv2);
++    NCollection_Array1<double>       Pd(1, 4), Pf(1, 4);
++    Pd(1) = s1.X();
++    Pd(2) = s1.Y();
++    Pd(3) = g1.X();
++    Pd(4) = g1.Y();
++    Pf(1) = s2.X();
++    Pf(2) = s2.Y();
++    Pf(3) = g2.X();
++    Pf(4) = g2.Y();
++    tolr  = tol3d;
++    try
++    {
++      OCC_CATCH_SIGNALS
++      if (!ChFi3d_ComputeCurves(HSs, HBg, Pd, Pf, C, PcS, PcG, tol3d, tol2d, tolr))
++      {
++        return false;
++      }
++    }
++    catch (Standard_Failure const&)
++    {
++      return false;
++    }
++    return !C.IsNull() && C->Value(C->FirstParameter()).Distance(P1) <= C->Value(C->LastParameter()).Distance(P1);
++  };
++  // Piece j on Gj (the right face of fan edge j) from Q[j] to Q[j + 1].
++  std::vector<occ::handle<Geom_Curve>>   aC(m - 1);
++  std::vector<occ::handle<Geom2d_Curve>> aPcS(m - 1), aPcG(m - 1);
++  std::vector<double>                    aTol(m - 1, tol3d);
++  for (size_t j = 0; j + 1 < m; j++)
++  {
++    const TopoDS_Face& G = aFan[j].Right;
++    gp_Pnt2d           g1, g2;
++    if (!onFace(aFan[j].L, G, wQ[j], g1) || !onFace(aFan[j + 1].L, G, wQ[j + 1], g2)
++        || !cut(G, sQ[j], g1, sQ[j + 1], g2, Q[j], aC[j], aPcS[j], aPcG[j], aTol[j]))
++    {
++      if (aTrace)
++      {
++        std::fprintf(stderr, "fillet end on the faces beyond: the cut on face %d failed\n", (int)j);
++      }
++      return false;
++    }
++  }
++  // The prolonged fan edges: curves on both of their faces, oriented as the
++  // edges they prolong (each face grows on the side it had).
++  struct Growth
++  {
++    occ::handle<Geom_TrimmedCurve> G;
++    double                         f = 0., l = 0.;
++    bool                           vertexFirst = true;
++    TopoDS_Face                    Fc[2];
++    occ::handle<Geom2d_Curve>      P[2];
++    TopAbs_Orientation             Or[2] = {TopAbs_FORWARD, TopAbs_FORWARD};
++  };
++  const auto grow = [&](const TopoDS_Edge& J, const double wv, const double wp, const TopoDS_Face& G1,
++                        const TopoDS_Face& G2, Growth& g) {
++    double                  f = 0., l = 0.;
++    occ::handle<Geom_Curve> aBasis = basisOf(J, f, l);
++    if (aBasis.IsNull())
++    {
++      return false;
++    }
++    g.f           = std::min(wv, wp);
++    g.l           = std::max(wv, wp);
++    g.vertexFirst = wv < wp;
++    g.G           = new Geom_TrimmedCurve(aBasis, g.f, g.l);
++    int k         = 0;
++    for (const TopoDS_Face& G : {G1, G2})
++    {
++      const TopoDS_Face FF = TopoDS::Face(G.Oriented(TopAbs_FORWARD));
++      TopoDS_Edge       JinF;
++      for (TopExp_Explorer ex(FF, TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        if (ex.Current().IsSame(J))
++        {
++          JinF = TopoDS::Edge(ex.Current());
++        }
++      }
++      occ::handle<Geom2d_Curve> aP = GeomProjLib::Curve2d(g.G, g.f, g.l, BRep_Tool::Surface(G));
++      if (aP.IsNull() || JinF.IsNull())
++      {
++        return false;
++      }
++      double                          pf = 0., pl = 0.;
++      const occ::handle<Geom2d_Curve> aPJ = BRep_Tool::CurveOnSurface(JinF, FF, pf, pl);
++      if (!aPJ.IsNull())
++      {
++        const gp_Vec2d aShift(aP->Value(wv), aPJ->Value(wv));
++        if (aShift.Magnitude() > Precision::PConfusion())
++        {
++          aP = occ::down_cast<Geom2d_Curve>(aP->Translated(aShift));
++        }
++      }
++      g.Fc[k] = G;
++      g.P[k]  = aP;
++      g.Or[k] = JinF.Orientation();
++      k++;
++    }
++    return true;
++  };
++  std::vector<Growth> aGrowth(m);
++  std::vector<bool>   isGrowth(m, true);
++  isGrowth[0]     = !isArc[0];
++  isGrowth[m - 1] = !isArc[1];
++  for (size_t j = 0; j < m; j++)
++  {
++    if (isGrowth[j] && !grow(aFan[j].L, wV[j], wQ[j], aFan[j].Left, aFan[j].Right, aGrowth[j]))
++    {
++      return false;
++    }
++  }
++  // Each piece goes on from the prolonged edges at its ends in its face's
++  // wire. A prolonged edge is oriented in each face as the edge it prolongs
++  // is, its curve running from the vertex to Q where vertexFirst: in face k
++  // of it (0 its left, 1 its right) it arrives at Q where its orientation
++  // there and vertexFirst agree. The piece on Gj runs to Q[j + 1] (its
++  // curve ends there): FORWARD in Gj where the prolonged edge j + 1 leaves
++  // Q[j + 1] in Gj, its left face; it runs from Q[j] (its curve starts
++  // there): FORWARD where the prolonged edge j arrives at Q[j] in Gj, its
++  // right face. Between two arcs it goes on into the arc at its end, which
++  // is kept from Q[j + 1] on, away from its vertex: FORWARD in Gj where the
++  // arc leaves its vertex in Gj's wire.
++  const auto arrivesAtQ = [&aGrowth](const size_t j, const int k) {
++    return (aGrowth[j].Or[k] == TopAbs_FORWARD) == aGrowth[j].vertexFirst;
++  };
++  const auto arcLeavesVertex = [](const TopoDS_Edge& L, const TopoDS_Vertex& V, const TopoDS_Face& G, bool& leaves) {
++    for (TopExp_Explorer ex(G.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(L))
++      {
++        TopoDS_Vertex v1, v2;
++        TopExp::Vertices(TopoDS::Edge(ex.Current().Oriented(TopAbs_FORWARD)), v1, v2);
++        leaves = (ex.Current().Orientation() == TopAbs_FORWARD) == v1.IsSame(V);
++        return true;
++      }
++    }
++    return false;
++  };
++  std::vector<TopAbs_Orientation> aEtG(m - 1, TopAbs_FORWARD), aEtS(m - 1, TopAbs_FORWARD);
++  for (size_t j = 0; j + 1 < m; j++)
++  {
++    if (isGrowth[j + 1])
++    {
++      aEtG[j] = arrivesAtQ(j + 1, 0) ? TopAbs_REVERSED : TopAbs_FORWARD;
++    }
++    else if (isGrowth[j])
++    {
++      aEtG[j] = arrivesAtQ(j, 1) ? TopAbs_FORWARD : TopAbs_REVERSED;
++    }
++    else
++    {
++      bool leaves = false;
++      if (!arcLeavesVertex(aFan[j + 1].L, aFan[j + 1].V, aFan[j].Right, leaves))
++      {
++        return false;
++      }
++      aEtG[j] = leaves ? TopAbs_FORWARD : TopAbs_REVERSED;
++    }
++    // On the rounding, each piece the other way round from its face's as
++    // oriented faces (the two faces share the piece as an edge): its
++    // orientation in that face composed with the face's and the rounding's
++    // orientations, reversed (as a cap on the face at the end and on the
++    // rounding are).
++    aEtS[j] = TopAbs::Reverse(TopAbs::Compose(TopAbs::Compose(aEtG[j], aFan[j].Right.Orientation()), Fd->Orientation()));
++    if (aTrace)
++    {
++      bool       leaves = false;
++      const bool arc    = j + 2 == m && isArc[1] && arcLeavesVertex(aFan[j + 1].L, aFan[j + 1].V, aFan[j].Right, leaves);
++      std::fprintf(stderr,
++                   "fillet end on the faces beyond: piece %d on its face %d, on the rounding %d%s\n",
++                   (int)j,
++                   (int)aEtG[j],
++                   (int)aEtS[j],
++                   arc ? (((leaves ? TopAbs_FORWARD : TopAbs_REVERSED) == aEtG[j]) ? " (the arc agrees)" : " (the arc differs)")
++                       : "");
++    }
++  }
++
++  // Into the data structure. A contact met by a prolonged edge ends there.
++  for (int k = 0; k < 2; k++)
++  {
++    if (isArc[k])
++    {
++      continue;
++    }
++    const size_t j = jEnd[k];
++    CV[k]->Reset();
++    CV[k]->SetPoint(Q[j]);
++    CV[k]->SetParameter(tC[k]);
++    CV[k]->SetTolerance(std::max(aTol[k == 0 ? 0 : m - 2], tol3d));
++    Fd->ChangeInterference(k + 1).SetParameter(tC[k], isfirst);
++  }
++  theStripe->SetIndexPoint(ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 1), DStr), isfirst, 1);
++  theStripe->SetIndexPoint(ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 2), DStr), isfirst, 2);
++  theStripe->InDS(isfirst);
++  std::vector<int>  aInd(m, 0);
++  std::vector<bool> aIsV(m, false);
++  aInd[0]     = theStripe->IndexPoint(isfirst, 1);
++  aInd[m - 1] = theStripe->IndexPoint(isfirst, 2);
++  aIsV[0]     = Fd->Vertex(isfirst, 1).IsVertex();
++  aIsV[m - 1] = Fd->Vertex(isfirst, 2).IsVertex();
++  for (size_t j = 1; j + 1 < m; j++)
++  {
++    aInd[j] = DStr.AddPoint(TopOpeBRepDS_Point(Q[j], std::max(aTol[j - 1], aTol[j])));
++  }
++  const int Isurf = Fd->Surf();
++  for (size_t j = 0; j + 1 < m; j++)
++  {
++    const occ::handle<Geom_Curve>& C  = aC[j];
++    const int                      Ic = DStr.AddCurve(TopOpeBRepDS_Curve(C, aTol[j]));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, aInd[j], C->FirstParameter(), aIsV[j]));
++    DStr.ChangeCurveInterferences(Ic).Append(
++      ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, aInd[j + 1], C->LastParameter(), aIsV[j + 1]));
++    const int IG = DStr.AddShape(aFan[j].Right);
++    DStr.ChangeShapeInterferences(IG).Append(ChFi3d_FilCurveInDS(Ic, IG, aPcG[j], aEtG[j]));
++    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, aPcS[j], aEtS[j]));
++  }
++  // The growths: from the vertex to the point.
++  for (size_t j = 0; j < m; j++)
++  {
++    if (!isGrowth[j])
++    {
++      continue;
++    }
++    const Growth& g  = aGrowth[j];
++    const int     ic = DStr.AddCurve(TopOpeBRepDS_Curve(g.G, tol3d));
++    const int     iV = DStr.AddShape(aFan[j].V);
++    DStr.ChangeCurveInterferences(ic).Append(g.vertexFirst ? ChFi3d_FilPointInDS(TopAbs_FORWARD, ic, iV, g.f, true)
++                                                           : ChFi3d_FilPointInDS(TopAbs_FORWARD, ic, aInd[j], g.f));
++    DStr.ChangeCurveInterferences(ic).Append(g.vertexFirst ? ChFi3d_FilPointInDS(TopAbs_REVERSED, ic, aInd[j], g.l)
++                                                           : ChFi3d_FilPointInDS(TopAbs_REVERSED, ic, iV, g.l, true));
++    for (int k = 0; k < 2; k++)
++    {
++      const int iF = DStr.AddShape(g.Fc[k]);
++      DStr.ChangeShapeInterferences(iF).Append(ChFi3d_FilCurveInDS(ic, iF, g.P[k], g.Or[k]));
++    }
++  }
++  // The face at the end goes with its edges, cut at their vertices.
++  for (TopExp_Explorer ex(Fv.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    TopoDS_Edge E = TopoDS::Edge(ex.Current());
++    if (BRep_Tool::Degenerated(E))
++    {
++      continue;
++    }
++    E.Orientation(TopAbs_FORWARD);
++    const int IE = DStr.AddShape(E);
++    for (TopExp_Explorer exv(E, TopAbs_VERTEX); exv.More(); exv.Next())
++    {
++      const TopoDS_Vertex& aV  = TopoDS::Vertex(exv.Current());
++      const int            IV  = DStr.AddShape(aV);
++      bool                 has = false;
++      for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(IE));
++           itI.More() && !has;
++           itI.Next())
++      {
++        has = itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX && itI.Value()->Geometry() == IV;
++      }
++      if (!has)
++      {
++        DStr.ChangeShapeInterferences(IE).Append(
++          ChFi3d_FilVertexInDS(TopAbs::Reverse(aV.Orientation()), IE, IV, BRep_Tool::Parameter(aV, E)));
++      }
++    }
++  }
++  return true;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSame)
+@@ -8545,6 +9330,13 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+         ChFi3d_EndSectionOnFace(DStr, Fd, isfirst, Vtx, CV1, CV2, myVFMap, 10. * tolapp3d, Fv, EndArcSide);
+       inters = isEndOnFace;
+     }
++    if (!inters && !isRolledEnd && !isRolledPast && !isSliverEnd && aRideSide == 0
++        && ChFi3d_EndOnFacesBeyond(DStr, stripe, Fd, isfirst, Vtx, myEFMap, myVFMap, tolapp3d, tol2d))
++    {
++      // (The rounding ended on the faces beyond the face at the end, grown
++      // up to it, mitcad#2713.)
++      return;
++    }
+     if (!inters)
+     {
+       PerformIntersectionAtEnd(Index);

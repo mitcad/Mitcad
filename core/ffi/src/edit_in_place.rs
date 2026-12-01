@@ -22,7 +22,3 @@ pub fn finish_edit_in_place(
 ) -> Result<String, ApiError> {
     mitcad_model_api::finish_edit_in_place(&mut holder.0, &mut linked.0, request)
 }
-
-pub fn linked_saved_in_place(holder: &mut Document, request: &str) -> Result<String, ApiError> {
-    mitcad_model_api::linked_saved_in_place(&mut holder.0, request)
-}

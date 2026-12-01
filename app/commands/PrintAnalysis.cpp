@@ -324,11 +324,12 @@ QJsonObject printOverhangsQuery(const QJsonObject& def) {
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("print_overhangs")},
                       {QStringLiteral("bodies"), def.value(QStringLiteral("bodies")).toArray()},
                       {QStringLiteral("angle"), s.angle}};
+  // Without a bed face neither it nor a direction: the model prints along
+  // the one body's print orientation when that is a direction, else along
+  // the design's -Z (mitcad#2910).
   const QJsonValue bed = def.value(QStringLiteral("bed_face"));
   if (bed.isObject() || bed.isString()) {
     request.insert(QStringLiteral("bed_face"), bed);
-  } else {
-    request.insert(QStringLiteral("down"), QJsonArray{0.0, 0.0, -1.0});
   }
   return request;
 }

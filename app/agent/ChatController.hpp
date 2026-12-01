@@ -236,6 +236,18 @@ private:
   // until an untitled design has a path).
   void record(QJsonObject entry);
   void loadHistory();
+  // The earlier conversation for a session that replaces one the agent
+  // could not resume (mitcad#2927): the newest entries of the stored
+  // current conversation that fit (history_handoff); empty when the
+  // history is off or holds nothing of it.
+  struct Handoff {
+    QString text;
+    bool partial = false; // older entries did not fit
+  };
+  Handoff buildHandoff() const;
+  // The notice of a replacement session: whether it was given the earlier
+  // conversation, and whether all of it.
+  QString replacementNotice(bool given) const;
   // A new conversation: the agent's process ends, a new session; `mark`: the
   // history records where it starts.
   void startOver(bool mark);
@@ -291,6 +303,7 @@ private:
   QString m_session;       // the agent's session of this conversation
   bool m_resumable = false; // the agent knows it (resume, not a new one)
   bool m_resuming = false;  // the process was started to resume it
+  Handoff m_handoff;        // made when it started to resume, until init or the retry
   bool m_sawInit = false;
   QString m_marker; // of the running process's bridge connection
   bool m_inTool = false; // a call of the agent runs

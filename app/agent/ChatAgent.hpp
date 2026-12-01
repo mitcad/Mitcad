@@ -48,6 +48,10 @@ public:
     QString instance; // the live MCP listener's instance id
     QString chat;     // the chat's marker of its bridge connection
     QString model;    // empty: the agent's default
+    // The earlier conversation, with resume (mitcad#2927): an agent whose
+    // adapter replaces a session it cannot resume (Codex, a custom
+    // command) puts it before the replacement's first message, only then.
+    QString handoff;
   };
 
   struct Picture {
@@ -59,6 +63,10 @@ public:
     QString text;
     QString context; // the attached selection and open comments, as text
     QList<Picture> pictures;
+    // The earlier conversation, before the text (mitcad#2927): set by the
+    // panel when it retries the message on a new session because Claude
+    // Code could not resume the old one; other agents get it with Start.
+    QString handoff;
   };
 
   // A model the panel offers for Start::model (any other name can be

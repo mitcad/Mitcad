@@ -319,6 +319,17 @@ def main():
 
             owner = launch("shell-before-python")
             started(owner)
+            # The Python launcher uses the child's explicit offscreen
+            # environment, even when its own environment is for Aqua.
+            headless_code = (
+                "import os, sys; from ui_macos_lock import run_gui; "
+                "env = dict(os.environ, MITCAD_TEST_HEADLESS='1', QT_QPA_PLATFORM='offscreen'); "
+                "sys.exit(run_gui([sys.executable, '-c', 'pass'], env=env, timeout=5).returncode)"
+            )
+            subprocess.run([sys.executable, "-c", headless_code],
+                           env=dict(os.environ, PYTHONPATH=str(args.lib.resolve().parent)),
+                           check=True, timeout=20)
+            assert owner[0].poll() is None, "Python offscreen launch did not overlap the desktop owner"
             python_run = launch_python("python-waiter", timeout=1)
             remains_queued(python_run, 1.4)
             release(owner)

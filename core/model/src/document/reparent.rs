@@ -473,6 +473,18 @@ impl Rewrite<'_> {
             FeatureDef::Envelope(e) => {
                 changed |= self.relative(&mut e.occurrence.0)?;
             }
+            // A wood joint's or a mortise and tenon's parts (mitcad#2825),
+            // relative to its component as an Envelope's source.
+            FeatureDef::WoodJoint(w) => {
+                for path in w.paths_mut() {
+                    changed |= self.relative(&mut path.0)?;
+                }
+            }
+            FeatureDef::MortiseTenon(m) => {
+                for path in m.paths_mut() {
+                    changed |= self.relative(&mut path.0)?;
+                }
+            }
             FeatureDef::RigidGroup(g) if g.occurrences.contains(&o) => {
                 return Err(format!(
                     "it holds {} rigidly to other occurrences of its component",

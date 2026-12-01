@@ -14,6 +14,12 @@
 //! geometry kernel drafts the whole chain). Parting line drafts are not
 //! supported.
 //!
+//! With `fixed_edges` (mitcad#2834), one straight edge per face in the
+//! faces' order, each face turns about its own fixed edge instead: its edges
+//! may lie at several heights along the pull direction, or run across it,
+//! and the plane then gives only the pull direction. Such a draft has one
+//! angle (not symmetric, no `angle2`, no `offset`).
+//!
 //! The faces keep their names; split pieces get `#k`.
 
 use serde::{Deserialize, Serialize};
@@ -30,7 +36,7 @@ use super::{
 use crate::ids::BodyUid;
 use crate::kernel::{DraftSpec, Kernel};
 use crate::parameters::ParamId;
-use crate::topo::FaceName;
+use crate::topo::{EdgeName, FaceName};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,6 +60,10 @@ pub struct DraftDef<P = ParamId> {
     pub flip: bool,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub tangent_chain: bool,
+    /// Each face's own fixed edge, in the faces' order (mitcad#2834); empty:
+    /// the faces turn about the plane.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fixed_edges: Vec<EdgeName>,
 }
 
 fn yes() -> bool {
@@ -79,6 +89,7 @@ impl<P> DraftDef<P> {
             angle2: option,
             flip: copy,
             tangent_chain: copy,
+            fixed_edges: clone,
         }
     }
 }
@@ -98,6 +109,7 @@ impl FeatureInfo for DraftDef {
         let mut references = References::default();
         references.body(self.body);
         add_faces(&mut references, &self.faces);
+        references.edges(&self.fixed_edges);
         self.plane.add_to(&mut references);
         references
     }
@@ -115,6 +127,30 @@ impl FeatureInfo for DraftDef {
         )?;
         if self.symmetric && self.angle2.is_some() {
             return Err("a symmetric draft has one angle".to_owned());
+        }
+        if !self.fixed_edges.is_empty() {
+            if self.fixed_edges.len() != self.faces.len() {
+                return Err(
+                    "a draft about fixed edges needs one fixed edge for each drafted face"
+                        .to_owned(),
+                );
+            }
+            if self.symmetric || self.angle2.is_some() || self.offset.is_some() {
+                return Err(
+                    "a draft about fixed edges has one angle and takes no offset of its plane"
+                        .to_owned(),
+                );
+            }
+            for edge in &self.fixed_edges {
+                for feature in edge.features() {
+                    ctx.feature(feature).map_err(|e| {
+                        crate::notice::about_place(
+                            crate::notice::NoticePlace::edge(edge.to_string()),
+                            &e.to_string(),
+                        )
+                    })?;
+                }
+            }
         }
         Ok(())
     }
@@ -140,6 +176,7 @@ impl<K: Kernel> Evaluate<K> for DraftDef {
         };
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
+        let fixed_edges = ctx.require_edges(self.body, &shape, &self.fixed_edges)?;
         let plane = resolve_tool(ctx, &self.plane, self.offset, None)?;
         let spec = DraftSpec {
             faces: &faces,
@@ -148,6 +185,7 @@ impl<K: Kernel> Evaluate<K> for DraftDef {
             angle2,
             flip: self.flip,
             tangent_chain: self.tangent_chain,
+            fixed_edges: &fixed_edges,
         };
         let drafted = ctx
             .kernel

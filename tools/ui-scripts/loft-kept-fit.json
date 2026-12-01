@@ -1,0 +1,19 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Two lofts of whole circles with a fitted Direction start, as the .f3d import makes them (mitcad#2885; tools/ui-loft-kept-fit-test.sh). Sketch1 F1 on XY: a circle D40 round the origin. Plane1 F2 30 mm up; Sketch2 F3 on it: a circle D20 round the origin. Loft1 F4 between them: Direction at 0 deg, weight 1, fit by quarters. Sketch3 F5 and Sketch4 F6: the same circles round (100, 0). Loft2 F7 between them: the same start at weight 1.5, the shape Loft1 has once its weight is edited to 1.5."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F1","center":[0,0],"diameter":40},
+  {"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"offset","plane":"xy","distance":30}}},
+  {"cmd":"sketch.create","plane":"F2"},
+  {"cmd":"sketch.add_circle","sketch":"F3","center":[0,0],"diameter":20},
+  {"cmd":"add_feature","def":{"type":"loft","sections":[{"type":"profile","sketch":"F1","region":"r{c1}"},{"type":"profile","sketch":"F3","region":"r{c1}"}],
+    "start_condition":{"type":"direction","angle":0,"weight":1,"fit":"quarters"},"operation":"new_body"}},
+  {"expect":{"feature":"Loft1","status":"ok"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_circle","sketch":"F5","center":[100,0],"diameter":40},
+  {"cmd":"sketch.create","plane":"F2"},
+  {"cmd":"sketch.add_circle","sketch":"F6","center":[100,0],"diameter":20},
+  {"cmd":"add_feature","def":{"type":"loft","sections":[{"type":"profile","sketch":"F5","region":"r{c1}"},{"type":"profile","sketch":"F6","region":"r{c1}"}],
+    "start_condition":{"type":"direction","angle":0,"weight":1.5,"fit":"quarters"},"operation":"new_body"}},
+  {"expect":{"feature":"Loft2","status":"ok"}}
+]

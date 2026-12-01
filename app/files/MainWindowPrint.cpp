@@ -2157,8 +2157,10 @@ CommandDef MainWindow::print3dCommand() {
             const QString program =
                 dialogOpenFileName(this, tr("Slicer Program"), dialogStartFolder(DialogGroup::Program, QString()));
             if (!program.isEmpty()) {
-              rememberDialogFolder(DialogGroup::Program, program);
-              panel->other = slicerForProgram(QFileInfo(program).completeBaseName(), program);
+              // A bundle may come as "Name.app/" (mitcad#2925); its folder
+              // is remembered, not its inside.
+              panel->other = slicerForChosenProgram(program);
+              rememberDialogFolder(DialogGroup::Program, panel->other.location());
               panel->previous = slicerChoice(panel->other);
             }
             state.setChoice(QStringLiteral("slicer"), panel->previous);

@@ -11,6 +11,10 @@
 //! draft is `flip` and a plane draft is not (the `.ipt` decoder reads the
 //! pull direction and gives the flip for it, `_ipt_flip`, mitcad#2789);
 //! the other way is tried after it where the history checks the item.
+//! A draft whose faces turn each about its own fixed edge (the `.ipt`
+//! decoder's `_ipt_fixed_edges`, one edge reference per drafted face,
+//! mitcad#2834) is MitCad's draft with `fixed_edges`, the plane giving the
+//! pull direction.
 //! What the file does not settle comes as guesses only the history can confirm: a second angle (whether the
 //! draft is two-sided or symmetric is not decoded) and a parting-line
 //! draft, whose faces turn about the line where they meet the parting
@@ -63,25 +67,68 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     .is_some_and(|v| v != 0.0)
             })
             .and_then(|r| self.value(&Some(r.clone())));
+        // Each face's own fixed edge, in the faces' order (the `.ipt`
+        // decoder's, mitcad#2834): the faces turn about them, not the plane.
+        let fixed = match d.other.get("_ipt_fixed_edges") {
+            Some(v) => Some(
+                serde_json::from_value::<Vec<Reference>>(v.clone())
+                    .ok()
+                    .filter(|edges| edges.len() == faces.len())
+                    .ok_or("a draft: its fixed edges were not decoded")?,
+            ),
+            None => None,
+        };
         let mut by_body: Vec<(BodyUid, Vec<String>)> = Vec::new();
-        for r in faces {
+        // With fixed edges, each body's edges in the order of its faces.
+        let mut edges_by_body: Vec<Vec<String>> = Vec::new();
+        for (i, r) in faces.iter().enumerate() {
             let Reference::Face(fp) = r else {
                 return Err("a draft: a drafted face is not a face".to_owned());
             };
             let (b, f) = self
                 .face_input(fp)
                 .ok_or("a draft: a drafted face was not found")?;
-            crate::sweeps::group_face(&mut by_body, b, f.to_string());
+            let Some(fixed) = &fixed else {
+                crate::sweeps::group_face(&mut by_body, b, f.to_string());
+                continue;
+            };
+            let Reference::Edge(efp) = &fixed[i] else {
+                return Err("a draft: a fixed edge is not an edge".to_owned());
+            };
+            let (eb, edges) = self
+                .edge_input(efp)
+                .ok_or("a draft: a fixed edge was not found")?;
+            let edge = edges.first().ok_or("a draft: a fixed edge was not found")?;
+            if eb != b {
+                return Err("a draft: a fixed edge lies on another body than its face".to_owned());
+            }
+            let k = match by_body.iter().position(|(body, _)| *body == b) {
+                Some(k) => k,
+                None => {
+                    by_body.push((b, Vec::new()));
+                    edges_by_body.push(Vec::new());
+                    by_body.len() - 1
+                }
+            };
+            let f = f.to_string();
+            if !by_body[k].1.contains(&f) {
+                by_body[k].1.push(f);
+                edges_by_body[k].push(edge.to_string());
+            }
         }
         let neutral = self.draft_neutral(d)?;
         let chain = d.is_tangent_chain.unwrap_or(true);
         let defs = |flip: bool, chain: bool, two: Option<&Value>, symmetric: bool| {
             by_body
                 .iter()
-                .map(|(b, f)| {
+                .enumerate()
+                .map(|(k, (b, f))| {
                     let mut v = json!({"type": "draft", "body": b.to_string(), "faces": f,
                         "plane": neutral.plane, "angle": angle, "flip": flip,
                         "tangent_chain": chain});
+                    if let Some(edges) = edges_by_body.get(k) {
+                        v["fixed_edges"] = json!(edges);
+                    }
                     if let Some(a) = two {
                         v["angle2"] = a.clone();
                     }

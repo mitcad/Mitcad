@@ -12,11 +12,11 @@
   {"expect": {"feature": "Fillet2", "status": "ok"}},
   {"expect": {"bodies": 1}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 19, 0], "normal": [0, 1, 0]}, "bodies": ["F2.b0"]},
-              "result": {"area": 708.516404675, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
+              "result": {"area": 618.322465175, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 17], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
               "result": {"area": 1749.649488574}, "tolerance": 2e-6}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 20.5], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
-              "result": {"area": 1131.138166370}, "tolerance": 2e-6}},
+              "result": {"area": 1145.275333311}, "tolerance": 2e-6}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 21], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
-              "result": {"area": 1127.771107663}, "tolerance": 2e-6}}
+              "result": {"area": 1141.908274604}, "tolerance": 2e-6}}
 ]

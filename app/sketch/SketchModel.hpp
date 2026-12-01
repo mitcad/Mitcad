@@ -383,6 +383,12 @@ public:
   // Boundary, mitcad#2551).
   bool automaticCurve(const QString& curve) const;
   bool profileBoundary(const QString& curve) const;
+  // Whether Convert to Unlinked Sketch Geometry takes the curve or point
+  // `id` (mitcad#2840, GitHub mitcad/Mitcad#906): projected geometry, as
+  // the model tells it (reference geometry, or listed by a linked
+  // projection without the reference flag), or a curve an offset made
+  // (mitcad#1755). In SketchConvertible.cpp: the app's unit tests take it.
+  bool convertible(const QString& id) const;
   const ConstraintData* constraint(const QString& id) const;
   const DimensionData* dimension(const QString& id) const;
   std::optional<V2> pointAt(const QString& id) const;

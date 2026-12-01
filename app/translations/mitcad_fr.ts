@@ -234,6 +234,36 @@
         <translation>Aucun composant navigateur web n&apos;est publié pour cette version de MitCad (il requiert l&apos;interface %1, les composants publiés correspondent à %2). Mettez à jour MitCad pour utiliser Composant depuis le Web.</translation>
     </message>
     <message>
+        <source>This web browser component is too old to show tutorials safely.</source>
+        <translation>Ce composant navigateur web est trop ancien pour afficher les tutoriels en toute sécurité.</translation>
+    </message>
+    <message>
+        <source>A newer one replaces it: the Chromium Embedded Framework %1, a download of %2. MitCad uses it from its next start. Download it now?</source>
+        <translation>Un composant plus récent le remplace&#xa0;: Chromium Embedded Framework %1, un téléchargement de %2. MitCad l&apos;utilise dès son prochain démarrage. Le télécharger maintenant&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The newer web browser components need a newer MitCad: update MitCad to open tutorials.</source>
+        <translation>Les composants navigateur web plus récents nécessitent une version plus récente de MitCad&#xa0;: mettez à jour MitCad pour ouvrir les tutoriels.</translation>
+    </message>
+    <message>
+        <source>No newer web browser component is published for this version of MitCad yet. MitCad looks for one again each time you open a tutorial.</source>
+        <translation>Aucun composant navigateur web plus récent n&apos;est encore publié pour cette version de MitCad. MitCad en recherche un de nouveau chaque fois que vous ouvrez un tutoriel.</translation>
+    </message>
+    <message>
+        <source>MitCad could not get a newer web browser component:
+%1
+
+Check the internet connection and open the tutorial again.</source>
+        <translation>MitCad n&apos;a pas pu obtenir de composant navigateur web plus récent&#xa0;:
+%1
+
+Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
+    </message>
+    <message>
+        <source>A newer web browser component is installed. MitCad uses it from its next start. Restart MitCad now? Then open the tutorial again.</source>
+        <translation>Un composant navigateur web plus récent est installé. MitCad l&apos;utilise dès son prochain démarrage. Redémarrer MitCad maintenant&#xa0;? Ouvrez ensuite de nouveau le tutoriel.</translation>
+    </message>
+    <message>
         <source>This web browser component is for another version of MitCad (interface %1; this MitCad needs %2).</source>
         <translation>Ce composant navigateur web est destiné à une autre version de MitCad (interface %1&#xa0;; cette version de MitCad requiert %2).</translation>
     </message>
@@ -1295,6 +1325,10 @@
     <message>
         <source>Ring</source>
         <translation>Couronne</translation>
+    </message>
+    <message>
+        <source>Worm Drive</source>
+        <translation>Engrenage à vis sans fin</translation>
     </message>
     <message>
         <source>Sun</source>
@@ -2653,8 +2687,20 @@
         <translation>Sur la ligne</translation>
     </message>
     <message>
-        <source>Any bigger tool</source>
-        <translation>Tout outil plus gros</translation>
+        <source>Previous Operations</source>
+        <translation>Opérations précédentes</translation>
+    </message>
+    <message>
+        <source>Chosen Operation</source>
+        <translation>Opération choisie</translation>
+    </message>
+    <message>
+        <source>Bigger Tool</source>
+        <translation>Outil plus gros</translation>
+    </message>
+    <message>
+        <source>None chosen</source>
+        <translation>Aucun choix</translation>
     </message>
     <message>
         <source>Climb</source>
@@ -2877,6 +2923,10 @@
         <translation>Roue de vis sans fin</translation>
     </message>
     <message>
+        <source>Crown</source>
+        <translation>Roue de champ</translation>
+    </message>
+    <message>
         <source>Millimeters</source>
         <translation>Millimètres</translation>
     </message>
@@ -3028,6 +3078,10 @@
     <message>
         <source>MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).</source>
         <translation>MitCad importe les dessins DXF et SVG dans des esquisses, et non comme composants (.%1).</translation>
+    </message>
+    <message>
+        <source>MitCad links a circuit board to its file with Insert Board, not as a downloaded component (.%1).</source>
+        <translation>MitCad lie une carte électronique à son fichier avec Insérer une carte, et non comme un composant téléchargé (.%1).</translation>
     </message>
     <message>
         <source>MitCad cannot import files without an extension.</source>
@@ -4646,8 +4700,12 @@
         <translation>Écrivez le G-code du bloc manuel %1, ou supprimez le bloc.</translation>
     </message>
     <message>
-        <source>This web browser component is too old to show tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>Ce composant navigateur web est trop ancien pour afficher les tutoriels en toute sécurité. MitCad le met à jour de lui-même lorsqu&apos;une version plus récente est disponible&#xa0;; redémarrez MitCad plus tard et ouvrez alors le tutoriel.</translation>
+        <source>Downloading the web browser component…</source>
+        <translation>Téléchargement du composant navigateur web…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
     </message>
 </context>
 <context>
@@ -6318,6 +6376,34 @@
     <message>
         <source>Height (mm)</source>
         <translation>Hauteur (mm)</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Panneaux</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>Fil du bois</translation>
+    </message>
+    <message>
+        <source>Joinery</source>
+        <translation>Assemblages bois</translation>
+    </message>
+    <message>
+        <source>Area (m²)</source>
+        <translation>Surface (m²)</translation>
+    </message>
+    <message>
+        <source>Board Feet</source>
+        <translation>Pieds-planche</translation>
+    </message>
+    <message>
+        <source>Along height</source>
+        <translation>Dans le sens de la hauteur</translation>
+    </message>
+    <message>
+        <source>Along width</source>
+        <translation>Dans le sens de la largeur</translation>
     </message>
     <message>
         <source>Bill of Materials</source>
@@ -8815,6 +8901,14 @@
         <translation>Déplace un outil plan selon sa normale</translation>
     </message>
     <message>
+        <source>Pick both parts again: one is no longer in the design.</source>
+        <translation>Désignez de nouveau les deux pièces&#xa0;: l&apos;une d&apos;elles n&apos;est plus dans la conception.</translation>
+    </message>
+    <message>
+        <source>Pick both parts inside the component the joint is in.</source>
+        <translation>Désignez les deux pièces à l&apos;intérieur du composant qui contient l&apos;assemblage.</translation>
+    </message>
+    <message>
         <source>Offset Plane</source>
         <translation>Plan décalé</translation>
     </message>
@@ -9338,6 +9432,22 @@
         <translation>Autant que le pignon</translation>
     </message>
     <message>
+        <source>For a diameter factor of 10</source>
+        <translation>Pour un coefficient diamétral de 10</translation>
+    </message>
+    <message>
+        <source>Long enough to engage</source>
+        <translation>Assez long pour engrener</translation>
+    </message>
+    <message>
+        <source>Twice the module, at least 3 mm</source>
+        <translation>Deux fois le module, au moins 3 mm</translation>
+    </message>
+    <message>
+        <source>The module, at least 1 mm</source>
+        <translation>Le module, au moins 1 mm</translation>
+    </message>
+    <message>
         <source>Type the module of the gears.</source>
         <translation>Saisissez le module des engrenages.</translation>
     </message>
@@ -9372,6 +9482,14 @@
     <message>
         <source>Type the teeth of both bevel gears.</source>
         <translation>Saisissez le nombre de dents des deux roues coniques.</translation>
+    </message>
+    <message>
+        <source>Type the starts of the worm.</source>
+        <translation>Saisissez le nombre de filets de la vis.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the wheel.</source>
+        <translation>Saisissez le nombre de dents de la roue.</translation>
     </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
@@ -9428,8 +9546,28 @@
         <translation>Génératrice du cône %1</translation>
     </message>
     <message>
-        <source>Places a planetary set, gear train, rack and pinion or bevel pair</source>
-        <translation>Place un train planétaire, un train d&apos;engrenages, une crémaillère et son pignon ou un couple conique</translation>
+        <source>Ratio %1 : 1, the worm driving the wheel</source>
+        <translation>Rapport %1 : 1, la vis entraînant la roue</translation>
+    </message>
+    <message>
+        <source>Center distance %1, lead angle %2</source>
+        <translation>Entraxe %1, angle d&apos;inclinaison %2</translation>
+    </message>
+    <message>
+        <source>Places gears that turn together, on joints with motion links</source>
+        <translation>Place des engrenages qui tournent ensemble, sur des liaisons avec des liens de mouvement</translation>
+    </message>
+    <message>
+        <source>Left-handed</source>
+        <translation>À gauche</translation>
+    </message>
+    <message>
+        <source>The worm and the wheel left-handed</source>
+        <translation>La vis et la roue à gauche</translation>
+    </message>
+    <message>
+        <source>%1: OK changes it in place</source>
+        <translation>%1&#xa0;: OK le modifie sur place</translation>
     </message>
     <message>
         <source>Module</source>
@@ -9492,6 +9630,26 @@
         <translation>Dents de la seconde</translation>
     </message>
     <message>
+        <source>The worm&apos;s threads, 1 to 8</source>
+        <translation>Les filets de la vis, de 1 à 8</translation>
+    </message>
+    <message>
+        <source>Wheel Teeth</source>
+        <translation>Dents de la roue</translation>
+    </message>
+    <message>
+        <source>Empty: for a worm 10 modules across</source>
+        <translation>Vide&#xa0;: pour une vis de 10 modules de diamètre</translation>
+    </message>
+    <message>
+        <source>Worm Length</source>
+        <translation>Longueur de la vis</translation>
+    </message>
+    <message>
+        <source>Empty: long enough for the wheel&apos;s teeth</source>
+        <translation>Vide&#xa0;: assez longue pour les dents de la roue</translation>
+    </message>
+    <message>
         <source>Helical teeth</source>
         <translation>Denture hélicoïdale</translation>
     </message>
@@ -9520,6 +9678,10 @@
         <translation>Vide : pas d&apos;alésage ; un alésage place sur le porte-satellites des axes de son diamètre</translation>
     </message>
     <message>
+        <source>Worm Bore</source>
+        <translation>Alésage de la vis</translation>
+    </message>
+    <message>
         <source>Contact set</source>
         <translation>Jeu de contacts</translation>
     </message>
@@ -9528,12 +9690,20 @@
         <translation>Les mouvements s&apos;arrêtent là où les dents se traverseraient</translation>
     </message>
     <message>
-        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
-        <translation>Désignez l&apos;emplacement de la transmission : un plan, une face ou un arbre.</translation>
+        <source>Housing</source>
+        <translation>Carter</translation>
     </message>
     <message>
-        <source>%1: OK makes its components again</source>
-        <translation>%1 : OK recrée ses composants</translation>
+        <source>A closed casing round the gears, a bore at each shaft</source>
+        <translation>Un carter fermé autour des engrenages, un alésage à chaque arbre</translation>
+    </message>
+    <message>
+        <source>Between the casing&apos;s inside and the gears</source>
+        <translation>Entre l&apos;intérieur du carter et les engrenages</translation>
+    </message>
+    <message>
+        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
+        <translation>Désignez l&apos;emplacement de la transmission : un plan, une face ou un arbre.</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -9735,6 +9905,10 @@
     <message>
         <source>Method</source>
         <translation>Méthode</translation>
+    </message>
+    <message>
+        <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
+        <translation>Embossage met en relief les zones délimitées par des courbes fermées&#xa0;: cliquez à l&apos;intérieur de l&apos;une d&apos;elles. Pour une paroi le long d&apos;une courbe, utilisez Extrusion mince ou Voile.</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -10729,6 +10903,10 @@
         <translation>Engrenage</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
+        <translation>Engrenages droits, hélicoïdaux, couronnes dentées, crémaillères, engrenages coniques, roues de champ, engrenages cycloïdaux, vis sans fin et roues de vis sans fin</translation>
+    </message>
+    <message>
         <source>Mesh With</source>
         <translation>Engrène avec</translation>
     </message>
@@ -10773,10 +10951,6 @@
         <translation>Jeu de denture</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel and cycloidal gears, worms and worm wheels</source>
-        <translation>Engrenages droits, hélicoïdaux, couronnes dentées, crémaillères, engrenages coniques et cycloïdaux, vis sans fin et roues de vis sans fin</translation>
-    </message>
-    <message>
         <source>Lead Angle</source>
         <translation>Angle d&apos;inclinaison</translation>
     </message>
@@ -10787,6 +10961,10 @@
     <message>
         <source>Wheel Width</source>
         <translation>Largeur de la roue</translation>
+    </message>
+    <message>
+        <source>Pinion Width</source>
+        <translation>Largeur du pignon</translation>
     </message>
     <message>
         <source>Profile Shift</source>
@@ -10863,6 +11041,10 @@
     <message>
         <source>cone distance %1</source>
         <translation>génératrice primitive %1</translation>
+    </message>
+    <message>
+        <source>longest face width %1</source>
+        <translation>largeur de denture maximale %1</translation>
     </message>
     <message>
         <source>pitch angle %1</source>
@@ -12280,6 +12462,26 @@
         <translation>Position et taille</translation>
     </message>
     <message>
+        <source>Imperial</source>
+        <translation>Impérial</translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation>Métrique</translation>
+    </message>
+    <message>
+        <source>Design (%1)</source>
+        <translation>Conception (%1)</translation>
+    </message>
+    <message>
+        <source>Show the values in the design&apos;s units, in metric or in imperial units</source>
+        <translation>Affiche les valeurs dans les unités de la conception, en unités métriques ou impériales</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Unités</translation>
+    </message>
+    <message>
         <source>Copy the values as tab-separated text</source>
         <translation>Copier les valeurs en texte séparé par des tabulations</translation>
     </message>
@@ -12718,6 +12920,14 @@
     <message>
         <source>Select geometry inside %1, the component the constraint goes into.</source>
         <translation>Sélectionnez une géométrie à l&apos;intérieur de %1, le composant qui reçoit la contrainte.</translation>
+    </message>
+    <message>
+        <source>Return on Release</source>
+        <translation>Retour au relâchement</translation>
+    </message>
+    <message>
+        <source>After a drag, the motion springs back to its rest value</source>
+        <translation>Après un glissement, le mouvement revient à sa valeur de repos</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13608,10 +13818,6 @@
         <translation>La mortaise se trouve dans un autre corps que celui du tenon.</translation>
     </message>
     <message>
-        <source>Pick both bodies in the same component.</source>
-        <translation>Désignez les deux corps dans le même composant.</translation>
-    </message>
-    <message>
         <source>%1 is not in %2, where the component goes.</source>
         <translation>%1 n&apos;est pas dans %2, où va le composant.</translation>
     </message>
@@ -14009,6 +14215,10 @@
     <message>
         <source>Select the object the faces move up to.</source>
         <translation>Sélectionnez l&apos;objet jusqu&apos;auquel les faces se déplacent.</translation>
+    </message>
+    <message>
+        <source>The gap the cut leaves around the tool bodies on every side</source>
+        <translation>L&apos;écart que la coupe laisse autour des corps outils de tous côtés</translation>
     </message>
     <message>
         <source>Align</source>
@@ -16274,8 +16484,16 @@
         <translation>Supérieur à 1 agrandit, inférieur à 1 réduit&#xa0;; une expression est lue une seule fois</translation>
     </message>
     <message>
+        <source>Also turns the objects about the Base Point; positive turns counter-clockwise</source>
+        <translation>Tourne aussi les objets autour du point de base&#xa0;; positif&#xa0;: sens antihoraire</translation>
+    </message>
+    <message>
         <source>The scale factor must be greater than zero.</source>
         <translation>Le facteur d&apos;échelle doit être supérieur à zéro.</translation>
+    </message>
+    <message>
+        <source>The angle must be a number.</source>
+        <translation>L&apos;angle doit être un nombre.</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -20839,8 +21057,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Claude dans un terminal</translation>
     </message>
     <message>
-        <source>ChatGPT&apos;s desktop app or the Codex CLI</source>
-        <translation>L&apos;application de bureau ChatGPT ou la CLI Codex</translation>
+        <source>The Codex CLI or the Codex app on this computer; ChatGPT&apos;s chat window cannot connect</source>
+        <translation>La CLI Codex ou l&apos;application Codex sur cet ordinateur&#xa0;; la fenêtre de conversation de ChatGPT ne peut pas se connecter</translation>
     </message>
     <message>
         <source>Any assistant that takes an MCP configuration</source>
@@ -24598,8 +24816,8 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>L&apos;assemblage inversé&#xa0;: quelle pièce, quel côté ou quelle extrémité</translation>
     </message>
     <message>
-        <source>Pick both parts in the same component.</source>
-        <translation>Désignez les deux pièces dans le même composant.</translation>
+        <source>Pick both parts in the same component, or two parts of the Build tab.</source>
+        <translation>Désignez les deux pièces dans le même composant, ou deux pièces de l&apos;onglet Construction.</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -24768,6 +24986,68 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <source>Over %1 mm</source>
         <translation>Plus de %1 mm</translation>
     </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Insérer une carte</translation>
+    </message>
+    <message>
+        <source>Insert %1 as a linked board: its components come with it, and it is read again when the file changes.</source>
+        <translation>Insérer %1 comme carte liée&#xa0;: ses composants viennent avec elle, et elle est relue quand le fichier change.</translation>
+    </message>
+    <message>
+        <source>All holes</source>
+        <translation>Tous les trous</translation>
+    </message>
+    <message>
+        <source>Mounting holes only</source>
+        <translation>Trous de fixation seulement</translation>
+    </message>
+    <message>
+        <source>No holes</source>
+        <translation>Aucun trou</translation>
+    </message>
+    <message>
+        <source>Which holes are drilled: every pad&apos;s and via&apos;s, mounting holes only, or none</source>
+        <translation>Les trous percés&#xa0;: ceux de chaque pastille et de chaque via, les trous de fixation seulement, ou aucun</translation>
+    </message>
+    <message>
+        <source>&amp;Holes:</source>
+        <translation>&amp;Trous&#xa0;:</translation>
+    </message>
+    <message>
+        <source>&amp;Copper as thin bodies</source>
+        <translation>&amp;Cuivre en corps minces</translation>
+    </message>
+    <message>
+        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
+        <translation>Les pastilles, pistes, vias et zones remplies des couches extérieures sur les faces de la carte</translation>
+    </message>
+    <message>
+        <source>&amp;Silkscreen as thin bodies</source>
+        <translation>&amp;Sérigraphie en corps minces</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
+        <translation>Les lignes et formes de la sérigraphie sur les faces de la carte&#xa0;; ses textes sont omis</translation>
+    </message>
+    <message>
+        <source>&amp;Insert</source>
+        <translation>&amp;Insérer</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s).</source>
+        <translation>
+            <numerusform>Carte %1 insérée avec %n composant.</numerusform>
+            <numerusform>Carte %1 insérée avec %n composants.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s); %2 without a 3D model that could be read are shown as boxes (the log says why).</source>
+        <translation>
+            <numerusform>Carte %1 insérée avec %n composant&#xa0;; %2 sans modèle 3D lisible sont affichés sous forme de boîtes (le journal indique pourquoi).</numerusform>
+            <numerusform>Carte %1 insérée avec %n composants&#xa0;; %2 sans modèle 3D lisible sont affichés sous forme de boîtes (le journal indique pourquoi).</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -24892,6 +25172,42 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
 </context>
 <context>
     <name>RibbonLabel</name>
+    <message>
+        <source>Press Pull</source>
+        <translation>Pousser/tirer</translation>
+    </message>
+    <message>
+        <source>Wood Joint</source>
+        <translation>Assemblage bois</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>Matériaux</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Propriétés</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Table des plis</translation>
+    </message>
+    <message>
+        <source>New Setup</source>
+        <translation>Nouveau montage</translation>
+    </message>
+    <message>
+        <source>Auto Constrain</source>
+        <translation>Contraindre automatiquement</translation>
+    </message>
+    <message>
+        <source>Fasteners</source>
+        <translation>Fixations</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>Apparences</translation>
+    </message>
     <message>
         <source>Sketch</source>
         <translation>Esquisse</translation>
@@ -25103,6 +25419,30 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Publish</source>
         <translation>Publier</translation>
+    </message>
+    <message>
+        <source>As-Built</source>
+        <translation>Telle quelle</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origine</translation>
+    </message>
+    <message>
+        <source>Rigid</source>
+        <translation>Rigide</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Piloter</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>Animer</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
     </message>
 </context>
 <context>
@@ -28739,6 +29079,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>G-code manuel %1</translation>
     </message>
     <message>
+        <source>points profile %1</source>
+        <translation>profil de points %1</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>Déplacer %1</translation>
     </message>
@@ -29290,6 +29634,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>%1, créé par %2</translation>
     </message>
     <message>
+        <source>Printed with a chosen side down</source>
+        <translation>Imprimé avec un côté choisi vers le bas</translation>
+    </message>
+    <message>
+        <source>Print orientation: %1</source>
+        <translation>Orientation d&apos;impression&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>%1: the active construction set. New sketches, construction geometry and surfaces go here.</source>
         <translation>%1&#xa0;: le jeu de construction actif. Les nouvelles esquisses, la géométrie de construction et les surfaces y sont placées.</translation>
     </message>
@@ -29560,6 +29912,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>désactivée&#xa0;: exclue des parcours d&apos;outil et du programme</translation>
     </message>
     <message>
+        <source>Generate could not compute it: %1</source>
+        <translation>Générer n&apos;a pas pu le calculer&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>not generated yet: Generate computes its toolpath</source>
         <translation>pas encore générée&#xa0;: Générer calcule son parcours d&apos;outil</translation>
     </message>
@@ -29799,6 +30155,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>%1 résidente (au plus %2), %3 allouée</translation>
     </message>
     <message>
+        <source>Graphics</source>
+        <translation>Graphiques</translation>
+    </message>
+    <message>
+        <source>The 3D view has not started yet.</source>
+        <translation>La vue 3D n&apos;a pas encore démarré.</translation>
+    </message>
+    <message>
         <source>Export Report</source>
         <translation>Exporter le rapport</translation>
     </message>
@@ -29960,10 +30324,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>X (radius)</source>
         <translation>X (rayon)</translation>
-    </message>
-    <message>
-        <source>The turret station the tool sits in, also its offset number</source>
-        <translation>La station de tourelle où se trouve l&apos;outil, qui est aussi son numéro de correcteur</translation>
     </message>
     <message>
         <source>Turret Station</source>
@@ -30214,6 +30574,18 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Porte-outil motorisé</translation>
     </message>
     <message>
+        <source>A partial-profile insert&apos;s tip radius, for a standard thread&apos;s depth; empty: full profile</source>
+        <translation>Le rayon de pointe d&apos;une plaquette à profil partiel, pour la profondeur d&apos;un filetage normalisé&#xa0;; vide&#xa0;: profil complet</translation>
+    </message>
+    <message>
+        <source>Full profile</source>
+        <translation>Profil complet</translation>
+    </message>
+    <message>
+        <source>Tip Radius</source>
+        <translation>Rayon de pointe</translation>
+    </message>
+    <message>
         <source>Insert and holder</source>
         <translation>Plaquette et porte-outil</translation>
     </message>
@@ -30338,6 +30710,98 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Ajouter un outil…</translation>
     </message>
     <message>
+        <source>This project&apos;s library</source>
+        <translation>Bibliothèque de ce projet</translation>
+    </message>
+    <message>
+        <source>A library takes machines and tools only.</source>
+        <translation>Une bibliothèque n&apos;accepte que des machines et des outils.</translation>
+    </message>
+    <message>
+        <source>The turret station the tool sits in, also its offset number unless one is given</source>
+        <translation>La station de tourelle où se trouve l&apos;outil, ainsi que son numéro de correcteur si aucun n&apos;est indiqué</translation>
+    </message>
+    <message>
+        <source>Same as station</source>
+        <translation>Comme la station</translation>
+    </message>
+    <message>
+        <source>The controller&apos;s offset number for the tool&apos;s geometry and wear, 1 to 99</source>
+        <translation>Le numéro de correcteur de la commande numérique pour la géométrie et l&apos;usure de l&apos;outil, de 1 à 99</translation>
+    </message>
+    <message>
+        <source>Offset Number</source>
+        <translation>Numéro de correcteur</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>Bibliothèque de machines</translation>
+    </message>
+    <message>
+        <source>Library:</source>
+        <translation>Bibliothèque&#xa0;:</translation>
+    </message>
+    <message>
+        <source>The machine library this window edits</source>
+        <translation>La bibliothèque de machines que modifie cette fenêtre</translation>
+    </message>
+    <message>
+        <source>Drag tools onto a machine to copy them there; hold Shift to move them</source>
+        <translation>Faites glisser des outils sur une machine pour les y copier&#xa0;; maintenez Shift pour les déplacer</translation>
+    </message>
+    <message>
+        <source>Adds a machine to the library</source>
+        <translation>Ajoute une machine à la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Takes the machine out of the library</source>
+        <translation>Retire la machine de la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Duplicate Machine</source>
+        <translation>Dupliquer la machine</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the machine with its tools to the library</source>
+        <translation>Ajoute à la bibliothèque une copie de la machine avec ses outils</translation>
+    </message>
+    <message>
+        <source>Add to Design</source>
+        <translation>Ajouter à la conception</translation>
+    </message>
+    <message>
+        <source>Copies the machine with its tools and zones into the design</source>
+        <translation>Copie la machine avec ses outils et ses zones dans la conception</translation>
+    </message>
+    <message>
+        <source>Library…</source>
+        <translation>Bibliothèque…</translation>
+    </message>
+    <message>
+        <source>Edits the machines and tools of your or the project&apos;s library</source>
+        <translation>Modifie les machines et les outils de votre bibliothèque ou de celle du projet</translation>
+    </message>
+    <message>
+        <source>New setups start with this machine of your library, copied into each design</source>
+        <translation>Les nouveaux montages commencent avec cette machine de votre bibliothèque, copiée dans chaque conception</translation>
+    </message>
+    <message>
+        <source>Search tools: number, name, holder, size…</source>
+        <translation>Rechercher des outils&#xa0;: numéro, nom, porte-outil, taille…</translation>
+    </message>
+    <message>
+        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)</source>
+        <translation>Affiche les outils qui ont tous ces mots dans leur numéro, nom, forme, dimensions ou porte-outil (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Shows the tools of one shape only</source>
+        <translation>Affiche uniquement les outils d&apos;une forme</translation>
+    </message>
+    <message>
+        <source>Click a heading to sort; right-click to choose the columns</source>
+        <translation>Cliquez sur un en-tête pour trier&#xa0;; clic droit pour choisir les colonnes</translation>
+    </message>
+    <message>
         <source>Adds a tool to the machine&apos;s library</source>
         <translation>Ajoute un outil à la bibliothèque de la machine</translation>
     </message>
@@ -30358,8 +30822,94 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Retire l&apos;outil sélectionné de la bibliothèque</translation>
     </message>
     <message>
+        <source>Tools</source>
+        <translation>Outils</translation>
+    </message>
+    <message>
+        <source>Duplicate, copy, paste, copy or move to another machine, renumber</source>
+        <translation>Dupliquer, copier, coller, copier ou déplacer vers une autre machine, renuméroter</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Importer</translation>
+    </message>
+    <message>
+        <source>Reads tools or a machine from a file</source>
+        <translation>Lit des outils ou une machine depuis un fichier</translation>
+    </message>
+    <message>
+        <source>Tools from File…</source>
+        <translation>Outils depuis un fichier…</translation>
+    </message>
+    <message>
+        <source>Adds a file&apos;s tools to the machine: MitCad tools or machine files, tool libraries</source>
+        <translation>Ajoute à la machine les outils d&apos;un fichier&#xa0;: fichiers d&apos;outils ou de machine MitCad, bibliothèques d&apos;outils</translation>
+    </message>
+    <message>
+        <source>Machine from File…</source>
+        <translation>Machine depuis un fichier…</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Exporter</translation>
+    </message>
+    <message>
+        <source>Writes the tools or the machine to a file: a backup, another computer, a spreadsheet</source>
+        <translation>Écrit les outils ou la machine dans un fichier&#xa0;: une sauvegarde, un autre ordinateur, un tableur</translation>
+    </message>
+    <message>
+        <source>Machine to File…</source>
+        <translation>Machine vers un fichier…</translation>
+    </message>
+    <message>
+        <source>The machine with its tools and zones, to read back with Import › Machine from File…</source>
+        <translation>La machine avec ses outils et ses zones, à relire avec Importer › Machine depuis un fichier…</translation>
+    </message>
+    <message>
+        <source>All Tools to Spreadsheet (CSV)…</source>
+        <translation>Tous les outils vers un tableur (CSV)…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to Spreadsheet (CSV)…</source>
+        <translation>Outils sélectionnés vers un tableur (CSV)…</translation>
+    </message>
+    <message>
+        <source>All Tools to File…</source>
+        <translation>Tous les outils vers un fichier…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to File…</source>
+        <translation>Outils sélectionnés vers un fichier…</translation>
+    </message>
+    <message>
+        <source>Machines of this project&apos;s library</source>
+        <translation>Machines de la bibliothèque de ce projet</translation>
+    </message>
+    <message>
+        <source>Machines of your library</source>
+        <translation>Machines de votre bibliothèque</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>%n outil</numerusform>
+            <numerusform>%n outils</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No machine in this library yet: New Machine…, or Save to Library in a design&apos;s Machines and Tools…</source>
+        <translation>Aucune machine dans cette bibliothèque pour l&apos;instant&#xa0;: Nouvelle machine…, ou Enregistrer dans la bibliothèque dans Machines et outils… d&apos;une conception</translation>
+    </message>
+    <message>
         <source>No machine yet: New Machine… or Import from Library…</source>
         <translation>Aucune machine pour l&apos;instant&#xa0;: Nouvelle machine… ou Importer depuis la bibliothèque…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, un tour, commande numérique %2. Courses X %3 (un rayon), Z %4&#xa0;; broche de %5 à %6 tr/min&#xa0;; tourelle de %7 stations&#xa0;; mandrin de %8 de diamètre, %9 de long. Version %n dans la bibliothèque.</numerusform>
+            <numerusform>%1, un tour, commande numérique %2. Courses X %3 (un rayon), Z %4&#xa0;; broche de %5 à %6 tr/min&#xa0;; tourelle de %7 stations&#xa0;; mandrin de %8 de diamètre, %9 de long. Version %n dans la bibliothèque.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).</source>
@@ -30371,6 +30921,13 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Station</source>
         <translation>Station</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, commande numérique %2. Courses %3 × %4 × %5&#xa0;; broche de %6 à %7 tr/min. Version %n dans la bibliothèque.</numerusform>
+            <numerusform>%1, commande numérique %2. Courses %3 × %4 × %5&#xa0;; broche de %6 à %7 tr/min. Version %n dans la bibliothèque.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup(s).</source>
@@ -30398,6 +30955,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>%1 rpm, %2/min, plunge %3/min</source>
         <translation>%1 tr/min, %2/min, plongée %3/min</translation>
+    </message>
+    <message>
+        <source>All kinds</source>
+        <translation>Tous les types</translation>
+    </message>
+    <message>
+        <source>All shapes</source>
+        <translation>Toutes les formes</translation>
     </message>
     <message>
         <source>Add Zone</source>
@@ -30508,8 +31073,24 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Modifier la machine</translation>
     </message>
     <message>
+        <source>%1 (My Post)</source>
+        <translation>%1 (post-processeur personnel)</translation>
+    </message>
+    <message>
+        <source>%1 (not available)</source>
+        <translation>%1 (non disponible)</translation>
+    </message>
+    <message>
         <source>The controller the machine runs: the G-code it is written for</source>
         <translation>La commande numérique de la machine&#xa0;: le G-code pour lequel il est écrit</translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>Enregistrer en post-processeur personnel…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>Copie le post-processeur de la commande dans un post-processeur personnel que les mises à jour ne modifient jamais</translation>
     </message>
     <message>
         <source>Controller</source>
@@ -31008,6 +31589,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Impossible de modifier la machine</translation>
     </message>
     <message>
+        <source>Delete %1 from the library? Designs that copied it keep their copies. This cannot be undone.</source>
+        <translation>Supprimer %1 de la bibliothèque&#xa0;? Les conceptions qui en ont fait une copie conservent leur copie. Cette action est irréversible.</translation>
+    </message>
+    <message>
         <source>Could not delete the machine</source>
         <translation>Impossible de supprimer la machine</translation>
     </message>
@@ -31038,6 +31623,22 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Impossible d&apos;importer la machine</translation>
     </message>
     <message>
+        <source>%1 has a machine %2 of that name already. Replace it with this machine, or save this one as a copy beside it?</source>
+        <translation>%1 contient déjà une machine %2 de ce nom. La remplacer par cette machine, ou enregistrer celle-ci comme copie à côté&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Your library</source>
+        <translation>Votre bibliothèque</translation>
+    </message>
+    <message>
+        <source>Replace It</source>
+        <translation>Remplacer</translation>
+    </message>
+    <message>
+        <source>Save as a Copy</source>
+        <translation>Enregistrer comme copie</translation>
+    </message>
+    <message>
         <source>Could not save the machine</source>
         <translation>Impossible d&apos;enregistrer la machine</translation>
     </message>
@@ -31058,6 +31659,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Impossible d&apos;enregistrer la machine dans votre bibliothèque</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; the new tool becomes theirs:</source>
+        <translation>Ces opérations n&apos;ont pas d&apos;outil %1&#xa0;; le nouvel outil devient le leur&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Give the new tool the number %1 anyway?</source>
+        <translation>Donner quand même le numéro %1 au nouvel outil&#xa0;?</translation>
+    </message>
+    <message>
         <source>Could not add the tool</source>
         <translation>Impossible d&apos;ajouter l&apos;outil</translation>
     </message>
@@ -31066,12 +31675,497 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Impossible de modifier l&apos;outil</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; this tool would become theirs:</source>
+        <translation>Ces opérations n&apos;ont pas d&apos;outil %1&#xa0;; cet outil deviendrait le leur&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Give the tool the number %1 anyway?</source>
+        <translation>Donner quand même le numéro %1 à l&apos;outil&#xa0;?</translation>
+    </message>
+    <message>
+        <source>These operations cut with T%1 and will use it as T%2:</source>
+        <translation>Ces opérations usinent avec T%1 et l&apos;utiliseront comme T%2&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Renumber the tool?</source>
+        <translation>Renuméroter l&apos;outil&#xa0;?</translation>
+    </message>
+    <message>
         <source>Could not change the tool&apos;s number</source>
         <translation>Impossible de modifier le numéro de l&apos;outil</translation>
     </message>
     <message>
+        <source>Delete tool %1 from the library? This cannot be undone.</source>
+        <translation>Supprimer l&apos;outil %1 de la bibliothèque&#xa0;? Cette action est irréversible.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n tools (%1) from the library? This cannot be undone.</source>
+        <translation>
+            <numerusform>Supprimer %n outil (%1) de la bibliothèque&#xa0;? Cette action est irréversible.</numerusform>
+            <numerusform>Supprimer %n outils (%1) de la bibliothèque&#xa0;? Cette action est irréversible.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to delete:</source>
+        <translation>Ces opérations usinent avec les outils à supprimer&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Delete anyway? The operations then have no tool until you give them one.</source>
+        <translation>Supprimer quand même&#xa0;? Les opérations n&apos;auront alors plus d&apos;outil jusqu&apos;à ce que vous leur en donniez un.</translation>
+    </message>
+    <message>
         <source>Could not delete the tool</source>
         <translation>Impossible de supprimer l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Could not delete the tools</source>
+        <translation>Impossible de supprimer les outils</translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (copie)</translation>
+    </message>
+    <message>
+        <source>Could not duplicate the machine</source>
+        <translation>Impossible de dupliquer la machine</translation>
+    </message>
+    <message>
+        <source>Could not add the machine to the design</source>
+        <translation>Impossible d&apos;ajouter la machine à la conception</translation>
+    </message>
+    <message>
+        <source>Added %1 to the design.</source>
+        <translation>Ajouté à la conception&#xa0;: %1.</translation>
+    </message>
+    <message>
+        <source>Fit Columns to Tools</source>
+        <translation>Ajuster les colonnes aux outils</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of %n tool(s)</source>
+        <translation>
+            <numerusform>%1 sur %n outil</numerusform>
+            <numerusform>%1 sur %n outils</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Tools…</source>
+        <translation>Modifier les outils…</translation>
+    </message>
+    <message>
+        <source>Delete Tools</source>
+        <translation>Supprimer les outils</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Dupliquer</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Copier</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Coller</translation>
+    </message>
+    <message>
+        <source>Move to Machine</source>
+        <translation>Déplacer vers la machine</translation>
+    </message>
+    <message>
+        <source>Copy to Machine</source>
+        <translation>Copier vers la machine</translation>
+    </message>
+    <message>
+        <source>No other machine here</source>
+        <translation>Aucune autre machine ici</translation>
+    </message>
+    <message>
+        <source>No machine</source>
+        <translation>Aucune machine</translation>
+    </message>
+    <message>
+        <source>Renumber…</source>
+        <translation>Renuméroter…</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Tout sélectionner</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>Cette conception</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (leftovers of T%3)</source>
+        <translation>• %1 › %2 (restes de T%3)</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (T%3)</source>
+        <translation>• %1 › %2 (T%3)</translation>
+    </message>
+    <message>
+        <source>Could not read the machine the tools go to.</source>
+        <translation>Impossible de lire la machine de destination des outils.</translation>
+    </message>
+    <message>
+        <source>Could not add the tools to %1</source>
+        <translation>Impossible d&apos;ajouter les outils à %1</translation>
+    </message>
+    <message>
+        <source>• %1 → T%2</source>
+        <translation>• %1 → T%2</translation>
+    </message>
+    <message>
+        <source>No tool was added to %1.</source>
+        <translation>Aucun outil n&apos;a été ajouté à %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>%1&#xa0;: %n outil dans %2.</numerusform>
+            <numerusform>%1&#xa0;: %n outils dans %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2 (%3).</source>
+        <translation>
+            <numerusform>%1&#xa0;: %n outil dans %2 (%3).</numerusform>
+            <numerusform>%1&#xa0;: %n outils dans %2 (%3).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Given another number (theirs was taken, or operations still use it):</source>
+        <translation>Autre numéro attribué (le leur était pris, ou des opérations l&apos;utilisent encore)&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Not added:</source>
+        <translation>Non ajoutés&#xa0;:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <translation>
+            <numerusform>%n outil copié&#xa0;: Coller (Ctrl+V) dans une autre machine, ici ou dans une bibliothèque.</numerusform>
+            <numerusform>%n outils copiés&#xa0;: Coller (Ctrl+V) dans une autre machine, ici ou dans une bibliothèque.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The clipboard holds no tools: select tools and Copy (Ctrl+C) first.</source>
+        <translation>Le presse-papiers ne contient aucun outil&#xa0;: sélectionnez d&apos;abord des outils, puis Copier (Ctrl+C).</translation>
+    </message>
+    <message>
+        <source>Pasted</source>
+        <translation>Collé</translation>
+    </message>
+    <message>
+        <source>Duplicated</source>
+        <translation>Dupliqué</translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to move:</source>
+        <translation>Ces opérations usinent avec les outils à déplacer&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Move them anyway? The operations then have no tool until you give them one.</source>
+        <translation>Les déplacer quand même&#xa0;? Les opérations n&apos;auront alors plus d&apos;outil jusqu&apos;à ce que vous leur en donniez un.</translation>
+    </message>
+    <message>
+        <source>No tool was moved to %1.</source>
+        <translation>Aucun outil n&apos;a été déplacé vers %1.</translation>
+    </message>
+    <message>
+        <source>Could not move the tools</source>
+        <translation>Impossible de déplacer les outils</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>%n outil déplacé vers %1.</numerusform>
+            <numerusform>%n outils déplacés vers %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not moved, still here:</source>
+        <translation>Non déplacés, toujours ici&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Moved</source>
+        <translation>Déplacé</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Copié</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s) to %1; they are still on %2.</source>
+        <translation>
+            <numerusform>%n outil copié vers %1&#xa0;; il est toujours sur %2.</numerusform>
+            <numerusform>%n outils copiés vers %1&#xa0;; ils sont toujours sur %2.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The tools were copied to %1, but could not be taken off %2, which still has them:
+%3</source>
+        <translation>Les outils ont été copiés vers %1, mais n&apos;ont pas pu être retirés de %2, qui les a toujours&#xa0;:
+%3</translation>
+    </message>
+    <message>
+        <source>Renumber Tools</source>
+        <translation>Renuméroter les outils</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s), in the table&apos;s order:</source>
+        <translation>
+            <numerusform>%n outil, dans l&apos;ordre du tableau&#xa0;:</numerusform>
+            <numerusform>%n outils, dans l&apos;ordre du tableau&#xa0;:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>First station</source>
+        <translation>Première station</translation>
+    </message>
+    <message>
+        <source>First number</source>
+        <translation>Premier numéro</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Actuel</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>Nouveau</translation>
+    </message>
+    <message>
+        <source>Renumber</source>
+        <translation>Renuméroter</translation>
+    </message>
+    <message>
+        <source>The last tool would be at station %1: the turret has %2.</source>
+        <translation>Le dernier outil serait à la station %1&#xa0;: la tourelle en a %2.</translation>
+    </message>
+    <message>
+        <source>The last tool would be T%1: numbers go to %2.</source>
+        <translation>Le dernier outil serait T%1&#xa0;: les numéros vont jusqu&apos;à %2.</translation>
+    </message>
+    <message>
+        <source>Other tools have %1 already.</source>
+        <translation>D&apos;autres outils ont déjà %1.</translation>
+    </message>
+    <message>
+        <source>Operations whose tool was taken away still use %1: a tool given that number would become theirs.</source>
+        <translation>Des opérations dont l&apos;outil a été retiré utilisent encore %1&#xa0;: un outil qui reçoit ce numéro deviendrait le leur.</translation>
+    </message>
+    <message>
+        <source>These operations cut with tools to renumber and will use them by their new numbers:</source>
+        <translation>Ces opérations usinent avec des outils à renuméroter et les utiliseront sous leurs nouveaux numéros&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Renumber the tools?</source>
+        <translation>Renuméroter les outils&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Could not renumber the tools</source>
+        <translation>Impossible de renuméroter les outils</translation>
+    </message>
+    <message numerus="yes">
+        <source>Renumbered %n tool(s).</source>
+        <translation>
+            <numerusform>%n outil renuméroté.</numerusform>
+            <numerusform>%n outils renumérotés.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n Tools</source>
+        <translation>
+            <numerusform>Modifier %n outil</numerusform>
+            <numerusform>Modifier %n outils</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Tick what to change in all %n tools; the rest stays as each tool has it.</source>
+        <translation>
+            <numerusform>Cochez ce qu&apos;il faut modifier dans %n outil&#xa0;; le reste demeure tel quel pour l&apos;outil.</numerusform>
+            <numerusform>Cochez ce qu&apos;il faut modifier dans les %n outils&#xa0;; le reste demeure tel quel pour chaque outil.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>(differs)</source>
+        <translation>(diffère)</translation>
+    </message>
+    <message>
+        <source>rpm</source>
+        <translation>tr/min</translation>
+    </message>
+    <message>
+        <source>feed/min</source>
+        <translation>avance/min</translation>
+    </message>
+    <message>
+        <source>plunge/min</source>
+        <translation>plongée/min</translation>
+    </message>
+    <message>
+        <source>%1 needs a length, such as 25 mm or 1 in.</source>
+        <translation>%1 demande une longueur, par exemple 25 mm ou 1 in.</translation>
+    </message>
+    <message>
+        <source>Flutes needs a whole number from 1 to 16.</source>
+        <translation>Dents demande un nombre entier de 1 à 16.</translation>
+    </message>
+    <message>
+        <source>The spindle speed needs a number of revolutions per minute.</source>
+        <translation>La vitesse de broche demande un nombre de tours par minute.</translation>
+    </message>
+    <message>
+        <source>The feed</source>
+        <translation>L&apos;avance</translation>
+    </message>
+    <message>
+        <source>The plunge feed</source>
+        <translation>L&apos;avance de plongée</translation>
+    </message>
+    <message>
+        <source>Tick what to change.</source>
+        <translation>Cochez ce qu&apos;il faut modifier.</translation>
+    </message>
+    <message>
+        <source>Could not change the tools</source>
+        <translation>Impossible de modifier les outils</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n tool(s).</source>
+        <translation>
+            <numerusform>%n outil modifié.</numerusform>
+            <numerusform>%n outils modifiés.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Tools to Spreadsheet</source>
+        <translation>Exporter les outils vers un tableur</translation>
+    </message>
+    <message>
+        <source>Export Tools</source>
+        <translation>Exporter les outils</translation>
+    </message>
+    <message>
+        <source>CSV spreadsheet (*.csv)</source>
+        <translation>Tableur CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>MitCad tools (*.json)</source>
+        <translation>Outils MitCad (*.json)</translation>
+    </message>
+    <message>
+        <source>Could not write %1:
+%2</source>
+        <translation>Impossible d&apos;écrire %1&#xa0;:
+%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>%n outil écrit dans %1.</numerusform>
+            <numerusform>%n outils écrits dans %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Machine</source>
+        <translation>Exporter la machine</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json)</source>
+        <translation>Machine MitCad (*.json)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %1 with its %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>Machine %1 écrite avec %n outil dans %2.</numerusform>
+            <numerusform>Machine %1 écrite avec ses %n outils dans %2.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Tools</source>
+        <translation>Importer des outils</translation>
+    </message>
+    <message>
+        <source>Tool files (*.json *.tools);;All files (*)</source>
+        <translation>Fichiers d&apos;outils (*.json *.tools);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>Could not read %1:
+%2</source>
+        <translation>Impossible de lire %1&#xa0;:
+%2</translation>
+    </message>
+    <message>
+        <source>A tool without a name</source>
+        <translation>Un outil sans nom</translation>
+    </message>
+    <message>
+        <source>The file has no tool this machine could take.</source>
+        <translation>Le fichier ne contient aucun outil que cette machine puisse accepter.</translation>
+    </message>
+    <message>
+        <source>Not read:</source>
+        <translation>Non lus&#xa0;:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n milling tool(s) of the tool library to %1?</source>
+        <translation>
+            <numerusform>Ajouter %n outil de fraisage de la bibliothèque d&apos;outils à %1&#xa0;?</numerusform>
+            <numerusform>Ajouter %n outils de fraisage de la bibliothèque d&apos;outils à %1&#xa0;?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>Non lu (%n)&#xa0;:</numerusform>
+            <numerusform>Non lus (%n)&#xa0;:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Imported</source>
+        <translation>Importé</translation>
+    </message>
+    <message>
+        <source>Import Machine</source>
+        <translation>Importer une machine</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json);;All files (*)</source>
+        <translation>Machine MitCad (*.json);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>It is not a machine file: Export › Machine to File… writes one.</source>
+        <translation>Ce n&apos;est pas un fichier de machine&#xa0;: Exporter › Machine vers un fichier… en écrit un.</translation>
+    </message>
+    <message>
+        <source>%1 has a machine %2 of that id already (%3).</source>
+        <translation>%1 contient déjà une machine %2 avec cet identifiant (%3).</translation>
+    </message>
+    <message>
+        <source>The library</source>
+        <translation>La bibliothèque</translation>
+    </message>
+    <message>
+        <source>The design</source>
+        <translation>La conception</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</source>
+        <translation>
+            <numerusform>%n montage l&apos;utilise&#xa0;: une fois la machine remplacée, ses opérations usinent avec les outils du fichier portant les mêmes numéros.</numerusform>
+            <numerusform>%n montages l&apos;utilisent&#xa0;: une fois la machine remplacée, leurs opérations usinent avec les outils du fichier portant les mêmes numéros.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add as a Copy</source>
+        <translation>Ajouter comme copie</translation>
     </message>
 </context>
 <context>
@@ -34493,6 +35587,10 @@ Les récupérer&#xa0;?</translation>
         <translation>Prise du verrou de modification de %1…</translation>
     </message>
     <message>
+        <source>Could not verify write access to %1: %2</source>
+        <translation>Impossible de vérifier l&apos;accès en écriture à %1&#xa0;: %2</translation>
+    </message>
+    <message>
         <source>You are editing %1 in another window or on another computer (since %2): it cannot be edited in place here. Close it there first.</source>
         <translation>Vous modifiez la conception %1 dans une autre fenêtre ou sur un autre ordinateur (depuis %2)&#xa0;: elle ne peut pas être modifiée sur place ici. Fermez-la d&apos;abord là-bas.</translation>
     </message>
@@ -35652,6 +36750,22 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Fichiers de points (*.csv *.txt *.dat);;Tous les fichiers (*)</translation>
     </message>
     <message>
+        <source>Insert Board…</source>
+        <translation>Insérer une carte…</translation>
+    </message>
+    <message>
+        <source>Links a circuit board from its .kicad_pcb file with its components</source>
+        <translation>Lie une carte électronique depuis son fichier .kicad_pcb, avec ses composants</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Insérer une carte</translation>
+    </message>
+    <message>
+        <source>Circuit boards (*.kicad_pcb *.KICAD_PCB);;All files (*)</source>
+        <translation>Cartes électroniques (*.kicad_pcb *.KICAD_PCB);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
         <source>Could not insert %1:
 %2</source>
         <translation>Impossible d&apos;insérer %1&#xa0;:
@@ -35984,6 +37098,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Bibliothèque de pr&amp;océdés…</translation>
     </message>
     <message>
+        <source>Mac&amp;hine Library…</source>
+        <translation>Bibliothèque de &amp;machines…</translation>
+    </message>
+    <message>
         <source>Library &amp;Sources…</source>
         <translation>&amp;Sources de bibliothèque…</translation>
     </message>
@@ -36035,6 +37153,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>%1 est introuvable (%2).</translation>
     </message>
     <message>
+        <source>%1 is read-only. Open the linked design to view it.</source>
+        <translation>%1 est en lecture seule. Ouvrez la conception liée pour la consulter.</translation>
+    </message>
+    <message>
         <source>Edit in Place canceled.</source>
         <translation>Modification sur place annulée.</translation>
     </message>
@@ -36063,12 +37185,60 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Impossible de modifier %1 sur place&#xa0;: %2</translation>
     </message>
     <message>
-        <source>Editing %1 in place in this assembly. What you pick on the assembly is fixed where it is now.</source>
-        <translation>Modification de %1 sur place dans cet assemblage. Ce que vous désignez sur l&apos;assemblage est figé à sa position actuelle.</translation>
+        <source>%1 changed while it was being opened. Open the linked design again.</source>
+        <translation>%1 a changé pendant son ouverture. Ouvrez de nouveau la conception liée.</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position.</source>
+        <translation>Modification de la source partagée %1. L&apos;enregistrer affecte les autres assemblages qui la lient. La géométrie choisie dans cet assemblage reste fixée à sa position actuelle.</translation>
+    </message>
+    <message>
+        <source>Edit in Place of %1 finished.</source>
+        <translation>Modification sur place de %1 terminée.</translation>
+    </message>
+    <message>
+        <source>Could not verify the identity of %1.</source>
+        <translation>Impossible de vérifier l&apos;identité de %1.</translation>
+    </message>
+    <message>
+        <source>Could not check the version of %1: %2</source>
+        <translation>Impossible de vérifier la version de %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be saved from this window.</source>
+        <translation>%1 ne peut pas être enregistré depuis cette fenêtre.</translation>
+    </message>
+    <message>
+        <source>%1 changed since editing started. The pending edits are still open.</source>
+        <translation>%1 a changé depuis le début de la modification. Les modifications en attente restent ouvertes.</translation>
+    </message>
+    <message>
+        <source>Write access to %1 is required to save the shared source.</source>
+        <translation>L&apos;accès en écriture à %1 est nécessaire pour enregistrer la source partagée.</translation>
+    </message>
+    <message>
+        <source>Discarded the pending edits to %1.</source>
+        <translation>Modifications en attente de %1 abandonnées.</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>Terminer</translation>
+    </message>
+    <message>
+        <source>Save the pending changes to %1?</source>
+        <translation>Enregistrer les modifications en attente de %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Saving the shared source affects other assemblies that link it.</source>
+        <translation>Enregistrer la source partagée affecte les autres assemblages qui la lient.</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Abandonner</translation>
+    </message>
+    <message>
+        <source>&amp;Continue Editing</source>
+        <translation>&amp;Continuer la modification</translation>
     </message>
     <message>
         <source>Taking %1</source>
@@ -36087,30 +37257,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>%1 n&apos;a pas repris les modifications faites sur place&#xa0;: %2</translation>
     </message>
     <message>
-        <source>%1 has changes made in place that are not saved yet; Save writes them to %2.</source>
-        <translation>%1 contient des modifications faites sur place non encore enregistrées&#xa0;; Enregistrer les écrit dans %2.</translation>
-    </message>
-    <message>
-        <source>Edit in Place of %1 finished: nothing changed.</source>
-        <translation>Modification sur place de %1 terminée&#xa0;: rien n&apos;a changé.</translation>
-    </message>
-    <message>
-        <source>%1 is not saved: %2</source>
-        <translation>La conception %1 n&apos;est pas enregistrée&#xa0;: %2</translation>
-    </message>
-    <message>
-        <source>Save the changes made in place to %1?</source>
-        <translation>Enregistrer dans %1 les modifications faites sur place&#xa0;?</translation>
-    </message>
-    <message>
-        <source>%1 is edited in place in %2. Your changes to it will be lost if you don&apos;t save them.</source>
-        <translation>La conception %1 est modifiée sur place dans %2. Les modifications que vous y avez faites seront perdues si vous ne les enregistrez pas.</translation>
-    </message>
-    <message>
-        <source>They were made in %1. Your changes will be lost if you don&apos;t save them.</source>
-        <translation>Elles ont été faites dans %1. Vos modifications seront perdues si vous ne les enregistrez pas.</translation>
-    </message>
-    <message>
         <source>%1 is edited in place in %2. Finish there to edit it here again.</source>
         <translation>La conception %1 est modifiée sur place dans %2. Terminez là-bas pour la modifier de nouveau ici.</translation>
     </message>
@@ -36123,30 +37269,6 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>La conception %1 n&apos;est pas libérée&#xa0;: %2</translation>
     </message>
     <message>
-        <source>The changes made in place to %1 were not saved. The assembly keeps what it took from them as one step, which Undo takes back.</source>
-        <translation>Les modifications faites sur place dans %1 n&apos;ont pas été enregistrées. L&apos;assemblage garde ce qu&apos;il en a repris en une seule étape, que la commande Annuler défait.</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own: the changes made in place are not saved over it.</source>
-        <translation>La conception %1 est ouverte dans son propre onglet&#xa0;: les modifications faites sur place ne sont pas enregistrées par-dessus.</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own.</source>
-        <translation>La conception %1 est ouverte dans son propre onglet.</translation>
-    </message>
-    <message>
-        <source>%1 changed on disk after it was edited in place.</source>
-        <translation>La conception %1 a changé sur le disque après sa modification sur place.</translation>
-    </message>
-    <message>
-        <source>The changes made to it in place in %1 are not saved over the design of its tab. Don&apos;t Save drops them; %1 keeps what it took from them.</source>
-        <translation>Les modifications qui y ont été faites sur place dans %1 ne sont pas enregistrées par-dessus la conception de son onglet. Ne pas enregistrer les abandonne&#xa0;; la conception %1 garde ce qu&apos;elle en a repris.</translation>
-    </message>
-    <message>
-        <source>Overwrite writes the changes made in place in %1 over what the file has now.</source>
-        <translation>Écraser écrit les modifications faites sur place dans %1 par-dessus le contenu actuel du fichier.</translation>
-    </message>
-    <message>
         <source>%1 has changes made in place to %2 that are not saved yet: try again when %1 is done computing.</source>
         <translation>La conception %1 contient des modifications faites sur place dans %2 non encore enregistrées&#xa0;: réessayez quand le calcul de %1 sera terminé.</translation>
     </message>
@@ -36155,12 +37277,12 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Enregistrer les modifications faites sur place dans %1 avant son ouverture&#xa0;?</translation>
     </message>
     <message>
-        <source>They were made in %1 and are not saved yet. If you don&apos;t save them, %2 opens as it was saved, and %1 keeps what it took from them.</source>
-        <translation>Elles ont été faites dans %1 et ne sont pas encore enregistrées. Si vous ne les enregistrez pas, la conception %2 s&apos;ouvre telle qu&apos;elle a été enregistrée, et la conception %1 garde ce qu&apos;elle en a repris.</translation>
-    </message>
-    <message>
         <source>Save the design first: its links are followed from its folder.</source>
         <translation>Enregistrez d&apos;abord la conception&#xa0;: ses liens sont suivis depuis son dossier.</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
+        <translation>Modification de la source partagée %1. L&apos;enregistrer affecte les autres assemblages qui la lient.</translation>
     </message>
     <message>
         <source>Could not read the linked design: %1</source>
@@ -36594,10 +37716,6 @@ Insère la conception enregistrée.</translation>
         <translation>Ajoute un évidement qui garde l&apos;engagement de l&apos;outil constant</translation>
     </message>
     <message>
-        <source>Adds clearing of what a bigger tool left in an area</source>
-        <translation>Ajoute l&apos;évidement de ce qu&apos;un outil plus gros a laissé dans une zone</translation>
-    </message>
-    <message>
         <source>Adds clearing of the stock round the bodies, level by level</source>
         <translation>Ajoute l&apos;ébauche du brut autour des corps, niveau par niveau</translation>
     </message>
@@ -36666,6 +37784,10 @@ Insère la conception enregistrée.</translation>
         <translation>La machine du montage n&apos;a pas encore d&apos;outils&#xa0;: ajoutez-les avec Machines et outils….</translation>
     </message>
     <message>
+        <source>Adds clearing of what earlier cutting left in an area</source>
+        <translation>Ajoute le dégagement de ce que les usinages précédents ont laissé dans une zone</translation>
+    </message>
+    <message>
         <source>Choose a tool of the setup&apos;s machine.</source>
         <translation>Choisissez un outil de la machine du montage.</translation>
     </message>
@@ -36698,6 +37820,18 @@ Insère la conception enregistrée.</translation>
         <translation>Cette opération usine avec une fraise deux tailles ou torique&#xa0;: choisissez-en une comme Outil.</translation>
     </message>
     <message>
+        <source>The setup&apos;s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools….</source>
+        <translation>La machine du montage n&apos;a aucun outil plus grand que l&apos;Outil&#xa0;: ajoutez l&apos;outil plus gros qui a dégagé la zone avec Machines et outils….</translation>
+    </message>
+    <message>
+        <source>Choose the Bigger Tool: the larger tool that cleared the area before this one.</source>
+        <translation>Choisissez l&apos;Outil plus gros&#xa0;: l&apos;outil plus grand qui a dégagé la zone avant celui-ci.</translation>
+    </message>
+    <message>
+        <source>The Bigger Tool must be larger than the Tool: choose a larger one.</source>
+        <translation>L&apos;Outil plus gros doit être plus grand que l&apos;Outil&#xa0;: choisissez-en un plus grand.</translation>
+    </message>
+    <message>
         <source>%1 reaches the picked floor at %2.</source>
         <translation>%1 atteint le fond désigné à %2.</translation>
     </message>
@@ -36716,6 +37850,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>A sketch text cannot be an outline: in its sketch, Explode Text in the text&apos;s context menu turns it into sketch curves to pick.</source>
         <translation>Un texte d&apos;esquisse ne peut pas être un contour&#xa0;: dans son esquisse, Décomposer le texte, dans le menu contextuel du texte, le transforme en courbes d&apos;esquisse à désigner.</translation>
+    </message>
+    <message>
+        <source>Enter a valid X, Y, and Z position in machine coordinates.</source>
+        <translation>Saisissez une position X, Y et Z valide en coordonnées machine.</translation>
+    </message>
+    <message>
+        <source>Choose the operation the rest machining follows.</source>
+        <translation>Choisissez l&apos;opération que suit la reprise d&apos;usinage.</translation>
     </message>
     <message>
         <source>Pick the holes: points, vertices, round edges or holes&apos; faces.</source>
@@ -36760,6 +37902,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Stepover</source>
         <translation>Pas latéral</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement</source>
+        <translation>Engagement maximal</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement must be more than 0° and less than 180°.</source>
+        <translation>Engagement maximal doit être supérieur à 0° et inférieur à 180°.</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -36814,6 +37964,480 @@ Insère la conception enregistrée.</translation>
         <translation>Angle B</translation>
     </message>
     <message>
+        <source>%1 to %2 by region</source>
+        <translation>%1 à %2 selon la région</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s cutting values</source>
+        <translation>Auto&#xa0;: les valeurs de coupe de l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s flute length</source>
+        <translation>Auto&#xa0;: la longueur de coupe de l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Auto: the width the tool&apos;s end cuts flat</source>
+        <translation>Auto&#xa0;: la largeur que le bout de l&apos;outil coupe à plat</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the width the tool&apos;s end cuts flat</source>
+        <translation>Auto&#xa0;: %1&#xa0;% de la largeur que le bout de l&apos;outil coupe à plat</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s diameter</source>
+        <translation>Auto&#xa0;: le diamètre de l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the tool&apos;s diameter</source>
+        <translation>Auto&#xa0;: %1&#xa0;% du diamètre de l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s top</source>
+        <translation>Auto&#xa0;: le dessus du brut</translation>
+    </message>
+    <message>
+        <source>Auto: the setup&apos;s safe height</source>
+        <translation>Auto&#xa0;: la hauteur de sécurité du montage</translation>
+    </message>
+    <message>
+        <source>Auto: %1 above the top</source>
+        <translation>Auto&#xa0;: %1 au-dessus du haut</translation>
+    </message>
+    <message>
+        <source>Auto: the clearance height</source>
+        <translation>Auto&#xa0;: la hauteur de dégagement</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the picks</source>
+        <translation>Auto&#xa0;: la profondeur des éléments désignés</translation>
+    </message>
+    <message>
+        <source>Auto: each region to its own floor</source>
+        <translation>Auto&#xa0;: chaque région jusqu&apos;à son propre fond</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the chosen operation&apos;s areas</source>
+        <translation>Auto&#xa0;: la profondeur des zones de l&apos;opération choisie</translation>
+    </message>
+    <message>
+        <source>Auto: each of the chosen operation&apos;s areas to its own floor</source>
+        <translation>Auto&#xa0;: chaque zone de l&apos;opération choisie jusqu&apos;à son propre fond</translation>
+    </message>
+    <message>
+        <source>Auto: the picked floor</source>
+        <translation>Auto&#xa0;: le fond désigné</translation>
+    </message>
+    <message>
+        <source>Auto: the bottom of the blind holes</source>
+        <translation>Auto&#xa0;: le fond des trous borgnes</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, to cut the outline out</source>
+        <translation>Auto&#xa0;: le dessous du brut, pour découper le contour</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, as this saved operation keeps it</source>
+        <translation>Auto&#xa0;: le dessous du brut, tel que cette opération enregistrée le conserve</translation>
+    </message>
+    <message>
+        <source>Auto: the top of the bodies</source>
+        <translation>Auto&#xa0;: le dessus des corps</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom</source>
+        <translation>Auto&#xa0;: le dessous du brut</translation>
+    </message>
+    <message>
+        <source>%1 (My Post, cannot be read)</source>
+        <translation>%1 (post-processeur personnel, illisible)</translation>
+    </message>
+    <message>
+        <source>%1 (My Post)</source>
+        <translation>%1 (post-processeur personnel)</translation>
+    </message>
+    <message>
+        <source>As the setup says</source>
+        <translation>Selon le montage</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Désactivé</translation>
+    </message>
+    <message>
+        <source>Save as My Post</source>
+        <translation>Enregistrer en post-processeur personnel</translation>
+    </message>
+    <message>
+        <source>The post&apos;s name in the controller lists</source>
+        <translation>Le nom du post-processeur dans les listes de commandes numériques</translation>
+    </message>
+    <message>
+        <source>Comments in the program, whatever the setup says</source>
+        <translation>Commentaires dans le programme, quel que soit le réglage du montage</translation>
+    </message>
+    <message>
+        <source>Line numbers in the program, whatever the setup says</source>
+        <translation>Numéros de ligne dans le programme, quel que soit le réglage du montage</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in millimeters</source>
+        <translation>Les décimales des longueurs dans un programme en millimètres</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in inches</source>
+        <translation>Les décimales des longueurs dans un programme en pouces</translation>
+    </message>
+    <message>
+        <source>Where the tool goes before a tool change</source>
+        <translation>Où va l&apos;outil avant un changement d&apos;outil</translation>
+    </message>
+    <message>
+        <source>The tape mark and the program&apos;s number, {number} and {name}</source>
+        <translation>La marque de bande et le numéro du programme, {number} et {name}</translation>
+    </message>
+    <message>
+        <source>The modes, written again after manual G-code</source>
+        <translation>Les modes, réécrits après du G-code manuel</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>Modes</translation>
+    </message>
+    <message>
+        <source>The lines of the program&apos;s header</source>
+        <translation>Les lignes de l&apos;en-tête du programme</translation>
+    </message>
+    <message>
+        <source>Header</source>
+        <translation>En-tête</translation>
+    </message>
+    <message>
+        <source>The turret&apos;s index: {station}, {offset}, {station2}, {offset2}</source>
+        <translation>L&apos;indexation de la tourelle&#xa0;: {station}, {offset}, {station2}, {offset2}</translation>
+    </message>
+    <message>
+        <source>Tool change</source>
+        <translation>Changement d&apos;outil</translation>
+    </message>
+    <message>
+        <source>As the lathe says</source>
+        <translation>Selon le tour</translation>
+    </message>
+    <message>
+        <source>By G30</source>
+        <translation>Par G30</translation>
+    </message>
+    <message>
+        <source>A rapid to the setup&apos;s change position</source>
+        <translation>Une avance rapide vers la position de changement du montage</translation>
+    </message>
+    <message>
+        <source>Change position</source>
+        <translation>Position de changement</translation>
+    </message>
+    <message>
+        <source>The block that goes to the tool change position by G30</source>
+        <translation>Le bloc qui va à la position de changement d&apos;outil par G30</translation>
+    </message>
+    <message>
+        <source>G30 block</source>
+        <translation>Bloc G30</translation>
+    </message>
+    <message>
+        <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
+        <translation>Les lignes d&apos;un changement par le changeur de la commande numérique&#xa0;: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>The lines of a change by hand: {tool}, {name}</source>
+        <translation>Les lignes d&apos;un changement à la main&#xa0;: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>Manual tool change</source>
+        <translation>Changement d&apos;outil manuel</translation>
+    </message>
+    <message>
+        <source>G28</source>
+        <translation>G28</translation>
+    </message>
+    <message>
+        <source>G30</source>
+        <translation>G30</translation>
+    </message>
+    <message>
+        <source>A rapid to a machine position</source>
+        <translation>Une avance rapide vers une position machine</translation>
+    </message>
+    <message>
+        <source>The machine position X Y Z in millimeters</source>
+        <translation>La position machine X Y Z en millimètres</translation>
+    </message>
+    <message>
+        <source>Machine position</source>
+        <translation>Position machine</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s clockwise start code</source>
+        <translation>Le code de démarrage de la broche en sens horaire</translation>
+    </message>
+    <message>
+        <source>The spindle on clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>Broche en marche en sens horaire : {rpm} ; vide : le post-processeur n&apos;a pas cette commande</translation>
+    </message>
+    <message>
+        <source>Spindle clockwise</source>
+        <translation>Broche horaire</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s counter-clockwise start code</source>
+        <translation>Le code de démarrage de la broche en sens antihoraire</translation>
+    </message>
+    <message>
+        <source>The spindle on counter-clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>Broche en marche en sens antihoraire : {rpm} ; vide : le post-processeur n&apos;a pas cette commande</translation>
+    </message>
+    <message>
+        <source>Spindle counter-clockwise</source>
+        <translation>Broche antihoraire</translation>
+    </message>
+    <message>
+        <source>The code that stops the spindle</source>
+        <translation>Le code qui arrête la broche</translation>
+    </message>
+    <message>
+        <source>Spindle stop</source>
+        <translation>Arrêt broche</translation>
+    </message>
+    <message>
+        <source>A constant spindle speed: {rpm}, {m} (the start code)</source>
+        <translation>Une vitesse de broche constante : {rpm}, {m} (le code de démarrage)</translation>
+    </message>
+    <message>
+        <source>Constant speed</source>
+        <translation>Vitesse constante</translation>
+    </message>
+    <message>
+        <source>A constant surface speed: {speed}, {limit}, {m} (the start code)</source>
+        <translation>Une vitesse de coupe constante : {speed}, {limit}, {m} (le code de démarrage)</translation>
+    </message>
+    <message>
+        <source>Constant surface speed</source>
+        <translation>Vitesse de coupe constante</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s limit before a surface speed: {rpm}; empty: in its block</source>
+        <translation>La limite de la broche avant une vitesse de coupe : {rpm} ; vide : dans son bloc</translation>
+    </message>
+    <message>
+        <source>Spindle limit</source>
+        <translation>Limite de broche</translation>
+    </message>
+    <message>
+        <source>The lines that stop the spindle</source>
+        <translation>Les lignes qui arrêtent la broche</translation>
+    </message>
+    <message>
+        <source>The spindle command waits for the speed</source>
+        <translation>La commande de broche attend la vitesse</translation>
+    </message>
+    <message>
+        <source>No dwell for the spindle&apos;s spin-up after it starts</source>
+        <translation>Pas de temporisation pour la montée en vitesse de la broche après son démarrage</translation>
+    </message>
+    <message>
+        <source>The code that turns the coolant off</source>
+        <translation>Le code qui coupe l&apos;arrosage</translation>
+    </message>
+    <message>
+        <source>Coolant off</source>
+        <translation>Arrosage coupé</translation>
+    </message>
+    <message>
+        <source>Flood coolant on; empty: the post has no such command</source>
+        <translation>Arrosage abondant en marche ; vide : le post-processeur n&apos;a pas cette commande</translation>
+    </message>
+    <message>
+        <source>Flood coolant</source>
+        <translation>Arrosage abondant</translation>
+    </message>
+    <message>
+        <source>Mist coolant on; empty: the post has no such command</source>
+        <translation>Arrosage par brouillard en marche ; vide : le post-processeur n&apos;a pas cette commande</translation>
+    </message>
+    <message>
+        <source>Mist coolant</source>
+        <translation>Arrosage par brouillard</translation>
+    </message>
+    <message>
+        <source>Air blast on; empty: the post has no such command</source>
+        <translation>Soufflage d&apos;air en marche ; vide : le post-processeur n&apos;a pas cette commande</translation>
+    </message>
+    <message>
+        <source>Air blast</source>
+        <translation>Soufflage d&apos;air</translation>
+    </message>
+    <message>
+        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>Une pause de {seconds} pour la montée en vitesse de la broche ; vide : pas de temporisation</translation>
+    </message>
+    <message>
+        <source>Dwell</source>
+        <translation>Temporisation</translation>
+    </message>
+    <message>
+        <source>The lowest tool number the tool change takes</source>
+        <translation>Le plus petit numéro d&apos;outil que le changement d&apos;outil accepte</translation>
+    </message>
+    <message>
+        <source>The highest tool number the tool change takes</source>
+        <translation>Le plus grand numéro d&apos;outil que le changement d&apos;outil accepte</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>à</translation>
+    </message>
+    <message>
+        <source>Tool numbers</source>
+        <translation>Numéros d&apos;outil</translation>
+    </message>
+    <message>
+        <source>Per tool where a header line is {tool_table}: {tool}, {name}, {radius}</source>
+        <translation>Par outil, là où une ligne de l&apos;en-tête est {tool_table} : {tool}, {name}, {radius}</translation>
+    </message>
+    <message>
+        <source>Tool table</source>
+        <translation>Table d&apos;outils</translation>
+    </message>
+    <message>
+        <source>Where a header line is {probe}: {work_offset}, {work_offset_number}</source>
+        <translation>Là où une ligne de l&apos;en-tête est {probe} : {work_offset}, {work_offset_number}</translation>
+    </message>
+    <message>
+        <source>Probe the work zero</source>
+        <translation>Palper l&apos;origine pièce</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in millimeters, always written</source>
+        <translation>Commentaires avant l&apos;en-tête d&apos;un programme en millimètres, toujours écrits</translation>
+    </message>
+    <message>
+        <source>Notices in mm</source>
+        <translation>Avis en mm</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in inches, always written</source>
+        <translation>Commentaires avant l&apos;en-tête d&apos;un programme en pouces, toujours écrits</translation>
+    </message>
+    <message>
+        <source>Notices in inches</source>
+        <translation>Avis en pouces</translation>
+    </message>
+    <message>
+        <source>One work zero, set in the controller</source>
+        <translation>Une origine pièce, réglée dans la commande</translation>
+    </message>
+    <message>
+        <source>Refuses a setup whose work offset is not G54</source>
+        <translation>Refuse une mise en position dont le décalage d&apos;origine n&apos;est pas G54</translation>
+    </message>
+    <message>
+        <source>The lines that end the program</source>
+        <translation>Les lignes qui terminent le programme</translation>
+    </message>
+    <message>
+        <source>Program end</source>
+        <translation>Fin de programme</translation>
+    </message>
+    <message>
+        <source>The lines after the program&apos;s end</source>
+        <translation>Les lignes après la fin du programme</translation>
+    </message>
+    <message>
+        <source>Footer</source>
+        <translation>Pied de programme</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Commentaires</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Numéros de ligne</translation>
+    </message>
+    <message>
+        <source>The first line number</source>
+        <translation>Le premier numéro de ligne</translation>
+    </message>
+    <message>
+        <source>First line number</source>
+        <translation>Premier numéro de ligne</translation>
+    </message>
+    <message>
+        <source>The step between two line numbers</source>
+        <translation>Le pas entre deux numéros de ligne</translation>
+    </message>
+    <message>
+        <source>Line number step</source>
+        <translation>Pas des numéros de ligne</translation>
+    </message>
+    <message>
+        <source>Decimals in mm</source>
+        <translation>Décimales en mm</translation>
+    </message>
+    <message>
+        <source>Decimals in inches</source>
+        <translation>Décimales en pouces</translation>
+    </message>
+    <message>
+        <source>A decimal point in every number</source>
+        <translation>Un point décimal dans chaque nombre</translation>
+    </message>
+    <message>
+        <source>Writes 10. for ten, as some controls read whole numbers</source>
+        <translation>Écrit 10. pour dix, car certaines commandes numériques lisent les nombres entiers autrement</translation>
+    </message>
+    <message>
+        <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
+        <translation>Le post-processeur est une copie&#xa0;: les mises à jour de MitCad ne changent pas ce qu&apos;il écrit. Les valeurs entre accolades sont renseignées à l&apos;écriture du programme&#xa0;; une ligne entre parenthèses est un commentaire.</translation>
+    </message>
+    <message>
+        <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
+        <translation>Saisissez la position machine sous forme de trois nombres en millimètres&#xa0;: X Y Z.</translation>
+    </message>
+    <message>
+        <source>Line %1:</source>
+        <translation>Ligne %1&#xa0;:</translation>
+    </message>
+    <message>
+        <source>More lines changed than are shown here.</source>
+        <translation>Plus de lignes ont changé que celles affichées ici.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>Cette version de MitCad écrit le programme de %1 différemment de celui que vous avez post-traité auparavant, à partir des mêmes parcours d&apos;outil et des mêmes choix&#xa0;: %n ligne modifiée.</numerusform>
+            <numerusform>Cette version de MitCad écrit le programme de %1 différemment de celui que vous avez post-traité auparavant, à partir des mêmes parcours d&apos;outil et des mêmes choix&#xa0;: %n lignes modifiées.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>Cette version de MitCad écrit le programme de %1 différemment de celui que vous avez post-traité le %2, à partir des mêmes parcours d&apos;outil et des mêmes choix&#xa0;: %n ligne modifiée.</numerusform>
+            <numerusform>Cette version de MitCad écrit le programme de %1 différemment de celui que vous avez post-traité le %2, à partir des mêmes parcours d&apos;outil et des mêmes choix&#xa0;: %n lignes modifiées.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>Cette version de MitCad écrit le programme de %1 différemment de celui que vous avez post-traité auparavant, à partir des mêmes parcours d&apos;outil et des mêmes choix. Le programme est trop long pour afficher ses lignes modifiées.</translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>Cette version de MitCad écrit le programme de %1 différemment de celui que vous avez post-traité le %2, à partir des mêmes parcours d&apos;outil et des mêmes choix. Le programme est trop long pour afficher ses lignes modifiées.</translation>
+    </message>
+    <message>
+        <source>Write Anyway…</source>
+        <translation>Écrire quand même…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>Générer</translation>
     </message>
@@ -36844,6 +38468,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Edits the design&apos;s CNC machines and their tool libraries</source>
         <translation>Modifie les machines CNC de la conception et leurs bibliothèques d&apos;outils</translation>
+    </message>
+    <message>
+        <source>Machine Library…</source>
+        <translation>Bibliothèque de machines…</translation>
+    </message>
+    <message>
+        <source>Your own CNC machines and their tools: create, edit, import and delete them</source>
+        <translation>Vos propres machines CNC et leurs outils&#xa0;: les créer, modifier, importer et supprimer</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -36880,10 +38512,6 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Work Zero</source>
         <translation>Origine pièce</translation>
-    </message>
-    <message>
-        <source>Where X, Y and Z are zero for the machine</source>
-        <translation>Là où X, Y et Z valent zéro pour la machine</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -36972,6 +38600,32 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>This saved operation uses the stock bottom while Bottom is empty.</source>
         <translation>Cette opération enregistrée utilise le dessous du brut tant que Bas est vide.</translation>
+    </message>
+    <message>
+        <source>Could not generate every toolpath.</source>
+        <translation>Impossible de générer tous les parcours d&apos;outil.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) failed: the Browser marks each with its reason.</source>
+        <translation>
+            <numerusform>%n opération a échoué&#xa0;: le Navigateur la marque avec sa raison.</numerusform>
+            <numerusform>%n opérations ont échoué&#xa0;: le Navigateur marque chacune avec sa raison.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) could not be computed.</source>
+        <translation>
+            <numerusform>%n montage n&apos;a pas pu être calculé.</numerusform>
+            <numerusform>%n montages n&apos;ont pas pu être calculés.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>Enregistrer en post-processeur personnel…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>Copie le post-processeur de la commande numérique dans un post-processeur personnel que les mises à jour ne modifient jamais</translation>
     </message>
     <message>
         <source>Millimeters</source>
@@ -37098,14 +38752,6 @@ Insère la conception enregistrée.</translation>
         <translation>Faces planes ou profils d&apos;esquisse dans lesquels reste le centre de l&apos;outil&#xa0;; aucun&#xa0;: le brut</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Auto</translation>
-    </message>
-    <message>
-        <source>From the tool</source>
-        <translation>Selon l&apos;outil</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>Montage</translation>
     </message>
@@ -37150,10 +38796,6 @@ Insère la conception enregistrée.</translation>
         <translation>Outil plus gros</translation>
     </message>
     <message>
-        <source>The tool that cleared the area before</source>
-        <translation>L&apos;outil qui a vidé la zone auparavant</translation>
-    </message>
-    <message>
         <source>Adaptive clearing</source>
         <translation>Ébauche adaptative</translation>
     </message>
@@ -37184,10 +38826,6 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Depths</source>
         <translation>Profondeurs</translation>
-    </message>
-    <message>
-        <source>Stock top</source>
-        <translation>Dessus du brut</translation>
     </message>
     <message>
         <source>The depth of each peck; empty: from the tool</source>
@@ -37234,6 +38872,10 @@ Insère la conception enregistrée.</translation>
         <translation>La longueur de la barre brute depuis sa face vers le mandrin, à la place de la marge inférieure</translation>
     </message>
     <message>
+        <source>Where the program&apos;s coordinates are zero in the design</source>
+        <translation>L&apos;endroit de la conception où les coordonnées du programme valent zéro</translation>
+    </message>
+    <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>Un sommet, un point ou le centre d&apos;une arête circulaire&#xa0;; sur un tour, aussi une face plane perpendiculaire à l&apos;axe</translation>
     </message>
@@ -37250,12 +38892,52 @@ Insère la conception enregistrée.</translation>
         <translation>Tourne la pièce par son autre extrémité, comme après l&apos;avoir retournée dans le mandrin</translation>
     </message>
     <message>
+        <source>Set the work zero&apos;s machine position</source>
+        <translation>Définir la position machine de l&apos;origine pièce</translation>
+    </message>
+    <message>
+        <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
+        <translation>Utilise les coordonnées machine de l&apos;origine pièce pour vérifier les courses et les zones interdites</translation>
+    </message>
+    <message>
+        <source>Machine X</source>
+        <translation>X machine</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s X coordinate on the machine</source>
+        <translation>La coordonnée X de l&apos;origine pièce sur la machine</translation>
+    </message>
+    <message>
+        <source>Machine Y</source>
+        <translation>Y machine</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Y coordinate on the machine</source>
+        <translation>La coordonnée Y de l&apos;origine pièce sur la machine</translation>
+    </message>
+    <message>
+        <source>Machine Z</source>
+        <translation>Z machine</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Z coordinate on the machine</source>
+        <translation>La coordonnée Z de l&apos;origine pièce sur la machine</translation>
+    </message>
+    <message>
         <source>Spun target</source>
         <translation>Cible de révolution</translation>
     </message>
     <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>Tourne jusqu&apos;aux corps mis en révolution autour de l&apos;axe, en laissant au fraisage les formes de tout angle</translation>
+    </message>
+    <message>
+        <source>This setup cannot be machined yet: %1</source>
+        <translation>Ce montage ne peut pas encore être usiné&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1 cannot be machined yet: %2</source>
+        <translation>Le montage %1 ne peut pas encore être usiné&#xa0;: %2</translation>
     </message>
     <message>
         <source>Where the lathe&apos;s live tool cuts: the part&apos;s face, its diameter, or a plane with the Y axis</source>
@@ -37280,6 +38962,26 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Un outil de la machine du montage avec lequel cette opération usine</translation>
+    </message>
+    <message>
+        <source>Rest From</source>
+        <translation>Reprise après</translation>
+    </message>
+    <message>
+        <source>What left the material to clean up</source>
+        <translation>Ce qui a laissé la matière à reprendre</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Opération</translation>
+    </message>
+    <message>
+        <source>The earlier operation of the setup whose cut is cleaned up</source>
+        <translation>L&apos;opération précédente du montage dont la coupe est reprise</translation>
+    </message>
+    <message>
+        <source>The larger tool that cleared the area before this one</source>
+        <translation>L&apos;outil plus grand qui a dégagé la zone avant celui-ci</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -37320,6 +39022,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>La distance entre passes ou boucles&#xa0;; vide&#xa0;: une part du diamètre</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>The largest arc of the tool&apos;s edge in the material; empty: 45°</source>
+        <translation>Le plus grand arc de l&apos;arête de l&apos;outil dans la matière&#xa0;; vide&#xa0;: 45°</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
@@ -37406,10 +39116,6 @@ Insère la conception enregistrée.</translation>
         <translation>Modifier l&apos;opération de FAO</translation>
     </message>
     <message>
-        <source>Could not generate every toolpath. %1</source>
-        <translation>Impossible de générer tous les parcours d&apos;outil. %1</translation>
-    </message>
-    <message>
         <source>The machine check found a problem. %1</source>
         <translation>La vérification de la machine a trouvé un problème. %1</translation>
     </message>
@@ -37419,6 +39125,10 @@ Insère la conception enregistrée.</translation>
             <numerusform>%n parcours d&apos;outil généré.</numerusform>
             <numerusform>%n parcours d&apos;outil générés.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Travel and keep-out checks were skipped where work zero has no machine position.</source>
+        <translation>Les vérifications de course et de zones interdites ont été ignorées là où l&apos;origine pièce n&apos;a pas de position machine.</translation>
     </message>
     <message>
         <source>Could not simulate %1: %2</source>
@@ -37453,6 +39163,20 @@ Insère la conception enregistrée.</translation>
         <translation>Unités</translation>
     </message>
     <message>
+        <source>%1 (not available)</source>
+        <translation>%1 (non disponible)</translation>
+    </message>
+    <message>
+        <source>Could not copy the post of %1:
+%2</source>
+        <translation>Impossible de copier le post-processeur de %1&#xa0;:
+%2</translation>
+    </message>
+    <message>
+        <source>Saved the post as %1. A machine writes with it once Machines and Tools… makes it its controller.</source>
+        <translation>Post-processeur enregistré sous le nom %1. Une machine écrit avec lui dès que Machines et outils… en fait sa commande numérique.</translation>
+    </message>
+    <message>
         <source>Post…</source>
         <translation>Post-traiter…</translation>
     </message>
@@ -37467,6 +39191,10 @@ Insère la conception enregistrée.</translation>
 %2</translation>
     </message>
     <message>
+        <source>Did not write the program of %1.</source>
+        <translation>Le programme de %1 n&apos;a pas été écrit.</translation>
+    </message>
+    <message>
         <source>G-code for %1 (*.%2)</source>
         <translation>G-code pour %1 (*.%2)</translation>
     </message>
@@ -37477,6 +39205,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
         <translation>Programme de %1 écrit dans %2. Son G-code manuel n&apos;est ni simulé ni relu.</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.</source>
+        <translation>Programme de %1 écrit dans %2. Ses parcours d&apos;outil ont changé depuis son dernier post-traitement.</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its controller, units or post settings changed since it was last posted.</source>
+        <translation>Programme de %1 écrit dans %2. Sa commande numérique, ses unités ou ses réglages de post-processeur ont changé depuis son dernier post-traitement.</translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2.</source>
@@ -38800,6 +40536,14 @@ Insère la conception enregistrée.</translation>
         <translation>Remplace un composant par une autre conception ou un autre composant et conserve ses liaisons</translation>
     </message>
     <message>
+        <source>Message History</source>
+        <translation>Historique des messages</translation>
+    </message>
+    <message>
+        <source>Shows the messages of this session, the newest first</source>
+        <translation>Affiche les messages de cette session, les plus récents en premier</translation>
+    </message>
+    <message>
         <source>&amp;Macro</source>
         <translation>&amp;Macro</translation>
     </message>
@@ -39114,6 +40858,26 @@ Insère la conception enregistrée.</translation>
         <translation> La charte de conception exclut les faces et les plans de %1.</translation>
     </message>
     <message>
+        <source>Enable assembly-level sketches and machining in Design Policy first.</source>
+        <translation>Activez d&apos;abord les esquisses et l&apos;usinage au niveau de l&apos;assemblage dans la Charte de conception.</translation>
+    </message>
+    <message>
+        <source>Assembly Modeling</source>
+        <translation>Modélisation d&apos;assemblage</translation>
+    </message>
+    <message>
+        <source>Enable sketches and machining in %1?</source>
+        <translation>Activer les esquisses et l&apos;usinage dans %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>These operations belong to this assembly. Linked source designs keep their own geometry.</source>
+        <translation>Ces opérations appartiennent à cet assemblage. Les conceptions sources liées gardent leur propre géométrie.</translation>
+    </message>
+    <message>
+        <source>&amp;Enable</source>
+        <translation>&amp;Activer</translation>
+    </message>
+    <message>
         <source>Sketch: %1, %2, %3, %4; %5.</source>
         <translation>Esquisse&#xa0;: %1, %2, %3, %4&#xa0;; %5.</translation>
     </message>
@@ -39162,6 +40926,10 @@ Insère la conception enregistrée.</translation>
         <translation>Ouverture de %1…</translation>
     </message>
     <message>
+        <source>Use Save Source to save %1, or finish Edit in Place to save the assembly.</source>
+        <translation>Utilisez Enregistrer la source pour enregistrer %1, ou terminez Modifier sur place pour enregistrer l&apos;assemblage.</translation>
+    </message>
+    <message>
         <source>Finish Edit in Place first: Save writes %1.</source>
         <translation>Terminez d&apos;abord la modification sur place&#xa0;: Enregistrer écrit %1.</translation>
     </message>
@@ -39178,10 +40946,26 @@ Insère la conception enregistrée.</translation>
         <translation>Enregistrement annulé.</translation>
     </message>
     <message>
+        <source>Could not verify the current version and edit lock of %1.</source>
+        <translation>Impossible de vérifier la version actuelle et le verrou de modification de %1.</translation>
+    </message>
+    <message>
+        <source>%1 changed since it was opened. The pending edits are still open.</source>
+        <translation>%1 a changé depuis son ouverture. Les modifications en attente restent ouvertes.</translation>
+    </message>
+    <message>
+        <source>Could not preserve the current contents of %1.</source>
+        <translation>Impossible de conserver le contenu actuel de %1.</translation>
+    </message>
+    <message>
         <source>Could not save %1:
 %2</source>
         <translation>Impossible d&apos;enregistrer %1&#xa0;:
 %2</translation>
+    </message>
+    <message>
+        <source>Could not restore %1 after its version was refused. %2</source>
+        <translation>Impossible de restaurer %1 après le refus de sa version. %2</translation>
     </message>
     <message>
         <source>Save changes to %1?</source>
@@ -39216,6 +41000,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>%1 in place in %2</source>
         <translation>%1 sur place dans %2</translation>
+    </message>
+    <message>
+        <source>&amp;Save Source %1</source>
+        <translation>&amp;Enregistrer la source %1</translation>
+    </message>
+    <message>
+        <source>Save Source %1 with &amp;Description…</source>
+        <translation>Enregistrer la source %1 &amp;avec une description…</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -39773,6 +41565,14 @@ Insère la conception enregistrée.</translation>
         <translation>Contour de %1 exporté vers %2 (en %3).</translation>
     </message>
     <message>
+        <source>On the bed: %1</source>
+        <translation>Sur le plateau&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Lay Flat: %1</source>
+        <translation>Poser à plat&#xa0;: %1</translation>
+    </message>
+    <message>
         <source>Material: %1</source>
         <translation>Matériau&#xa0;: %1</translation>
     </message>
@@ -40219,8 +42019,36 @@ Insère la conception enregistrée.</translation>
         <translation>Une nouvelle conception dans le dossier sélectionné du projet en cours, ou une conception sans titre</translation>
     </message>
     <message>
+        <source>Quick New</source>
+        <translation>Nouveau rapide</translation>
+    </message>
+    <message>
+        <source>Creates a Hybrid, Assembly or Component design</source>
+        <translation>Crée une conception hybride, assemblage ou composant</translation>
+    </message>
+    <message>
         <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
         <translation>%1 n&apos;est plus dans le panneau Projets&#xa0;; son dossier reste tel quel. Ouvrir un projet ou Ajouter un dossier de projet existant le ramène.</translation>
+    </message>
+    <message>
+        <source>Choose a design preset.</source>
+        <translation>Choisissez un préréglage de conception.</translation>
+    </message>
+    <message>
+        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component starts in a local modeling component with outgoing links disabled.</source>
+        <translation>Hybride autorise toutes les opérations de modélisation. Assemblage commence par une racine réservée aux composants. Composant commence dans un composant de modélisation local, liens sortants désactivés.</translation>
+    </message>
+    <message>
+        <source>&amp;Hybrid</source>
+        <translation>&amp;Hybride</translation>
+    </message>
+    <message>
+        <source>&amp;Assembly</source>
+        <translation>&amp;Assemblage</translation>
+    </message>
+    <message>
+        <source>&amp;Component</source>
+        <translation>&amp;Composant</translation>
     </message>
     <message>
         <source>The new design&apos;s name:</source>
@@ -40587,6 +42415,22 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Composant depuis le web</translation>
     </message>
     <message>
+        <source>The web browser could not be started: Windows gives its version as older than Windows 10, and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; your designs and the rest of MitCad are not affected.</source>
+        <translation>Le navigateur web n&apos;a pas pu être démarré : Windows indique une version antérieure à Windows 10, et le navigateur nécessite Windows 10 ou une version plus récente. Tutoriels et Composant depuis le web ne sont pas disponibles ; vos conceptions et le reste de MitCad ne sont pas affectés.</translation>
+    </message>
+    <message>
+        <source>It is the component of this build of MitCad, which MitCad does not replace: build the web browser component again.</source>
+        <translation>C&apos;est le composant de cette compilation de MitCad, que MitCad ne remplace pas&#xa0;: recompilez le composant navigateur web.</translation>
+    </message>
+    <message>
+        <source>MitCad is checking for a newer one already. Open the tutorial again in a moment.</source>
+        <translation>MitCad recherche déjà un composant plus récent. Ouvrez de nouveau le tutoriel dans un instant.</translation>
+    </message>
+    <message>
+        <source>This build of MitCad has no release key to verify a download with.</source>
+        <translation>Cette compilation de MitCad n&apos;a pas de clé de publication pour vérifier un téléchargement.</translation>
+    </message>
+    <message>
         <source>Tutorials</source>
         <translation>Tutoriels</translation>
     </message>
@@ -40601,8 +42445,8 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
 %1</translation>
     </message>
     <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>Ce tutoriel ne fait pas partie des tutoriels de MitCad, et ce composant navigateur web est trop ancien pour afficher de tels tutoriels en toute sécurité. MitCad le met à jour de lui-même lorsqu&apos;une version plus récente est disponible&#xa0;; redémarrez MitCad plus tard et ouvrez alors le tutoriel.</translation>
+        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely.</source>
+        <translation>Ce tutoriel ne fait pas partie des tutoriels de MitCad, et ce composant navigateur web est trop ancien pour afficher de tels tutoriels en toute sécurité.</translation>
     </message>
     <message>
         <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, and this computer does not allow that: it lets programs make no user namespaces and has no sandbox helper installed. MitCad&apos;s own tutorials open as before.</source>
@@ -40663,10 +42507,6 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Component from Web needs MitCad&apos;s web browser component (the Chromium Embedded Framework %1), a download of %2. Download it now?</source>
         <translation>Composant depuis le web nécessite le composant navigateur web de MitCad (Chromium Embedded Framework %1), un téléchargement de %2. Le télécharger maintenant&#xa0;?</translation>
-    </message>
-    <message>
-        <source>Downloading the web browser component…</source>
-        <translation>Téléchargement du composant navigateur web…</translation>
     </message>
     <message>
         <source>The web browser component was updated; MitCad uses it from its next start.</source>
@@ -40963,16 +42803,20 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Indiquez le pas du filetage.</translation>
     </message>
     <message>
-        <source>Thread Diameter</source>
-        <translation>Diamètre du filetage</translation>
+        <source>X1 Start Diameter</source>
+        <translation>X1 diamètre de début</translation>
     </message>
     <message>
-        <source>Thread Start</source>
-        <translation>Début du filetage</translation>
+        <source>X2 End Diameter</source>
+        <translation>X2 diamètre de fin</translation>
     </message>
     <message>
-        <source>Thread End</source>
-        <translation>Fin du filetage</translation>
+        <source>Z Start</source>
+        <translation>Z de début</translation>
+    </message>
+    <message>
+        <source>Z End</source>
+        <translation>Z de fin</translation>
     </message>
     <message>
         <source>Thread Depth</source>
@@ -41025,6 +42869,22 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Limit X</source>
         <translation>Limite X</translation>
+    </message>
+    <message>
+        <source>As X1</source>
+        <translation>Comme X1</translation>
+    </message>
+    <message>
+        <source>1:16 from X1</source>
+        <translation>1:16 depuis X1</translation>
+    </message>
+    <message>
+        <source>From the pitch</source>
+        <translation>D&apos;après le pas</translation>
+    </message>
+    <message>
+        <source>Not known for this insert</source>
+        <translation>Inconnue pour cette plaquette</translation>
     </message>
     <message>
         <source>Point %1 X</source>
@@ -41171,8 +43031,12 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>La face de fond de la gorge&#xa0;; ou indiquez son Z de départ et d&apos;arrivée</translation>
     </message>
     <message>
-        <source>The threaded face; or give the thread&apos;s diameter, start and end</source>
-        <translation>La face filetée&#xa0;; ou indiquez le diamètre, le début et la fin du filetage</translation>
+        <source>The threaded face: it fills Z Start, Z End and X1</source>
+        <translation>La face filetée&#xa0;: elle remplit Z de début, Z de fin et X1</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
+        <translation>La profondeur de coupe du filetage sur son rayon&#xa0;; vide&#xa0;: d&apos;après sa norme ou le pas</translation>
     </message>
     <message>
         <source>A tool on the lathe&apos;s turret</source>
@@ -41235,16 +43099,36 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>L&apos;endroit où la pièce est tronçonnée, en Z pièce</translation>
     </message>
     <message>
+        <source>Standard</source>
+        <translation>Norme</translation>
+    </message>
+    <message>
         <source>Thread</source>
         <translation>Filetage</translation>
     </message>
     <message>
-        <source>The thread&apos;s lead per turn</source>
-        <translation>Le pas du filetage par tour</translation>
+        <source>A standard thread from the thread table fills Pitch and X1</source>
+        <translation>Un filetage normalisé de la table des filetages remplit Pas et X1</translation>
     </message>
     <message>
-        <source>The major diameter outside, the minor in a bore; empty: from the face</source>
-        <translation>Le diamètre majeur à l&apos;extérieur, le mineur dans un alésage&#xa0;; vide&#xa0;: selon la face</translation>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size: it fills Pitch and X1 and keeps the Z</source>
+        <translation>La taille du filetage&#xa0;: elle remplit Pas et X1 et garde les valeurs Z</translation>
+    </message>
+    <message>
+        <source>The crest at Z Start: the major diameter, or the bore; empty: from the face</source>
+        <translation>La crête à Z de début&#xa0;: le diamètre nominal, ou l&apos;alésage&#xa0;; vide&#xa0;: d&apos;après la face</translation>
+    </message>
+    <message>
+        <source>The crest at Z End; empty: a taper pipe thread&apos;s 1:16 from X1, else X1</source>
+        <translation>La crête à Z de fin&#xa0;; vide&#xa0;: 1:16 depuis X1 pour un filetage de tuyauterie conique, sinon X1</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s lead per turn</source>
+        <translation>Le pas du filetage par tour</translation>
     </message>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
@@ -41253,10 +43137,6 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
         <translation>L&apos;endroit où finit le filetage, côté mandrin&#xa0;; vide&#xa0;: selon la face</translation>
-    </message>
-    <message>
-        <source>How deep the thread is cut on its radius; empty: from the pitch</source>
-        <translation>La profondeur du filetage sur son rayon&#xa0;; vide&#xa0;: selon le pas</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -41811,6 +43691,54 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <translation>Modifier les matériaux…</translation>
     </message>
     <message>
+        <source>On the bed</source>
+        <translation>Sur le plateau</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatique</translation>
+    </message>
+    <message>
+        <source>Face picked with Lay Flat</source>
+        <translation>Face choisie avec Poser à plat</translation>
+    </message>
+    <message>
+        <source>Another direction</source>
+        <translation>Autre direction</translation>
+    </message>
+    <message>
+        <source>Bottom down</source>
+        <translation>Dessous vers le bas</translation>
+    </message>
+    <message>
+        <source>Top down</source>
+        <translation>Dessus vers le bas</translation>
+    </message>
+    <message>
+        <source>Front down</source>
+        <translation>Avant vers le bas</translation>
+    </message>
+    <message>
+        <source>Back down</source>
+        <translation>Arrière vers le bas</translation>
+    </message>
+    <message>
+        <source>Left side down</source>
+        <translation>Côté gauche vers le bas</translation>
+    </message>
+    <message>
+        <source>Right side down</source>
+        <translation>Côté droit vers le bas</translation>
+    </message>
+    <message>
+        <source>Not used: %1. The export lays the body on a flat face of its own choice.</source>
+        <translation>Non utilisé&#xa0;: %1. L&apos;export pose le corps sur une face plane de son choix.</translation>
+    </message>
+    <message>
+        <source>How the body lies on the print bed; a side stays down when options change the body</source>
+        <translation>Comment le corps repose sur le plateau d&apos;impression&#xa0;; un côté reste en bas quand des options modifient le corps</translation>
+    </message>
+    <message>
         <source>Make: %1</source>
         <translation>Fabrication&#xa0;: %1</translation>
     </message>
@@ -41857,6 +43785,18 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Add a printer or process setting to %1, starting from the value it prints with now</source>
         <translation>Ajouter un paramètre d&apos;imprimante ou de procédé à %1, à partir de la valeur avec laquelle il s&apos;imprime actuellement</translation>
+    </message>
+    <message>
+        <source>Lay Flat</source>
+        <translation>Poser à plat</translation>
+    </message>
+    <message>
+        <source>Print %1 lying on the selected face</source>
+        <translation>Imprimer %1 posé sur la face sélectionnée</translation>
+    </message>
+    <message>
+        <source>Select a flat face of %1 to lay it on</source>
+        <translation>Sélectionnez une face plane de %1 sur laquelle le poser</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
@@ -44188,8 +46128,8 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>&amp;Assemblage</translation>
     </message>
     <message>
-        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components. Assembly: components only. Component and Assembly refuse sketch attachment in both directions, except a component&apos;s first sketch, and allow references.</source>
-        <translation>Hybride (par défaut)&#xa0;: tout est autorisé. Composant&#xa0;: esquisses et fonctions, pas de composants. Assemblage&#xa0;: composants uniquement. Composant et Assemblage refusent le rattachement des esquisses dans les deux sens, sauf la première esquisse d&apos;un composant, et autorisent les références.</translation>
+        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components only, with assembly-level modeling available on request.</source>
+        <translation>Hybride (par défaut)&#xa0;: tout est autorisé. Composant&#xa0;: esquisses et fonctions, pas de composants, références sortantes et attache de la première esquisse désactivées. Assemblage&#xa0;: composants uniquement, modélisation au niveau de l&apos;assemblage disponible sur demande.</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -51593,6 +53533,14 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>La vérification du compte a échoué&#xa0;: %1</translation>
     </message>
     <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the newest part of it as context. Older messages did not fit and were left out.</source>
+        <translation>%1 n&apos;a pas pu poursuivre la conversation précédente&#xa0;; une nouvelle a commencé avec sa partie la plus récente comme contexte. Les messages plus anciens ne tenaient pas et ont été omis.</translation>
+    </message>
+    <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the earlier messages as context.</source>
+        <translation>%1 n&apos;a pas pu poursuivre la conversation précédente&#xa0;; une nouvelle a commencé avec les messages précédents comme contexte.</translation>
+    </message>
+    <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
         <translation>%1 est désactivé&#xa0;: cochez-le sous Connexions sortantes dans le menu de l&apos;assistant.</translation>
     </message>
@@ -51758,6 +53706,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>%1 wants to export to %2.</source>
         <translation>%1 veut exporter vers %2.</translation>
+    </message>
+    <message>
+        <source>%1 wants to insert the circuit board %2.</source>
+        <translation>%1 veut insérer la carte électronique %2.</translation>
     </message>
     <message>
         <source>%1 wants to make a new design beside this one.</source>
@@ -52252,6 +54204,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>End cap plates</source>
         <translation>Plaques d&apos;embout</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Panneaux</translation>
     </message>
     <message>
         <source>Property keys, separated by commas: Mark, Pset_WallCommon/FireRating, Mass</source>
@@ -54556,8 +56512,12 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Claude Desktop n&apos;est pas disponible pour ce système</translation>
     </message>
     <message>
-        <source>ChatGPT or Codex was not found on this computer</source>
-        <translation>ChatGPT ou Codex est introuvable sur cet ordinateur</translation>
+        <source>Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app</source>
+        <translation>Démarrez une nouvelle session Codex pour utiliser MitCad&#xa0;: exécutez codex dans un terminal ou ouvrez l&apos;application Codex</translation>
+    </message>
+    <message>
+        <source>Codex disconnected: run codex in a terminal or open the Codex app to start a new session</source>
+        <translation>Codex déconnecté&#xa0;: exécutez codex dans un terminal ou ouvrez l&apos;application Codex pour démarrer une nouvelle session</translation>
     </message>
     <message>
         <source>%1 was not found on this computer</source>
@@ -54572,16 +56532,8 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Démarrez une nouvelle session Claude Code pour utiliser MitCad</translation>
     </message>
     <message>
-        <source>Restart ChatGPT or start a new Codex session to use MitCad</source>
-        <translation>Redémarrez ChatGPT ou démarrez une nouvelle session Codex pour utiliser MitCad</translation>
-    </message>
-    <message>
         <source>Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session</source>
         <translation>Reconnectez MitCad dans Claude Code (/mcp › mitcad › Reconnect) ou démarrez une nouvelle session</translation>
-    </message>
-    <message>
-        <source>Restart ChatGPT or Codex, or start a new session</source>
-        <translation>Redémarrez ChatGPT ou Codex, ou démarrez une nouvelle session</translation>
     </message>
     <message>
         <source>Ready to connect %1</source>

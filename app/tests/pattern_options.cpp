@@ -4,7 +4,8 @@
 // length row's label, Flip while symmetric, the options in words; the
 // Pattern Type a selection made before the command picks (mitcad#1290); the
 // Operation of Mirror and Circular Pattern as `combine` and back
-// (mitcad#2617).
+// (mitcad#2617); the copies' cell names a new pattern asks for
+// (mitcad#2815).
 #include "UnitTests.hpp"
 #include "commands/PatternOptions.hpp"
 #include "framework/Command.hpp"
@@ -207,6 +208,41 @@ void operationTests() {
   CHECK(newBodyOperation() == QStringLiteral("new_body"));
 }
 
+// Copies named by their cells (mitcad#2815): a new pattern of features or
+// faces asks for `cell_names`, one of bodies does not; an edited pattern
+// keeps what it was loaded with.
+void cellNamesTests() {
+  const QString cellNames = QStringLiteral("cell_names");
+  const QString features = QStringLiteral("features");
+  // A new pattern: the panel's state has loaded nothing.
+  mitcad::CommandState fresh;
+  QJsonObject def{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
+  setCellNames(def, features, fresh);
+  CHECK(def.value(cellNames).toBool());
+  QJsonObject faces{{QStringLiteral("type"), QStringLiteral("circular_pattern")}};
+  setCellNames(faces, QStringLiteral("faces"), fresh);
+  CHECK(faces.value(cellNames).toBool());
+  QJsonObject bodies{{QStringLiteral("type"), QStringLiteral("path_pattern")}, {cellNames, true}};
+  setCellNames(bodies, QStringLiteral("bodies"), fresh);
+  CHECK(!bodies.contains(cellNames));
+
+  // An edited pattern saved with cell names keeps them.
+  mitcad::CommandState named;
+  loadCellNames(QJsonObject{{cellNames, true}}, named);
+  QJsonObject edited{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
+  setCellNames(edited, features, named);
+  CHECK(edited.value(cellNames).toBool());
+
+  // One saved without them (a design made before, an import) keeps its
+  // element numbers' names: the definition has no `cell_names`.
+  mitcad::CommandState older;
+  loadCellNames(QJsonObject{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}}, older);
+  QJsonObject kept{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
+  setCellNames(kept, features, older);
+  CHECK(!kept.contains(cellNames));
+  CHECK(kept.size() == 1);
+}
+
 } // namespace
 
 int patternOptionsTests() {
@@ -216,6 +252,7 @@ int patternOptionsTests() {
   optionsTextTests();
   preselectedTypeTests();
   operationTests();
+  cellNamesTests();
   return failures;
 }
 MITCAD_UNIT_TEST(patternOptionsTests);

@@ -246,6 +246,9 @@ std::shared_ptr<geometry::Shape> loft_solid(rust::Str feature, const LoftInput& 
   }
   spec.start = loft_end(input.start_kind, input.start_angle, input.start_weight);
   spec.end = loft_end(input.end_kind, input.end_angle, input.end_weight);
+  // Direction ends by quarters round a whole circle (mitcad#2794).
+  spec.start.quarters = input.start_quarters;
+  spec.end.quarters = input.end_quarters;
   // The faces of Perpendicular ends (mitcad#2345).
   if (input.start_has_face) {
     spec.start.body = body_at(bodies, input.start_face_body);

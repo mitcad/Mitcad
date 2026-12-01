@@ -359,7 +359,10 @@ fn lofts_with_end_conditions_and_rails_come_in_as_definitions() {
     let answer: Value = serde_json::from_str(&doc.query(&query).unwrap()).unwrap();
     let def = &answer["def"];
     assert_eq!(def["start_condition"]["type"], "direction");
+    // The stored lofts' fields round a whole circle (mitcad#2794).
+    assert_eq!(def["start_condition"]["fit"], "quarters");
     assert_eq!(def["end_condition"]["type"], "point_tangent");
+    assert!(def["end_condition"].get("fit").is_none());
     assert_eq!(def["rails"][0]["sketch"], "F2");
     let value = |slot: &Value| {
         let parameters = doc.parameters();

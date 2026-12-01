@@ -420,7 +420,7 @@ fn the_lathe_check_needs_the_y_axis_and_the_b_head() {
 }
 
 /// A pin parted off into the sub-spindle and faced on its back.
-fn hand_over_program() -> TurningProgram {
+pub(super) fn hand_over_program() -> TurningProgram {
     let parting = TurningTool {
         number: 2,
         offset: 0,

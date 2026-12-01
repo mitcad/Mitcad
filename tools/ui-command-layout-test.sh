@@ -11,7 +11,7 @@
 # tools/ui-macos-command-layout-test.sh), in the Floating and the Docked
 # layout: Sweep moved from Create to Modify, then shown in both groups;
 # Revolve's button removed by its right-click (still in Create's menu) and
-# Inspect moved after Create; after a restart both kept, Show on Toolbar
+# Inspect moved after Modify; after a restart both kept, Show on Toolbar
 # from Create's caption brings the button back, Remove from Toolbar from
 # Revolve's row takes it away, and Preferences › Restore Default Layout
 # puts everything back.
@@ -45,9 +45,9 @@ run_layout() {
   run_script command-layout "$1"
   ui_expect_log 'Layout: moved solid.sweep from SOLID/CREATE to SOLID/MODIFY' "Sweep moved ($1)"
   ui_expect_log 'Layout: removed the button of solid.revolve from SOLID/CREATE' "Revolve's button removed ($1)"
-  ui_expect_log 'Layout: moved the group SOLID/INSPECT: CREATE, INSPECT, MODIFY' "Inspect moved after Create ($1)"
+  ui_expect_log 'Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, INSPECT, ASSEMBLE' "Inspect moved after Modify ($1)"
   run_script command-layout-restart "$1"
-  ui_expect_log 'Ribbon groups of SOLID: CREATE, INSPECT, MODIFY' "the order kept after a restart ($1)"
+  ui_expect_log 'Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE' "the order kept after a restart ($1)"
   ui_expect_log 'Layout: showed the button of solid.revolve in SOLID/CREATE again' "Show on Toolbar ($1)"
   ui_expect_log 'Preferences: layout restored to the default' "the default restored ($1)"
 }

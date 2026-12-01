@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #914's design (mitcad#2860; opened with --open, never committed; tools/cli/perpendicular-revolve-combine-reported-test.cmake): one profile, a spline from the origin to (50, 50) with its tangent across the axis at the origin, a line across the top and the axis line, turned a full turn about Z in the XZ plane (Sketch1 F6, Revolve1 F7) and about Y in the XY plane (Sketch2 F11, Revolve2 F12): two bowls filled to their rims, 56250 pi each, their apexes both at the origin, the box of each 100 across and 50 along its axis. Checked here: the design's two bodies before Combine1 (F13) are the ones geometry.perpendicular_revolve_combine builds alone, where Join, Cut and Intersect are checked (each the correct body, or failing in words where the geometry kernel does not find where the walls cross)."},
+  {"cmd": "set_marker", "position": 4},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F7.b0", "volume": 176714.586764, "tolerance": 1e-6}},
+  {"expect": {"body": "F12.b0", "volume": 176714.586764, "tolerance": 1e-6}},
+  {"expect": {"body": "F7.b0", "bbox": {"min": [-50, -50, 0], "max": [50, 50, 50]}, "tolerance": 1e-3}},
+  {"expect": {"body": "F12.b0", "bbox": {"min": [-50, 0, -50], "max": [50, 50, 50]}, "tolerance": 1e-3}}
+]

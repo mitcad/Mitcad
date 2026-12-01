@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): design
+//! comparison and the tables in it, Reorient Design, a sketch's points in
+//! its DXF, and the reporters' designs read from their files.
+//!
+//! Split from `files` so that cargo compiles the two in parallel
+//! (mitcad#2867, core/model-tests/README.md). The comparison's tests
+//! compile the api for a kernel of their own (`Measured`) as well.
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+mod diff_tests;
+mod reorient_tests;
+mod tables_tests;
+// A sketch's points in its DXF (mitcad#1963).
+mod sketch_dxf_points_1963_tests;
+// The reporter's arc whose Symmetry partly repeats the others: information,
+// not a redundancy warning (mitcad#1992).
+mod sketch_partly_redundant_reported_1992_tests;
+// The reporter's design of GitHub mitcad/Mitcad#470 and #471: its emptied
+// sketch patterns go with the next edit of the sketch (mitcad#2058).
+mod sketch_pattern_last_copy_reported_2058_tests;
+// The reporter's designs of GitHub mitcad/Mitcad#570: an offset arc's free
+// ends stay where they are dragged (mitcad#2277).
+mod sketch_offset_free_ends_reported_2277_tests;
+// The reporter's design of GitHub mitcad/Mitcad#588: a body split by a face of
+// another component, linked where both are seen (mitcad#2299).
+mod split_body_other_component_reported_2299_tests;
+// The reporter's plunger of GitHub mitcad/Mitcad#828 returns to its rest
+// value when a drag lets go (mitcad#2812).
+mod slider_return_on_release_reported_2812_tests;

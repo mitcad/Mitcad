@@ -407,6 +407,7 @@ impl<K: Kernel> Document<K> {
                 cage: None,
                 material: None,
                 appearance: None,
+                face_appearances: BTreeMap::new(),
             });
         }
         Ok(out)
@@ -948,7 +949,8 @@ impl<K: Kernel> Document<K> {
                     self.body_name(*body)
                 )));
             };
-            match self.print_bed_face(*body).map(|face| face.plane) {
+            // Its print orientation: a face, or a direction (mitcad#2910).
+            match self.print_bed_down(*body) {
                 None => {
                     return Err(invalid(format!("{} has no print bed face", view.name)));
                 }
@@ -1133,7 +1135,8 @@ impl<K: Kernel> Document<K> {
             });
         }
         // STEP keeps the design's components as its assemblies
-        // (mitcad#1915, `step_tree`): each body at the occurrences written.
+        // (mitcad#1915, `step_tree`): each body at the occurrences written;
+        // a design of its own bodies only as the design alone (mitcad#2861).
         if format == ExportFormat::Step && design {
             let paths: Vec<Vec<Vec<OccurrenceUid>>> = chosen
                 .iter()

@@ -234,6 +234,13 @@ pub struct LoftEnd {
     pub kind: LoftEndKind,
     pub angle: f64,
     pub weight: f64,
+    /// (mitcad#2794) `Direction` at a section that is one whole circle: the
+    /// takeoff, and with two sections whose far one is a whole circle and
+    /// free the far end's derivative, cubic in the angle between each two
+    /// of the circle's quarter points from its start, as the `.f3d` files'
+    /// lofts store them (`commands.md`, `loft`, `fit`). False: the fields
+    /// themselves, so that round sections give a round loft.
+    pub quarters: bool,
 }
 
 impl Default for LoftEnd {
@@ -242,6 +249,7 @@ impl Default for LoftEnd {
             kind: LoftEndKind::Free,
             angle: 0.0,
             weight: 1.0,
+            quarters: false,
         }
     }
 }

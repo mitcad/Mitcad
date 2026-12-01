@@ -5360,6 +5360,72 @@ pub fn local_reference_curve(frame: &SketchFrame, curve: &Curve3) -> Option<Spat
     })
 }
 
+/// A reference curve's geometry in local coordinates as a model curve in
+/// the component's coordinates (`O + R C(t)`), the inverse of
+/// [`local_reference_curve`]: what a surface extrusion along a direction
+/// of its own extrudes where it lies (mitcad#2856). None for a spline of a
+/// degree no model curve has.
+pub fn component_reference_curve(
+    frame: &SketchFrame,
+    curve: &SpatialReferenceCurve,
+) -> Option<Curve3> {
+    let point = |p: [f64; 3]| to_component(frame, p);
+    let turn = |v: [f64; 3]| direction_to_component(frame, v);
+    Some(match curve {
+        SpatialReferenceCurve::Line { start, end } => Curve3::Line {
+            start: point(*start),
+            end: point(*end),
+        },
+        SpatialReferenceCurve::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+        } => Curve3::Conic {
+            center: point(*center),
+            normal: turn(*normal),
+            x_axis: turn(*x_axis),
+            major: *major,
+            minor: *minor,
+            start: *start,
+            end: *end,
+            closed: *closed,
+        },
+        SpatialReferenceCurve::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } => Curve3::BSpline {
+            degree: u32::try_from(*degree).ok()?,
+            poles: poles.iter().map(|p| point(*p)).collect(),
+            weights: weights.clone(),
+            knots: knots.clone(),
+        },
+        SpatialReferenceCurve::Helix {
+            center,
+            axis,
+            x_axis,
+            radius,
+            pitch,
+            start,
+            end,
+        } => Curve3::Helix {
+            center: point(*center),
+            axis: turn(*axis),
+            x_axis: turn(*x_axis),
+            radius: *radius,
+            pitch: *pitch,
+            start: *start,
+            end: *end,
+        },
+    })
+}
+
 /// The local target of a point source (mitcad#1543) from its geometry in
 /// the component's coordinates: a point's own place, or the start, end or
 /// middle (`at`) of a curve ([`SpatialReferenceCurve::ends_and_middle`]: the

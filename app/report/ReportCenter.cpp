@@ -56,6 +56,7 @@
 #include "mcp/LogRing.hpp"
 #include "render/RenderDevice.hpp"
 #include "render/RenderWorkerChoice.hpp"
+#include "render/RenderWorkerFailure.hpp"
 #include "webbrowser/BrowserDiagnostics.hpp"
 
 // The Rust panic hook's sink (core/ffi/src/panic_note.rs).
@@ -257,12 +258,18 @@ QString ReportCenter::diagnostics() const {
   lines << QStringLiteral("Rendered view: render device setting %1, %2 render worker")
                .arg(render::renderDeviceChoice(),
                     render::pickedWorker().isEmpty() ? QStringLiteral("the shipped") : QStringLiteral("an own"));
-  const QScreen* screen = m_window.screen();
-  lines << QStringLiteral("Window: %1 layout, %2 x %3, device pixel ratio %4")
-               .arg(chromeStyle() == ChromeStyle::Floating ? QStringLiteral("floating") : QStringLiteral("docked"))
-               .arg(m_window.width())
-               .arg(m_window.height())
-               .arg(screen != nullptr ? screen->devicePixelRatio() : 1.0);
+  // The worker's renderer thread that failed last in this run (mitcad#2686):
+  // why, the render device, the stage it reached and the memory figures.
+  if (const QString& failure = render::lastWorkerFailure(); !failure.isEmpty()) {
+    lines << QStringLiteral("Rendered view: the render worker stopped: %1").arg(failure);
+  }
+  // The ratio the window draws at now, read when the report is made (after a
+  // scale or display change too), as the log's "Device pixel ratio" line
+  // has it (mitcad#2923): with fractional scaling the screen's own ratio can
+  // be the next whole number (2 while the window draws at 1.35).
+  lines << report::windowDiagnosticsLine(
+      chromeStyle() == ChromeStyle::Floating ? QStringLiteral("floating") : QStringLiteral("docked"),
+      m_window.width(), m_window.height(), m_window.devicePixelRatioF());
   lines << QStringLiteral("Locale: %1").arg(QLocale::system().name());
   // Component from Web's browser when the window was used this run (mitcad#1906):
   // how it draws WebGL, the GPU process's failures, the pages' last errors.

@@ -4281,6 +4281,281 @@ fn fixed_curves_and_the_wires_of_sweep_sections() {
     assert_eq!(sweep_inputs::wires_of(&two), [true, true]);
 }
 
+#[test]
+fn a_spline_in_no_plane_is_extruded_where_it_lies() {
+    // (mitcad#2829) A Part extrusion's spline in no plane: a 3D sketch of
+    // the spline through control points fixed at its poles, with its
+    // degree and full knot vector, and a surface extrusion of it along
+    // FreeCAD's direction, also one in the sketch plane.
+    use mitcad_model::Curve3;
+    let poles = vec![
+        [60.0, 0.0, 0.0],
+        [67.0, -3.5, 3.5],
+        [71.5, -1.5, 4.0],
+        [68.5, 11.5, -1.0],
+        [72.5, 14.0, -0.5],
+        [80.0, 10.0, 4.0],
+    ];
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 10.5, 21.0, 31.5, 31.5, 31.5, 31.5];
+    let spline = Curve3::BSpline {
+        degree: 3,
+        poles: poles.clone(),
+        weights: Vec::new(),
+        knots: knots.clone(),
+    };
+    let (sketch_def, ids) = part::spatial_splines(std::slice::from_ref(&spline)).unwrap();
+    assert_eq!(sketch_def["type"], "spatial_sketch", "{sketch_def}");
+    assert_eq!(ids, ["c7"], "{sketch_def}");
+    let curve = &sketch_def["curves"][0];
+    assert_eq!(curve["type"], "spline", "{curve}");
+    assert_eq!(curve["degree"], 3, "{curve}");
+    assert_eq!(curve["knots"], json!(knots), "{curve}");
+    assert!(curve.get("weights").is_none(), "{curve}");
+    let control = curve["control"].as_array().unwrap();
+    assert_eq!(control.len(), poles.len(), "{curve}");
+    let fixes = sketch_def["constraints"].as_array().unwrap();
+    for ((point, fix), pole) in sketch_def["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(fixes)
+        .zip(&poles)
+    {
+        assert_eq!(point["at"], json!(pole), "{point}");
+        assert_eq!(fix["type"], "fix", "{fix}");
+        assert_eq!(fix["point"], point["id"], "{fix}");
+        assert_eq!(fix["at"], json!(pole), "{fix}");
+    }
+
+    let mut doc = Document::new(MockKernel::default());
+    let def = |v: serde_json::Value| -> FeatureDef<mitcad_model::ValueInput> {
+        serde_json::from_value(v).unwrap()
+    };
+    let sketch = doc.add_feature(&def(sketch_def), None).unwrap().uid;
+    assert!(doc.status(sketch).and_then(|s| s.error()).is_none());
+    for direction in [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]] {
+        let extruded = doc
+            .add_feature(
+                &def(json!({"type": "extrude", "surface": true,
+                            "curves": {"sketch": sketch.to_string(), "curves": ids},
+                            "extent": {"type": "distance", "distance": 3.0},
+                            "direction": direction, "operation": "new_body"})),
+                None,
+            )
+            .unwrap()
+            .uid;
+        assert!(
+            doc.status(extruded).and_then(|s| s.error()).is_none(),
+            "{:?}",
+            doc.status(extruded)
+        );
+    }
+
+    // A spline whose ends are not its end poles: refused in words.
+    let unclamped = Curve3::BSpline {
+        degree: 2,
+        poles: poles[..4].to_vec(),
+        weights: Vec::new(),
+        knots: vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+    };
+    let error = part::spatial_splines(&[unclamped]).unwrap_err();
+    assert!(error.contains("not its end poles"), "{error}");
+}
+
+#[test]
+fn a_part_extrusion_of_a_helix_is_freecads_prism_of_it() {
+    // (mitcad#2856) A Part extrusion of a left-handed Part helix, 4 turns
+    // of 5 at radius 10 about Z through (5, 0, 0), 2 up: a Helix Curve of
+    // its sizes, a 3D sketch that takes its curve in, and a surface
+    // extrusion of that curve along FreeCAD's direction where it lies.
+    let xml = document(&[
+        (
+            "Part::Helix",
+            "Coil",
+            format!(
+                "{}{}{}{}{}{}{}",
+                float("Pitch", 5.0),
+                float("Height", 20.0),
+                float("Radius", 10.0),
+                float("Angle", 0.0),
+                enumeration("LocalCoord", 1),
+                placement([5.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0),
+                shape("Coil.brp")
+            ),
+        ),
+        (
+            "Part::Extrusion",
+            "Ribbon",
+            part_extrusion("Coil", false, 0, [0.0, 0.0, 1.0], &float("LengthFwd", 2.0)),
+        ),
+    ]);
+    let file = fcstd(
+        &xml,
+        None,
+        &[
+            ("Coil.brp", b"0 coil"),
+            ("CoilExtrusion.brp", b"1 ribbon,sheet"),
+        ],
+    );
+    let (doc, report) = import_with(file, Vec::new(), MockKernel::default(), false);
+    let ribbon = feature(&report, "Ribbon");
+    assert_eq!(ribbon.outcome, ObjectOutcome::Partial, "{ribbon:?}");
+    assert_eq!(ribbon.mitcad, "extrude", "{ribbon:?}");
+    assert!(
+        ribbon.notes.iter().any(|n| n
+            == "walls of one helix, a surface extrusion of a 3D sketch's curves along the \
+                direction"),
+        "{ribbon:?}"
+    );
+    let defs = defs_of(&doc, &report, "Ribbon");
+    let types: Vec<&str> = defs.iter().map(|d| d["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        types,
+        ["helix_curve", "spatial_sketch", "extrude"],
+        "{defs:?}"
+    );
+    let near = |v: &serde_json::Value, want: [f64; 3]| {
+        let got: Vec<f64> = v
+            .as_array()
+            .unwrap_or_else(|| panic!("no vector: {v}"))
+            .iter()
+            .map(|x| number(&doc, x))
+            .collect();
+        got.len() == 3 && got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-12)
+    };
+    let helix = &defs[0];
+    assert!(near(&helix["axis"]["origin"], [5.0, 0.0, 0.0]), "{helix}");
+    assert!(
+        near(&helix["axis"]["direction"], [0.0, 0.0, 1.0]),
+        "{helix}"
+    );
+    assert_eq!(number(&doc, &helix["radius"]), 10.0, "{helix}");
+    assert_eq!(number(&doc, &helix["pitch"]), 5.0, "{helix}");
+    assert!(
+        (number(&doc, &helix["revolutions"]) - 4.0).abs() < 1e-12,
+        "{helix}"
+    );
+    assert_eq!(helix["left_handed"], true, "{helix}");
+    assert!(helix.get("start_angle").is_none(), "{helix}");
+    let curve = &defs[1]["curves"][0];
+    assert_eq!(curve["type"], "reference", "{curve}");
+    let helix_uid = &ribbon.features[0];
+    assert_eq!(curve["source"]["feature"], json!(helix_uid), "{curve}");
+    let extrude = &defs[2];
+    assert_eq!(extrude["surface"], true, "{extrude}");
+    assert_eq!(
+        extrude["curves"]["curves"],
+        json!([curve["id"]]),
+        "{extrude}"
+    );
+    assert!(near(&extrude["direction"], [0.0, 0.0, 1.0]), "{extrude}");
+    assert_eq!(
+        number(&doc, &extrude["extent"]["distance"]),
+        2.0,
+        "{extrude}"
+    );
+    for uid in &ribbon.features {
+        let status = doc.status(feature_uid(uid));
+        assert!(
+            status.and_then(|s| s.error()).is_none(),
+            "{uid}: {status:?}"
+        );
+    }
+}
+
+#[test]
+fn a_helix_curve_of_a_helix_is_the_helix_exactly() {
+    // (mitcad#2856) A helix's Helix Curve about a fixed axis gives the
+    // helix back: right-handed and left-handed, starting part of a turn
+    // round from its x axis, about a tilted axis.
+    use mitcad_model::Curve3;
+    let tilt = 0.6_f64;
+    let axis = [0.0, tilt.sin(), tilt.cos()];
+    let x_axis = [1.0, 0.0, 0.0];
+    let at = |c: &Curve3, t: f64| -> [f64; 3] {
+        let Curve3::Helix {
+            center,
+            axis,
+            x_axis,
+            radius,
+            pitch,
+            ..
+        } = c
+        else {
+            panic!("not a helix: {c:?}");
+        };
+        let y = mitcad_import_base::geom::cross(*axis, *x_axis);
+        std::array::from_fn(|i| {
+            center[i]
+                + radius * (t.cos() * x_axis[i] + t.sin() * y[i])
+                + pitch * t / std::f64::consts::TAU * axis[i]
+        })
+    };
+    for pitch in [4.0, -4.0] {
+        let helix = Curve3::Helix {
+            center: [1.0, 2.0, 3.0],
+            axis,
+            x_axis,
+            radius: 6.0,
+            pitch,
+            start: 0.7,
+            end: 0.7 + 2.5 * std::f64::consts::TAU,
+        };
+        let def = part::helix_curve(&helix).unwrap();
+        assert_eq!(def["type"], "helix_curve", "{def}");
+        assert_eq!(def.get("left_handed").is_some(), pitch < 0.0, "{def}");
+        let mut doc = Document::new(MockKernel::default());
+        let def: FeatureDef<mitcad_model::ValueInput> = serde_json::from_value(def).unwrap();
+        let uid = doc.add_feature(&def, None).unwrap().uid;
+        let made = doc.feature_curve(uid).expect("a curve");
+        let [piece] = made.as_slice() else {
+            panic!("one piece: {made:?}");
+        };
+        let (start, end) = match &piece.curve {
+            Curve3::Helix { start, end, .. } => (*start, *end),
+            other => panic!("an exact helix: {other:?}"),
+        };
+        for k in 0..=10 {
+            let f = f64::from(k) / 10.0;
+            let theirs = at(&helix, 0.7 + f * 2.5 * std::f64::consts::TAU);
+            let ours = at(&piece.curve, start + f * (end - start));
+            for i in 0..3 {
+                assert!((theirs[i] - ours[i]).abs() < 1e-9, "{theirs:?} {ours:?}");
+            }
+        }
+    }
+    // Not a helix: refused in words.
+    let line = Curve3::Line {
+        start: [0.0; 3],
+        end: [1.0, 0.0, 0.0],
+    };
+    assert!(part::helix_curve(&line).is_err());
+}
+
+#[test]
+fn the_walls_note_counts_in_words() {
+    // (mitcad#2856) One reads as one, none is left out.
+    assert_eq!(
+        part::walls_note(0, 0, 1),
+        "walls of one helix, a surface extrusion of a 3D sketch's curves along the direction"
+    );
+    assert_eq!(
+        part::walls_note(1, 2, 0),
+        "walls of edges in one plane, a surface extrusion along the direction, and of 2 \
+         splines in no plane, a surface extrusion of a 3D sketch's curves along the direction"
+    );
+    assert_eq!(
+        part::walls_note(3, 1, 2),
+        "walls of edges in 3 planes, each a surface extrusion along the direction, and of one \
+         spline in no plane and 2 helices, a surface extrusion of a 3D sketch's curves along \
+         the direction"
+    );
+    assert_eq!(
+        part::walls_note(2, 0, 0),
+        "walls of edges in 2 planes, each a surface extrusion along the direction"
+    );
+}
+
 // Inactive constraints and dimensions (mitcad#721).
 
 /// A 40 x 20 mm rectangle from the root point, held by horizontal and

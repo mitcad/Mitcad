@@ -22,7 +22,7 @@ if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
   exit 2
 fi
 ui_init "$1" "${3:-ui-macos-gravity}"
-UI_TIMEOUT=360
+UI_TIMEOUT=480
 mkdir -p "$UI_OUT/files"
 "$2" run "$here/ui-scripts/gravity.json" --save "$UI_OUT/files/gravity.mitcad" > "$UI_OUT/setup.log" 2>&1 || {
   cat "$UI_OUT/setup.log" >&2

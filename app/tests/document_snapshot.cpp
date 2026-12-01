@@ -106,10 +106,10 @@ void convertedSketchTests() {
   feature.name = QStringLiteral("Sketch1");
   feature.type = QStringLiteral("sketch");
   CHECK(feature.isSketch() && !feature.isSpatialSketch() && feature.isAnySketch());
-  CHECK(featureIcon(feature.type) == QStringLiteral("sketch"));
+  CHECK(featureIcon(feature.type) == QStringLiteral("sketch-feature"));
   feature.type = QStringLiteral("spatial_sketch");
   CHECK(!feature.isSketch() && feature.isSpatialSketch() && feature.isAnySketch());
-  CHECK(featureIcon(feature.type) == QStringLiteral("sketch-3d"));
+  CHECK(featureIcon(feature.type) == QStringLiteral("sketch-3d-feature"));
 }
 
 // A fillet whose tangent chain stops short (mitcad#1914): the timeline

@@ -8,9 +8,9 @@
   {"expect": {"feature": "Fillet2", "status": "ok"}},
   {"expect": {"bodies": 1}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 19, 0], "normal": [0, 1, 0]}, "bodies": ["F2.b0"]},
-              "result": {"area": 700.576136720, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
+              "result": {"area": 610.382197221, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 17], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
               "result": {"area": 1717.334992035}, "tolerance": 2e-6}},
   {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 20.5], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
-              "result": {"area": 1125.498364008}, "tolerance": 2e-6}}
+              "result": {"area": 1139.635530949}, "tolerance": 2e-6}}
 ]

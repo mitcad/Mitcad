@@ -85,7 +85,7 @@ selected() { tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Selected: " | tail -1; 
 since_mark() { tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qF -- "$1"; }
 
 # distinct line regex: how many different matches of the regex the line has.
-distinct() { grep -oE "$2" <<< "$1" | sort -u | wc -l; }
+distinct() { grep -oE "$2" <<< "$1" | LC_ALL=C sort -u | wc -l; }
 
 # edge_with visible|occluded|both [text]: an edge of Box1 whose places
 # logged last are all in sight, all behind faces, or both (and whose name

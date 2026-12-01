@@ -36,6 +36,10 @@ import tempfile
 import threading
 import time
 
+# The browsing profile fresh in each run, its marker kept between the two
+# sessions (tools/ui_web_profile.py, mitcad#2876).
+import ui_web_profile
+
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>WebGL</title></head>
 <body><h1>WebGL</h1><canvas id="view" width="64" height="64"></canvas>
@@ -103,10 +107,12 @@ RESULT = """<!doctype html>
 
 
 def prepare(directory):
-    """The site: the WebGL page and the result page it goes to."""
+    """The site: the WebGL page and the result page it goes to; the browsing
+    profile fresh."""
     directory.mkdir(parents=True, exist_ok=True)
-    for name in ("site", "downloads", "profile"):
+    for name in ("site", "downloads"):
         shutil.rmtree(directory / name, ignore_errors=True)
+    ui_web_profile.fresh(directory / "profile")
     site = directory / "site"
     site.mkdir()
     (site / "webgl.html").write_text(PAGE, encoding="utf-8")
@@ -255,6 +261,10 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
                        MITCAD_WEB_PROFILE_DIR=str(directory / "profile"),
                        # Never the user's installed components.
                        MITCAD_BROWSER_COMPONENTS_DIR=str(directory / "components"))
+    # The sessions share the profile (the GPU's marker): only Chromium's locks
+    # of an earlier session or run, here or on another host of the test
+    # cluster, are removed (mitcad#2876).
+    ui_web_profile.drop_locks(directory / "profile")
     # The GPU's choice is the profile marker's (mitcad#1906).
     environment.pop("MITCAD_WEB_GPU", None)
     environment.pop("MITCAD_TEST_WEB_GPU_FAILURE", None)

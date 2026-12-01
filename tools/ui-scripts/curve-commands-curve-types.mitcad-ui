@@ -1,0 +1,833 @@
+# SPDX-License-Identifier: MIT
+# Each kind of open sketch curve in the commands that take sketch curves
+# (mitcad#2730), on curve-commands-curve-types.json: a spline through
+# points (Sketch1 c1), an elliptical arc (Sketch2 c1), a conic (Sketch3
+# c1), an equation curve (Sketch4 c9) and an offset curve (Sketch5 c5),
+# each clicked in the view
+#   - in Rib and Web (Depth Type Depth): the wall previews, joined to the
+#     bar across the curves' right ends (a rib or a web joins a body);
+#   - as Sweep's path, with the circle where Plane1 crosses that curve as
+#     its profile (Sweep takes the newest circle, Sketch13's, by itself; for
+#     the other curves it is clicked away and the curve's own clicked): the
+#     sweep previews;
+#   - as Pipe's path (Size 1 mm): the pipe previews;
+#   - in Surface Extrude (the newest circle it took by itself cleared with
+#     the input's ✕: with sketch curves pickable too, the small circle's
+#     curve covers its whole disc, so the profile has no place to click),
+#     Surface Revolve (about Sketch6's line) and Surface Sweep (along
+#     Sketch7's line): the surface previews;
+#   - in Emboss, which raises areas: each click takes nothing and says why
+#     in words.
+# Each round ends with Escape (nothing is added). Each part starts with a
+# line `# --- <what>`.
+# Run by tools/ui-curve-commands-curve-types-test.sh (Linux),
+# tools/ui-windows-curve-commands-curve-types-test.ps1 (Windows) and
+# tools/ui-macos-curve-commands-curve-types-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# --- Rib along the spline (Sketch1 c1)
+mark
+command solid.rib
+expect-log '^Command Rib started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Rib: Depth Type = Depth' 30
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Rib Curves: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Rib: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Rib cancelled' 20
+wait-idle
+
+# --- Rib along the elliptical arc (Sketch2 c1)
+mark
+command solid.rib
+expect-log '^Command Rib started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Rib: Depth Type = Depth' 30
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Rib Curves: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Rib: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Rib cancelled' 20
+wait-idle
+
+# --- Rib along the conic (Sketch3 c1)
+mark
+command solid.rib
+expect-log '^Command Rib started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Rib: Depth Type = Depth' 30
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Rib Curves: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Rib: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Rib cancelled' 20
+wait-idle
+
+# --- Rib along the equation curve (Sketch4 c9)
+mark
+command solid.rib
+expect-log '^Command Rib started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Rib: Depth Type = Depth' 30
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Rib Curves: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Rib: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Rib cancelled' 20
+wait-idle
+
+# --- Rib along the offset curve (Sketch5 c5)
+mark
+command solid.rib
+expect-log '^Command Rib started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Rib: Depth Type = Depth' 30
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Rib Curves: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Rib: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Rib cancelled' 20
+wait-idle
+
+# --- Web along the spline (Sketch1 c1)
+mark
+command solid.web
+expect-log '^Command Web started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Web: Depth Type = Depth' 30
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Web Curves: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Web: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Web cancelled' 20
+wait-idle
+
+# --- Web along the elliptical arc (Sketch2 c1)
+mark
+command solid.web
+expect-log '^Command Web started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Web: Depth Type = Depth' 30
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Web Curves: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Web: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Web cancelled' 20
+wait-idle
+
+# --- Web along the conic (Sketch3 c1)
+mark
+command solid.web
+expect-log '^Command Web started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Web: Depth Type = Depth' 30
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Web Curves: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Web: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Web cancelled' 20
+wait-idle
+
+# --- Web along the equation curve (Sketch4 c9)
+mark
+command solid.web
+expect-log '^Command Web started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Web: Depth Type = Depth' 30
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Web Curves: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Web: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Web cancelled' 20
+wait-idle
+
+# --- Web along the offset curve (Sketch5 c5)
+mark
+command solid.web
+expect-log '^Command Web started'
+wait-idle
+qt-choice input_depth_type 'Depth'
+wait-log '^Web: Depth Type = Depth' 30
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Web Curves: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Web: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Web cancelled' 20
+wait-idle
+
+# --- The bar hidden until Emboss: Sweep's and Pipe's paths, Surface
+# Revolve's axis and Surface Sweep's path take body edges too, and in the
+# view the bar's edges lie over the curves' middles where they are clicked
+model-command '{"cmd":"set_body_visible","uid":"F9.b0","visible":false}'
+wait-idle
+
+# --- Sweep along the spline (Sketch1 c1), Sketch9's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F11/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F11\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the elliptical arc (Sketch2 c1), Sketch10's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F12/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F12\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the conic (Sketch3 c1), Sketch11's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F13/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F13\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the equation curve (Sketch4 c9), Sketch12's circle
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-idle
+click-pick 'profile F15/'
+wait-idle
+mark
+click-pick 'profile F14/'
+wait-log '^Sweep Profiles: 1 profile \[.* of F14\]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Sweep along the offset curve (Sketch5 c5), Sketch13's circle, taken
+# by itself
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-idle
+mark
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+
+# --- Pipe along the spline (Sketch1 c1)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the elliptical arc (Sketch2 c1)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the conic (Sketch3 c1)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the equation curve (Sketch4 c9)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Pipe along the offset curve (Sketch5 c5)
+mark
+command solid.pipe
+expect-log '^Command Pipe started'
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Pipe Path: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-idle 60
+mark
+type-in '^Panel Pipe input size at ' '1 mm'
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# --- Surface Extrude of the spline (Sketch1 c1)
+mark
+command surface.extrude
+expect-log '^Command Surface Extrude started'
+wait-idle
+mark
+button '^✕$' clear_profiles
+wait-log '^Surface Extrude Profiles: nothing' 30
+wait-idle
+click-logged '^Panel Surface Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Extrude cancelled' 20
+wait-idle
+
+# --- Surface Extrude of the elliptical arc (Sketch2 c1)
+mark
+command surface.extrude
+expect-log '^Command Surface Extrude started'
+wait-idle
+mark
+button '^✕$' clear_profiles
+wait-log '^Surface Extrude Profiles: nothing' 30
+wait-idle
+click-logged '^Panel Surface Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Extrude cancelled' 20
+wait-idle
+
+# --- Surface Extrude of the conic (Sketch3 c1)
+mark
+command surface.extrude
+expect-log '^Command Surface Extrude started'
+wait-idle
+mark
+button '^✕$' clear_profiles
+wait-log '^Surface Extrude Profiles: nothing' 30
+wait-idle
+click-logged '^Panel Surface Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Extrude cancelled' 20
+wait-idle
+
+# --- Surface Extrude of the equation curve (Sketch4 c9)
+mark
+command surface.extrude
+expect-log '^Command Surface Extrude started'
+wait-idle
+mark
+button '^✕$' clear_profiles
+wait-log '^Surface Extrude Profiles: nothing' 30
+wait-idle
+click-logged '^Panel Surface Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Extrude cancelled' 20
+wait-idle
+
+# --- Surface Extrude of the offset curve (Sketch5 c5)
+mark
+command surface.extrude
+expect-log '^Command Surface Extrude started'
+wait-idle
+mark
+button '^✕$' clear_profiles
+wait-log '^Surface Extrude Profiles: nothing' 30
+wait-idle
+click-logged '^Panel Surface Extrude input profiles at '
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-log '^Preview Surface Extrude: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Extrude cancelled' 20
+wait-idle
+
+# --- Surface Revolve of the spline (Sketch1 c1) about Sketch6's line
+mark
+command surface.revolve
+expect-log '^Command Surface Revolve started'
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Surface Revolve Profiles: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-log '^Sketch entity F6/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Revolve cancelled' 20
+wait-idle
+
+# --- Surface Revolve of the elliptical arc (Sketch2 c1)
+mark
+command surface.revolve
+expect-log '^Command Surface Revolve started'
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Surface Revolve Profiles: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-log '^Sketch entity F6/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Revolve cancelled' 20
+wait-idle
+
+# --- Surface Revolve of the conic (Sketch3 c1)
+mark
+command surface.revolve
+expect-log '^Command Surface Revolve started'
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Surface Revolve Profiles: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-log '^Sketch entity F6/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Revolve cancelled' 20
+wait-idle
+
+# --- Surface Revolve of the equation curve (Sketch4 c9)
+mark
+command surface.revolve
+expect-log '^Command Surface Revolve started'
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Surface Revolve Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-log '^Sketch entity F6/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Revolve cancelled' 20
+wait-idle
+
+# --- Surface Revolve of the offset curve (Sketch5 c5)
+mark
+command surface.revolve
+expect-log '^Command Surface Revolve started'
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Surface Revolve Profiles: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Revolve input axis at '
+wait-log '^Sketch entity F6/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F6/c1 at '
+wait-log '^Preview Surface Revolve: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Revolve cancelled' 20
+wait-idle
+
+# --- Surface Sweep of the spline (Sketch1 c1) along Sketch7's line
+mark
+command surface.sweep
+expect-log '^Command Surface Sweep started'
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c1 of F1\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Sketch entity F7/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Surface Sweep Path: 1 sketch curve \[sketch curve c1 of F7\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Sweep cancelled' 20
+wait-idle
+
+# --- Surface Sweep of the elliptical arc (Sketch2 c1)
+mark
+command surface.sweep
+expect-log '^Command Surface Sweep started'
+wait-log '^Sketch entity F2/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c1 of F2\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Sketch entity F7/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Surface Sweep Path: 1 sketch curve \[sketch curve c1 of F7\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Sweep cancelled' 20
+wait-idle
+
+# --- Surface Sweep of the conic (Sketch3 c1)
+mark
+command surface.sweep
+expect-log '^Command Surface Sweep started'
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Sketch entity F7/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Surface Sweep Path: 1 sketch curve \[sketch curve c1 of F7\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Sweep cancelled' 20
+wait-idle
+
+# --- Surface Sweep of the equation curve (Sketch4 c9)
+mark
+command surface.sweep
+expect-log '^Command Surface Sweep started'
+wait-log '^Sketch entity F4/c9 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Sketch entity F7/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Surface Sweep Path: 1 sketch curve \[sketch curve c1 of F7\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Sweep cancelled' 20
+wait-idle
+
+# --- Surface Sweep of the offset curve (Sketch5 c5)
+mark
+command surface.sweep
+expect-log '^Command Surface Sweep started'
+wait-log '^Sketch entity F5/c5 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c5 of F5\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Sketch entity F7/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F7/c1 at '
+wait-log '^Surface Sweep Path: 1 sketch curve \[sketch curve c1 of F7\]' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+key Escape
+wait-log '^Command Surface Sweep cancelled' 20
+wait-idle
+
+# --- Emboss (the bar shown again: Emboss needs a body): each curve
+# clicked takes nothing and says why in words
+model-command '{"cmd":"set_body_visible","uid":"F9.b0","visible":true}'
+wait-idle
+mark
+command solid.emboss
+expect-log '^Command Emboss started'
+wait-idle
+# The circle Emboss took by itself cleared: its Taper Angle handle's ring
+# about that profile lay over the equation curve's middle and took the click.
+mark
+button '^✕$' clear_profiles
+wait-log '^Emboss Profiles: nothing' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Emboss Profiles: sketch curve c1 of F1 not taken: Emboss raises the areas that closed curves bound' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Emboss Profiles: sketch curve c1 of F2 not taken: Emboss raises the areas' 30
+wait-idle
+mark
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Emboss Profiles: sketch curve c1 of F3 not taken: Emboss raises the areas' 30
+wait-idle
+mark
+click-logged '^Sketch entity F4/c9 at '
+wait-log '^Emboss Profiles: sketch curve c9 of F4 not taken: Emboss raises the areas' 30
+wait-idle
+mark
+click-logged '^Sketch entity F5/c5 at '
+wait-log '^Emboss Profiles: sketch curve c5 of F5 not taken: Emboss raises the areas' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Emboss cancelled' 20
+wait-idle
+expect-never 'Preview (Rib|Web|Sweep|Pipe|Surface Extrude|Surface Revolve|Surface Sweep): failed'
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed'

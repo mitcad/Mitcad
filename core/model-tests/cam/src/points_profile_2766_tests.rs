@@ -400,13 +400,15 @@ fn profiles_are_saved_as_typed_and_references_are_checked() {
         )
         .contains(missing),
     );
+    // The profile in use taken out: refused naming it and its operation
+    // (mitcad#2817).
     assert!(
         refused(
             &mut doc,
             json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"lathe": {
                 "program_number": 2001}}})
         )
-        .contains(missing),
+        .contains("Turn Finishing 1 follows the points profile Step: change its Geometry first."),
     );
     // Only roughings and finishes follow one.
     assert!(

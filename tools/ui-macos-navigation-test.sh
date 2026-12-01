@@ -40,10 +40,13 @@ for chrome in floating docked; do
     fi
     # Keys, scrolls and the activation during a press (mitcad#1571-#1573),
     # in both layouts: the shared steps of the Linux and Windows tests.
+    configure_timeout=$UI_TIMEOUT
     if [ "$appearance" = light ]; then
       cat "$here/ui-scripts/navigation-gesture-state.mitcad-ui" >> "$script"
+      # These cases render the full gesture exercise in the slow VM.
+      configure_timeout=300
     fi
-    MITCAD_TEST_COLOR_SCHEME=$appearance MITCAD_TEST_INPUT=$script \
+    UI_TIMEOUT=$configure_timeout MITCAD_TEST_COLOR_SCHEME=$appearance MITCAD_TEST_INPUT=$script \
       ui_run_app "$name-configure" --ui=qt --chrome="$chrome" --no-recovery --no-mcp --demo
     ui_expect_log 'Navigation controls: configure' "$name: custom bindings and speeds apply immediately"
     ui_expect_log 'TestDriver: done' "$name: configure completed"

@@ -128,6 +128,7 @@ impl<P> ConstraintRow<P> {
                 min: slot(&format!("limits.min{suffix}"), &l.min)?,
                 max: slot(&format!("limits.max{suffix}"), &l.max)?,
                 rest: slot(&format!("limits.rest{suffix}"), &l.rest)?,
+                return_on_release: l.return_on_release,
             }),
             None => None,
         };
@@ -176,6 +177,10 @@ impl<P> ConstraintRow<P> {
         }
         if self.limits.is_some() && !matches!(kind, T::Align | T::Angle) {
             return Err("limits are for align and angle rows".to_owned());
+        }
+        // Return on release is a joint's (mitcad#2812).
+        if self.limits.as_ref().is_some_and(|l| l.return_on_release) {
+            return Err("return_on_release is for the limits of joints".to_owned());
         }
         if self.offset.is_some() && !matches!(kind, T::Align | T::Insert) {
             return Err("offset is for align and insert rows".to_owned());

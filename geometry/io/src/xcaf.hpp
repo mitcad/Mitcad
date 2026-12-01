@@ -74,7 +74,9 @@ struct ItemName {
 };
 
 // Adds a component tree (write_step_tree) as one assembly named `name` (a
-// free shape) and returns the solids to name once it is transferred.
+// free shape), or a design of its own bodies only as one part or as a part
+// per body (mitcad#2861), and returns the solids to name once it is
+// transferred.
 // Throws Error for a body without a shape, an instance of a definition
 // that does not exist or one placed inside itself.
 std::vector<ItemName> add_tree(const occ::handle<TDocStd_Document>& document, const StepTree& tree,

@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# A CAM setup that cannot be machined says why while its panel is open and
+# after OK (mitcad#2837, app/COMMANDS.md "Turning in the CNC group"), the
+# input script of tools/ui-cam-setup-warning-test.sh on
+# tools/ui-scripts/cam-turning.json (a 40 x 30 block 10 high turned about
+# the design's Z, a lathe):
+#
+#   1. New Setup, no stock in front of the part, Bar Length 3 mm: the
+#      panel warns with the model's words and OK stays enabled; 500 mm
+#      takes the warning away; 3 mm again and OK keeps the setup, and the
+#      message band names it with the same words after the panel's "Done.";
+#   2. Edit Setup on it: the warning as the panel opens; 500 mm clears it;
+#      Cancel posts nothing; 500 mm and OK save a valid setup without a
+#      warning;
+#   3. A stock body off the spindle axis's plane (a problem other than a
+#      size): Edit Setup warns, and OK keeps it and says why in the band.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. New Setup on the lathe: the bar's face at the part's face.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: machine lathe$'
+wait-log '^CAM work zeros: new setup \(lathe\) at \(20, 15, 10\)$' 30
+type-in '^Panel New Setup input top at ' '0 mm'
+wait-idle
+expect-no-log '^Preview New Setup: warning: '
+mark
+type-in '^Panel New Setup input stock_length at ' '3 mm'
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\) is shorter than the part and the stock in front of its face \(10 mm\)[.]$' 30
+expect-log '^Panel New Setup message box: warning: This setup cannot be machined yet: The bar \(3 mm\) is shorter than the part'
+wait-idle
+expect-widget-property commandMessage noticeLevel warning
+expect-widget-property commandOk enabled true
+# A bar long enough: the work zero again, no warning.
+mark
+type-in '^Panel New Setup input stock_length at ' '500 mm'
+wait-log '^CAM work zeros: new setup \(lathe\) at \(20, 15, 10\)$' 30
+wait-idle
+expect-widget-property commandMessage noticeLevel hint
+expect-widget-property commandOk enabled true
+# 3 mm again, and OK keeps the setup.
+mark
+type-in '^Panel New Setup input stock_length at ' '3 mm'
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\)' 30
+wait-idle
+mark
+key Return
+wait-log '^CAM setup added: Setup 1$'
+wait-log '^CAM setup problem: Setup 1: The bar \(3 mm\) is shorter than the part and the stock in front of its face \(10 mm\)[.]$'
+wait-log '^Message band: warning Setup 1 cannot be machined yet: The bar \(3 mm\) is shorter than the part and the stock in front of its face \(10 mm\)[.]$' 30
+# The panel's "Done." came before it and nothing replaced it since.
+mark
+wait-idle
+expect-no-log '^Message band: '
+
+# 2. Edit Setup: the saved bar's warning at once; 500 mm clears it.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\)' 30
+wait-idle
+expect-widget-property commandMessage noticeLevel warning
+expect-widget-property commandOk enabled true
+mark
+type-in '^Panel New Setup input stock_length at ' '500 mm'
+wait-log '^CAM work zeros: Setup 1 \(lathe\) at \(20, 15, 10\)$' 30
+wait-idle
+expect-widget-property commandMessage noticeLevel hint
+# Cancel: the draft goes, no new warning.
+mark
+key Escape
+wait-log '^Command New Setup cancelled'
+wait-idle
+expect-no-log '^CAM setup (edited|problem)|^Message band: warning '
+# Again, now with OK: a valid setup, no warning.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^Preview New Setup: warning: This setup cannot be machined yet: The bar \(3 mm\)' 30
+mark
+type-in '^Panel New Setup input stock_length at ' '500 mm'
+wait-log '^CAM work zeros: Setup 1 \(lathe\) at \(20, 15, 10\)$' 30
+wait-idle
+mark
+key Return
+wait-log '^CAM setup edited: Setup 1$'
+wait-idle
+expect-no-log '^CAM setup problem|^Message band: warning |^Preview New Setup: warning: '
+
+# 3. A block from Y 100 to Y 160 as the stock body: off the plane through
+# the spindle axis (the part's middle, Y 15), so the stock cannot be
+# turned; a problem other than the bar's size.
+mark
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F3","corner":[0,100],"width":40,"height":60}'
+model-command '{"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F3","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":10},"operation":"new_body"}}'
+model-command '{"cmd":"cam_setup_edit","setup":1,"changes":{"bodies":["F2.b0"],"stock":{"kind":"body","body":"F4.b0"}}}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log "^Preview New Setup: warning: This setup cannot be machined yet: The stock body does not reach the spindle axis's plane[.]$" 30
+wait-idle
+expect-widget-property commandOk enabled true
+mark
+key Return
+wait-log '^CAM setup edited: Setup 1$'
+wait-log "^Message band: warning Setup 1 cannot be machined yet: The stock body does not reach the spindle axis's plane[.]$" 30
+wait-idle

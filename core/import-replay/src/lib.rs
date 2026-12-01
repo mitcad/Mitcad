@@ -1103,6 +1103,9 @@ pub mod upright;
 // (mitcad#2711).
 #[doc(hidden)]
 pub mod unchanged;
+// Ribs and boundary patches of the `.ipt` import (mitcad#2790).
+mod patches;
+mod ribs;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1808,7 +1811,13 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // stores through them put them, after the captured positions
         // (mitcad#2492).
         if let Some(s) = self.sources {
-            let more = references::inside_positions(self.dump, &self.components, s, &outer);
+            let more = references::inside_positions(
+                self.dump,
+                &self.components,
+                s,
+                &outer,
+                &self.captures.inside,
+            );
             self.report.components.positions_inside.extend(more);
         }
         let captures = &self.captures;
@@ -2498,7 +2507,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             name.unwrap_or("?"),
             serde_json::Value::Array(candidate.defs.clone())
         );
+        let recording = dressups::recording();
         let added = self.add_all(candidate, name);
+        dressups::evaluated(recording.map(|r| r.take()).unwrap_or_default());
         self.deadline = item_deadline;
         self.trying = false;
         trace!(
@@ -4771,6 +4782,34 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                 consumed = ids;
                                 without_consumed = Some(kept);
                             }
+                            // The bodies before it carry an earlier item's
+                            // difference from the file's state, within the
+                            // tolerance there, which a smaller result can
+                            // carry beyond it relative to itself (a cut into
+                            // a body whose swept part lies a few micrometres
+                            // off the file's, some mm³ in all): such a result
+                            // stands for its state where the bodies that are
+                            // off pair with the state's and lie on them within
+                            // the geometric tolerance, its own change and
+                            // faces checked below as any other's (mitcad#2879).
+                            // It comes as close as the bodies before it did;
+                            // the bodies are measured once its result is in
+                            // the document, and carry their difference on
+                            // (`carry_within_tolerance`).
+                            let mut beyond: Option<Vec<(BodyUid, Sig)>> = None;
+                            if matched.is_none()
+                                && carried > history::EXACT
+                                && let Some(pairs) = deviations::beyond_tolerance(&bodies, target)
+                            {
+                                trace!(
+                                    "{name}: {} -> its state {state} but for {} bodies beyond the \
+                                     tolerance, to be measured by their faces",
+                                    summary(c),
+                                    pairs.len()
+                                );
+                                matched = Some((carried, false));
+                                beyond = Some(pairs);
+                            }
                             let target: &[Sig] = without_consumed.as_deref().unwrap_or(target);
                             let own = match &without_consumed {
                                 Some(kept) => reference.and_then(|r| {
@@ -4888,6 +4927,15 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                         "its result is the file's, but the geometry kernel's \
                                          checker finds {body} invalid"
                                     );
+                                    continue;
+                                }
+                                if let Some(beyond) = &beyond
+                                    && let Err(e) =
+                                        self.carry_within_tolerance(&name, beyond, state)
+                                {
+                                    trace!("{name}: {} -> {e}", summary(c));
+                                    self.undo_to(inner);
+                                    last_error = e;
                                     continue;
                                 }
                                 trace!("{name}: {} -> its state {state} ({d:.1e})", summary(c));

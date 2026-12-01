@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// A chamfer of 31 edges at once whose contact touches a far edge of a face
-// in a point (mitcad#2599), on the case `chamfer-far-edge-touch-at-once` of
+// A chamfer of 31 edges at once on a design's base (mitcad#2599,
+// mitcad#2714), on the case `chamfer-far-edge-touch-at-once` of
 // MITCAD_GEOMETRY_CASES, written by the import's failure dump
 // (MITCAD_IMPORT_DRESSUPS) from a reported design: `input.shape`, the body
 // the chamfer was built on (its faces named as the import named them; its
@@ -8,13 +8,15 @@
 // and `after.shape`, the bodies the file stores before and after it, and
 // `edges.txt`, the 31 edges, one name per line; equal distances of 1.5 mm.
 //
-// With all 31 edges at once, the chamfer of one edge reaches exactly to the
-// far edge of the face beside it, where another face lies beyond, and its
-// contact touches that edge in a point; the result built so is not a sound
-// solid, and MitCad's check (`overflow_tangent`, `sound_at_tangent`) refuses
-// it. The import then builds the same chamfers one edge at a time. The test
-// keeps the case: while the chamfer at once is refused, the refusal must
-// say why; once it builds, it must be the file's state after it.
+// Six of the edges are rims of holes of radius 1.5 whose chamfer's contact
+// on the floor runs along the foot of a half-round notch (or a ledge) about
+// the hole for part of the circle and inside the floor for the rest. The
+// geometry kernel failed each of them, alone and at once, and MitCad's own
+// path past narrow faces gave a result its check refused (`overflow_tangent`
+// took the contact along the notch's foot for one touching a far edge in a
+// point); the import then built the chamfers one edge at a time. With port
+// patch 2714 the kernel builds them: the chamfer at once must build, and be
+// the file's state after it (its volume within 1e-6).
 
 #include <cmath>
 #include <cstdio>
@@ -128,17 +130,18 @@ void test_chamfer_of_all_edges_at_once() {
   }
   // (The input stays as it was.)
   CHECK(std::abs(mass_properties(*input).volume - input_volume) <= 1e-9 * input_volume);
+  CHECK(result != nullptr);
   if (!result) {
-    std::printf("%s: refused at once: %s\n", name, error.c_str());
-    CHECK(error.find("reaches exactly to the far edge") != std::string::npos);
+    std::printf("%s: failed at once: %s\n", name, error.c_str());
     return;
   }
   const double volume = mass_properties(*result).volume;
   const double stored_volume = mass_properties(*after).volume;
   std::printf("%s: built at once, %.6f mm3 (%d faces); the file's %.6f mm3 (%d faces)\n", name, volume,
               result->face_count(), stored_volume, after->face_count());
-  // Within the history's exact match (1e-5 relative).
-  CHECK_NEAR_TOL(volume, stored_volume, 1e-5);
+  // (The kernel's chamfer is the stored state's within 2e-9; the faces of one
+  // surface MitCad joins may differ from the file's split, not the volume.)
+  CHECK_NEAR_TOL(volume, stored_volume, 1e-6);
 }
 
 } // namespace

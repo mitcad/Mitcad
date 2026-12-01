@@ -14,16 +14,8 @@ doctest = false
 [dev-dependencies]
 mitcad-model = { workspace = true, features = ["testing"] }
 mitcad-model-api = { path = "../../model-api" }
-mitcad-model-diff = { path = "../../model-diff" }
 serde_json.workspace = true
-mitcad-3mf = { path = "../../3mf" }
-mitcad-dxf = { path = "../../dxf" }
-mitcad-usdz = { path = "../../usdz" }
 # The design zip of a report, read back (mitcad#1795).
 mitcad-zip = { path = "../../zip" }
-# glTF test files written for the import (mitcad#1826).
-mitcad-gltf = { path = "../../gltf" }
-# .serp test files written for the import (mitcad#1870).
-mitcad-serp = { path = "../../serp" }
-# The URDF files of the export, read back (mitcad#2100).
-roxmltree = "0.20.0"
+# The api's commands for the mock kernel, compiled there once (mitcad#2867).
+mitcad-model-tests-support = { path = "../support" }

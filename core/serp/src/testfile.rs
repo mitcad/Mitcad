@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A writer of small `.serp` files for the tests: the reader's own, the
-//! model's import tests (`core/model-tests/files`) and the import's test
+//! model's import tests (`core/model-tests/files-formats`) and the import's test
 //! file with B-reps that OCCT wrote (`mitcad-cli serp-test-file`). It
 //! writes what the reader takes and the members a real file has beside
 //! them; it is no general writer (MitCad does not write `.serp` files).

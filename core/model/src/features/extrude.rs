@@ -264,7 +264,10 @@ pub struct ExtrudeDef<P = ParamId> {
     #[serde(default, skip_serializing_if = "is_false")]
     pub surface: bool,
     /// Sketch curves a surface extrusion sweeps beside or instead of the
-    /// profiles: open chains or closed loops.
+    /// profiles: open chains or closed loops. A 3D sketch's curves out of
+    /// its sketch plane only along a `direction` (mitcad#2829): each is
+    /// swept straight along it where it lies; so are its listed reference
+    /// curves (mitcad#2856), each where its source's curve lies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curves: Option<SketchCurves>,
     /// The profiles wrapped onto this cylindrical or conical face (mitcad#473),
@@ -786,6 +789,8 @@ impl FeatureInfo for ExtrudeDef {
             }
             // A 3D sketch's in its sketch plane too (mitcad#1550).
             Some(curves) => curves.check_in_plane(ctx)?,
+            // Along a direction of its own a surface extrusion takes a 3D
+            // sketch's reference curves too (mitcad#2856).
             None => surface_sweeps::check_inputs(
                 ctx,
                 self.surface,
@@ -793,6 +798,7 @@ impl FeatureInfo for ExtrudeDef {
                 &self.profiles,
                 self.curves.as_ref(),
                 "extrusion",
+                self.direction.is_some(),
             )?,
         }
         if let Some(scope) = self.active_cut_scope() {
@@ -1407,6 +1413,13 @@ impl ExtrudeDef {
             unit_direction(placement.apply_vector(sketch.frame.normal()))?
         };
         let reflected = dot(normal, frame.normal()) < 0.0;
+        // A 3D sketch's curves out of its sketch plane (mitcad#2829): along
+        // a direction of the extrusion's own, each where it lies; the
+        // sketch plane plays no part, so the direction may lie in it.
+        let spatial_sheet = match sheet {
+            Some(curves) if self.direction.is_some() => curves.leaves_plane(ctx)?,
+            _ => false,
+        };
         // A point or a line object stands for the plane through it parallel
         // to the profile's (mitcad#1329).
         let across = Across {
@@ -1418,7 +1431,7 @@ impl ExtrudeDef {
         let along = match self.direction {
             Some(d) => {
                 let d = unit_direction(placement.apply_vector(d))?;
-                if dot(d, normal).abs() < 1e-6 {
+                if !spatial_sheet && dot(d, normal).abs() < 1e-6 {
                     return Err("the extrusion direction lies in the sketch plane".to_owned());
                 }
                 d
@@ -1623,6 +1636,10 @@ impl ExtrudeDef {
         }
 
         let sheet = match sheet {
+            // Where they lie (the surface output's placement is none).
+            Some(curves) if spatial_sheet => {
+                Some(path::wall_chains(curves.in_space(ctx)?, &frame)?)
+            }
             Some(curves) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
             None => None,
         };

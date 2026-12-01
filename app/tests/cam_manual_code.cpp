@@ -5,7 +5,8 @@
 // and its lines, rows added, moved up and down and removed with their
 // values (CommandState::moveRow), a row without code named in the panel's
 // message, and where the Browser lists each block among the operations;
-// the Browser's Delete and drag of a block (mitcad#2532).
+// the Browser's Delete and drag of a block (mitcad#2532); points profiles
+// and blocks taken out by one edit of the setup (mitcad#2817).
 #include "UnitTests.hpp"
 #include "cam/CamManualCode.hpp"
 #include "framework/Command.hpp"
@@ -204,6 +205,47 @@ int camManualCodeTests() {
   CHECK(cam::manualCodeMoved(dragged, 4, cam::ManualDrop::ProgramStart, -1).isEmpty());
   CHECK(cam::manualCodeMoved(dragged, 0, cam::ManualDrop::AfterOperation, 3).isEmpty());
   CHECK(cam::manualCodeMoved(dragged, 0, cam::ManualDrop::BeforeBlock, 4).isEmpty());
+
+  // Points profiles and blocks deleted together (mitcad#2817): Pin (1),
+  // Spare (2) and Stub (3, hidden). The profiles of a `lathe` by name.
+  const auto profileNames = [](const QJsonObject& result) {
+    QStringList names;
+    for (const QJsonValue& value : result.value(QStringLiteral("profiles")).toArray()) {
+      names << value.toObject().value(QStringLiteral("name")).toString();
+    }
+    return names.join(QLatin1Char(' '));
+  };
+  const auto profile = [](int id, const QString& name) {
+    return QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("name"), name}, {QStringLiteral("points"), QJsonArray()}};
+  };
+  QJsonObject stub = profile(3, QStringLiteral("Stub"));
+  stub.insert(QStringLiteral("visible"), false);
+  QJsonObject turned = lathe;
+  turned.insert(QStringLiteral("profiles"),
+                QJsonArray{profile(1, QStringLiteral("Pin")), profile(2, QStringLiteral("Spare")), stub});
+  const QJsonObject withProfiles{{QStringLiteral("operations"), operations}, {QStringLiteral("lathe"), turned}};
+
+  // Spare and B in one edit: both out, the rest as it was, Stub hidden.
+  QJsonObject both = cam::latheWithout(withProfiles, {1}, {2}, {});
+  CHECK(profileNames(both) == QStringLiteral("Pin Stub"));
+  CHECK(order(both) == QStringLiteral("A@0 C@2 D@4"));
+  CHECK(both.value(QStringLiteral("program_number")).toInt() == 1000);
+  CHECK(!both.value(QStringLiteral("profiles")).toArray().at(1).toObject().value(QStringLiteral("visible")).toBool(true));
+  // A profile alone: every block kept.
+  CHECK(order(cam::latheWithout(withProfiles, {}, {3}, {})) == QStringLiteral("A@0 B@2 C@2 D@4"));
+  CHECK(profileNames(cam::latheWithout(withProfiles, {}, {3}, {})) == QStringLiteral("Pin Spare"));
+  // Every profile out: no `profiles`; an id the setup does not have: none.
+  CHECK(!cam::latheWithout(withProfiles, {}, {1, 2, 3}, {}).contains(QStringLiteral("profiles")));
+  CHECK(profileNames(cam::latheWithout(withProfiles, {}, {9}, {})) == QStringLiteral("Pin Spare Stub"));
+  // After Turn Facing 1 (2) and then Parting Off 1 (4) are deleted, as the
+  // model moves the blocks: B and C first, D after Turn Roughing 1 (3);
+  // Pin out, A out.
+  const QJsonObject after = cam::latheWithout(withProfiles, {0}, {1}, {2, 4});
+  CHECK(order(after) == QStringLiteral("B@0 C@0 D@3"));
+  CHECK(!after.value(QStringLiteral("manual_code")).toArray().at(0).toObject().contains(QStringLiteral("after")));
+  CHECK(profileNames(after) == QStringLiteral("Spare Stub"));
+  // Turn Roughing 1 (3) and then Parting Off 1 (4): D after Turn Facing 1.
+  CHECK(order(cam::latheWithout(withProfiles, {}, {}, {3, 4})) == QStringLiteral("A@0 B@2 C@2 D@2"));
   return failures;
 }
 MITCAD_UNIT_TEST(camManualCodeTests);

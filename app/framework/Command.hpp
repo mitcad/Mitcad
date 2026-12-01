@@ -400,6 +400,10 @@ struct InputDef {
   // (wholeOpeningItem); off, as the single edge (freeEdgeItem). Empty: the
   // whole opening always.
   QString wholeOpeningCheck;
+  // Such an input keeps a picked free edge as that single edge, never as
+  // its whole opening (mitcad#2820: Surface Sweep's Path, Surface Loft's
+  // Rail, whose edges run end to end; withFreeEdges).
+  bool freeEdgesOnly = false;
   int min = 1;
   int max = 1;
   // Selection: its `max` while the panel edits a feature, when not -1
@@ -799,6 +803,10 @@ struct InputDef {
   // resolves from the picks). An application panel reads no other autoText
   // or rowNote (3D Print's would read the design while its jobs compute it).
   bool autoFromModel = false;
+  // Value with autoText: where the worked-out value comes from, read with
+  // it ("Auto: the picked floor", mitcad#2813); the field's tooltip while
+  // it says something, the input's own tooltip when it is empty.
+  std::function<QString(const CommandState&, const CommandContext&)> autoSource;
   // Value: a mark in the field in a state (FieldMark, mitcad#980), and
   // what a click on it does: the field's input changed by it, the panel
   // shown again as after a choice (onChange's way). A frontend without
@@ -875,6 +883,14 @@ struct InputDef {
   InputDef& withOpenings(const QString& wholeCheck = QString()) {
     takesOpenings = true;
     wholeOpeningCheck = wholeCheck;
+    return *this;
+  }
+  // Single free edges of surface bodies too, never their whole openings
+  // (mitcad#2820).
+  InputDef& withFreeEdges() {
+    takesOpenings = true;
+    wholeOpeningCheck.clear();
+    freeEdgesOnly = true;
     return *this;
   }
   InputDef& withToolOverlays() {
@@ -1102,6 +1118,10 @@ struct InputDef {
   InputDef& withAutoFromModel(std::function<QString(const CommandState&, const CommandContext&)> text) {
     autoText = std::move(text);
     autoFromModel = true;
+    return *this;
+  }
+  InputDef& withAutoSource(std::function<QString(const CommandState&, const CommandContext&)> source) {
+    autoSource = std::move(source);
     return *this;
   }
   InputDef& withChoiceIcon(std::function<ChoiceIcon(const QString&)> icon) {
@@ -1366,6 +1386,10 @@ struct Inspection {
   QString text;       // the answer, rich text for the panel
   QString log;        // the answer in a line, for the log (UI tests)
   QString error;      // the model could not answer
+  // The error only says which input the command waits for next (mitcad#2819:
+  // Build's next placement before its click): the panel shows it as a
+  // hint, not as a failure, and OK stays off until the input is given.
+  bool asks = false;
   TopoDS_Shape shape; // drawn over the view (overlaps, the section plane)
   bool red = false;   // the shape is a problem (interference)
   // Measurement guide edges, opaque and visible through the measured body.
@@ -1554,6 +1578,11 @@ struct CommandDef {
   // {"commands": [...]}, run on OK as one undo step named after the
   // command; nothing is previewed.
   bool modelCommand = false;
+  // A feature command that is a model command as above for some inputs
+  // (mitcad#2604: Wood Joint's dado, rabbet and tongue and groove between
+  // BUILD parts of two components, `build_panel_joint`): while this says
+  // so, `build` gives {"commands": [...]} and nothing is previewed.
+  std::function<bool(const CommandState&)> modelCommandWhen;
   // Inspections (U4: Measure, Interference, Section Analysis): the panel
   // shows the answer while the inputs change, OK closes it.
   std::function<Inspection(const CommandState&, const CommandContext&)> inspect;
@@ -1612,12 +1641,23 @@ struct CommandDef {
   // shows it as its error, OK disabled), empty when the preview is shown.
   // Not with asynchronous commands (no preview there).
   std::function<QString(const QJsonObject& def)> acceptPreview;
+  // After `acceptPreview` has shown its preview: a warning the panel shows
+  // under its inputs with OK still enabled (mitcad#2837, New Setup and
+  // Edit Setup: why the setup cannot be machined as it stands, such as a
+  // bar shorter than the part; OK keeps it all the same); empty: none.
+  std::function<QString()> acceptWarning;
   // An application panel whose `build` and inputs read nothing of the
   // model (Send to Slicer, mitcad#1121): its OK is ready also while a job
   // computes the model (the panel's bed plan in the background), and OK
   // or Enter pressed then waits for the job's end and runs `accept`.
   // Not with `acceptPreview` (that reads the model).
   bool okWhileBusy = false;
+  // An application panel whose empty fields' placeholders follow its
+  // inputs (mitcad#2782: Threading's X2 and depth, worked out from the
+  // thread table): the inputs' autoText and rowNote are asked again
+  // whenever the inputs change, as a model command's are. Their functions
+  // must not read the design while a job computes it.
+  bool autoTextsFollowInputs = false;
   // The OK button's text when it is not "OK" (3D Print: Send).
   QString okLabel;
   // An application panel whose work needs no panel when the selection made

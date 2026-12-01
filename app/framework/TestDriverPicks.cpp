@@ -268,14 +268,16 @@ void TestDriver::runPickStep(const QString& name, const QStringList& a, int line
       }
       if (keyUpMoved) {
         const QPoint moved = *point + QPoint(1, 0);
-        queue([this, point] { sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::ControlModifier); });
-        queue([this, point] { sendMouse(QEvent::MouseButtonPress, *point, Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier); });
-        queue([this] {
+        // Deliver the ordered events as one quick click. Separate
+        // frame-paced ticks can turn it into a Pick List long press.
+        queue([this, point, moved] {
+          sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::ControlModifier);
+          sendMouse(QEvent::MouseButtonPress, *point, Qt::LeftButton, Qt::LeftButton, Qt::ControlModifier);
           QKeyEvent event(QEvent::KeyRelease, Qt::Key_Control, Qt::NoModifier);
           if (auto* view = viewer()) QCoreApplication::sendEvent(view, &event);
+          sendMouse(QEvent::MouseMove, moved, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+          sendMouse(QEvent::MouseButtonRelease, moved, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
         });
-        queue([this, moved] { sendMouse(QEvent::MouseMove, moved, Qt::NoButton, Qt::LeftButton, Qt::NoModifier); });
-        queue([this, moved] { sendMouse(QEvent::MouseButtonRelease, moved, Qt::LeftButton, Qt::NoButton, Qt::NoModifier); });
         return;
       }
       queue([this, point] { sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, Qt::ControlModifier); });

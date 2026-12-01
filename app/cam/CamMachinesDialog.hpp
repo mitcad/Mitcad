@@ -18,21 +18,52 @@
 // (mitcad#2805) saves the selected machine to your library and keeps its
 // id there in the settings: New Setup copies it into a design without a
 // copy of it and starts with it.
+//
+// The libraries edited in place (mitcad#2839, GitHub mitcad/Mitcad#902):
+// Library… (and Tools › Libraries › Machine Library…, also with no design
+// open) opens the same window on your library or the project's
+// (`Host::library`): its machines and tools are edited there and written
+// to the library's files at once (no undo; deletes ask first), with
+// Duplicate Machine and Add to Design. Designs that copied a machine keep
+// their own copies.
+//
+// The tool table (both windows; CamToolTable.cpp): searched and filtered by
+// shape, sorted by any column (lengths by value), its columns chosen and
+// remembered; several tools selected at once are copied (also as a table a
+// spreadsheet takes), pasted, duplicated, copied or moved to another
+// machine (of this window, the design or a library, or dragged onto one in
+// the list), renumbered with a preview, edited together and deleted. Tools
+// keep their numbers where those are free, else take the next free ones;
+// a number operations still use is never given away silently, and
+// deleting, moving away or renumbering a tool an operation uses shows those
+// operations first (a renumbered tool takes them along). A bulk change is
+// one undo step in a design (`cam_machines_put`). Tools and whole machines
+// are written to files (MitCad's own, CSV) and read back, as are the
+// milling tools of a tool library's JSON or .tools file.
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QList>
 #include <QString>
+#include <QStringList>
 
 class QCheckBox;
+class QComboBox;
+class QEvent;
 class QLabel;
+class QLineEdit;
 class QListWidget;
+class QMenu;
+class QPoint;
 class QPushButton;
 class QTreeWidget;
+class QWidget;
 
 namespace mitcad {
 
@@ -50,9 +81,17 @@ public:
     std::function<QString()> lastError;
     std::function<QString(double millimetres)> lengthText;
     QString projectFolder;
+    // Empty: the design's machines. `user` or `project`: that machine
+    // library, edited in place (`cam_library_put`, …; mitcad#2839).
+    QString library;
+    // Whether a design stands behind `query` and `run`. Without one (Tools
+    // › Libraries › Machine Library… with no design open, or over a sketch)
+    // the window shows a library and offers nothing of a design's.
+    bool design = true;
   };
 
   CamMachinesDialog(Host host, QWidget* parent = nullptr);
+  ~CamMachinesDialog() override;
 
   // Reads the design's machines again, keeping the one selected.
   void refresh();
@@ -64,7 +103,18 @@ public:
   static QString defaultMachine();
   static void setDefaultMachine(const QString& id);
 
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+  // Where tools can go (Copy to Machine, Move to Machine): this window's
+  // machines, the design's, or a library's, each through its own host.
+  struct Place {
+    QString label;
+    Host host;
+    bool same = false; // this window's own
+  };
+
   QString currentMachine() const;
   QJsonObject machineJson(const QString& id) const;
   int currentTool() const;
@@ -83,32 +133,132 @@ private:
   void importMachine();
   void saveMachine(const QString& library);
   // Default for new setups ticked (the selected machine saved to your
-  // library as it is now and made the default) or cleared (no default).
+  // library as it is now and made the default) or cleared (no default);
+  // in your library's window the entry itself is made the default.
   void setDefault(bool on);
   void addTool();
   void editTool();
   void deleteTool();
+
+  // The libraries (mitcad#2839).
+  bool inLibrary() const { return !m_host.library.isEmpty(); }
+  // Library…: the window on a machine library; the design read again after.
+  void openLibrary(const QString& library);
+  // A library window shown on the other library (its Library choice).
+  void switchLibrary(const QString& library);
+  // In a library window: a copy of the machine under a new id, and the
+  // machine copied into the design (`cam_machine_from_library`).
+  void duplicateMachine();
+  void addToDesign();
+
+  // The tool table (CamToolTable.cpp).
+  // The selected tools' numbers in the table's order (rows the search
+  // hides left out); `all`: every tool shown when none is selected.
+  QList<int> selectedTools(bool all = false) const;
+  void filterTools();
+  void updateToolButtons();
+  void fillToolMenu(QMenu* menu, bool context);
+  void showHeaderMenu(const QPoint& at);
+  void saveTable() const;
+  // Sets the table's headings for `kind`, its columns restored once.
+  void setTableKind(const QString& kind, const QStringList& labels);
+  void copyTools();
+  void pasteTools();
+  void duplicateTools();
+  void renumberTools();
+  void editTools(); // several tools' common values at once
+  // Copies (`move`: moves) the selected tools to the machine `machine` of
+  // `place`: the destination written first, so that a refusal leaves the
+  // source as it was; in a design both machines in one undo step.
+  void transferTools(const Place& place, const QString& machine, bool move);
+  // Adds `tools` to the machine `id` of `place` (`cam_tools_place`): each
+  // keeps its number when free there, else takes the next free one, never
+  // a number operations there wait for; tools the machine cannot take are
+  // left out. Says what changed when something was renumbered or left out
+  // (`what`: "Pasted"…; `skipped`: lines already left out, a file's). The
+  // numbers the tools had and have there; none when nothing was added.
+  std::optional<QList<std::pair<int, int>>> addTools(const Place& place, const QString& id, const QJsonArray& tools,
+                                                     const QString& what, bool tellRenumbered = true,
+                                                     const QStringList& skipped = {});
+  // The operations of the design's setups on the machine shown that use
+  // any of `numbers` (`cam_tool_uses`), one line each; none in a library.
+  QStringList operationsUsing(const QList<int>& numbers) const;
+  // The numbers operations on a machine of `host` use that no tool has.
+  static QList<int> waitingNumbers(const Host& host, const QString& machine);
+  // Shows the operations that use any of `numbers` and asks `question`
+  // (after `intro`); true when none use them or the user agrees.
+  bool operationsAllow(const QList<int>& numbers, const QString& intro, const QString& question);
+  // The machine shown with `tools` in place of its own, as one command
+  // (`cam_machine_put`: one undo step, one library version).
+  bool putTools(const QString& id, const QJsonArray& tools, const QString& what, const QString& action);
+  // Machines put together: in a design one `cam_machines_put` (one undo
+  // step, the operations following `renumbered` tools, those waiting for
+  // a number of `taken` taking the tool given it); in a library one file
+  // after another. `done`: how many were written.
+  bool putMachines(const QJsonArray& machines, const QJsonArray& renumbered, const QString& what,
+                   const QString& action, int* done = nullptr, const QList<int>& taken = {});
+  QList<Place> places() const;
+  void exportTools(bool csv);
+  void exportMachine();
+  void importTools();
+  void importMachineFile();
+  // The text of a file of the machine's tools (`cam_tools_export`); empty
+  // when refused (said).
+  QString exportText(const QJsonObject& machine, const QList<int>& numbers, const QString& format);
+
   // A model command; on refusal a warning with `what` ("Could not …") and
   // the model's reason, logged "CAM machines: <log> refused: <reason>".
   bool run(const QJsonObject& command, const QString& what, const QString& action, QJsonObject* result = nullptr);
   // An expression of a length (or, with `angle`, an angle) in millimetres
   // (degrees), evaluated by the design; none when it is not one.
   bool evaluate(const QString& text, const QString& kind, double* value) const;
+  // Shows a line under the table: what the last tool command did.
+  void tell(const QString& said);
 
+  // The window's host: in a library window, the library's (libraryHost in
+  // CamMachinesShared.hpp); `m_design` the one given.
   Host m_host;
+  Host m_design;
   QJsonArray m_machines; // the `cam_machines` query's
   QJsonArray m_dialects; // the `cam_dialects` query's
   QListWidget* m_list = nullptr;
+  QLabel* m_listLabel = nullptr;
   QLabel* m_summary = nullptr;
   QTreeWidget* m_tools = nullptr;
   QPushButton* m_editMachine = nullptr;
   QPushButton* m_deleteMachine = nullptr;
   QPushButton* m_saveMachine = nullptr;
+  QPushButton* m_duplicateMachine = nullptr;
+  QPushButton* m_addToDesign = nullptr;
   QCheckBox* m_default = nullptr;
+  QComboBox* m_libraryChoice = nullptr; // a library window's: My library, This project
   QPushButton* m_addTool = nullptr;
   QPushButton* m_editTool = nullptr;
   QPushButton* m_deleteTool = nullptr;
-  QString m_logged; // the last "CAM machines dialog: …" line
+  QPushButton* m_moreTools = nullptr;
+  QPushButton* m_import = nullptr;
+  QPushButton* m_export = nullptr;
+  QLineEdit* m_search = nullptr;
+  QComboBox* m_shapeFilter = nullptr;
+  QLabel* m_count = nullptr;
+  QLabel* m_status = nullptr;   // what the last tool command did
+  QString m_shown;              // the machine the table shows
+  QList<int> m_select;          // the tools to select when the table is next filled
+  QString m_tableKind;          // "mill" or "lathe": the columns shown
+  bool m_tableRestored = false; // the columns as the user left them
+  QString m_logged;             // the last "CAM machines dialog: …" line
 };
+
+// Save as My Post (mitcad#2838, docs/cam.md "Posts of your own"), from
+// Post Process and from Edit Machine's Controller (mitcad#2880): the post
+// of `from` (`fromLabel` in words) copied (`cam_my_post_template`; a post
+// of your own is edited as itself), edited in the dialog *Save as My Post*
+// and kept by `host`'s model (`cam_my_post_put`), then written to
+// `host.library` (`cam_my_post_to_library`), else to your library when
+// there is one. Returns the controller that names it (`my:<id>`); empty
+// when nothing was kept (a refusal to copy is shown in words; Cancel).
+// MainWindowCam.cpp.
+QString saveAsMyPost(QWidget* parent, const CamMachinesDialog::Host& host, const QString& from,
+                     const QString& fromLabel);
 
 } // namespace mitcad

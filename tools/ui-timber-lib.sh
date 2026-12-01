@@ -178,7 +178,7 @@ no_ghost() {
 # end_a_since CMD: the places of the preview's end A in the "Inspect CMD:"
 # lines since the mark, each once.
 end_a_since() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: " | sed -n 's/.*; end A at \([^;]*\);.*/\1/p' | sort -u
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: " | sed -n 's/.*; end A at \([^;]*\);.*/\1/p' | LC_ALL=C sort -u
 }
 # moved_once CMD WAS DESCRIPTION: after a click, the "Inspect CMD:" lines
 # since the mark put the preview's end A elsewhere than WAS, all at one
@@ -203,7 +203,7 @@ moved_once() {
 # new_bodies: the bodies made since the mark, separated by spaces.
 new_bodies() {
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^New body .* (\(F[0-9]*\.b[0-9]*\)): volume.*/\1/p' |
-    sort -u | tr '\n' ' '
+    LC_ALL=C sort -u | tr '\n' ' '
 }
 # largest_body: the body of the largest volume made since the mark (a
 # wall's plate).
@@ -249,7 +249,7 @@ wall_faces() {
 # mark, separated by spaces.
 stud_bodies() {
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n -E 's/^New body .* \((F[0-9]+\.b[0-9]+)\): volume ([0-9.]+) mm3$/\2 \1/p' |
-    awk '$1 > 10838015 && $1 < 10838017 { print $2 }' | sort -u | tr '\n' ' '
+    awk '$1 > 10838015 && $1 < 10838017 { print $2 }' | LC_ALL=C sort -u | tr '\n' ' '
 }
 
 # stud_faces BODIES: "x y body" of each side face of these bodies a click

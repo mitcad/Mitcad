@@ -23,9 +23,8 @@ hold-model-preview true
 qt-type-now input_height '11 mm'
 wait-log 'Computing preview started' 30
 expect-model-busy true
-qt-type-now input_height '11.2 mm'
-qt-type-now input_height '11.4 mm'
-qt-type-now input_height '12 mm'
+# Send all replacements before a worker completion can drain the queue.
+qt-type-now input_height '11.2 mm' '11.4 mm' '12 mm'
 key-now Return
 hold-model-preview false
 expect-log 'Edited F1' 30

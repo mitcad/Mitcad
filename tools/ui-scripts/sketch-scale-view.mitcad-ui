@@ -33,7 +33,9 @@ sketch-click 600 -20
 expect-selection 1 0
 mark
 key d
-sketch-click 640 -45
+# Place the label in the gap between the circles, clear of the navigation
+# bar on shorter windows. Fit frames the sketch close to that bar.
+sketch-click 660 -20
 expect-log 'Sketch value editor at'
 type '50 mm'
 key Return
@@ -57,10 +59,7 @@ sketch-click 720 -31.25
 expect-selection 1 0
 mark
 key d
-# The value placed between the two circles, as high in the view as in 1.:
-# view.fit frames the circles closely, and a place far below them is under
-# the view's bottom edge or its cards, where no editor opens.
-sketch-click 680 -40
+sketch-click 660 -20
 expect-log 'Sketch value editor at'
 type '50 mm'
 key Return

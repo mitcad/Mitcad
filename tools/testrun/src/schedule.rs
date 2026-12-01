@@ -54,8 +54,13 @@ pub struct Candidate<'a> {
     /// beside it (None: no limit of its own).
     pub ui: bool,
     pub ui_room: Option<usize>,
-    /// Runs alone: RUN_SERIAL, or a rerun after its memory limit.
+    /// Runs alone on its host: RUN_SERIAL, or a rerun (after its memory
+    /// limit, after failing beside other UI entries, on a node after its
+    /// node was lost).
     pub alone: bool,
+    /// RUN_SERIAL: runs alone across all the hosts of the run (the build
+    /// tree is shared); a rerun only on its own (mitcad#2870).
+    pub serial: bool,
     pub locks: &'a [String],
 }
 
@@ -74,6 +79,11 @@ pub struct Running {
     /// The UI entries running, and the smallest room among them.
     pub ui: usize,
     pub ui_room: Option<usize>,
+    /// The tests running on other hosts of the run (cluster nodes or, for
+    /// a node, the machine of the run and the other nodes, mitcad#2843):
+    /// their count; their RUN_SERIAL and resource locks are in `alone` and
+    /// `locks`, which hold across the hosts.
+    pub elsewhere: usize,
 }
 
 impl Running {
@@ -98,6 +108,17 @@ impl Running {
                 (a, b) => a.or(b),
             };
         }
+    }
+
+    /// A test running on another host (mitcad#2843): it counts for the
+    /// rules that hold across the hosts (a RUN_SERIAL test, the resource
+    /// locks: the build tree is shared), not for this host's memory, cores
+    /// or UI entries, nor a rerun alone there (alone on its own host only,
+    /// mitcad#2870).
+    pub fn add_elsewhere(&mut self, c: &Candidate) {
+        self.elsewhere += 1;
+        self.alone |= c.alone && c.serial;
+        self.locks.extend(c.locks.iter().cloned());
     }
 }
 
@@ -172,12 +193,14 @@ pub fn pending(predicted: u64, current: Option<u64>) -> u64 {
     predicted.saturating_sub(current.unwrap_or(0))
 }
 
-/// The rules every mode keeps: tests that run alone, resource locks.
+/// The rules every mode keeps: tests that run alone, resource locks. A
+/// RUN_SERIAL test waits for every host to be idle; a rerun alone only for
+/// its own host (mitcad#2870).
 fn admit_common(c: &Candidate, running: &Running) -> Result<(), Refusal> {
-    if running.count == 0 {
+    if running.count == 0 && running.elsewhere == 0 {
         return Ok(());
     }
-    if running.alone || c.alone {
+    if running.alone || (c.alone && (running.count > 0 || c.serial)) {
         return Err(Refusal::Alone);
     }
     if c.locks.iter().any(|lock| running.locks.contains(lock)) {
@@ -203,6 +226,32 @@ pub fn admit(c: &Candidate, running: &Running, now: &Now, limits: &Limits) -> Re
     if running.count == 0 {
         return Ok(());
     }
+    admit_within(c, running, now, limits)
+}
+
+/// A cluster node (mitcad#2843): whether the test may start there now, by
+/// the node's own limits (`running`, `now` and `limits` are the node's).
+/// As `admit`, but an idle node takes only what fits its budget: a test
+/// larger than that waits for the machine of the run.
+pub fn admit_node(
+    c: &Candidate,
+    running: &Running,
+    now: &Now,
+    limits: &Limits,
+) -> Result<(), Refusal> {
+    admit_common(c, running)?;
+    admit_within(c, running, now, limits)
+}
+
+/// The limits of a host with tests running: the slots, the memory budget
+/// and the lane's reserve, the memory available, the CPU gate, the
+/// timing-sensitive tests and the UI entries.
+fn admit_within(
+    c: &Candidate,
+    running: &Running,
+    now: &Now,
+    limits: &Limits,
+) -> Result<(), Refusal> {
     // One slot is kept for the lane while lane tests wait.
     let slots = if !c.lane && now.lane_waiting && running.lane == 0 {
         limits.max_parallel.saturating_sub(1).max(1)
@@ -629,6 +678,7 @@ mod tests {
             ui: false,
             ui_room: None,
             alone: false,
+            serial: false,
             locks: &[],
         }
     }
@@ -1195,5 +1245,103 @@ mod tests {
         assert!(!in_lane(true, 2.0, 5.0));
         // Measuring has no lane.
         assert!(!in_lane(false, 30.0, 1.0));
+    }
+
+    #[test]
+    fn tests_on_other_hosts_hold_the_rules_across_hosts() {
+        // A cluster node (mitcad#2843): what runs elsewhere does not count
+        // for this host's memory, slots or UI entries...
+        let now = Now::default();
+        let mut here = Running::default();
+        here.add_elsewhere(&test(100.0, 8.0, 15.0));
+        let small = test(10.0, 1.0, 1.0);
+        assert_eq!(admit(&small, &here, &now, &LIMITS), Ok(()));
+        assert_eq!(here.memory, 0);
+        // ...but a RUN_SERIAL test waits for every host to be idle, and
+        // one running anywhere holds the others back.
+        let mut serial = test(10.0, 1.0, 1.0);
+        serial.alone = true;
+        serial.serial = true;
+        assert_eq!(admit(&serial, &here, &now, &LIMITS), Err(Refusal::Alone));
+        assert_eq!(admit(&serial, &Running::default(), &now, &LIMITS), Ok(()));
+        let mut beside_serial = Running::default();
+        beside_serial.add_elsewhere(&serial);
+        assert_eq!(
+            admit(&small, &beside_serial, &now, &LIMITS),
+            Err(Refusal::Alone)
+        );
+        // A rerun alone (mitcad#2870) waits only for its own host: it
+        // starts on an idle host while others run elsewhere, and holds back
+        // nothing on the other hosts.
+        let mut rerun = test(10.0, 1.0, 1.0);
+        rerun.alone = true;
+        assert_eq!(admit(&rerun, &here, &now, &LIMITS), Ok(()));
+        assert_eq!(admit_node(&rerun, &here, &now, &LIMITS), Ok(()));
+        let busy_here = running(std::slice::from_ref(&small));
+        assert_eq!(
+            admit(&rerun, &busy_here, &now, &LIMITS),
+            Err(Refusal::Alone)
+        );
+        let mut beside_rerun = Running::default();
+        beside_rerun.add_elsewhere(&rerun);
+        assert_eq!(admit(&small, &beside_rerun, &now, &LIMITS), Ok(()));
+        // On its own host nothing starts beside it.
+        let alone_here = running(&[rerun.clone()]);
+        assert_eq!(
+            admit(&small, &alone_here, &now, &LIMITS),
+            Err(Refusal::Alone)
+        );
+        // A resource lock holds across the hosts (the build tree is shared).
+        let lock = ["cargo_build".to_owned()];
+        let mut build = test(100.0, 2.0, 6.0);
+        build.locks = &lock;
+        let mut locked = Running::default();
+        locked.add_elsewhere(&build);
+        let mut other = test(10.0, 1.0, 1.0);
+        other.locks = &lock;
+        assert_eq!(admit(&other, &locked, &now, &LIMITS), Err(Refusal::Lock));
+    }
+
+    #[test]
+    fn an_idle_node_takes_only_what_fits_its_budget() {
+        let now = Now::default();
+        let idle = Running::default();
+        // The machine of the run starts a test over its budget when idle;
+        // a node does not.
+        let huge = test(10.0, 1.0, 40.0);
+        assert_eq!(admit(&huge, &idle, &now, &LIMITS), Ok(()));
+        assert_eq!(
+            admit_node(&huge, &idle, &now, &LIMITS),
+            Err(Refusal::Memory)
+        );
+        let fits = test(10.0, 1.0, 6.0);
+        assert_eq!(admit_node(&fits, &idle, &now, &LIMITS), Ok(()));
+        // Its own load and memory available count as on the machine.
+        let loaded = Now {
+            load: 0.95,
+            ..Now::default()
+        };
+        assert_eq!(
+            admit_node(&fits, &idle, &loaded, &LIMITS),
+            Err(Refusal::Cpu)
+        );
+        let low = Now {
+            available: Some(gib(1.0)),
+            ..Now::default()
+        };
+        assert_eq!(
+            admit_node(&fits, &idle, &low, &LIMITS),
+            Err(Refusal::Available)
+        );
+        // The UI entries' cap is the node's own.
+        let mut ui = test(10.0, 1.0, 1.0);
+        ui.ui = true;
+        let three = running(&[ui.clone(), ui.clone(), ui.clone()]);
+        assert_eq!(admit_node(&ui, &three, &now, &LIMITS), Err(Refusal::Ui));
+        let mut elsewhere = Running::default();
+        for _ in 0..3 {
+            elsewhere.add_elsewhere(&ui);
+        }
+        assert_eq!(admit_node(&ui, &elsewhere, &now, &LIMITS), Ok(()));
     }
 }

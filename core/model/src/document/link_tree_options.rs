@@ -397,6 +397,7 @@ impl<K: Kernel> Document<K> {
                 parts: None,
                 unlinked: Vec::new(),
                 tree: Some(tree),
+                board: None,
             });
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(

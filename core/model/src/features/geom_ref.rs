@@ -125,9 +125,16 @@ pub enum GeomRef {
 /// (mitcad#1405).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PathRef {
+    /// `openings`: free edges of a surface body (mitcad#2820), which have
+    /// no names, picked by their openings as a loft's section of edges
+    /// picks them ([`super::sheet_edges::OpeningEdgesRef`]), joined with
+    /// the named edges into the one path; only where the path's curves are
+    /// read ([`super::path::CurvePath::resolve`]: sweeps, pipes, loft
+    /// rails).
     Edges {
         body: BodyUid,
         edges: Vec<EdgeName>,
+        openings: Vec<super::sheet_edges::OpeningEdgesRef>,
     },
     /// `reversed`: against the curve's own direction (mitcad#1550, a 3D
     /// sketch turned back into 2D keeps its paths' direction with it).
@@ -977,9 +984,14 @@ fn check_spatial_axis(
 impl PathRef {
     pub fn add_to(&self, references: &mut References) {
         match self {
-            Self::Edges { body, edges } => {
+            Self::Edges {
+                body,
+                edges,
+                openings,
+            } => {
                 references.body(*body);
                 references.edges(edges);
+                super::sheet_edges::add_references(references, openings);
             }
             Self::SketchCurve { sketch, .. } | Self::SketchCurves { sketch, .. } => {
                 references.features.insert(*sketch);
@@ -996,12 +1008,19 @@ impl PathRef {
 
     pub fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         match self {
-            Self::Edges { body, edges } => {
-                if edges.is_empty() {
+            Self::Edges {
+                body,
+                edges,
+                openings,
+            } => {
+                if edges.is_empty() && openings.is_empty() {
                     return Err("the path has no edges".to_owned());
                 }
                 ctx.body(*body)?;
-                ctx.edges(edges).map_err(|e| format!("path: {e}"))
+                if !edges.is_empty() {
+                    ctx.edges(edges).map_err(|e| format!("path: {e}"))?;
+                }
+                super::sheet_edges::check(ctx, openings).map_err(|e| format!("path: {e}"))
             }
             Self::SketchCurve { sketch, curve, .. } => {
                 super::path::not_spatial(ctx, *sketch)?;
@@ -1587,7 +1606,19 @@ pub(crate) fn resolve_path(
     at: PathParameter,
 ) -> Result<PathPoint, String> {
     match path {
-        PathRef::Edges { body, edges } => {
+        PathRef::Edges {
+            body,
+            edges,
+            openings,
+        } => {
+            // Free edges (mitcad#2820) only where the path's curves are
+            // read.
+            if !openings.is_empty() {
+                return Err(
+                    "a point along a path takes named edges only, not open edges of a surface body"
+                        .to_owned(),
+                );
+            }
             let shape = r.shape(*body)?;
             let mut found = Vec::with_capacity(edges.len());
             for edge in edges {
@@ -2545,12 +2576,26 @@ impl PathRef {
     fn serialize_as_is<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = Map::new();
         match self {
-            Self::Edges { body, edges } => {
+            Self::Edges {
+                body,
+                edges,
+                openings,
+            } => {
                 map.insert("body".to_owned(), body.to_string().into());
-                map.insert(
-                    "edges".to_owned(),
-                    edges.iter().map(|e| Value::from(e.to_string())).collect(),
-                );
+                // A path of free edges alone (mitcad#2820) leaves its
+                // named edges out.
+                if !edges.is_empty() || openings.is_empty() {
+                    map.insert(
+                        "edges".to_owned(),
+                        edges.iter().map(|e| Value::from(e.to_string())).collect(),
+                    );
+                }
+                if !openings.is_empty() {
+                    map.insert(
+                        "openings".to_owned(),
+                        serde_json::to_value(openings).map_err(serde::ser::Error::custom)?,
+                    );
+                }
             }
             Self::SketchCurve {
                 sketch,
@@ -2865,9 +2910,12 @@ impl PathRef {
             Some("sketch_curve") => Self::sketch_curve(&mut f)?,
             Some("line") => Self::line(&mut f)?,
             Some(other) => return Err(format!("unknown path type “{other}”")),
-            None if f.has("edges") => Self::Edges {
+            // Named edges, free edges by their openings (mitcad#2820), or
+            // both.
+            None if f.has("edges") || f.has("openings") => Self::Edges {
                 body: f.need("body", "a path of edges")?,
-                edges: f.need("edges", "a path of edges")?,
+                edges: f.take("edges")?.unwrap_or_default(),
+                openings: f.take("openings")?.unwrap_or_default(),
             },
             None if f.has("sketch") && f.has("curves") => Self::SketchCurves {
                 sketch: f.need("sketch", "a sketch path")?,

@@ -32,6 +32,15 @@
 //! spur, helical, herringbone, ring gears and racks cycloidal teeth from
 //! two rolling circles instead of involute ones; cycloid gears mesh with
 //! cycloid gears whose addendum circle is their dedendum circle.
+//!
+//! `kind: crown` (mitcad#2607, `gear_profile/crown.rs`) makes a face gear
+//! for a straight spur pinion of `mate_teeth` whose axis crosses its own at
+//! 90 degrees in its pitch plane: its back on the plane, a disc `rim`
+//! below its roots, its teeth `face_width` along the radius from the inner
+//! radius its pinion allows, lofted through planar sections; `pair` also
+//! makes the pinion. A spur gear meshing with it lies along the radius
+//! `mesh_with.angle`, its axis at its pitch radius above the crown's pitch
+//! plane, its face centred on the crown's teeth.
 
 use std::f64::consts::{PI, TAU};
 
@@ -40,6 +49,7 @@ use serde::{Deserialize, Serialize};
 use mitcad_vec3::{add_scaled, combine};
 
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
+use super::gear_profile::crown::{self, Crown};
 use super::gear_profile::cycloid::{self, Cycloid};
 use super::gear_profile::worm::Worm;
 use super::gear_profile::{
@@ -54,7 +64,9 @@ use super::{
     ToolUse, is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{BooleanOp, GearConeSpec, GearStep, GearSweepSpec, Kernel};
+use crate::kernel::{
+    BooleanOp, GearConeSpec, GearLoftSection, GearLoftSpec, GearStep, GearSweepSpec, Kernel,
+};
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
 use crate::recompute::Read;
@@ -74,6 +86,9 @@ pub enum GearKind {
     /// A worm and its wheel (mitcad#2607, `gear_profile/worm.rs`).
     Worm,
     WormWheel,
+    /// A face gear for a spur pinion at 90 degrees (mitcad#2607,
+    /// `gear_profile/crown.rs`).
+    Crown,
 }
 
 impl GearKind {
@@ -87,6 +102,7 @@ impl GearKind {
             Self::Bevel => "bevel gear",
             Self::Worm => "worm",
             Self::WormWheel => "worm wheel",
+            Self::Crown => "crown gear",
         }
     }
 
@@ -202,7 +218,8 @@ pub struct GearDef<P = ParamId> {
     /// A herringbone gear's gap between its halves.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub gap: Option<P>,
-    /// A ring gear's rim outside its roots.
+    /// A ring gear's rim outside its roots; a crown gear's disc below its
+    /// roots (mitcad#2607).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub rim: Option<P>,
     /// A rack's height from its back to its tips, and its length (the
@@ -212,12 +229,13 @@ pub struct GearDef<P = ParamId> {
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub length: Option<P>,
     /// A bevel gear's shaft angle (90 degrees without it) and its mate's
-    /// teeth (its own without them).
+    /// teeth (its own without them); a crown gear's pinion's teeth
+    /// (needed, mitcad#2607).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub shaft_angle: Option<P>,
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub mate_teeth: Option<P>,
-    /// A bevel gear also makes its mate.
+    /// A bevel gear, a worm or a crown gear also makes its mate.
     #[serde(default, skip_serializing_if = "is_false")]
     pub pair: bool,
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
@@ -271,7 +289,8 @@ pub struct GearDef<P = ParamId> {
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub lead_angle: Option<P>,
     /// A worm pair's wheel's face width (mitcad#2607): half the worm's
-    /// outside diameter without it.
+    /// outside diameter without it; a crown gear pair's pinion's, the
+    /// crown's teeth's length and two modules without it.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub mate_face_width: Option<P>,
 }
@@ -487,6 +506,45 @@ impl GearDef<f64> {
         }
     }
 
+    /// A crown gear's values (mitcad#2607): its pinion's teeth are its
+    /// `mate_teeth`.
+    pub fn crown(&self) -> Crown {
+        Crown {
+            module: self.module,
+            teeth: self.teeth,
+            pinion_teeth: self.mate_teeth.unwrap_or(f64::NAN),
+            pressure_angle: self.pressure_angle.unwrap_or(20f64.to_radians()),
+            backlash: self.backlash.unwrap_or(0.0),
+            face_width: self.face_width,
+        }
+    }
+
+    /// The pinion a crown gear's pair makes (mitcad#2607): a spur gear of
+    /// the crown's module, pressure angle and backlash, its mate's teeth
+    /// and face width (the crown's teeth's length and two modules without
+    /// it).
+    pub fn paired_pinion(&self) -> GearDef<f64> {
+        GearDef {
+            kind: GearKind::Spur,
+            teeth: self.mate_teeth.unwrap_or(f64::NAN),
+            face_width: self
+                .mate_face_width
+                .unwrap_or(self.face_width + 2.0 * self.module),
+            pair: false,
+            mate_teeth: None,
+            mate_face_width: None,
+            rim: None,
+            bore: None,
+            keyway: false,
+            hub: None,
+            mesh_with: None,
+            seat: None,
+            at: None,
+            drive: None,
+            ..self.clone()
+        }
+    }
+
     /// Whether the teeth are cycloidal (mitcad#2607).
     pub fn is_cycloid(&self) -> bool {
         self.tooth_form == ToothForm::Cycloid
@@ -557,7 +615,9 @@ impl GearDef<f64> {
     pub fn seat_bore(&mut self, shaft: f64) {
         // A placement on a shaft too (mitcad#656); an axis of its own has no
         // diameter, and a ring or a rack no bore.
-        let bored = self.kind.external() || self.kind == GearKind::Bevel || self.kind.worm_pair();
+        let bored = self.kind.external()
+            || matches!(self.kind, GearKind::Bevel | GearKind::Crown)
+            || self.kind.worm_pair();
         if (self.seat.is_some() || self.at.is_some())
             && self.bore.is_none()
             && shaft.is_finite()
@@ -586,6 +646,13 @@ impl GearDef<f64> {
                 // The toe's root circle, less a module.
                 let toe = (bevel.cone_distance() - self.face_width) / bevel.cone_distance();
                 toe * tooth.root_radius() - tooth.module
+            }
+            // The teeth's inner end, less a module (mitcad#2607).
+            GearKind::Crown => {
+                self.crown()
+                    .limits()
+                    .map_or(tooth.root_radius(), |l| l.inner)
+                    - tooth.module
             }
             _ => tooth.root_radius() - tooth.module,
         }
@@ -630,7 +697,7 @@ impl GearDef<f64> {
                     "a {name}'s helix angle must be greater than zero (left_handed turns it), got {a}"
                 ));
             }
-            Some(_) if matches!(kind, GearKind::Spur | GearKind::Bevel) => {
+            Some(_) if matches!(kind, GearKind::Spur | GearKind::Bevel | GearKind::Crown) => {
                 return Err(format!("a {name} has no helix angle (a helical gear has)"));
             }
             Some(_) if kind.worm_pair() => {
@@ -656,13 +723,16 @@ impl GearDef<f64> {
             (false, Some(_)) => not(true, "lead angle (a worm has)")?,
             _ => {}
         }
-        if kind.worm_pair() && self.profile_shift.is_some_and(|x| x != 0.0) {
+        // A crown gear (mitcad#2607) has neither: its pinion is the basic
+        // rack's.
+        let crown = kind == GearKind::Crown;
+        if (kind.worm_pair() || crown) && self.profile_shift.is_some_and(|x| x != 0.0) {
             return Err(format!("a {name} has no profile shift"));
         }
         let worm = kind == GearKind::Worm;
         not(
-            !(worm && self.pair) && self.mate_face_width.is_some(),
-            "mate face width (a worm making its wheel has)",
+            !((worm || crown) && self.pair) && self.mate_face_width.is_some(),
+            "mate face width (a worm or a crown gear making its mate has)",
         )?;
         not(self.gap.is_some() && kind != GearKind::Herringbone, "gap")?;
         if let Some(gap) = self.gap
@@ -674,7 +744,10 @@ impl GearDef<f64> {
         }
         match (kind, self.rim) {
             (GearKind::Ring, None) => return Err("a ring gear needs a rim thickness".to_owned()),
-            (GearKind::Ring, Some(rim)) => {
+            (GearKind::Crown, None) => {
+                return Err("a crown gear needs a rim thickness below its teeth".to_owned());
+            }
+            (GearKind::Ring | GearKind::Crown, Some(rim)) => {
                 positive(rim, "rim thickness")?;
             }
             (_, Some(_)) => not(true, "rim")?,
@@ -689,8 +762,14 @@ impl GearDef<f64> {
         not(self.length.is_some() && kind != GearKind::Rack, "length")?;
         let bevel = kind == GearKind::Bevel;
         not(!bevel && self.shaft_angle.is_some(), "shaft angle")?;
-        not(!bevel && !worm && self.mate_teeth.is_some(), "mate")?;
-        not(!bevel && !worm && self.pair, "pair")?;
+        not(
+            !bevel && !worm && !crown && self.mate_teeth.is_some(),
+            "mate",
+        )?;
+        not(!bevel && !worm && !crown && self.pair, "pair")?;
+        if crown && self.mate_teeth.is_none() {
+            return Err("a crown gear needs its pinion's number of teeth".to_owned());
+        }
         if worm && self.pair && self.mate_teeth.is_none() {
             return Err("a worm making its wheel needs the wheel's teeth".to_owned());
         }
@@ -727,7 +806,7 @@ impl GearDef<f64> {
                         .to_owned(),
                 );
             }
-            if kind.worm_pair() {
+            if kind.worm_pair() || crown {
                 return Err(format!(
                     "a {name} has involute teeth: cycloidal teeth are for spur, helical, herringbone and ring gears and racks"
                 ));
@@ -804,6 +883,22 @@ impl GearDef<f64> {
                 }
                 self.tooth().check()?;
             }
+            GearKind::Crown => {
+                let pinion = self.mate_teeth.unwrap_or(f64::NAN);
+                if (pinion - pinion.round()).abs() > 1.0e-9 || pinion < gear_profile::MIN_TEETH {
+                    return Err(mitcad_model_base::internal::parameters::count_error(
+                        format!(
+                            "the pinion's number of teeth must be whole and at least {}, got {pinion}",
+                            gear_profile::MIN_TEETH
+                        ),
+                        pinion,
+                    ));
+                }
+                self.crown().check()?;
+                if self.pair {
+                    positive(self.paired_pinion().face_width, "pinion's face width")?;
+                }
+            }
             _ if cycloidal => self.cycloid().check_external()?,
             _ => self.tooth().check()?,
         }
@@ -868,6 +963,10 @@ pub fn mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64,
     // A worm and its wheel (mitcad#2607).
     if new.kind.worm_pair() || mate.kind.worm_pair() {
         return worm_mesh_values(new, mate);
+    }
+    // A crown gear and its pinion (mitcad#2607).
+    if new.kind == GearKind::Crown || mate.kind == GearKind::Crown {
+        return crown_mesh_values(new, mate);
     }
     let (a, b) = (new.tooth(), mate.tooth());
     // Cycloidal teeth mesh only with cycloidal teeth (mitcad#2607).
@@ -1001,6 +1100,135 @@ fn worm_mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64
     Ok((ra + rb, ra, rb))
 }
 
+/// The values of a crown gear's mesh with its pinion (mitcad#2607): the
+/// pinion's axis crosses the crown's in its pitch plane, the "distance"
+/// is the pinion's axis's height above the crown's pitch plane (its pitch
+/// radius), and the pitch radii. The pinion is a straight spur gear of the
+/// crown's module, pressure angle and pinion teeth, without profile shift
+/// or cycloidal teeth.
+fn crown_mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    use GearKind::*;
+    let (crown, pinion) = match (new.kind, mate.kind) {
+        (Crown, Spur) => (new, mate),
+        (Spur, Crown) => (mate, new),
+        (Crown, _) | (_, Crown) => {
+            return Err("a crown gear meshes only with a spur gear".to_owned());
+        }
+        _ => unreachable!("one of the two is a crown gear"),
+    };
+    if pinion.is_cycloid() {
+        return Err("a crown gear meshes with a spur gear with involute teeth".to_owned());
+    }
+    if (crown.module - pinion.module).abs() > 1.0e-9 * crown.module {
+        return Err(format!(
+            "a crown gear and a spur gear of different modules do not mesh ({} and {} mm)",
+            mm(crown.module),
+            mm(pinion.module)
+        ));
+    }
+    let (c, p) = (crown.crown(), pinion.tooth());
+    if (c.pressure_angle - p.pressure_angle).abs() > 1.0e-9 {
+        return Err(
+            "a crown gear and a spur gear of different pressure angles do not mesh".to_owned(),
+        );
+    }
+    if p.shift != 0.0 {
+        return Err("a crown gear's pinion has no profile shift".to_owned());
+    }
+    if (c.pinion_teeth.round() - p.teeth.round()).abs() > 0.5 {
+        return Err(format!(
+            "the crown gear is made for a pinion of {} teeth, the spur gear has {}",
+            c.pinion_teeth.round(),
+            p.teeth.round()
+        ));
+    }
+    let (ra, rb) = (new.tooth().pitch_radius(), mate.tooth().pitch_radius());
+    Ok((p.pitch_radius(), ra, rb))
+}
+
+/// Where a spur pinion meshing a crown gear lies (mitcad#2607): its axis
+/// along the crown's radius in the direction `theta` (from the crown's
+/// plane's x axis), its pitch radius above the crown's pitch plane, its
+/// face centred on the crown's teeth; its frame's x axis towards the
+/// crown's back. It is turned so that a space of its own lies over the
+/// crown's tooth the crown's turn has brought there.
+fn pinion_by_crown(
+    pinion: &GearDef<f64>,
+    crown: &GearDef<f64>,
+    at: Placement,
+    theta: f64,
+) -> Result<Placement, String> {
+    let f = at.frame;
+    let n = f.normal();
+    let e = combine(f.x_axis, theta.cos(), f.y_axis, theta.sin());
+    let c = crown.crown();
+    let limits = c.limits()?;
+    let middle = (limits.inner + limits.outer) / 2.0;
+    let r1 = pinion.tooth().pitch_radius();
+    let height = crown_pitch_height(crown) + r1;
+    let origin = add_scaled(
+        add_scaled(f.origin, n, height),
+        e,
+        middle - pinion.face_width / 2.0,
+    );
+    // The crown's tooth 1 at `at.phase`: turned by delta from a tooth on
+    // the radius `theta`, the pinion by delta z2 / z1 from a space
+    // straight down.
+    let (z1, z2) = (pinion.teeth.round(), crown.teeth.round());
+    let delta = at.phase - theta;
+    Ok(Placement {
+        frame: SketchFrame {
+            origin,
+            x_axis: n.map(|v| -v),
+            y_axis: cross(n, e),
+        },
+        phase: PI / z1 + delta * z2 / z1,
+    })
+}
+
+/// Where a crown gear meshing a spur pinion lies (mitcad#2607): its pitch
+/// plane the pinion's pitch radius from the pinion's axis in the direction
+/// `theta` about it (from the pinion's plane's x axis), its axis crossing
+/// the pinion's where the crown's teeth's middle lies under the middle of
+/// the pinion's face; its frame's x axis along the pinion's axis. It is
+/// turned so that its tooth lies in the pinion's space there.
+fn crown_by_pinion(
+    crown: &GearDef<f64>,
+    pinion: &GearDef<f64>,
+    at: Placement,
+    theta: f64,
+) -> Result<Placement, String> {
+    let f = at.frame;
+    let a = f.normal();
+    let d = combine(f.x_axis, theta.cos(), f.y_axis, theta.sin());
+    let c = crown.crown();
+    let limits = c.limits()?;
+    let middle = (limits.inner + limits.outer) / 2.0;
+    let r1 = pinion.tooth().pitch_radius();
+    let height = crown_pitch_height(crown) + r1;
+    let origin = add_scaled(
+        add_scaled(f.origin, a, pinion.face_width / 2.0 - middle),
+        d,
+        height,
+    );
+    let n = d.map(|v| -v);
+    let (z1, z2) = (pinion.teeth.round(), crown.teeth.round());
+    Ok(Placement {
+        frame: SketchFrame {
+            origin,
+            x_axis: a,
+            y_axis: cross(n, a),
+        },
+        phase: (at.phase - theta - PI / z1) * z1 / z2,
+    })
+}
+
+/// The height of a crown gear's pitch plane above its back: its rim and
+/// its teeth's dedendum.
+fn crown_pitch_height(crown: &GearDef<f64>) -> f64 {
+    crown.rim.unwrap_or(0.0) - crown.crown().root_height()
+}
+
 /// The centre distance of a cycloidal pinion in a cycloidal ring gear
 /// (mitcad#2607): the pitch radii's difference, which must leave room for
 /// both rolling circles (their diameters together at most the pitch
@@ -1119,6 +1347,15 @@ pub(crate) fn placement<K: Kernel>(
         } else {
             wheel_by_worm(&gear, &mate, at, theta)
         };
+        return Ok((gear, placed));
+    }
+    // A crown gear and its pinion at 90 degrees (mitcad#2607).
+    if gear.kind == Crown {
+        let placed = crown_by_pinion(&gear, &mate, at, theta)?;
+        return Ok((gear, placed));
+    }
+    if mate.kind == Crown {
+        let placed = pinion_by_crown(&gear, &mate, at, theta)?;
         return Ok((gear, placed));
     }
     let placed = match (gear.kind, mate.kind) {
@@ -1344,6 +1581,13 @@ fn mesh_phase<K: Kernel>(
     if gear.kind.worm_pair() || mate.kind.worm_pair() {
         return Err(
             "a worm and its wheel are placed by their mesh alone, or made together with the worm: leave out the placement"
+                .to_owned(),
+        );
+    }
+    // A crown gear and its pinion (mitcad#2607): their axes cross.
+    if gear.kind == Crown || mate.kind == Crown {
+        return Err(
+            "a crown gear and its pinion are placed by their mesh alone, or made together with the crown gear: leave out the placement"
                 .to_owned(),
         );
     }
@@ -1690,11 +1934,41 @@ fn gear_solid<K: Kernel>(
             let apex = section.apex;
             (solid, 0.0, apex)
         }
+        GearKind::Crown => {
+            let solid = crown_solid(ctx, gear, at)?;
+            // The pair: the pinion over it, along its plane's x axis.
+            let solid = if gear.pair {
+                let pinion = gear.paired_pinion();
+                let placed = pinion_by_crown(&pinion, gear, at, 0.0)?;
+                let teeth = gear_profile::external_outline(&pinion.tooth(), placed.phase)?;
+                let pinion_solid = sweep(
+                    ctx,
+                    placed.frame,
+                    &[teeth],
+                    0.0,
+                    0.0,
+                    &[GearStep {
+                        length: pinion.face_width,
+                        twist: 0.0,
+                        shift: 0.0,
+                    }],
+                    ("pinion_start", "pinion_end"),
+                )?;
+                ctx.kernel
+                    .compound(&[solid, pinion_solid])
+                    .map_err(|e| e.to_string())?
+            } else {
+                solid
+            };
+            let top = crown_pitch_height(gear) + gear.crown().tip_height();
+            (solid, 0.0, top)
+        }
     };
     let mut low = low;
     let mut high = high;
     if let Some(hub) = &gear.hub {
-        let (start, names) = if gear.kind == GearKind::Bevel {
+        // On the back of a bevel or a crown gear.
+        let (start, names) = if matches!(gear.kind, GearKind::Bevel | GearKind::Crown) {
             (-hub.length, ("hub_end", "hub_start"))
         } else {
             (b, ("hub_start", "hub_end"))
@@ -1739,6 +2013,96 @@ fn gear_solid<K: Kernel>(
         solid = cut(ctx, &solid, &tool)?;
     }
     Ok(solid)
+}
+
+/// A crown gear's solid (mitcad#2607): a disc of the teeth's outer radius,
+/// `rim` thick, and on it each tooth lofted through its sections (from a
+/// little below the roots, inside the disc) and cut to its length by the
+/// cylinders of the inner and the outer radius.
+fn crown_solid<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    gear: &GearDef<f64>,
+    at: Placement,
+) -> Result<K::Shape, String> {
+    let c = gear.crown();
+    let limits = c.check()?;
+    let frame = at.frame;
+    let n = frame.normal();
+    let rim = gear.rim.unwrap_or(0.0);
+    let pitch = crown_pitch_height(gear);
+    let sections = c.sections(&limits)?;
+    // Heights from the pitch plane: the sections' base inside the disc.
+    let bottom = c.root_height() - (gear.module / 4.0).min(rim / 2.0);
+    let count = gear.teeth.round() as usize;
+    let step = crown::step(gear.teeth);
+    let mut teeth = Vec::with_capacity(count);
+    for i in 0..count {
+        let angle = at.phase + step * i as f64;
+        let e = combine(frame.x_axis, angle.cos(), frame.y_axis, angle.sin());
+        let t = cross(n, e);
+        let outlines: Vec<Vec<NamedSegment>> =
+            sections.iter().map(|s| s.outline(i + 1, bottom)).collect();
+        let loft: Vec<GearLoftSection<'_>> = sections
+            .iter()
+            .zip(&outlines)
+            .map(|(s, outline)| GearLoftSection {
+                frame: SketchFrame {
+                    origin: add_scaled(add_scaled(frame.origin, n, pitch), e, s.x),
+                    x_axis: t,
+                    y_axis: n,
+                },
+                outline,
+            })
+            .collect();
+        let tooth = ctx
+            .kernel
+            .gear_loft(&GearLoftSpec {
+                feature: ctx.uid,
+                sections: &loft,
+                start_name: "toe_section",
+                end_name: "heel_section",
+            })
+            .map_err(|e| e.to_string())?;
+        teeth.push(tooth);
+    }
+    // The teeth between the inner and the outer cylinder.
+    let tube = sweep(
+        ctx,
+        frame,
+        &[circle("heel", limits.outer), circle("toe", limits.inner)],
+        0.0,
+        pitch + bottom - 1.0,
+        &[GearStep {
+            length: c.tip_height() - bottom + 2.0,
+            twist: 0.0,
+            shift: 0.0,
+        }],
+        ("tube_start", "tube_end"),
+    )?;
+    let targets: Vec<&K::Shape> = teeth.iter().collect();
+    let cut = ctx
+        .kernel
+        .boolean(BooleanOp::Intersect, &targets, &tube)
+        .map_err(|e| e.to_string())?;
+    if cut.pieces.len() != count {
+        return Err("the crown gear's teeth could not be cut to their length".to_owned());
+    }
+    let disc = sweep(
+        ctx,
+        frame,
+        &[circle("outside", limits.outer)],
+        0.0,
+        0.0,
+        &[GearStep {
+            length: rim,
+            twist: 0.0,
+            shift: 0.0,
+        }],
+        ("back", "root"),
+    )?;
+    let mut shapes = vec![&disc];
+    shapes.extend(cut.pieces.iter().map(|piece| &piece.shape));
+    unite(ctx, &shapes)
 }
 
 fn cone<K: Kernel>(
@@ -2031,7 +2395,10 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
         }
     }
     // A worm pair's wheel's face width (mitcad#2607).
-    if gear.kind == GearKind::Worm && gear.pair && gear.mate_face_width.is_none() {
+    if matches!(gear.kind, GearKind::Worm | GearKind::Crown)
+        && gear.pair
+        && gear.mate_face_width.is_none()
+    {
         computed.push("mate_face_width");
     }
     if !computed.is_empty() {
@@ -2094,6 +2461,45 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             if let Ok(half) = gear_profile::external_half(&tooth) {
                 map.insert("undercut".into(), json!(half.undercut));
                 map.insert("form_diameter".into(), json!(2.0 * half.form_radius));
+            }
+        }
+        // A crown gear (mitcad#2607): its teeth along the radius, its
+        // pinion.
+        GearKind::Crown => {
+            let c = gear.crown();
+            let pinion = c.pinion();
+            map.remove("transverse_module");
+            map.insert("pitch_diameter".into(), json!(2.0 * c.pitch_radius()));
+            map.insert("tooth_thickness".into(), json!(c.thickness()));
+            map.insert("mate_teeth".into(), json!(c.pinion_teeth));
+            map.insert(
+                "mate_pitch_diameter".into(),
+                json!(2.0 * pinion.pitch_radius()),
+            );
+            map.insert(
+                "mate_outside_diameter".into(),
+                json!(2.0 * pinion.tip_radius()),
+            );
+            map.insert("ratio".into(), json!(c.teeth / c.pinion_teeth));
+            // The pinion's axis above the crown's back.
+            map.insert(
+                "mate_axis_height".into(),
+                json!(crown_pitch_height(gear) + pinion.pitch_radius()),
+            );
+            map.insert(
+                "height".into(),
+                json!(crown_pitch_height(gear) + c.tip_height()),
+            );
+            if let Ok(limits) = c.limits() {
+                map.insert("inside_diameter".into(), json!(2.0 * limits.inner));
+                map.insert("outside_diameter".into(), json!(2.0 * limits.outer));
+                map.insert("max_face_width".into(), json!(limits.max_face_width));
+            }
+            if gear.pair {
+                map.insert(
+                    "mate_face_width".into(),
+                    json!(gear.paired_pinion().face_width),
+                );
             }
         }
         GearKind::Ring if !cycloidal => {
@@ -2185,7 +2591,7 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             let outside = tooth.internal_root_radius() + gear.rim.unwrap_or(0.0);
             PI * outside * outside - gear_profile::loop_area(&o)
         }),
-        GearKind::Bevel => None,
+        GearKind::Bevel | GearKind::Crown => None,
         GearKind::Worm => gear
             .worm()
             .outline(0.0)

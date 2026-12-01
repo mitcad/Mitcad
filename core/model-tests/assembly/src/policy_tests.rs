@@ -287,6 +287,8 @@ fn the_hybrid_preset_is_the_general_defaults_and_defaults_an_alias() {
         Policy::PART,
         Policy {
             components: false,
+            first_sketch_attaches: false,
+            reference_others: false,
             ..strict
         }
     );
@@ -299,6 +301,41 @@ fn the_hybrid_preset_is_the_general_defaults_and_defaults_an_alias() {
             ..strict
         }
     );
+}
+
+#[test]
+fn design_presets_initialize_the_target_and_survive_reopening() {
+    use mitcad_model::expr::LengthUnit;
+    use mitcad_model::policy::DesignPreset;
+
+    for (preset, root_policy, active, active_policy) in [
+        (
+            DesignPreset::Hybrid,
+            Policy::GENERAL,
+            ComponentUid(1),
+            Policy::GENERAL,
+        ),
+        (
+            DesignPreset::Assembly,
+            Policy::ASSEMBLY,
+            ComponentUid::ROOT,
+            Policy::ASSEMBLY,
+        ),
+        (
+            DesignPreset::Component,
+            Policy::GENERAL,
+            ComponentUid(1),
+            Policy::PART,
+        ),
+    ] {
+        let doc = Document::new_design_from_preset(MockKernel::default(), LengthUnit::Inch, preset);
+        assert!(!doc.is_modified());
+        assert_eq!(doc.undo_depth(), 0);
+        let opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+        assert_eq!(opened.active_component(), active);
+        assert_eq!(opened.policy(ComponentUid::ROOT), root_policy);
+        assert_eq!(opened.policy(active), active_policy);
+    }
 }
 
 #[test]
@@ -914,11 +951,12 @@ fn a_new_component_is_refused_when_no_owner_above_takes_components() {
 }
 
 #[test]
-fn a_part_s_first_sketch_may_attach_to_another_part() {
+fn a_part_can_opt_in_to_attaching_its_first_sketch() {
     // mitcad#293: B has no sketch or modelling feature yet; A and B are
     // parts, which refuse other sketch attachments.
     let (mut doc, body, face, _, _) = siblings();
     presets(&mut doc, &[("A", "part"), ("B", "part")]);
+    set(&mut doc, "B", json!({"first_sketch_attaches": true}));
     let create = json!({"cmd": "sketch.create", "plane": {"face": face, "body": body},
                         "occurrence": "O1"});
     // Sketch-support picking offers A's faces for B's first sketch.
@@ -969,8 +1007,8 @@ fn a_part_s_first_sketch_may_attach_to_another_part() {
         assert_eq!(row["items"][0]["uid"], json!(first), "{report}");
     }
 
-    // A new design's Component1 and Part2 as parts: Part2's first sketch
-    // may lie on Component1's faces.
+    // Components allow first-sketch attachments from others. A new
+    // component needs to opt in on the outgoing side.
     let mut doc = Document::new_design(MockKernel::default());
     presets(&mut doc, &[("Component1", "part")]);
     block(&mut doc);
@@ -982,6 +1020,9 @@ fn a_part_s_first_sketch_may_attach_to_another_part() {
         &mut doc,
         json!({"cmd": "create_component", "name": "Part2", "policy": "part"}),
     );
+    let supports = query(&doc, json!({"query": "sketch_supports"}));
+    assert!(supports["denied_paths"]["O1"].is_string(), "{supports}");
+    set(&mut doc, "Part2", json!({"first_sketch_attaches": true}));
     let supports = query(&doc, json!({"query": "sketch_supports"}));
     assert!(supports["denied_paths"].get("O1").is_none(), "{supports}");
     assert_eq!(supports["denied"], json!([]), "{supports}");
@@ -1042,8 +1083,8 @@ fn an_older_stored_policy_reads_the_first_sketch_settings_as_on() {
     assert!(assembly.first_sketch_attaches && assembly.first_sketch_attachments_from_others);
     assert_eq!(assembly.preset_name(), Some("assembly"));
     let part: Policy = serde_json::from_value(older(true, false)).unwrap();
-    assert_eq!(part, Policy::PART);
-    assert_eq!(part.preset_name(), Some("part"));
+    assert!(part.first_sketch_attaches && part.reference_others);
+    assert_eq!(part.preset_name(), None);
 
     // A new design saved before them: the root an Assembly, its component
     // a part.
@@ -1054,14 +1095,13 @@ fn an_older_stored_policy_reads_the_first_sketch_settings_as_on() {
     let loaded = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
     let root = loaded.policy(ComponentUid::ROOT);
     assert!(root.first_sketch_attaches && root.first_sketch_attachments_from_others);
-    assert_eq!(loaded.policy(ComponentUid(1)), Policy::PART);
+    assert_eq!(loaded.policy(ComponentUid(1)), part);
     let policies = query(&loaded, json!({"query": "policies"}));
     assert_eq!(policies[0]["policy"]["preset"], "assembly");
-    assert_eq!(policies[1]["policy"]["preset"], "part");
-    // The presets themselves: both settings on, but the Assembly's sketches
-    // (it has none) do not attach.
+    assert!(policies[1]["policy"]["preset"].is_null());
     const {
-        assert!(Policy::GENERAL.first_sketch_attaches && Policy::PART.first_sketch_attaches);
+        assert!(Policy::GENERAL.first_sketch_attaches);
+        assert!(!Policy::PART.first_sketch_attaches && !Policy::PART.reference_others);
         assert!(!Policy::ASSEMBLY.first_sketch_attaches);
         assert!(Policy::ASSEMBLY.first_sketch_attachments_from_others);
     }

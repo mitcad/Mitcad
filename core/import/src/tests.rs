@@ -126,3 +126,9 @@ mod mesh_tests;
 // A design modelled with Y up stands on Z up, in its length unit
 // (mitcad#1937).
 mod upright_tests;
+
+// .ipt holes: the face a hole starts from by its direction, holes up to
+// a face (mitcad#2830).
+mod ipt_hole_tests;
+// Ribs and boundary patches of the `.ipt` decoder (mitcad#2790).
+mod rib_patch_tests;

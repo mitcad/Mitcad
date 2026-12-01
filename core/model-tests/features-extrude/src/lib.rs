@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): extrudes'
+//! scopes, extrudes from faces, and the scopes of automatic and inserted
+//! cuts.
+//!
+//! Split from `features-profile` so that cargo compiles the two in
+//! parallel (mitcad#2867, core/model-tests/README.md).
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+mod extrude_scope_tests;
+mod face_extrude_tests;
+// Automatic assembly cuts leave alone what moves against them through
+// joints (mitcad#1667).
+mod joint_motion_cut_tests;
+// A cut inserted from another design keeps to the copied design (mitcad#1667).
+mod inserted_cut_scope_tests;

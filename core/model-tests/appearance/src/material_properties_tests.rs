@@ -230,6 +230,31 @@ fn values_are_shown_in_the_designs_units() {
              "group": "thermal", "text": "212 °F"},
         ])
     );
+    // The design's system, and the rows in each system for the window's
+    // unit choice (mitcad#2905); temperatures stay as preferred.
+    assert_eq!(properties["units"], "imperial");
+    let by_units = &properties["bodies"][0]["material_properties_by_units"];
+    assert_eq!(&by_units["imperial"], rows);
+    assert_eq!(
+        by_units["metric"],
+        json!([
+            {"key": "youngs_modulus", "name": "Young's modulus", "group": "mechanical",
+             "text": "200000 MPa"},
+            {"key": "max_service_temperature", "name": "Maximum service temperature",
+             "group": "thermal", "text": "212 °F"},
+        ])
+    );
+    command(&mut doc, json!({"cmd": "set_units", "length": "mm"}));
+    let metric = query(&doc, json!({"query": "properties", "temperature": "C"}));
+    assert_eq!(metric["units"], "metric");
+    assert_eq!(
+        metric["bodies"][0]["material_properties"][0]["text"],
+        "200000 MPa"
+    );
+    assert_eq!(
+        metric["bodies"][0]["material_properties_by_units"]["imperial"][1]["text"],
+        "100 °C"
+    );
 }
 
 #[test]

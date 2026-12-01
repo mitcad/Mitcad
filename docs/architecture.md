@@ -40,7 +40,7 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/model-api` (`mitcad-model-api`) | Rust | The JSON command, query and preview API of a document, with its reference [commands.md](../core/model-api/src/commands.md) ([README](../core/model-api/README.md)). Above the model (mitcad#777): the document's api methods are extension traits (`DocumentApi`, `prelude`). |
 | `core/model-build` (`mitcad-model-build`) | Rust | The BUILD tab's planning: placing and editing parts, connectors, panels, timber members, joinery, spacing sets, frames, fasteners, the junctions and the cut list ([README](../core/model-build/README.md)). Above the model, below the api (mitcad#777); what the design file keeps of BUILD stays in `mitcad_model::build` and is re-exported. The document's BUILD methods are extension traits (`prelude`). |
 | `core/model-diff` (`mitcad-model-diff`) | Rust | Comparison of two designs or versions in the model's terms, for the version history ([README](../core/model-diff/README.md)). Above the model (mitcad#777); used by `vcs` and `ffi`. |
-| `core/model-tests/<area>` (`mitcad-model-tests-<area>`) | Rust | The model's tests through the JSON api, a small crate per area (sketch, features, parts, assembly, joints, drawing, print, BUILD, the imports' tests that need the api, ...; ctest `core.model.<area>`), so that a new test recompiles only its own crate ([README](../core/model-tests/README.md)); `support` holds BUILD's test library. |
+| `core/model-tests/<area>` (`mitcad-model-tests-<area>`) | Rust | The model's tests through the JSON api, a small crate per area (sketch, features, parts, assembly, joints, drawing, print, BUILD, the imports' tests that need the api, ...; ctest `core.model.<area>`), so that a new test recompiles only its own crate ([README](../core/model-tests/README.md)); `support` holds the api compiled once for the mock kernel, shared by them all (mitcad#2867), and BUILD's test library. |
 | `core/model-base` (`mitcad-model-base`) | Rust | Below the model's core (mitcad#777): the `Kernel` trait with the data it takes and gives (exchange options and meshes, drawing views, sheet metal charts, named segments), and the base data that needs nothing of the core: ids, topological names, profiles, datums, transforms, sweep and surface specifications, parameters, properties, configurations, appearances, render settings, the recompute monitor, fingerprints, hashes ([README](../core/model-base/README.md)). The model re-exports every module at its old path (`mitcad_model::kernel`, `mitcad_model::topo`, ...). |
 | `core/model-testkit` (`mitcad-model-testkit`) | Rust | The mock geometry kernel of the model's tests (`MockKernel`, `MockShape`) on `mitcad-model-base` alone, so that an edit in it rebuilds only test binaries ([README](../core/model-testkit/README.md)). The model's own tests use it as a dev-dependency; its `testing` feature re-exports it as `mitcad_model::testing`. |
 | `core/model-drawing` (`mitcad-model-drawing`) | Rust | The drawing layout and writers above the model (mitcad#777): sheets laid out with their views, dimensions, annotations, hole tables, bills of materials, frame and title block from a sheet template, written as PDF, SVG, DXF and DWG; the built-in templates and the template libraries; the projection cache (`DrawingCache`, in the document's side cache). What a design file keeps of a drawing stays in the model (`core/model/src/drawing`: `def.rs`, `annotate_def.rs`, `tables_def.rs`, `template_def.rs`), which this crate re-exports under the same paths ([README](../core/model-drawing/README.md)). |
@@ -67,13 +67,15 @@ the probe cannot use the document's tools or replace its conversation.
 | `core/3mf` (`mitcad-3mf`) | Rust | 3MF writer (one object of parts), a checking reader, and the reader of the 3MF import (mitcad#2156: slicer projects whose meshes are in other model parts, open meshes kept with a warning). The model imports triangle colours as face appearances on a single mesh body per part. |
 | `core/gltf` (`mitcad-gltf`) | Rust | glTF 2.0 reader (mitcad#1826): the binary and JSON forms with their buffers and images embedded or beside them, the node tree, triangles with the texture coordinates of their images (mitcad#1862), metallic-roughness materials and their images, confined external resource paths, and in words what the import does not take; the model makes the mesh bodies and components (`exchange/gltf_import.rs`). MitCad's own glTF files come from the application's web page writer (`app/web/WebGlb`) ([README](../core/gltf/README.md)). No geometry. |
 | `core/serp` (`mitcad-serp`) | Rust | `.serp` files, format versions 1 to 9 (mitcad#1870): the bare JSON scene or its zip, units, layers with their paths and colours, objects with their B-rep data (OCCT's binary format, read by the kernel's `import_brep`) or meshes, blocks, and the kinds the import leaves out, counted; a newer version refused in words. The model makes the bodies, folders and block components (`exchange/serp_import.rs`) ([README](../core/serp/README.md)). No geometry. |
+| `core/pcb` (`mitcad-pcb`) | Rust | Printed circuit boards from `.kicad_pcb` files (mitcad#2648): the S-expressions, the board's outline joined into loops and areas, its thickness, the holes a choice drills, the footprints with their placements (the bottom side turned over), properties, 3D models and courtyards, each outer side's copper and silkscreen, and where a 3D model's path leads; the model builds the linked board's design from it (`document/board_design.rs`, `board_link.rs`) ([README](../core/pcb/README.md)). No geometry. |
 | `core/usdz` (`mitcad-usdz`) | Rust | USDZ writer: the binary USD layer (crate format 0.8.0, LZ4 and USD's integer coding written here, no USD library) of a scene of meshes, `Xform`s and `UsdPreviewSurface` materials, packed with its textures 64-byte aligned; time-sampled transforms of an animated scene (mitcad#1597); a checking reader for tests (mitcad#123). |
 | `core/vcs` (`mitcad-vcs`) | Rust | Version history of projects in git (gitoxide, only here); remotes through the system's git; component libraries and community indexes in git repositories ([libraries.md](libraries.md)). |
 | `core/update` (`mitcad-update`) | Rust | Release manifest, signatures, version selection; the `mitcad-release` tool. No network ([updates.md](updates.md)). |
 | `core/mcp` (`mitcad-mcp`) | Rust | MCP lifecycle, JSON-RPC envelopes, tool schemas, the command-reference resource and `model_reference`, the reference in sections (mitcad#714); the guides for agents (`core/mcp/guide/`, Agent Skills layout, behind `model_reference {"guide": …}` and `mitcad://guide/<id>`, mitcad#1508); headless stdio and live application profiles. No geometry dependency; its tests read the model API's permitted names ([mcp.md](mcp.md)). |
-| `core/preview` (`mitcad-preview`) | Rust | Preview images without a GPU or a display (mitcad#1486): `model_render`'s arguments, its camera (shared by every quality), a software rasterizer over the bodies' display meshes (with a section's caps and highlighted edges, mitcad#1487, and the overlay of an analysis' triangles over them, mitcad#1488) and a PNG writer; deterministic on one platform. The live server draws the same pictures through `Document::mcp_render`. The model builds the scene (`core/model/src/preview.rs`) ([mcp.md](mcp.md), Preview images); its line art as SVG (mitcad#1736, `format: "svg"`) is a drawing view's projection along the camera (`core/model/src/preview/lines.rs`). |
-| `core/cam` (`mitcad-cam`) | Rust | CAM for CNC milling (mitcad#1013, [cam.md](cam.md)): tools and the tool library, planar outlines of lines and arcs, toolpaths, the 2.5-axis operations (facing, contour with the tool radius compensation, offset pocketing with islands, drilling), the machine model with its keep-out zones and tool changers and the check of a program against it, including same-tool rapids between operations (mitcad#2701), and the post-processors (one `PostProcessor` trait; grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4, LinuxCNC, Makera Carvera and Carvera Air, Estlcam); turning on a 2-axis lathe in `turning/` (mitcad#1869: the lathe, turning tools, the revolved profile, facing, roughing, finishing, grooving, parting off, threading, the Fanuc turning dialect with G71/G70/G76 and the LinuxCNC one longhand (mitcad#2425), the program check, the turned section's simulation; live tools on the C axis in `turning/live.rs`, mitcad#2067: milling and drilling on the face and the diameter, polar and cylindrical interpolation; mitcad#2319: planes with the Y axis and tilted by a B head, the sub-spindle's hand-over, the whole program cut in 3D in `turning/solid.rs`; mitcad#2375: live tools on the sub-spindle with its own C axis, its speeds, travel and chuck in the lathe check; mitcad#2392: its body and moving zones in the lathe check and the simulation, a control that mirrors only Z on it; mitcad#2405: its own revolved profile, the turret's body against it, its outline and place per operation for Simulate; mitcad#2412: the turret's body against the main chuck and the fixed zones in `turning/turret.rs`, a body per station, the zones' Y on a lathe with a Y axis, the zones and the turret per operation for Simulate in `turning/drawn.rs`). No model, no OCCT; offsets by cavalier_contours. |
+| `core/preview` (`mitcad-preview`) | Rust | Preview images without a GPU or a display (mitcad#1486): `model_render`'s arguments, its camera (shared by every quality), a software rasterizer over the bodies' display meshes (with a section's caps and highlighted edges, mitcad#1487, and the overlay of an analysis' triangles over them, mitcad#1488) and a PNG writer, and the display normals of mesh bodies that keep their sharp edges, which the application's view takes through `core/ffi/src/mesh_shading.rs` (mitcad#2795, `shading.rs`); deterministic on one platform. The live server draws the same pictures through `Document::mcp_render`. The model builds the scene (`core/model/src/preview.rs`) ([mcp.md](mcp.md), Preview images); its line art as SVG (mitcad#1736, `format: "svg"`) is a drawing view's projection along the camera (`core/model/src/preview/lines.rs`). |
+| `core/cam` (`mitcad-cam`) | Rust | CAM for CNC milling (mitcad#1013, [cam.md](cam.md)): tools and the tool library, planar outlines of lines and arcs, toolpaths, the 2.5-axis operations (facing, contour with the tool radius compensation, offset pocketing with islands, drilling), the machine model with its keep-out zones and tool changers and the check of a program against it, including same-tool rapids between operations (mitcad#2701), and the post-processors (one `PostProcessor` trait; grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4, LinuxCNC, Makera Carvera and Carvera Air, Estlcam); turning on a 2-axis lathe in `turning/` (mitcad#1869: the lathe, turning tools, the revolved profile, facing, roughing, finishing, grooving, parting off, threading, the Fanuc turning dialect with G71/G70/G76 and the LinuxCNC one longhand (mitcad#2425), the program check, the turned section's simulation; live tools on the C axis in `turning/live.rs`, mitcad#2067: milling and drilling on the face and the diameter, polar and cylindrical interpolation; mitcad#2319: planes with the Y axis and tilted by a B head, the sub-spindle's hand-over, the whole program cut in 3D in `turning/solid.rs`; mitcad#2375: live tools on the sub-spindle with its own C axis, its speeds, travel and chuck in the lathe check; mitcad#2392: its body and moving zones in the lathe check and the simulation, a control that mirrors only Z on it; mitcad#2405: its own revolved profile, the turret's body against it, its outline and place per operation for Simulate; mitcad#2412: the turret's body against the main chuck and the fixed zones in `turning/turret.rs`, a body per station, the zones' Y on a lathe with a Y axis, the zones and the turret per operation for Simulate in `turning/drawn.rs`); posts of the user's own in `my_post/` (mitcad#2838: a built-in dialect copied into data and written by the module's own code, so that later revisions of the dialect never change it, and the changed lines of a repeat post). No model, no OCCT; offsets by cavalier_contours. |
 | `core/subdiv` (`mitcad-subdiv`) | Rust | Forms (mitcad#1757): control cages, their edits, Catmull-Clark subdivision with creases and boundaries and the limit surface as bicubic patches, below the model (re-exported as `mitcad_model::subdiv`); no OCCT ([Forms](#forms-subdivision-surfaces)). |
+| `core/image-trace` (`mitcad-image-trace`) | Rust | Trace Image (mitcad#2674): image references' PNG, BMP and baseline JPEG files decoded to brightness by our own decoders, and traced into paths in the image's pixels: Canny edges, outlines at an Otsu level by marching squares, middle lines by Zhang-Suen thinning, the live wire (least-cost paths over the edge strength) and brushed corridors. Below the sketch and the model (re-exported as `mitcad_model::image_trace`); the fit of the paths into sketch curves is the sketch crate's `trace_fit`; no OCCT ([commands.md, "Trace Image"](../core/model-api/src/commands.md#trace-image-mitcad2674)). |
 | `core/ffi` (`mitcad-ffi-bridges`), `core/cpp` | Rust, C++ | CXX bridges: the `Kernel` on OCCT, the document API for C++. An rlib (mitcad#792), so that Cargo starts it on its dependencies' metadata. |
 | `core/ffi-staticlib` (`mitcad-ffi`) | Rust | The static library the application links (CMake target `mitcad_ffi`): `mitcad-ffi-bridges` with every Rust library it uses, no code of its own ([README](../core/ffi-staticlib/README.md)). |
 | `geometry` (`mitcad_geometry`) | C++ | OCCT facade: profiles, features, booleans, name transfer, queries, file formats, ASM bodies, analyses. No Qt. |
@@ -82,7 +84,7 @@ the probe cannot use the document's tools or replace its conversation.
 | `tools/freecad-export` | Python, Bash | FreeCAD macros that make the FreeCAD import's reference models and dumps. |
 
 Dependencies point one way: `app` → `core/ffi` → `core/model-api` → `core/model-build`, `core/model-drawing` → `core/model` (with
-`model-diff`, `solver`, `vec3`, `subdiv`, `f3d` (over `f3d-design`, `f3d-decode`, `f3d-file`, `f3d-names`, `asm`, `dump`), `import`, `freecad`, `zip`, `3mf`, `usdz`, `vcs`, `ipt`, `ifc`, `solidcraft`, `dwg`, `expr`, `print-keys`, `import-base`, `import-ifc`, `import-rvt`, `import-fcstd`, `model-base`, `sketch`; `update`
+`model-diff`, `solver`, `vec3`, `subdiv`, `image-trace`, `f3d` (over `f3d-design`, `f3d-decode`, `f3d-file`, `f3d-names`, `asm`, `dump`), `import`, `freecad`, `zip`, `3mf`, `usdz`, `vcs`, `ipt`, `ifc`, `solidcraft`, `dwg`, `expr`, `print-keys`, `import-base`, `import-ifc`, `import-rvt`, `import-fcstd`, `model-base`, `sketch`, `pcb`; `update`
 stands alone) and `core/ffi` → `geometry` → OCCT. The model reaches geometry only
 through the `Kernel` trait, so model tests run on a mock kernel.
 
@@ -232,7 +234,9 @@ design in a project.
   the range only between its steps), sweeps (Sweep, Pipe, Coil, Helix,
   Loft, solid and surface: OCCT's pipe shell, pipe and loft ignore the
   range, our helical sweeps have none; a pipe along a tight helix ran for
-  minutes, mitcad#1788) and healing (Delete Face's defeaturing, which ran
+  minutes, mitcad#1788), modelled threads (their grooves are OCCT's pipe
+  shell along the helix; a Cancel during the sweep waited for the whole
+  call, mitcad#2887) and healing (Delete Face's defeaturing, which ran
   300 s in a fillet's retry, mitcad#1337, and the ShapeFix healing of a
   body built from its boundary, whose repair of intersecting wires once
   never returned, mitcad#495), and drawings' views (OCCT's hidden-line
@@ -1587,6 +1591,23 @@ design in a project.
   sorted into what joins the first part, what is cut from either part and
   the loose pieces (a miter key trimmed to the parts by an intersection);
   measurements come from `Kernel::segment_crossings` and bounding boxes.
+  Its parts and Mortise and Tenon's may be members placed as components
+  of their own (mitcad#2825, `mortise_tenon/placed.rs`): each read by its
+  occurrence path from the feature's component and moved into the
+  feature's coordinates, its results moved back and owned by its
+  component (`FeatureOutput::owners`, as an assembly cut of a component
+  placed once); such a feature is a barrier of the recompute's ahead
+  window (`recompute/ahead.rs`).
+  Between BUILD parts of two components (panels, each its own component)
+  the joint is BUILD's, not a feature (`core/model-build/src/panel_joint.rs`,
+  `build_panel_joint`, commands.md "Panel joints"): the other part's cut is
+  a box in its derived part's `cuts`, as timber joinery's housings are,
+  and the panel's size parameter grows by the depth with its placing
+  joint's shift moving it so that only the joined edge moves. The
+  application's Wood Joint sends it for a dado, rabbet or tongue and groove
+  from a BUILD panel's end face into a BUILD part of another occurrence
+  (`CommandDef::modelCommandWhen`: a
+  feature command that is a model command for some inputs).
 - **Shaft Spline** (mitcad#2646, `core/model/src/features/shaft_spline.rs`,
   `shaft_spline/profile.rs`): no kernel method of its own. The standards'
   sizes (ISO 4156, DIN 5480, ISO 14, ISO 286's deviations for the fit) and
@@ -1979,7 +2000,14 @@ the `Shape` type.
   caller's tolerance) that leaves nothing unused, and where none does the
   exact result stands. Two copies of a plate whose side walls lie
   1e-4 mm apart, one cut by the other, came out whole and as nothing, and
-  their intersection empty.
+  their intersection empty. A cut that lost the section of a face pair
+  (faces its solids could not be built with, or faces or edges inside the
+  result that its operands did not have, as the importer's cut within a
+  tolerance checks, mitcad#2094) is made again the same way, taking the
+  first fuzzy value that neither leaves pieces unused nor loses a section
+  (mitcad#2756: a Circular Pattern of two crossing triangular coil cuts
+  of a knurl, whose groove bottoms touch tangentially where they cross,
+  kept a diagonal segment of a groove in the body without a word).
 - Large bodies (mitcad#181): OCCT's checker runs on OCCT's thread pool
   (its jobs count their failed allocations as the calling thread's,
   mitcad#132), where it checks whole bodies (operation results, the
@@ -2024,6 +2052,22 @@ the `Shape` type.
   the faces of the other (`Kernel::face_points`,
   `Kernel::boundary_distances`); a kernel that cannot measure makes every
   copy as before.
+- A pattern's cut of several copies with free-form faces in one
+  operation (Adjust's copies at once, Identical's union of a feature's
+  copies, a run of cuts) is kept only when it took the copies' material
+  out of the bodies (mitcad#2756, `keeps_copy_material` in
+  `core/model/src/features/pattern.rs`): points spread over the copies'
+  faces (`Kernel::new_faces`, up to 144 a face) are classified against
+  the bodies it left (`Kernel::points_inside`), and one inside a body
+  farther than 0.05 mm from its faces (`Kernel::boundary_distances`) is
+  material the cut kept; the bodies are then as before it and the copies
+  are cut one after another. The copies of a knurl's coil cut at once,
+  crossing the other coil's grooves where the groove bottoms touch
+  tangentially, kept a diagonal groove segment (1.5 mm³) that the copies
+  cut one by one take out. Where the kernel cannot unite a run of cuts'
+  tools (copies of different features crossing each other), the features
+  are cut one after another. Copies with only planes, cylinders, cones,
+  spheres and tori are not checked.
 - A pattern of several features (mitcad#855,
   `Copying::together` in `core/model/src/features/pattern.rs`) applies
   a run of consecutive features that all join, or all cut, the same one
@@ -2078,7 +2122,12 @@ the `Shape` type.
   grid pattern with `cell_names` names its copies off the first row by
   their cells (`transform::Cell`, `<pattern>:copy2.1(…)`), so that
   references to a copy's faces stay through a change of the counts; it is
-  opt-in, as designs and scripts refer to copies by element number.
+  opt-in, as designs and scripts refer to copies by element number. The
+  app's Pattern commands ask for it in the patterns of features and faces
+  they add, and keep what an edited pattern had (mitcad#2815); a path
+  pattern names the copies before its original by their steps. Adjust's
+  check compares only the tools it rebuilds (a moved tool is the moved
+  original), and the trace line gives each stage's seconds.
 - Transforms check their input once (`Shape::checked_valid`) instead of
   every copy: a rigid motion, mirror or uniform scale keeps a valid shape
   valid, and checking each of a pattern's copies was four fifths of their
@@ -2346,11 +2395,13 @@ the `Shape` type.
   `Kernel::triangle_mesh` (one closed, outward-facing mesh per body,
   placed by its occurrences). STEP, IGES, OBJ and BRep go through
   `Kernel::write_file` with each body's placements (`ExportBody::placements`;
-  STEP as an assembly, the others as moved copies); STEP of bodies that
-  occurrences place goes through `Kernel::write_step_tree` instead
+  STEP as an assembly, the others as moved copies); STEP in the design's
+  coordinates goes through `Kernel::write_step_tree` instead
   (mitcad#1915, `core/model/src/exchange/step_tree.rs`): the design's
   component tree, each distinct component once as a part or an assembly
-  instanced by its occurrences, as the import reads it back. USDZ is written by
+  instanced by its occurrences, as the import reads it back; a design of
+  its own bodies only is the design alone, one top-level part holding its
+  solids (mitcad#2861). USDZ is written by
   the model from `Kernel::face_meshes` (each face its own vertices with
   the surface's normals, in the order `Kernel::faces` lists them, so
   face appearances find their triangles; a mesh body's texture
@@ -2378,7 +2429,8 @@ the `Shape` type.
   when asked or when the exact one fails, for mesh bodies, and for a
   drawing's views of bodies with free-form faces, where the exact one
   took half a minute a view, or with many B-spline edges against many
-  faces (mitcad#1033) (`ViewSpec::quick`, mitcad#962; its segments
+  faces (mitcad#1033), or with many pairs of B-spline edges whose lines
+  lie on each other in the view (mitcad#2871) (`ViewSpec::quick`, mitcad#962; its segments
   fitted back into lines and arcs, `docs/performance.md`) and a
   section's cut faces (Section Analysis' `analysis::clip` and
   `analysis::section`), `Kernel::round_holes` the holes (coaxial
@@ -2412,7 +2464,16 @@ the `Shape` type.
   feature hides the mesh body in the same undo step
   (`document/mesh_convert.rs`), keeping a Show When condition of the body,
   which it holds back while the conversion is in the timeline
-  (mitcad#1157). The app's panel and Insert Mesh's Convert
+  (mitcad#1157). The view shades a mesh body from a copy of its
+  triangles (mitcad#2795, `app/view/MeshShading`): OCCT would shade
+  the face with one normal per shared node, the average of the triangles
+  around it, which rounded off every hard edge; the copy has each node
+  once per smooth group of the triangles around it (neighbors parting
+  by less than 40°), with a normal each, and leaves out triangles
+  without area. The groups and normals are Rust
+  (`core/preview/src/shading.rs`, through the bridge
+  `core/ffi/src/mesh_shading.rs`); the body, its selection and its
+  picking stay the model's. The app's panel and Insert Mesh's Convert
   to solid make it.
 
 ## Topological naming
@@ -3376,8 +3437,9 @@ it and compares the two.
   edges (mitcad#672). Opposing edges of a narrow face win only where one is
   clearly nearer the cursor; hover and clicks use the same ordering. The
   pick places UI tests click (`OcctViewer::pickPoints`) are the camera's
-  projection rounded to the nearest logical pixel, probed at exactly that
-  pixel.
+  projection rounded to the nearest logical pixel. If a selected source
+  face's projected centre misses after a preview, adjacent pixels are
+  probed too. Every returned pixel must pick the named item.
 - **Sketch mode** (`app/sketch/`): the app keeps the sketch in the form of
   the `sketch` query and does snapping, inference and hit testing itself;
   every change is a `sketch.*` command, one undo step per user action.
@@ -4169,6 +4231,10 @@ it and compares the two.
   handshake, the application tries a new CPU worker once and shows a warning.
   It sends the current camera, frame memory, environment and scene again so
   the view renders without further input (mitcad#2686).
+  An exception that escapes one of the renderer's threads ends the worker
+  with words (`RenderThreadGuard`); its log line records the render device,
+  the stage Cycles reached, Cycles' memory in use and the computer's free
+  memory, and Help > Send Feedback's diagnostics carry the last one.
   The final render (Render Image, `mitcad-cli render`, mitcad#48)
   runs the same worker in a batch mode on a job file (scene, environment,
   camera, output settings): it writes the image file itself (PNG and
@@ -5627,6 +5693,20 @@ expressions). Formats: [libraries.md](libraries.md).
   paths from the design's root (the selection starts below the one
   component), and its envelopes are made in that component's
   coordinates.
+- **A circuit board linked from its `.kicad_pcb` file** (mitcad#2648,
+  `document/board_design.rs`, `document/board_link.rs`, the reader
+  `core/pcb`): the board file is not a design, so the link builds a
+  design from it each time it is read (a `DocState` of the board's
+  outline sketch, its extrusion and drill cuts, kernel-built thin copper
+  and silkscreen bodies, and a component per footprint holding its STEP
+  models' bodies or a courtyard box) and takes it as a design linked with
+  its components (the tree above). `ExternalLink::board` keeps the options
+  it is read with; its digest covers the file's text, the options and the
+  3D model files' sizes and times (`board_link::current_digest`, used by
+  the `links` query and `update_links`). The footprints' properties (source
+  `pcb`) come with the tree's components (`ReadComponent::properties`,
+  `DocState::follow_board_properties`); a design file's tree has none.
+  Edit in Place and chosen parts refuse a board.
 - **Edit in Place** (mitcad#2321, `document/edit_in_place.rs`,
   `app/files/MainWindowEditInPlace.cpp`): a linked component's design is
   edited in its own document inside the holder's window. The window's

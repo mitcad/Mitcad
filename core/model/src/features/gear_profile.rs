@@ -28,6 +28,8 @@ use std::f64::consts::{PI, TAU};
 
 use crate::profile::SegmentGeometry;
 
+/// Crown (face) gears (mitcad#2607).
+pub mod crown;
 /// Cycloidal teeth (mitcad#2607).
 pub mod cycloid;
 /// Worms and worm wheels (mitcad#2607).

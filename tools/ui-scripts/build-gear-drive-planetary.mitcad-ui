@@ -10,8 +10,9 @@
 #   3. OK makes the drive in one undo step; the model's drive has the
 #      ring's 78 teeth.
 #   4. The sun clicked, Gear Drive opens on its drive (no placement); 24
-#      sun teeth: OK makes the drive again in one undo step, the ring's
-#      teeth 84, the ratio 4.5.
+#      sun teeth: OK changes the drive in place in one undo step
+#      (mitcad#2827: the sun keeps its feature), the ring's teeth 84, the
+#      ratio 4.5.
 # Run by tools/ui-build-gear-drive-test.sh (Linux),
 # tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
 # tools/ui-macos-build-gear-drive-test.sh (macOS).
@@ -64,6 +65,9 @@ wait-idle
 mark
 click-view-point 0,0,40
 wait-idle
+# Before the command: a change in place makes no new bodies, so its
+# preview stays applied until OK keeps it as one undo step.
+capture-undo-depth start
 mark
 command build.gear_drive
 wait-log '^Gear Drive opened on Planetary Drive [(]planetary[)]$' 30
@@ -72,9 +76,8 @@ wait-idle
 mark
 type-in '^Panel Gear Drive input sun_teeth at ' '24'
 wait-log '^Preview Gear Drive: ok' 120
-wait-log '^Panel Gear Drive note: Planetary Drive: OK makes its components again' 30
+wait-log '^Panel Gear Drive note: Planetary Drive: OK changes it in place' 30
 wait-idle
-capture-undo-depth start
 mark
 button '^OK$'
 wait-log '^Edited gear drive Planetary Drive [(]planetary[)], ratio 4[.]5$' 120

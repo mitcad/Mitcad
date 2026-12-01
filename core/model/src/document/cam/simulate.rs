@@ -21,7 +21,6 @@ use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
 use super::SetupFrame;
-use crate::cam::SetupRef;
 use crate::cam::Stock;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::machine::Bounds;
@@ -31,10 +30,17 @@ use crate::cam::engine::stock::{
 use crate::cam::simulate::{
     MAX_FRAMES, REMAINING_TOLERANCE, SimulateOptions, SimulatePlace, SimulateResult,
 };
+use crate::cam::{CamSetup, SetupRef};
 use crate::exchange::MeshTolerance;
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::transform::Transform;
+
+/// How closely a body is meshed for a grid: a quarter of its step, from
+/// a micrometre to 0.05 mm.
+fn mesh_deviation(grid: &Grid) -> f64 {
+    (grid.step[0].min(grid.step[1]) / 4.0).clamp(0.001, 0.05)
+}
 
 impl<K: Kernel> Document<K> {
     /// The bodies' meshes, placed and in work coordinates, as one mesh.
@@ -71,6 +77,43 @@ impl<K: Kernel> Document<K> {
                 .extend(mesh.triangles.iter().map(|t| t.map(|i| i + base)));
         }
         Ok(out)
+    }
+
+    /// A setup's stock before the cut as a height map: its box, or the
+    /// stock body's mesh seen from above, on a grid `finest` apart when it
+    /// can be with at most `max_nodes` nodes (the simulation's, and a rest
+    /// machining's from earlier operations, mitcad#2821).
+    pub(super) fn cam_stock_map(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        finest: f64,
+        max_nodes: usize,
+    ) -> Result<HeightMap, String> {
+        Ok(match &setup.stock {
+            Stock::AroundBodies { .. } => HeightMap::of_box(
+                &Bounds {
+                    min: sf.stock_min,
+                    max: sf.stock_max,
+                },
+                finest,
+                max_nodes,
+            ),
+            Stock::Body { body, occurrence } => {
+                let grid = Grid::for_stock(
+                    [sf.stock_min[0], sf.stock_min[1]],
+                    [sf.stock_max[0], sf.stock_max[1]],
+                    finest,
+                    max_nodes,
+                );
+                let placed = self.cam_body_placed(&crate::cam::CamBody {
+                    body: *body,
+                    occurrence: occurrence.clone(),
+                })?;
+                let mesh = self.cam_work_mesh(&[placed], sf, mesh_deviation(&grid))?;
+                HeightMap::top_of_mesh(grid, sf.stock_min[2], &mesh)
+            }
+        })
     }
 
     /// The `cam_simulate` query (the module's documentation): `{setup,
@@ -123,37 +166,11 @@ impl<K: Kernel> Document<K> {
             .filter(|r| r.is_finite() && *r > 0.0)
             .unwrap_or_else(|| finest_step(&program));
         let max_nodes = options.max_nodes.unwrap_or(MAX_NODES).max(4);
-        let deviation = |grid: &Grid| (grid.step[0].min(grid.step[1]) / 4.0).clamp(0.001, 0.05);
 
         // The stock before the cut.
-        let initial = match &setup.stock {
-            Stock::AroundBodies { .. } => HeightMap::of_box(
-                &Bounds {
-                    min: sf.stock_min,
-                    max: sf.stock_max,
-                },
-                finest,
-                max_nodes,
-            ),
-            Stock::Body { body, occurrence } => {
-                let grid = Grid::for_stock(
-                    [sf.stock_min[0], sf.stock_min[1]],
-                    [sf.stock_max[0], sf.stock_max[1]],
-                    finest,
-                    max_nodes,
-                );
-                let placed = self
-                    .cam_body_placed(&crate::cam::CamBody {
-                        body: *body,
-                        occurrence: occurrence.clone(),
-                    })
-                    .map_err(invalid)?;
-                let mesh = self
-                    .cam_work_mesh(&[placed], sf, deviation(&grid))
-                    .map_err(invalid)?;
-                HeightMap::top_of_mesh(grid, sf.stock_min[2], &mesh)
-            }
-        };
+        let initial = self
+            .cam_stock_map(setup, sf, finest, max_nodes)
+            .map_err(invalid)?;
         let grid = initial.grid;
 
         // The bodies machined, seen from above on the same grid.
@@ -162,7 +179,7 @@ impl<K: Kernel> Document<K> {
             None
         } else {
             let mesh = self
-                .cam_work_mesh(&bodies, sf, deviation(&grid))
+                .cam_work_mesh(&bodies, sf, mesh_deviation(&grid))
                 .map_err(invalid)?;
             Some(HeightMap::top_of_mesh(grid, initial.bottom, &mesh))
         };

@@ -122,8 +122,14 @@ struct StepTree {
 // solids of one part, each solid named and coloured as its body (so that
 // read_step gives the bodies back apart, with their names). Any other is
 // an assembly: its instances first, then a part per body (named after the
-// body) at each of the body's placements. Throws Error for an instance of
-// a definition that does not exist or one placed inside itself.
+// body) at each of the body's placements. A design that places no
+// definition (its own bodies only, mitcad#2861) is no assembly: one body,
+// or bodies that are each one solid, each at most once, are one top-level
+// part holding them directly, each moved to its placement (a coordinate
+// system's frame) within the part, the part named after its one body or
+// else the file; other bodies each once as they are are a top-level part
+// each. Throws Error for an instance of a definition that does not exist
+// or one placed inside itself.
 void write_step_tree(const std::string& path, const StepTree& tree, const StepWriteOptions& options = {});
 
 } // namespace mitcad::io

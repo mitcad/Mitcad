@@ -166,7 +166,12 @@ void MainWindow::openLinkedFile(const QString& path) {
   qInfo().noquote() << QStringLiteral("Open Linked Design: %1").arg(file);
   QString error;
   if (m_windowManager != nullptr) {
-    m_windowManager->openFileBeside(this, file, error);
+    if (MainWindow* source = m_windowManager->openFileBeside(this, file, error)) {
+      source->m_openedAsLinkedSource = true;
+      source->updateWindowTitle();
+      source->showHint(tr("Editing shared source %1. Saving it affects other assemblies that link it.")
+                           .arg(fileName(file)));
+    }
   } else {
     // One window only: the linked design takes this one's place.
     if (!maybeSave()) {
@@ -341,11 +346,6 @@ void MainWindow::checkLinkedFiles(const QString& file) {
 
 void MainWindow::linkedDesignSaved(const QString& path) {
   if (m_linkWatcher == nullptr) {
-    return;
-  }
-  // This design's Save writes it for edits made in place here, and its
-  // link records it (mitcad#2321).
-  if (!m_inPlaceSaving.isEmpty() && sameFile(m_inPlaceSaving, path)) {
     return;
   }
   for (const QString& file : m_linkWatcher->files()) {

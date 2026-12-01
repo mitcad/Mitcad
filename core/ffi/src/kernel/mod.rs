@@ -129,6 +129,8 @@ pub mod edge_continuity;
 pub mod surface_quality;
 // Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
 pub mod midsurface;
+// Solid offsets: a Combine cut's clearance grows its tools (mitcad#2928).
+pub mod solid_offset;
 
 use std::sync::Arc;
 
@@ -523,6 +525,7 @@ impl Kernel for OcctKernel {
             angle2: spec.angle2.unwrap_or(0.0),
             flip: spec.flip,
             tangent_chain: spec.tangent_chain,
+            fixed_edges: spec.fixed_edges.iter().map(ToString::to_string).collect(),
         };
         faceops::ffi::draft(
             &feature.to_string(),
@@ -1231,12 +1234,18 @@ impl Kernel for OcctKernel {
         body: &Self::Shape,
         spec: &ThreadSpec<'_>,
     ) -> Result<Self::Shape, KernelError> {
-        profile_feature::ffi::modeled_thread(
-            &spec.feature.to_string(),
-            occt(body)?,
-            &profile_feature::thread_input(spec),
-        )
-        .map_err(failed)
+        // A modelled thread's grooves are OCCT's pipe shell along the
+        // helix, which does not look at its progress range: a cancel during
+        // the sweep waited for the whole call (seconds on a loaded host,
+        // mitcad#2887), so the call is given up as the sweeps' are
+        // (mitcad#1922).
+        occt(body)?;
+        let body = body.clone();
+        let feature = spec.feature.to_string();
+        let input = profile_feature::thread_input(spec);
+        abandon::abandonable(move || {
+            profile_feature::ffi::modeled_thread(&feature, occt(&body)?, &input).map_err(failed)
+        })
     }
 
     fn face_plane(&self, shape: &Self::Shape, face: &FaceName) -> Result<Plane, KernelError> {
@@ -2550,6 +2559,27 @@ impl Kernel for OcctKernel {
         .map_err(failed)
     }
 
+    fn gear_loft(&self, spec: &mitcad_model::GearLoftSpec<'_>) -> Result<Self::Shape, KernelError> {
+        let frames: Vec<_> = spec
+            .sections
+            .iter()
+            .map(|s| profile::frame(&s.frame))
+            .collect();
+        let regions: Vec<_> = spec
+            .sections
+            .iter()
+            .map(|s| gear::region_of(&[s.outline.to_vec()]))
+            .collect();
+        gear::ffi::gear_loft(
+            &spec.feature.to_string(),
+            &frames,
+            &regions,
+            spec.start_name,
+            spec.end_name,
+        )
+        .map_err(failed)
+    }
+
     // Sketch text shaped by the model (mitcad#473; text.rs).
 
     fn font_source(
@@ -3853,6 +3883,23 @@ impl Kernel for OcctKernel {
                 .collect(),
             unmatched: info.unmatched,
             unmatched_pairs: info.unmatched_pairs as usize,
+        })
+    }
+
+    // Solid offsets: a Combine cut's clearance grows its tools
+    // (mitcad#2928; solid_offset.rs).
+    fn offset_solid(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        distance: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        // As a shell's (mitcad#1922).
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        abandon::abandonable(move || {
+            solid_offset::ffi::offset_solid(&feature, occt(&body)?, distance).map_err(failed)
         })
     }
 }

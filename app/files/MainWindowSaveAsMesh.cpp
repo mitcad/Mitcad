@@ -247,8 +247,11 @@ MeshPlan MainWindow::saveAsMeshPlan(const Selection& items) const {
     MeshBody mesh;
     mesh.name = body.name;
     mesh.printable = kind == geometry::BodyKind::Solid || kind == geometry::BodyKind::Mesh;
-    mesh.bedFace = !body.printBedFace.isEmpty() && body.printBedError.isEmpty();
-    mesh.bedError = body.printBedFace.isEmpty() ? QString() : body.printBedError;
+    // A print bed face, or a print orientation that is a direction
+    // (mitcad#2910): the export lays the body by either.
+    const bool oriented = !body.printBedFace.isEmpty() || !body.printDown.isEmpty();
+    mesh.bedFace = oriented && body.printBedError.isEmpty();
+    mesh.bedError = oriented ? body.printBedError : QString();
     bodies.insert(body.uid, mesh);
   }
   QHash<QString, QString> components;

@@ -446,7 +446,7 @@ last_end_a() {
 # end_a_since COMMAND: the places of the preview's end A in the "Inspect
 # COMMAND:" lines since the mark, each once.
 end_a_since() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Inspect $1: " | sed -n 's/.*; end A at \([^;]*\);.*/\1/p' | sort -u
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Inspect $1: " | sed -n 's/.*; end A at \([^;]*\);.*/\1/p' | LC_ALL=C sort -u
 }
 # moved_once COMMAND WAS DESCRIPTION: after a click, the "Inspect COMMAND:"
 # lines since the mark put the preview's end A elsewhere than WAS, all at
@@ -1173,8 +1173,12 @@ ui_step "Place (Enter)"                    ui_key Return
 ui_expect_new "Placed Profile 30 test as " "the 30 profile placed" 30
 # After Place no ghost (mitcad#513): Placement stays On a plane, but the
 # next one is not previewed at the origin on top of the one placed there;
-# the panel waits for a click.
-expect_inspect "failed: Click a plane or a face where the next one goes." "after Place the panel waits for a click"
+# the panel waits for a click, as guidance and not as a failure, with
+# Place off until the click (mitcad#2819).
+expect_inspect "asks: Click a plane or a face where the next one goes." "after Place the panel waits for a click"
+ui_expect_new "Inspect Profile: OK off while it asks" "Place stays off while the panel waits"
+! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Profile: failed: " ||
+  ui_fail "the wait for the next click shown as a failure"
 ui_expect_new "View hint Profile: Click a plane or a face for the next one" "the view asks for the next one's plane"
 sleep 1.5
 ui_sync

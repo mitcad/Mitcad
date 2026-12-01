@@ -153,6 +153,9 @@ pub(crate) struct Done<K: Kernel> {
     past_own: bool,
     /// The worker's document, whose results an accepted candidate adopts.
     doc: Document<K>,
+    /// The fillets and chamfers of a pattern's copies that the kernel
+    /// failed in it, for the failure dump (mitcad#2722).
+    dressups: Vec<mitcad_model::dressup_record::DressupFailure>,
 }
 
 /// A candidate given to a worker. The worker is given the item's time
@@ -295,7 +298,9 @@ fn evaluate_on<K: Kernel>(
         progress: progress.as_deref(),
         memory: false,
     };
+    let recording = crate::dressups::recording();
     let added = crate::add_all(&mut doc, candidate, name, &adding);
+    let dressups = recording.map(|r| r.take()).unwrap_or_default();
     let bodies = if added.is_ok() {
         crate::bodies_of(&doc)
     } else {
@@ -312,6 +317,7 @@ fn evaluate_on<K: Kernel>(
         past_item: past(item_deadline),
         past_own: past(own),
         doc,
+        dressups,
     }
 }
 
@@ -624,6 +630,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             Err(e) if cancelled(&e) || KernelError::is_out_of_memory(&e) => return None,
             added => added,
         };
+        crate::dressups::evaluated(done.dressups);
         trace!(
             "{}: definition {} evaluated ahead in {}",
             name.unwrap_or("?"),

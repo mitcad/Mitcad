@@ -52,6 +52,11 @@ mitcad-zip = { path = "../zip" }
 mitcad-gltf = { path = "../gltf" }
 # .serp files read as bodies by layer and blocks (mitcad#1870).
 mitcad-serp = { path = "../serp" }
+# Printed circuit boards linked from .kicad_pcb files (mitcad#2648).
+mitcad-pcb = { path = "../pcb" }
+# Trace Image: image references' pixels decoded and traced into paths
+# (mitcad#2674), re-exported as `mitcad_model::image_trace`.
+mitcad-image-trace = { path = "../image-trace" }
 
 [dev-dependencies]
 # The mock kernel of the model's own unit tests (mitcad#777).

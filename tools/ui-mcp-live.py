@@ -56,6 +56,8 @@ FRAME_LIMIT = 8 * 1024 * 1024
 LIVE_TOOLS = {"document_list", "model_query", "model_command", "document_save", "document_open", "ui_state", "ui_log",
               "ui_screenshot", "ui_select", "ui_command", "ui_camera", "ui_guide", "model_export", "model_reference",
               "document_new", "model_render",
+              # A circuit board from its file in an allowed folder (mitcad#2648).
+              "model_insert_board",
               # The input tools of a run started with --mcp-folder, as these tests
               # start it (mitcad#1735).
               "ui_click", "ui_type", "ui_dialog"}

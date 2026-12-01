@@ -49,7 +49,7 @@ for layout in docked floating; do
     ui_fail "$layout: the busy mark did not show during the drag"
     continue
   fi
-  sizes=$(printf '%s\n' "$lines" | sed -n 's/.*, \(panel [0-9]*x[0-9]*, needs [0-9]*\)$/\1/p' | sort -u)
+  sizes=$(printf '%s\n' "$lines" | sed -n 's/.*, \(panel [0-9]*x[0-9]*, needs [0-9]*\)$/\1/p' | LC_ALL=C sort -u)
   if [ "$(printf '%s\n' "$sizes" | grep -c .)" = 1 ]; then
     ui_pass "$layout: $(printf '%s\n' "$lines" | grep -c .) busy lines, all with $sizes"
   else

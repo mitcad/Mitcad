@@ -59,6 +59,7 @@ impl Travel {
                 min: Some(self.min.clone()),
                 max: Some(self.max.clone()),
                 rest: None,
+                return_on_release: false,
             },
         )])
     }

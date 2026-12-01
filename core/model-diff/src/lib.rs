@@ -1527,6 +1527,8 @@ fn body_changes(a: &DocState, b: &DocState) -> Vec<ItemChange> {
                                    "appearance": attributes.appearance,
                                    "face_appearances": attributes.face_appearances,
                                    "print_bed_face": attributes.print_bed_face,
+                                   // A print orientation's direction (mitcad#2910).
+                                   "print_down": attributes.print_down.map(|down| down.0),
                                    // Bindings (mitcad#800).
                                    "appearance_expr": attributes.appearance_expr,
                                    "material_expr": attributes.material_expr,

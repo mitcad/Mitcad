@@ -6,7 +6,9 @@
 //! but the thickened ones without participants). The surface bodies stay
 //! as they are. The wall's faces are `<feature>:front(<face>)` on the side
 //! a face's normal points to, `<feature>:back(<face>)` on the other and
-//! `<feature>:wall(<face>)` along the face's free edges.
+//! `<feature>:wall(<face>)` along the face's free edges. A new body is
+//! made of each surface body, with all its solids (a surface whose parts
+//! touch at points only is thickened part by part, mitcad#2600).
 
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +16,8 @@ use super::extrude::{Operation, apply_operation, check_participants, participant
 use super::face_refs::kernel_error;
 use super::mapping::map_params;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
@@ -132,10 +135,31 @@ impl<K: Kernel> Evaluate<K> for ThickenDef {
             solids.push(solid);
         }
         let tool = if solids.len() == 1 {
-            solids.remove(0)
+            solids[0].clone()
         } else {
             ctx.kernel.compound(&solids).map_err(kernel_error)?
         };
+        if self.operation.makes_bodies() {
+            // One new body per surface body, its solids together
+            // (mitcad#2600): a surface body whose faces make parts that
+            // touch at points only (two fans lofted from sections that meet
+            // midway) is thickened part by part into solids that stay one
+            // body, as the surface was.
+            let mut output = FeatureOutput {
+                tool: Some(tool),
+                ..FeatureOutput::default()
+            };
+            for shape in solids {
+                // One solid is the body as before; several stay together.
+                let lumps = ctx.kernel.solids(&shape).map_err(kernel_error)?;
+                let body = match <[K::Shape; 1]>::try_from(lumps) {
+                    Ok([one]) => one,
+                    Err(_) => shape,
+                };
+                output.changes.push(BodyChange::Set(ctx.new_body(), body));
+            }
+            return Ok(output);
+        }
         apply_operation(ctx, self.operation, participants, tool, "thickened surface")
     }
 }

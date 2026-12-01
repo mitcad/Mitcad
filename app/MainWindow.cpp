@@ -150,6 +150,7 @@
 #include "framework/TestSync.hpp"
 #include "framework/WindowStyle.hpp"
 #include "library/PartPicker.hpp"
+#include "platform/GpuPreference.hpp"
 #include "platform/MacChrome.hpp"
 #include "print/MakeBodyCard.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
@@ -721,6 +722,11 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
   connect(m_viewer, &OcctViewer::glInitialized, this, [this](const QString& renderer) {
     m_rendererLabel->setText(tr("OpenGL: %1").arg(renderer));
     qInfo().noquote() << "OpenGL renderer:" << renderer;
+#ifdef _WIN32
+    // Whether the dedicated GPU the start asked for draws the view
+    // (mitcad#2874); a request that did not is not made again.
+    noteWindowsGpuRenderer(renderer);
+#endif
     // The debug log's header (mitcad#269): the GPU, as its driver names it.
     DebugLog::instance().setFact(QStringLiteral("Graphics"),
                                  QStringLiteral("%1, OpenGL %2").arg(renderer, m_viewer->glVersion()));
@@ -1608,6 +1614,8 @@ void MainWindow::registerCommands() {
   CommandDef appearances = action("solid.appearances", tr("Edit Appearances…"), "appearance",
                                   CommandDef::Mode::Model, [this] { m_controller->openAppearances({}); });
   appearances.tooltip = tr("Creates, edits and deletes appearances");
+  // Under its button: its name is past two and a half icons (mitcad#2791).
+  appearances.shortLabel = QCoreApplication::translate("RibbonLabel", "Appearances");
   appearances.keywords = {QStringLiteral("material"), QStringLiteral("colour"), QStringLiteral("color"),
                           QStringLiteral("render"), QStringLiteral("glass"), QStringLiteral("metal")};
   m_registry->add(appearances);
@@ -1702,6 +1710,15 @@ void MainWindow::registerCommands() {
                           QStringLiteral("performance")};
   diagnostics.duringCommands = true;
   m_registry->add(diagnostics);
+  // View › Message History (mitcad#2864): the session's messages whatever
+  // the band shows, in either layout.
+  CommandDef messageHistory = action("view.message_history", tr("Message History"), "version-history",
+                                     CommandDef::Mode::Any, [this] { openMessageHistory(); });
+  messageHistory.tooltip = tr("Shows the messages of this session, the newest first");
+  messageHistory.keywords = {QStringLiteral("messages"), QStringLiteral("message log"),
+                             QStringLiteral("notifications"), QStringLiteral("status")};
+  messageHistory.duringCommands = true;
+  m_registry->add(messageHistory);
   m_viewController->showDiagnostics = [this] { showDiagnostics(); };
   // Preferences' Layout (mitcad#419).
   m_viewController->restartRequested = [this] { restartApplication(); };
@@ -1774,6 +1791,8 @@ void MainWindow::showDiagnostics() {
     }
   };
   host.folder = [this] { return fileDialogDirectory(); };
+  // The Docked readout's renderer, in either layout (mitcad#2864).
+  host.graphics = [this] { return graphicsReadout(); };
   CacheDiagnosticsDialog dialog(std::move(host), QApplication::activeModalWidget() != nullptr
                                                       ? QApplication::activeModalWidget()
                                                       : this);
@@ -2823,6 +2842,8 @@ void MainWindow::createPanels() {
   // theirs (mitcad#1455: nothing brought it back). After View › Projects,
   // in the order of that menu.
   addPanelEntry(commandDock->toggleViewAction(), 3);
+  // Shown again for a command's panel while closed (mitcad#2857).
+  watchCommandDock(*commandDock);
   // The Render workspace's docks (mitcad#2013), hidden until its tab shows.
   addRenderPanels();
   // The Drawing workspace's Drawings dock (mitcad#2620), hidden until a
@@ -2895,6 +2916,11 @@ void MainWindow::createFloatingPanels() {
     connect(m_titleRow, &TitleBar::rowPartsChanged, m_floating, &FloatingLayout::requestLayout);
     m_floating->addTopRow(m_ribbon, [ribbon = m_ribbon] { return ribbon->panelParts(); }, m_ribbon->panelRowParts());
     connect(m_ribbon, &Ribbon::groupCardsChanged, m_floating, &FloatingLayout::requestLayout);
+    // The orientation cube beside the groups, in the panel's free corner,
+    // when it fits there (mitcad#2872, GitHub mitcad/Mitcad#916).
+    m_floating->setRowCubeCorner(
+        m_ribbon, [ribbon = m_ribbon] { return ribbon->panelFreeCorner(); },
+        [ribbon = m_ribbon](const QRect& cutout) { ribbon->setPanelCutout(cutout); });
   }
   // The Projects card above the browser's (mitcad#145), the Configuration
   // card between them (mitcad#1020).
@@ -3204,6 +3230,41 @@ void MainWindow::toggleMessageHistory(const QRect& anchor, QWidget* opener) {
     return;
   }
   m_messageHistory->open(anchor, opener);
+}
+
+QRect MainWindow::messageHistoryAnchor(QWidget** opener) const {
+  // Where the history's own controls are (mitcad#2864): the Docked
+  // button; the band, in full or its stub; else above the Floating
+  // timeline, where the band would be; else the window's bottom middle.
+  *opener = nullptr;
+  const auto rectOf = [](QWidget* widget) {
+    return QRect(GlassCard::mapToHost(widget, QPoint(0, 0)), widget->size());
+  };
+  if (m_messageHistoryButton != nullptr && m_messageHistoryButton->isVisible()) {
+    *opener = m_messageHistoryButton;
+    return rectOf(m_messageHistoryButton);
+  }
+  if (m_messageBand != nullptr && m_messageBand->isVisible() && m_messageBand->hasMessage()) {
+    *opener = m_messageBand;
+    return m_messageBand->stubRect();
+  }
+  if (m_timelineCard != nullptr && m_timelineCard->isVisible()) {
+    return rectOf(m_timelineCard.data());
+  }
+  return QRect(width() / 2, height() - 8, 1, 1);
+}
+
+void MainWindow::openMessageHistory() {
+  // Opened, not toggled: the menu entry always shows it (refilled when it
+  // is open already).
+  QWidget* opener = nullptr;
+  const QRect anchor = messageHistoryAnchor(&opener);
+  qDebug().noquote() << QStringLiteral("Message history opened from the menu");
+  m_messageHistory->open(anchor, opener);
+}
+
+QString MainWindow::graphicsReadout() const {
+  return m_rendererLabel != nullptr ? m_rendererLabel->text() : QString();
 }
 
 bool MainWindow::isAvailable(const CommandDef& def) const {
@@ -3527,7 +3588,17 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   // component selected before it (mitcad#1634): that component is
   // activated first, as its own undo step; the panel says so.
   const QString preselectionNotice = activateForPreselection(def, preselection);
+  if (editUid.isEmpty() && m_mode == Mode::Idle &&
+      (def.id == QStringLiteral("solid.extrude") || def.id == QStringLiteral("solid.revolve") ||
+       def.id == QStringLiteral("solid.hole")) &&
+      !offerAssemblyModeling(QStringLiteral("features"))) {
+    endCommandScope();
+    setSelection(preselection);
+    return;
+  }
   m_placementNote.clear(); // what this command places, it says (mitcad#292)
+  m_commandEndWarning.clear(); // and what its OK leaves (mitcad#2837)
+  m_remarkNote.clear();    // and what its feature's panel pointed out (mitcad#2810)
   endAnnotationPick(); // an annotation's pick waited for ends with it
   endImageCalibration(true); // and a calibration of an image reference (mitcad#782)
   m_mode = Mode::Command;
@@ -3676,6 +3747,9 @@ void MainWindow::startFeatureCommand(const CommandDef& def, const QString& editU
   m_commandPages->addWidget(page);
   m_commandPages->setCurrentWidget(page);
   m_panelScroll = page;
+  // The Docked Command dock closed: shown for the panel, its inputs and OK
+  // and Cancel in sight (mitcad#2857, GitHub mitcad/Mitcad#918).
+  revealCommandDock(def.name);
   if (!sketchLeft.isEmpty()) {
     showSketchLeft(sketchLeft, def.name); // mitcad#1227
   }
@@ -3916,6 +3990,11 @@ void MainWindow::onCommandFinished(bool committed) {
   // The sketch's selection filter as it was before (mitcad#217).
   endCommandScope();
   m_commandPages->setCurrentWidget(m_mode == Mode::Sketch ? m_palettePage : m_idlePage);
+  // A Command dock shown for this panel closes again (mitcad#2857); for a
+  // Shift + click's same command again, once that one has started.
+  if (again.isEmpty()) {
+    endCommandDockReveal();
+  }
   if (session != nullptr) {
     session->deleteLater();
   }
@@ -3937,9 +4016,23 @@ void MainWindow::onCommandFinished(bool committed) {
   m_viewer->setFocus();
   // A new component placed beside a part says so rather than "Done."
   // (mitcad#292).
-  showHint(!committed ? tr("Command canceled.")
-                      : m_placementNote.isEmpty() ? tr("Done.") : m_placementNote);
+  // What the feature's panel pointed out is information, after it
+  // (mitcad#2810: a Combine that leaves the solid geometry unchanged).
+  if (committed && !m_remarkNote.isEmpty()) {
+    showStatus(m_placementNote.isEmpty() ? m_remarkNote : QStringLiteral("%1 %2").arg(m_placementNote, m_remarkNote),
+               NoticeLevel::Information);
+  } else {
+    showHint(!committed ? tr("Command canceled.")
+                        : m_placementNote.isEmpty() ? tr("Done.") : m_placementNote);
+  }
   m_placementNote.clear();
+  // What the panel's OK kept but cannot be used as it stands, after its
+  // "Done." so that does not replace it (mitcad#2837: a CAM setup that
+  // cannot be machined yet). Cancel kept nothing.
+  if (const QString warning = std::exchange(m_commandEndWarning, QString()); committed && !warning.isEmpty()) {
+    showWarning(warning);
+  }
+  m_remarkNote.clear();
   if (m_commandFinished) {
     std::exchange(m_commandFinished, nullptr)(committed);
   }
@@ -3954,6 +4047,9 @@ void MainWindow::onCommandFinished(bool committed) {
       const CommandDef* def = m_registry->find(again);
       qDebug().noquote() << QStringLiteral("%1 again (Shift+click on OK)").arg(def != nullptr ? def->name : again);
       repeatCommand(again);
+      if (!m_session) {
+        endCommandDockReveal(); // it did not open: the dock as before
+      }
     });
   }
 }
@@ -4208,6 +4304,7 @@ bool MainWindow::runCommand(const QJsonObject& cmd, QJsonObject* result) {
   notePlacement(answer);
   noteKeptParameters(answer); // own parameters kept as user parameters (mitcad#1536)
   noteShownParents(name, answer); // hidden parents shown with what it added (mitcad#1995)
+  noteRemarks(name, answer);      // what the feature's panel pointed out (mitcad#2810)
   if (result != nullptr) {
     *result = answer;
   }
@@ -4296,6 +4393,34 @@ void MainWindow::noteShownParents(const QString& command, const QJsonObject& res
   // "Hidden parents shown: Fairlead:1 (by create_component)", for the UI
   // tests.
   qInfo().noquote() << QStringLiteral("Hidden parents shown: %1 (by %2)").arg(paths.join(QStringLiteral(", ")), command);
+}
+
+void MainWindow::noteRemarks(const QString& command, const QJsonObject& result) {
+  // Only what adds or edits a feature: a recompute or an undo repeats no
+  // remark (mitcad#2810), and a preview's are its panel's.
+  if (command != QStringLiteral("add_feature") && command != QStringLiteral("edit_feature")) {
+    return;
+  }
+  QStringList remarks;
+  for (const QJsonValue& value : result.value(QStringLiteral("remarks")).toArray()) {
+    const QString remark = mitcad::modelMessage(value.toString());
+    if (!remark.isEmpty()) {
+      remarks << remark;
+    }
+  }
+  if (remarks.isEmpty()) {
+    return;
+  }
+  // In plain words, information (a Combine that leaves the solid geometry
+  // unchanged): shown now and, from a command panel, again when it closes
+  // (onCommandFinished) in place of "Done.".
+  const QString note = remarks.join(QLatin1Char(' '));
+  if (m_mode == Mode::Command) {
+    m_remarkNote = note;
+  }
+  showStatus(note, NoticeLevel::Information);
+  // "Feature remark: The tools remove no material, …", for UI tests.
+  qInfo().noquote() << QStringLiteral("Feature remark: %1").arg(note);
 }
 
 bool MainWindow::runCommands(const QJsonArray& commands, const QString& label) {
@@ -4745,6 +4870,9 @@ QStringList MainWindow::bodyUids() const {
 }
 
 bool MainWindow::reportRecompute(const QJsonObject& result, double milliseconds) {
+  // Recompute All's run (mitcad#2864): its summary in the band and the
+  // history too; taken by this report, so no later command's.
+  const bool summaryWanted = std::exchange(m_recomputeSummaryWanted, false);
   const QString error = result.value(QStringLiteral("error")).toString();
   if (!error.isEmpty()) {
     // In plain words, its places painted while the pointer is over it
@@ -4773,6 +4901,15 @@ bool MainWindow::reportRecompute(const QJsonObject& result, double milliseconds)
   m_statusLabel->setText(tr("Recomputed %n feature(s) in %1 ms", nullptr, recomputed)
                              .arg(milliseconds, 0, 'f', 1));
   qDebug().noquote() << m_statusLabel->text();
+  if (summaryWanted && m_messages != nullptr) {
+    // An explicit recompute (mitcad#2864): the same count and time in the
+    // Floating band and in the history of either layout, a hint as the
+    // Docked line shows it (no icon). The band's rules keep their order: a
+    // warning or an error shown, or a message whose button waits for its
+    // answer, stays, and the summary goes to the history only. A run that
+    // evaluated no feature says so too.
+    m_messages->post(m_statusLabel->text(), NoticeLevel::Hint);
+  }
   // The drawings of an older design file whose views now keep the bodies
   // they showed (mitcad#1293): one information each, in the history too.
   for (const QJsonValue& value : result.value(QStringLiteral("notices")).toArray()) {
@@ -6848,7 +6985,8 @@ void MainWindow::resolveFixedFeatureErrors() {
 }
 
 void MainWindow::createSketchOn(const SelectionItem& plane) {
-  if (m_mode == Mode::Idle && isSketchSupport(plane, false)) {
+  if (m_mode == Mode::Idle && isSketchSupport(plane, false) &&
+      !refuseReadOnly(QStringLiteral("sketch.create")) && offerAssemblyModeling(QStringLiteral("sketches"))) {
     leaveDrawing(); // mitcad#707
     setSketchKind(false); // the browser's Create Sketch makes a 2D one (mitcad#1524)
     // The design policy (mitcad#220): of the active component, and of the
@@ -8248,6 +8386,9 @@ void MainWindow::startSketch() {
   if (m_mode != Mode::Idle || refuseReadOnly(QStringLiteral("sketch.create"))) {
     return;
   }
+  if (!offerAssemblyModeling(QStringLiteral("sketches"))) {
+    return;
+  }
   leaveDrawing(); // a sketch is drawn in the 3D view (mitcad#707)
   // The active component's design policy (mitcad#220): one that takes no
   // sketches says so; nothing is redirected into another component.
@@ -8294,6 +8435,37 @@ void MainWindow::startSketch() {
     qDebug().noquote() << QStringLiteral("Create Sketch: policy leaves out %1").arg(denied.join(QStringLiteral(", ")));
   }
   logSketchPicks();
+}
+
+bool MainWindow::offerAssemblyModeling(const QString& setting) {
+  if (m_snapshot.activeComponent != QStringLiteral("C0")) {
+    return true;
+  }
+  const QJsonObject report = queryObject({{QStringLiteral("query"), QStringLiteral("policy")},
+                                          {QStringLiteral("component"), QStringLiteral("C0")}});
+  const QJsonObject policy = report.value(QStringLiteral("policy")).toObject();
+  if (policy.value(setting).toBool(true) ||
+      policy.value(QStringLiteral("preset")).toString() != QStringLiteral("assembly")) {
+    return true;
+  }
+  if (m_mcpRequestActive) {
+    showError(tr("Enable assembly-level sketches and machining in Design Policy first."));
+    return false;
+  }
+  QMessageBox box(QMessageBox::Question, tr("Assembly Modeling"),
+                  tr("Enable sketches and machining in %1?").arg(documentName()), QMessageBox::Cancel, this);
+  box.setInformativeText(tr("These operations belong to this assembly. Linked source designs keep their own geometry."));
+  QPushButton* enable = box.addButton(tr("&Enable"), QMessageBox::AcceptRole);
+  box.setDefaultButton(QMessageBox::Cancel);
+  prepareModal(&box);
+  execDialog(&box);
+  if (box.clickedButton() != enable) {
+    return false;
+  }
+  return runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_policy")},
+                          {QStringLiteral("component"), QStringLiteral("C0")},
+                          {QStringLiteral("policy"), QJsonObject{{QStringLiteral("sketches"), true},
+                                                                {QStringLiteral("features"), true}}}});
 }
 
 QString MainWindow::refreshSketchSupports() {
@@ -8951,17 +9123,17 @@ void MainWindow::clearNativeCommandContinuation() {
 #endif
 }
 
-MainWindow* MainWindow::newDocument() {
+MainWindow* MainWindow::newDocument(const QString& preset) {
   if (m_windowManager != nullptr) {
-    return m_windowManager->newDocument(this);
+    return m_windowManager->newDocument(this, preset);
   }
-  if (deferForNativeCommand([this] { newDocument(); })) {
+  if (deferForNativeCommand([this, preset] { newDocument(preset); })) {
     return nullptr;
   }
   if (!maybeSave()) {
     return nullptr;
   }
-  if (!installEmptyDocument(QString())) {
+  if (!installEmptyDocument(QString(), nullptr, preset)) {
     return nullptr;
   }
   qInfo() << "New document";
@@ -9132,9 +9304,10 @@ bool MainWindow::save() {
     showHint(tr("Finish the current command before saving."));
     return false;
   }
-  // Edit in Place (mitcad#2321): in the mode the linked design's file.
   if (m_inPlaceHolder) {
-    return saveInPlaceDesign();
+    showHint(tr("Use Save Source to save %1, or finish Edit in Place to save the assembly.")
+                 .arg(QFileInfo(m_inPlaceFile).fileName()));
+    return false;
   }
   // A read-only window (mitcad#89): Save as Copy or as a new version.
   if (const std::optional<bool> readOnlySaved = readOnlySave(false)) {
@@ -9143,11 +9316,6 @@ bool MainWindow::save() {
   if (m_filePath.isEmpty()) {
     // On this computer or to a project (mitcad#2183).
     return saveNewDesign();
-  }
-  // The linked design's unsaved edits made in place here first
-  // (mitcad#2321), so that the link records the file it has.
-  if ((m_inPlaceKept || m_inPlaceKeptTab) && !saveInPlaceEdits()) {
-    return false;
   }
   return writeFile(m_filePath);
 }
@@ -9221,6 +9389,8 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
     return false;
   }
   const QString absolute = QFileInfo(path).absoluteFilePath();
+  const bool writingSharedSource =
+      m_openedAsLinkedSource && !m_filePath.isEmpty() && sameFolderPath(absolute, m_filePath);
   // Stopped by an error (shown here, red): what a caller requiring the
   // version gets as why.
   const auto fail = [this, required](const QString& failure) {
@@ -9285,7 +9455,7 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
       return false;
     }
     author = *chosen;
-    if (absolute == m_filePath) {
+    if (absolute == m_filePath && !writingSharedSource) {
       QString conflictFailure;
       const std::optional<bool> write = askVersionConflict(**project, absolute, author, conflictFailure);
       if (!write) {
@@ -9318,6 +9488,31 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
   // file managers show (mitcad#1539).
   const QImage preview = designPreviewImage();
   const QByteArray previewPng = designPreviewPng(preview);
+  QByteArray previousSource;
+  if (writingSharedSource) {
+    if (m_locks != nullptr) {
+      const LockController::WriteLock lock = m_locks->recheckSourceWrite(absolute);
+      if (!lock.allowed || lock.newer) {
+        return fail(lock.refusal.isEmpty()
+                        ? tr("Could not verify the current version and edit lock of %1.").arg(documentName())
+                        : lock.refusal);
+      }
+    }
+    const auto current = sourceSaveBase(absolute);
+    if (!current || current->digest != m_autosave->baseDigest() ||
+        (m_versionBase && m_versionBase->head != current->version)) {
+      return fail(tr("%1 changed since it was opened. The pending edits are still open.").arg(documentName()));
+    }
+    if (project) {
+      QFile read(absolute);
+      if (read.open(QIODevice::ReadOnly)) {
+        previousSource = read.readAll();
+      }
+      if (fileDigest(previousSource) != current->digest) {
+        return fail(tr("Could not preserve the current contents of %1.").arg(documentName()));
+      }
+    }
+  }
   std::optional<rust::String> json;
   QString error;
   try {
@@ -9347,6 +9542,15 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
     // index go into the same version.
     paths << webViewerOnSave(**project, absolute, author, paths.size() > 1);
     status = recordVersion(**project, absolute, paths, message, author);
+    if (writingSharedSource && !status.preserved) {
+      const QString writtenDigest = fileDigest(QByteArrayView(json->data(), static_cast<qsizetype>(json->size())));
+      return fail(restoreSourceFile(absolute, previousSource, writtenDigest)
+                      ? status.failure
+                      : tr("Could not restore %1 after its version was refused. %2").arg(documentName(), status.failure));
+    }
+  }
+  if (m_openedAsLinkedSource && !writingSharedSource) {
+    m_openedAsLinkedSource = false;
   }
   afterSaved(path, QByteArrayView(json->data(), static_cast<qsizetype>(json->size())), preview, status.status,
              status.problem);
@@ -9697,7 +9901,8 @@ bool MainWindow::installDocument(const QString& label, const QString& path, cons
   // The old design's linked edits made in place were asked about
   // (maybeSave, mitcad#2321).
   m_inPlaceKept.reset();
-  m_inPlaceKeptTab = nullptr;
+  m_inPlaceKeptBase = {};
+  m_openedAsLinkedSource = false;
   clearDesignMessages(); // the old design's (mitcad#1174)
   m_measureHistory.clear(); // the old design's measurements (mitcad#648)
   m_measurementKept = false; // and a Keep of its (mitcad#649)
@@ -9853,7 +10058,7 @@ void MainWindow::persistResults(const QString& label) {
   reportStored({}, persisted);
 }
 
-bool MainWindow::installEmptyDocument(const QString& name, QString* error) {
+bool MainWindow::installEmptyDocument(const QString& name, QString* error, const QString& preset) {
   QString reason;
   // A new, empty design (New, Close, an empty project, the open design
   // deleted) starts with its Component1 active, as the untitled design at
@@ -9867,7 +10072,9 @@ bool MainWindow::installEmptyDocument(const QString& name, QString* error) {
   const QString units = GeneralSettings::load().newDesignUnits;
   const bool installed = installDocument(
       name.isEmpty() ? tr("Untitled") : name, QString(),
-      [units](ModelJob&) { return new_design_document_in(rustStr(units.toUtf8())); }, reason);
+      [units, preset](ModelJob&) {
+        return new_design_document_from_preset(rustStr(units.toUtf8()), rustStr(preset.toUtf8()));
+      }, reason);
   m_openingNewDesign = wasOpeningNewDesign;
   if (!installed) {
     if (error != nullptr) {
@@ -9939,10 +10146,17 @@ void MainWindow::updateWindowTitle() {
   setWindowModified(modified);
   // Save follows the mark (its enabled() reads it), also after a save that
   // no other update of the actions follows (mitcad#1090).
+  const QString sourceName =
+      m_inPlaceHolder ? QFileInfo(m_inPlaceFile).fileName() : m_openedAsLinkedSource ? documentName() : QString();
   if (const CommandDef* saveDef = m_registry->find(QStringLiteral("file.save"))) {
     if (QAction* saveAction = m_registry->action(saveDef->id)) {
       saveAction->setEnabled(isAvailable(*saveDef));
+      saveAction->setText(sourceName.isEmpty() ? tr("&Save") : tr("&Save Source %1").arg(sourceName));
     }
+  }
+  if (QAction* action = m_registry->action(QStringLiteral("file.save_version"))) {
+    action->setText(sourceName.isEmpty() ? tr("Save &with Description…")
+                                         : tr("Save Source %1 with &Description…").arg(sourceName));
   }
   // The first change since opening: a newer version on the remote is
   // looked for (P12 remote).

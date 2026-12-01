@@ -7,6 +7,10 @@
 //! this crate (core/model-tests/README.md).
 #![cfg(test)]
 
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
 mod analysis_tests;
 mod annotation_tests;
 mod image_reference_tests;
@@ -48,3 +52,6 @@ mod interference_analysis_tests;
 mod thickness_analysis_tests;
 // Interference where the design places the bodies (mitcad#2685).
 mod interference_placement_tests;
+// Trace Image: an image reference traced into a sketch's curves
+// (mitcad#2674).
+mod image_trace_tests;

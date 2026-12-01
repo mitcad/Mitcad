@@ -68,7 +68,7 @@ fn round_at(radius: f64, degrees: f64) -> f64 {
 /// 20 mm circle), a slot on the face ending in a quarter circle, a cross
 /// hole at 90 degrees on the diameter, a slot on the 24 mm diameter with
 /// a half circle, and a finishing cut.
-fn flange_program() -> TurningProgram {
+pub(super) fn flange_program() -> TurningProgram {
     let holes = Toolpath {
         moves: vec![
             rapid([10.0, 0.0, 5.0]),

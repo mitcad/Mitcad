@@ -16,7 +16,9 @@
 #include "../browser/LibraryPicker.hpp"
 #include "Command.hpp"
 
+class QKeyEvent;
 class QPaintEvent;
+class QWheelEvent;
 class QWidget;
 
 namespace mitcad {
@@ -65,6 +67,14 @@ private:
 // logged "<label> picker …") under the field, as wide as its names need.
 // Its choice is the drop-down's, as if chosen in its list. The closed
 // field shows the chosen row's short label.
+//
+// The choice changes only in the open picker (mitcad#2924): the wheel over
+// the closed field goes on to the panel or card that scrolls, and the keys
+// that step a closed drop-down's choice (the arrows, Page Up, Page Down,
+// Home, End, typed text) do nothing; Space, F4 and Alt+Down open
+// the picker. Stepping a closed field reached rows that are actions (Send
+// to Slicer's New process… made a profile and opened the Processes
+// manager on each wheel step).
 class PickerComboBox : public MiddleElideComboBox {
 public:
   explicit PickerComboBox(const QString& label, QWidget* parent = nullptr);
@@ -78,6 +88,10 @@ public:
   void logShown(const QString& command, const QString& key);
 
   void showPopup() override;
+
+protected:
+  void wheelEvent(QWheelEvent* event) override;
+  void keyPressEvent(QKeyEvent* event) override;
 
 private:
   void choose(const QString& value);

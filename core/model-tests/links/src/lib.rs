@@ -6,6 +6,10 @@
 //! this crate (core/model-tests/README.md).
 #![cfg(test)]
 
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
 mod library_tests;
 mod link_tests;
 // Options of inserted components (mitcad#801).
@@ -33,3 +37,12 @@ mod link_tree_options_tests;
 // A copy of another design brings its derived parts' library sources
 // (mitcad#2676).
 mod copied_sources_tests;
+// Circuit boards linked from their .kicad_pcb files (mitcad#2648).
+mod board_link_tests;
+// Purchased items of a design by expressions of its parameters, listed by
+// the bill of materials, also of a design inserted with options
+// (mitcad#2913).
+mod purchased_items_tests;
+// The print orientations an inserted design brings, linked and as a copy
+// (mitcad#2910).
+mod inserted_print_orientation_tests;

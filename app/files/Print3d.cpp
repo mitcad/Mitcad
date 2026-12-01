@@ -76,6 +76,17 @@ const KnownSlicer kKnownSlicers[] = {
 const QString kGroup = QStringLiteral("print");
 const QString kOpen = QStringLiteral("/usr/bin/open");
 
+// A path without the separators at its end ("Name.app/" → "Name.app"); a
+// root ("/", "C:\") stays as it is.
+QString withoutTrailingSeparator(const QString& path) {
+  QString trimmed = path;
+  while (trimmed.size() > 1 && (trimmed.endsWith(QLatin1Char('/')) || trimmed.endsWith(QLatin1Char('\\'))) &&
+         !(trimmed.size() == 3 && trimmed.at(1) == QLatin1Char(':'))) {
+    trimmed.chop(1);
+  }
+  return trimmed;
+}
+
 void addSlicer(QVector<Slicer>& found, Slicer slicer) {
   if (slicer.isValid() && !found.contains(slicer)) {
     found.append(std::move(slicer));
@@ -244,11 +255,40 @@ bool slicerTakesPlates(const Slicer& slicer, const QString& dialect) {
   return major > 2 || (major == 2 && minor >= 9);
 }
 
-Slicer slicerForProgram(const QString& name, const QString& program) {
+Slicer slicerForProgram(const QString& name, const QString& chosen) {
+  // A bundle picked as a folder comes with a separator at its end
+  // ("Name.app/", mitcad#2925), which neither `.app` matches nor QProcess
+  // starts.
+  const QString program = withoutTrailingSeparator(chosen);
   if (program.endsWith(QStringLiteral(".app"), Qt::CaseInsensitive) && QFileInfo(program).isDir()) {
     return Slicer{name, kOpen, {QStringLiteral("-a"), program}, {}};
   }
   return Slicer{name, QDir::toNativeSeparators(program), {}, {}};
+}
+
+Slicer slicerForChosenProgram(const QString& program) {
+  const QString path = withoutTrailingSeparator(program);
+  return slicerForProgram(QFileInfo(path).completeBaseName(), path);
+}
+
+Slicer upgradedSavedSlicer(const Slicer& saved) {
+  Slicer slicer = saved;
+  const bool launcher =
+      slicer.program == kOpen && slicer.arguments.size() == 2 && slicer.arguments.first() == QStringLiteral("-a");
+  if (launcher) {
+    slicer.arguments.last() = withoutTrailingSeparator(slicer.arguments.last());
+  } else if (slicer.isValid() && slicer.arguments.isEmpty() && slicer.argumentsAfter.isEmpty()) {
+    // A direct bundle path: the app launcher while the bundle is there.
+    const Slicer bundle = slicerForProgram(slicer.name, slicer.program);
+    if (bundle.program == kOpen) {
+      slicer = bundle;
+    }
+  }
+  // Picked as "Name.app/", an older version saved no name.
+  if (slicer.name.isEmpty() && slicer.program == kOpen) {
+    slicer.name = QFileInfo(slicer.location()).completeBaseName();
+  }
+  return slicer;
 }
 
 SlicerHandOver slicerHandOver(const Slicer& slicer) {
@@ -446,6 +486,7 @@ PrintSettings PrintSettings::load() {
   print.slicer.program = settings.value(QStringLiteral("slicerProgram")).toString();
   print.slicer.arguments = settings.value(QStringLiteral("slicerArguments")).toStringList();
   print.slicer.argumentsAfter = settings.value(QStringLiteral("slicerArgumentsAfter")).toStringList();
+  print.slicer = upgradedSavedSlicer(print.slicer);
   print.folderOnly = settings.value(QStringLiteral("folderOnly"), print.folderOnly).toBool();
   const QString format = settings.value(QStringLiteral("format"), print.format).toString();
   print.format = format == QStringLiteral("stl") ? format : QStringLiteral("3mf");
@@ -877,8 +918,9 @@ QComboBox* slicerComboBox(const QVector<Slicer>& found, const Slicer& current, c
       combo->setCurrentIndex(combo->property("previous").toInt());
       return;
     }
-    rememberDialogFolder(DialogGroup::Program, program);
-    const Slicer chosenSlicer = slicerForProgram(QFileInfo(program).completeBaseName(), program);
+    const Slicer chosenSlicer = slicerForChosenProgram(program);
+    // The bundle's folder, not the inside of a bundle picked as "Name.app/".
+    rememberDialogFolder(DialogGroup::Program, chosenSlicer.location());
     combo->insertItem(index, itemLabel(chosenSlicer), slicerData(chosenSlicer));
     combo->setCurrentIndex(index);
     combo->setProperty("previous", index);

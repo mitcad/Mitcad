@@ -3,9 +3,8 @@
 //! component edited inside the assembly that holds it. Two documents take
 //! part, so the start and the end are functions of both, not commands of
 //! one: [`begin_edit_in_place`] shows the holder's assembly around the
-//! linked design's own document, [`finish_edit_in_place`] ends it and lets
-//! the holder take the design's bodies in one undo step, and
-//! [`linked_saved_in_place`] records a file the holder's Save wrote. While
+//! linked design's own document, and [`finish_edit_in_place`] ends it
+//! and lets the holder take explicitly saved bodies in one undo step. While
 //! the design is edited in place, every command it runs freezes what it
 //! refers to in the assembly ([`after_command`]) and its answer says so
 //! (`in_place_notices`); the `document` query tells the mode (`in_place`).
@@ -31,7 +30,7 @@ struct Begin {
     holder: Option<String>,
 }
 
-/// What [`finish_edit_in_place`] and [`linked_saved_in_place`] read.
+/// What [`finish_edit_in_place`] reads.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Finish {
@@ -41,6 +40,10 @@ struct Finish {
     /// was read from when left out.
     #[serde(default)]
     base: Option<PathBuf>,
+    #[serde(default)]
+    discard: bool,
+    #[serde(default)]
+    keep_pending: bool,
 }
 
 /// Starts editing `linked`, the design of a linked component of `holder`,
@@ -101,20 +104,22 @@ pub fn finish_edit_in_place<K: Kernel>(
     request: &str,
 ) -> Result<String, ApiError> {
     let finish: Finish = parse(read_json(request)?, "edit in place")?;
+    if finish.discard {
+        linked.discard_in_place_changes()?;
+    } else if linked.is_modified() && !finish.keep_pending {
+        return Err(ApiError(
+            "Save or discard the pending source edits before finishing.".to_owned(),
+        ));
+    }
     let changed = linked.end_in_place()?;
     let saved = !linked.is_modified();
-    if !changed {
+    if !changed || !saved {
         return Ok(json!({
-            "changed": false, "saved": saved, "updated": [], "messages": [], "label": null,
+            "changed": changed, "saved": saved, "updated": [], "messages": [], "label": null,
         })
         .to_string());
     }
-    let taken = holder.take_in_place_edit(
-        finish.component,
-        linked.state(),
-        saved,
-        finish.base.as_deref(),
-    )?;
+    let taken = holder.take_in_place_edit(finish.component, finish.base.as_deref())?;
     let label = (!taken.updated.is_empty()).then(|| holder.undo_label().map(str::to_owned));
     Ok(json!({
         "changed": true,
@@ -124,19 +129,6 @@ pub fn finish_edit_in_place<K: Kernel>(
         "label": label.flatten(),
     })
     .to_string())
-}
-
-/// The holder's Save wrote the design it took from editing in place
-/// (mitcad#2321): its link records the file's digest, without an undo
-/// step. `request`: `component`, `base`. The answer: `changed` (the digest
-/// changed).
-pub fn linked_saved_in_place<K: Kernel>(
-    holder: &mut Document<K>,
-    request: &str,
-) -> Result<String, ApiError> {
-    let finish: Finish = parse(read_json(request)?, "edit in place")?;
-    let changed = holder.link_saved_in_place(finish.component, finish.base.as_deref())?;
-    Ok(json!({"changed": changed}).to_string())
 }
 
 /// After a command of a design edited in place (mitcad#2321): what it

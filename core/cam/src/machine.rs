@@ -153,6 +153,16 @@ pub struct Finding {
 /// tool belongs to the destination operation. One finding per operation
 /// and kind.
 pub fn check(machine: &Machine, program: &Program, placement: &Placement) -> Vec<Finding> {
+    check_with_optional_placement(machine, program, Some(placement))
+}
+
+/// Checks the spindle speed and cutting feeds, and checks travel and
+/// keep-out zones when the work zero's machine position is known.
+pub fn check_with_optional_placement(
+    machine: &Machine,
+    program: &Program,
+    placement: Option<&Placement>,
+) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut tool_number = None;
     let mut at = None;
@@ -187,15 +197,17 @@ pub fn check(machine: &Machine, program: &Program, placement: &Placement) -> Vec
                 at: None,
             });
         }
-        out.extend(check_moves(
-            machine,
-            i,
-            &op.name,
-            &op.tool,
-            &op.toolpath.moves,
-            placement,
-            at,
-        ));
+        if let Some(placement) = placement {
+            out.extend(check_moves(
+                machine,
+                i,
+                &op.name,
+                &op.tool,
+                &op.toolpath.moves,
+                placement,
+                at,
+            ));
+        }
         if let Some(last) = op.toolpath.moves.last() {
             at = Some(last.to());
         }
@@ -472,6 +484,7 @@ mod tests {
                 "Contour 1: the tool goes beyond the machine's travel.",
             ]
         );
+        assert_eq!(check_with_optional_placement(&router(), &p, None), f[..2]);
     }
 
     const DRILL_PLACEMENT: Placement = Placement {

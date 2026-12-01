@@ -923,6 +923,10 @@ void LockController::changesSaved() {
 
 LockController::WriteLock LockController::takeForWrite(const QString& path) { return takeAside(path, false); }
 
+LockController::WriteLock LockController::recheckSourceWrite(const QString& path) {
+  return takeAside(path, false, true);
+}
+
 void LockController::releaseAfterWrite(const QString& path) {
   const QString absolute = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
   releaseAside(absolute, QDir::cleanPath(m_host.project().root), false);
@@ -1419,7 +1423,7 @@ void LockController::handOverLent(const QJsonObject& request, InPlaceEnd how, co
   handOver(request, true, why);
 }
 
-LockController::WriteLock LockController::takeAside(const QString& path, bool forMode) {
+LockController::WriteLock LockController::takeAside(const QString& path, bool forMode, bool strict) {
   WriteLock result;
   const QString absolute = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
   const QString name = QFileInfo(absolute).fileName();
@@ -1440,7 +1444,7 @@ LockController::WriteLock LockController::takeAside(const QString& path, bool fo
   for (int attempt = 0; attempt < 3; ++attempt) {
     QList<QJsonObject> commands{lockCommand("lock_take", {{QStringLiteral("path"), absolute},
                                                           {QStringLiteral("poll_seconds"), pollSeconds()}})};
-    if (forMode) {
+    if (forMode || strict) {
       // The view after it, as a design's own tab reads it: whether the
       // remote has newer versions (mitcad#2397).
       commands << lockCommand("lock_status", {{QStringLiteral("network"), false}, {QStringLiteral("path"), absolute}});
@@ -1457,6 +1461,11 @@ LockController::WriteLock LockController::takeAside(const QString& path, bool fo
     return result;
   }
   if (!cls.isEmpty()) {
+    if (strict) {
+      result.allowed = false;
+      result.refusal = tr("Could not verify write access to %1: %2").arg(name, errorMessageOf(answer));
+      return result;
+    }
     // As a design opened while the remote is out of reach: written (or
     // edited), the lock not confirmed.
     qInfo().noquote() << QStringLiteral("%1: %2 not confirmed (%3): %4")

@@ -385,6 +385,38 @@ a closed table whose options are text parameters made from the
 selectors, and writes the form above. Library components keep working
 without being published again.
 
+### Purchased items
+
+A design lists what is bought or cut beside its printed or machined
+bodies as purchased items (mitcad#2913): magnets, pins cut from
+filament, screws. Each has a designation, a quantity and optionally a
+length, the quantity and the length expressions of the design's
+parameters, and optionally a supplier, a part number and a product page.
+The design file keeps them in its top-level `purchased_items`:
+
+```json
+"purchased_items": [
+  {"designation": "Magnet 6x2", "quantity": "if(Magnets; Cells * 4; 0)",
+   "supplier": "Magnet shop", "part_number": "N52-6x2"},
+  {"designation": "Hinge pin", "quantity": "2", "length": "Width - 2 mm"}
+]
+```
+
+The commands `add_purchased_item`, `edit_purchased_item` and
+`remove_purchased_item` write them
+([commands.md](../core/model-api/src/commands.md#purchased-items-of-a-design-mitcad2913)).
+The quantity is a count per placement of the design (a unitless
+parameter or number); a quantity of 0 (a switch of the design turned
+off) leaves the item out. When the design is inserted with options, the
+inserting design's bill of materials lists its items as purchased rows of
+the inserted component, worked out with the component's options, as many
+times as the component is placed: a case with four magnets per cell
+lists twelve for three cells, and twenty-four when it is placed twice. A
+pin cut to a length is listed with the length in its designation
+(`Hinge pin, 148 mm`). Items of a design inserted without options are not
+listed; give such a design options when what it needs to buy depends on
+them.
+
 ### Mount frames
 
 Any component can say where it mounts. Examples: a light fitting on a

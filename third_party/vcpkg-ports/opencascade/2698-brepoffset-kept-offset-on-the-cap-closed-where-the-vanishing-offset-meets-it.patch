@@ -1,0 +1,872 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: a kept face whose offset lies on a removed face is closed by the
+line where the offset of the vanishing face between them meets both
+(mitcad#2698, GitHub mitcad/Mitcad#800).
+
+A flange shelled inside with its bottom removed, Sharp (the intersection
+join), the flange's top at a wall of its own exactly as thick as the
+flange is high: the offset of the flange's side then has no height. Its
+images at the removed bottom and at the flange's top coincide, so
+FindVanishingFaces (patch 0100) takes it for vanishing, and since 2433 the
+removed bottom is the face beyond it: ContextIntByInt intersects the
+offset of the flange's top with the bottom. But that offset lies in the
+bottom's own plane; two faces in one plane have no section, the edge was
+listed as failed, and the thick solid came out with the bottom's cap and
+the flange top's offset each missing their edge to the vanished side (the
+top's offset a disc turned the wrong way, BRepCheck_BadOrientationOfSubshape;
+in MitCad "the shell produced an invalid shape"). A wall 0.01 thinner
+built, with the side's inside 0.01 high.
+
+Where the kept face's enlarged offset lies on the cap's plane
+(OffsetOnCap: both planes, parallel within the angular precision, apart
+by no more than their tolerances), the section is now the cap's with the
+offset of the vanishing face itself (SectionOfVanishedOnCap), which lies on
+both: on the cap oriented as Inter3D orients a section with the cap, on
+the kept face's offset as the vanishing face's offset meets it there (by
+the tangent of that section where it runs along). It is the image of the
+cap's edge and of the kept face's edge to the vanishing face, one line for
+each vanishing face beside the cap (a rectangular flange's four sides),
+bound as one edge where it is one: TrimEdges drops a piece of a compound
+image that no neighbour meets, which a closed section all round the cap
+is. Only where the kept face's edge belongs to the vanishing face beside
+the cap or to the vanishing faces in a row from it (mitcad#2914, below);
+elsewhere as before.
+
+A chain of vanishing faces between the cap and the kept face (mitcad#2914):
+the same flange with its outer top corner chamfered. The chamfer's offset
+turns inside out (FindVanishingFaces finds it), but the side under it was
+judged against the chamfer's offset, its image there well above the
+bottom's plane, so it was kept, its offset with no height (an invalid
+solid at 8, the flange top's offset with a self-intersecting wire).
+FindVanishingFaces now judges a face beside vanishing faces again with
+its image at the edge to them taken on the offset of the face kept beyond
+them (KeptAcross; ImageOnOffsetBoundary met at that face's edge to them,
+whatever the edge's kind), repeated while faces are added, with the
+intersection join only; the side then vanishes too, and the cap's section
+with the side's offset closes the flange top's offset as above
+(VanishedChainHolds).
+
+A ring turned inside out (mitcad#2936): the same flange with its outer top
+edge rounded. The rounding is tangent to the side and the top, so they all
+take the top's own wall (UpdateFaceOffset); the side's offset then lies
+past the cone's offset where the top's offset meets it, and the top's
+offset turns inside out between them. The top is a ring (two wires), not a
+strip of four edges, and was never judged: kept, it left an invalid solid
+at 7.99 and 8. FindVanishingFaces now judges a face of two wires between
+them (RingSides, the intersection join only), and adds the faces beside
+vanishing faces a round at a time, those turning inside out first: the
+side, of no height against the top's offset alone at 8, keeps its height
+once the top vanishes (its image beyond on the cone's offset).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2698.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 62e3e7b1..7ad9f7b5 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -20,7 +20,10 @@
+ #include <BRep_Builder.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRepAdaptor_Curve.hxx>
++#include <BRepAdaptor_Surface.hxx>
+ #include <BRepExtrema_DistShapeShape.hxx>
++#include <BRepLib.hxx>
++#include <gp_Pln.hxx>
+ #include <TopoDS_Iterator.hxx>
+ #include <BRepAlgo_AsDes.hxx>
+ #include <BRepAlgo_Image.hxx>
+@@ -148,6 +151,194 @@ static bool SectionInsideCap(const NCollection_List<TopoDS_Shape>& theSection,
+   return aClassifier.State() == TopAbs_IN;
+ }
+ 
++//=======================================================================
++// function : OffsetOnCap
++// purpose  : Whether the kept face's enlarged offset theNF lies in the
++//           plane of the removed face theCap: the offset of the face
++//           between them vanishes to nothing there, its two edges' images
++//           on one line (a flange's side exactly as high as the wall of the
++//           flange's top is thick, the flange's bottom removed). Two faces
++//           in one plane have no section (mitcad#2698).
++//=======================================================================
++static bool OffsetOnCap(const TopoDS_Face& theNF, const TopoDS_Face& theCap)
++{
++  const BRepAdaptor_Surface aSN(theNF, false);
++  const BRepAdaptor_Surface aSC(theCap, false);
++  if (aSN.GetType() != GeomAbs_Plane || aSC.GetType() != GeomAbs_Plane)
++  {
++    return false;
++  }
++  const gp_Pln aPN = aSN.Plane();
++  const gp_Pln aPC = aSC.Plane();
++  if (!aPN.Axis().IsParallel(aPC.Axis(), Precision::Angular()))
++  {
++    return false;
++  }
++  const double aTol = std::max(Precision::Confusion(),
++                               std::max(BRep_Tool::Tolerance(theNF), BRep_Tool::Tolerance(theCap)));
++  return aPC.Distance(aPN.Location()) <= aTol;
++}
++
++//=======================================================================
++// function : MiddleTangent
++// purpose  : The point and the tangent of the edge's curve at the middle
++//           of its range, the tangent as the curve runs; false without a
++//           curve or a tangent there.
++//=======================================================================
++static bool MiddleTangent(const TopoDS_Edge& theE, gp_Pnt& theP, gp_Vec& theT)
++{
++  double                         aF, aL;
++  const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(theE, aF, aL);
++  if (aC.IsNull())
++  {
++    return false;
++  }
++  aC->D1(0.5 * (aF + aL), theP, theT);
++  return theT.Magnitude() > gp::Resolution();
++}
++
++//=======================================================================
++// function : VanishedChainHolds
++// purpose  : Whether theEdge is an edge of the vanishing face theFV or of
++//           a face reached from it across edges between vanishing faces
++//           (theVanished) only (mitcad#2914).
++//=======================================================================
++static bool VanishedChainHolds(const TopoDS_Face&                                            theFV,
++                               const TopoDS_Edge&                                            theEdge,
++                               const BRepOffset_Analyse&                                     theAnalyse,
++                               const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished)
++{
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aChain;
++  aChain.Add(theFV);
++  for (int i = 1; i <= aChain.Extent() && i <= 100; ++i)
++  {
++    const TopoDS_Shape aF = aChain(i);
++    for (TopExp_Explorer aExp(aF, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Shape& aE = aExp.Current();
++      if (aE.IsSame(theEdge))
++      {
++        return true;
++      }
++      if (!theVanished || !theAnalyse.HasAncestor(aE))
++      {
++        continue;
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator aIt(theAnalyse.Ancestors(aE)); aIt.More(); aIt.Next())
++      {
++        if (theVanished->Contains(aIt.Value()))
++        {
++          aChain.Add(aIt.Value());
++        }
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : SectionOfVanishedOnCap
++// purpose  : Where the enlarged offset theNF of the kept face theF lies on
++//           the removed face theCap (OffsetOnCap), the section that closes
++//           theF's offset there: the section of theCap (enlarged: theWCF)
++//           with the offset theNFV of the vanishing face theFV between
++//           theCap's edge theE and theF's edge theEAcross, a line that lies
++//           on both theCap and theNF. theL1 gets its edges oriented on the
++//           cap (as BRepOffset_Tool::Inter3D orients a section with the
++//           cap), theL2 the same edges oriented on theNF as theNFV's
++//           section with theNF runs along them (as ConnexIntByInt orients
++//           it across theEAcross). theFV may be the first of a chain of
++//           vanishing faces (theVanished) to theEAcross (mitcad#2914: a
++//           chamfer above a flange's side, both vanishing): its offset still
++//           meets the cap and theNF on that line. Empty where theEAcross is
++//           not an edge of theFV or of the vanishing faces in a row from it,
++//           or where a section has no counterpart (mitcad#2698).
++//=======================================================================
++static void SectionOfVanishedOnCap(const TopoDS_Face&              theWCF,
++                                   const TopoDS_Face&              theCap,
++                                   const TopoDS_Edge&              theE,
++                                   const TopoDS_Face&              theFV,
++                                   const TopoDS_Face&              theNFV,
++                                   const TopoDS_Face&              theF,
++                                   const TopoDS_Edge&              theEAcross,
++                                   const TopoDS_Face&              theNF,
++                                   const BRepOffset_Analyse&       theAnalyse,
++                                   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>* theVanished,
++                                   NCollection_List<TopoDS_Shape>& theL1,
++                                   NCollection_List<TopoDS_Shape>& theL2)
++{
++  theL1.Clear();
++  theL2.Clear();
++  if (!VanishedChainHolds(theFV, theEAcross, theAnalyse, theVanished))
++  {
++    return;
++  }
++  // (as ContextIntByInt intersects the cap with an offset beside it)
++  NCollection_List<TopoDS_Shape> aLC, aLV;
++  BRepOffset_Tool::Inter3D(theWCF, theNFV, aLC, aLV, TopAbs_OUT, theE, theCap, theFV);
++  if (aLC.IsEmpty())
++  {
++    return;
++  }
++  // The vanishing face's offset with the kept face's, as ConnexIntByInt
++  // intersects the offsets of two faces across their edge.
++  TopAbs_State                                 aSide = TopAbs_OUT;
++  const NCollection_List<BRepOffset_Interval>& aLI   = theAnalyse.Type(theEAcross);
++  if (!aLI.IsEmpty() && aLI.First().Type() == ChFiDS_Concave)
++  {
++    aSide = TopAbs_IN;
++  }
++  NCollection_List<TopoDS_Shape> aLA, aLB;
++  BRepOffset_Tool::Inter3D(theNFV, theNF, aLA, aLB, aSide, theEAcross, theFV, theF);
++  NCollection_List<TopoDS_Shape> aL1, aL2;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(aLC); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aEC = TopoDS::Edge(it.Value());
++    gp_Pnt             aPC;
++    gp_Vec             aTC;
++    if (!MiddleTangent(aEC, aPC, aTC))
++    {
++      return;
++    }
++    bool               bFound = false;
++    TopAbs_Orientation aO     = TopAbs_FORWARD;
++    for (NCollection_List<TopoDS_Shape>::Iterator itB(aLB); itB.More() && !bFound; itB.Next())
++    {
++      const TopoDS_Edge&             aEB = TopoDS::Edge(itB.Value());
++      double                         aF, aL;
++      const occ::handle<Geom_Curve>& aCB = BRep_Tool::Curve(aEB, aF, aL);
++      if (aCB.IsNull())
++      {
++        continue;
++      }
++      GeomAPI_ProjectPointOnCurve aProj(aPC, aCB, aF, aL);
++      const double aTol = BRep_Tool::Tolerance(aEC) + BRep_Tool::Tolerance(aEB) + Precision::Confusion();
++      if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aTol)
++      {
++        continue;
++      }
++      gp_Pnt aPB;
++      gp_Vec aTB;
++      aCB->D1(aProj.LowerDistanceParameter(), aPB, aTB);
++      if (aEB.Orientation() == TopAbs_REVERSED)
++      {
++        aTB.Reverse();
++      }
++      bFound = aTB.Magnitude() > gp::Resolution();
++      aO     = aTB.Dot(aTC) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++    }
++    if (!bFound)
++    {
++      return;
++    }
++    BRepLib::BuildPCurveForEdgeOnPlane(aEC, theNF);
++    aL1.Append(aEC);
++    aL2.Append(aEC.Oriented(aO));
++  }
++  theL1.Append(aL1);
++  theL2.Append(aL2);
++}
++
+ //=======================================================================
+ // function : ContinuityAcrossTangentialSides
+ // purpose  : The continuity to extend theF's B-spline or Bezier surface at
+@@ -2010,6 +2201,9 @@ void BRepOffset_Inter3d::ContextIntByInt(
+     }
+     const TopoDS_Face& CF = TopoDS::Face(ContextFaces(i));
+     aSectionAcross.Clear(); // (per cap)
++    // The cap's section with the offset of each vanishing face beside it
++    // where the kept face's offset lies on the cap (mitcad#2698).
++    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aSectionOnCap;
+     if (ExtentContext)
+     {
+       WCF = TopoDS::Face(MES(CF));
+@@ -2142,6 +2336,8 @@ void BRepOffset_Inter3d::ContextIntByInt(
+         // The edge of the kept face across faces whose offset vanishes,
+         // where F is one of them (mitcad#2433).
+         TopoDS_Edge EAcross;
++        // (the vanishing face itself, mitcad#2698)
++        const TopoDS_Face FV = F;
+         if (theVanished && theVanished->Contains(F))
+         {
+           F = AcrossToCap(theAcross, CF, aS, EAcross);
+@@ -2164,6 +2360,53 @@ void BRepOffset_Inter3d::ContextIntByInt(
+         {
+           NF = TopoDS::Face(MES(OF));
+         }
++        if (!EAcross.IsNull() && bEdge && MapSF.IsBound(FV) && OffsetOnCap(NF, WCF))
++        {
++          // The kept face's offset lies on the cap (mitcad#2698): it has no
++          // section with the cap, and the vanishing face between them
++          // closes up to the line where its offset meets both. That line
++          // is the image of the cap's edge and of the kept face's edge to
++          // the vanishing face, one line for each vanishing face beside
++          // the cap.
++          if (!aSectionOnCap.IsBound(FV))
++          {
++            NCollection_List<TopoDS_Shape> LInt1, LInt2;
++            TopoDS_Face                    NFV;
++            BRepOffset_Tool::EnLargeFace(TopoDS::Face(MapSF(FV).Face()), NFV, true, true);
++            SectionOfVanishedOnCap(WCF, CF, E, FV, NFV, F, EAcross, NF, Analyse, theVanished, LInt1, LInt2);
++            if (LInt1.IsEmpty() || !SectionInsideCap(LInt1, CF, E))
++            {
++              Failed.Append(aS);
++              continue;
++            }
++            Store(CF, NF, LInt1, LInt2);
++            if (LInt1.Extent() == 1)
++            {
++              aSectionOnCap.Bind(FV, LInt1.First());
++            }
++            else
++            {
++              B.MakeCompound(C);
++              for (it.Initialize(LInt1); it.More(); it.Next())
++              {
++                B.Add(C, it.Value());
++              }
++              aSectionOnCap.Bind(FV, C);
++            }
++          }
++          // One edge as an image, not a compound of pieces, where the
++          // section is one edge: TrimEdges drops a piece of a compound that
++          // no neighbour meets (a closed section all round the cap).
++          if (!Build.IsBound(aS))
++          {
++            Build.Bind(aS, aSectionOnCap(FV));
++          }
++          if (!Build.IsBound(EAcross))
++          {
++            Build.Bind(EAcross, aSectionOnCap(FV));
++          }
++          continue;
++        }
+         if (!IsDone(NF, CF))
+         {
+           NCollection_List<TopoDS_Shape> LInt1, LInt2;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 229c2dca..00dd77ec 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -1724,6 +1724,67 @@ static TopoDS_Face OtherFace(const BRepOffset_Analyse& theAnalyse,
+   return TopoDS_Face();
+ }
+ 
++//! The faces found vanishing, with the pairs of their opposite edges across
++//! which they vanish.
++typedef NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++  VanishingPairs;
++
++//! From the edge theE of the vanishing face theV, across theV by its pair
++//! of edges holding theE and across further vanishing faces in a row: the
++//! first face that does not vanish, and theEdge its edge to them. Null where
++//! theV does not vanish across theE, or where a free edge or a removed
++//! face's edge lies beyond (mitcad#2914).
++static TopoDS_Face KeptAcross(const BRepOffset_Analyse& theAnalyse,
++                              const VanishingPairs&     theVanishing,
++                              const TopoDS_Face&        theV,
++                              const TopoDS_Edge&        theE,
++                              TopoDS_Edge&              theEdge)
++{
++  theEdge.Nullify();
++  TopoDS_Shape aCur = theV;
++  TopoDS_Edge  aEC  = theE;
++  for (int aGuard = 0; aGuard < 100; ++aGuard)
++  {
++    const NCollection_List<TopoDS_Shape>* pPairs = theVanishing.Seek(aCur);
++    if (!pPairs)
++    {
++      return TopoDS_Face();
++    }
++    TopoDS_Edge aENext;
++    for (NCollection_List<TopoDS_Shape>::Iterator aIt(*pPairs); aIt.More(); aIt.Next())
++    {
++      const TopoDS_Shape& aE1 = aIt.Value();
++      aIt.Next();
++      const TopoDS_Shape& aE2 = aIt.Value();
++      if (aE1.IsSame(aEC))
++      {
++        aENext = TopoDS::Edge(aE2);
++      }
++      else if (aE2.IsSame(aEC))
++      {
++        aENext = TopoDS::Edge(aE1);
++      }
++    }
++    if (aENext.IsNull())
++    {
++      return TopoDS_Face();
++    }
++    const TopoDS_Face aG = OtherFace(theAnalyse, aENext, aCur);
++    if (aG.IsNull())
++    {
++      return TopoDS_Face();
++    }
++    if (!theVanishing.Contains(aG))
++    {
++      theEdge = aENext;
++      return aG;
++    }
++    aCur = aG;
++    aEC  = aENext;
++  }
++  return TopoDS_Face();
++}
++
+ //! Solves the 3x3 system of the planes n_i . X = d_i; false if they are
+ //! nearly parallel.
+ static bool IntersectPlanes(const gp_Vec theN[3], const double theD[3], gp_Pnt& theX)
+@@ -1776,8 +1837,11 @@ static occ::handle<Geom_Surface> OffsetSurface(
+ //! Image of the point of parameter theT of the edge theE of the face theF on
+ //! the boundary of the offset of theF: moved along the normal where the edge
+ //! is smooth or free, else where the offsets of theF and of the face beyond
+-//! the edge meet in the plane normal to the edge. False where it cannot be
+-//! computed.
++//! the edge meet in the plane normal to the edge. With theVanishing (the
++//! intersection join, mitcad#2914), where the face beyond the edge vanishes,
++//! the offset of the face kept beyond it and further vanishing faces in a
++//! row (KeptAcross) takes its place, met at the nearest point of its edge to
++//! them, whatever the edge's kind. False where it cannot be computed.
+ static bool ImageOnOffsetBoundary(
+   const TopoDS_Edge&                                                                   theE,
+   const TopoDS_Face&                                                                   theF,
+@@ -1788,7 +1852,8 @@ static bool ImageOnOffsetBoundary(
+   const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
+   const double                                                              theOffset,
+   gp_Pnt&                                                                   theP,
+-  gp_Pnt&                                                                   theImage)
++  gp_Pnt&                                                                   theImage,
++  const VanishingPairs*                                                     theVanishing = nullptr)
+ {
+   gp_Vec   aNF;
+   gp_Pnt2d aUVF;
+@@ -1799,22 +1864,54 @@ static bool ImageOnOffsetBoundary(
+   const double aDF = FaceOffsetValue(theF, theFaceOffset, theOffset);
+   theImage         = theP.Translated(aNF * aDF);
+   //
+-  const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(theE);
+-  if (aLI.IsEmpty())
+-  {
+-    return true;
+-  }
+-  const ChFiDS_TypeOfConcavity aType = aLI.First().Type();
+-  if (aType != ChFiDS_Convex && aType != ChFiDS_Concave)
+-  {
+-    return true;
++  // The face beyond, its edge there and the edge's parameter.
++  TopoDS_Face aG = OtherFace(theAnalyse, theE, theF);
++  TopoDS_Edge aEG  = theE;
++  double      aTG  = theT;
++  bool        bBeyond = false;
++  if (theVanishing && theJoin != GeomAbs_Arc && !aG.IsNull() && theVanishing->Contains(aG))
++  {
++    // (mitcad#2914) the offset of the face kept beyond the vanishing faces
++    TopoDS_Edge       aEK;
++    const TopoDS_Face aK = KeptAcross(theAnalyse, *theVanishing, aG, theE, aEK);
++    if (aK.IsNull() || aK.IsSame(theF))
++    {
++      return false;
++    }
++    double                         aFK, aLK;
++    const occ::handle<Geom_Curve>& aCK = BRep_Tool::Curve(aEK, aFK, aLK);
++    if (aCK.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(theP, aCK, aFK, aLK);
++    if (aProj.NbPoints() == 0)
++    {
++      return false;
++    }
++    aG      = aK;
++    aEG     = aEK;
++    aTG     = aProj.LowerDistanceParameter();
++    bBeyond = true;
+   }
+-  if (theJoin == GeomAbs_Arc && aType == (theOffset < 0. ? ChFiDS_Concave : ChFiDS_Convex))
++  if (!bBeyond)
+   {
+-    // a tube joins the offsets there
+-    return true;
++    const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(theE);
++    if (aLI.IsEmpty())
++    {
++      return true;
++    }
++    const ChFiDS_TypeOfConcavity aType = aLI.First().Type();
++    if (aType != ChFiDS_Convex && aType != ChFiDS_Concave)
++    {
++      return true;
++    }
++    if (theJoin == GeomAbs_Arc && aType == (theOffset < 0. ? ChFiDS_Concave : ChFiDS_Convex))
++    {
++      // a tube joins the offsets there
++      return true;
++    }
+   }
+-  const TopoDS_Face aG = OtherFace(theAnalyse, theE, theF);
+   if (aG.IsNull())
+   {
+     return true;
+@@ -1822,7 +1919,7 @@ static bool ImageOnOffsetBoundary(
+   gp_Pnt   aPG;
+   gp_Vec   aNG;
+   gp_Pnt2d aUVG;
+-  if (!PointOnEdgeOfFace(theE, aG, theT, aPG, aNG, aUVG))
++  if (!PointOnEdgeOfFace(aEG, aG, aTG, aPG, aNG, aUVG))
+   {
+     return false;
+   }
+@@ -1844,7 +1941,7 @@ static bool ImageOnOffsetBoundary(
+   aTE.Normalize();
+   gp_Vec aN[3] = {aNF, aNG, aTE};
+   double aD[3] = {aNF.Dot(gp_Vec(theP.XYZ())) + aDF,
+-                  aNG.Dot(gp_Vec(theP.XYZ())) + aDG,
++                  aNG.Dot(gp_Vec(aPG.XYZ())) + aDG, // (theP but beyond vanishing faces)
+                   aTE.Dot(gp_Vec(theP.XYZ()))};
+   gp_Pnt aX;
+   if (!IntersectPlanes(aN, aD, aX))
+@@ -1926,6 +2023,8 @@ static bool ImageOnOffsetBoundary(
+ //! and of the nearest point on theEB lie in the opposite order on the offset
+ //! (or coincide). Returns 1 where it vanishes at every station, 0 where it
+ //! vanishes nowhere, -1 where only in parts or where it cannot be decided.
++//! theNbInsideOut, if given, gets the number of stations whose images lie in
++//! the opposite order apart, not merely coinciding (mitcad#2936).
+ static int VanishesBetween(
+   const TopoDS_Face&                                                                   theF,
+   const TopoDS_Edge&                                                                   theEA,
+@@ -1934,7 +2033,9 @@ static int VanishesBetween(
+   const GeomAbs_JoinType                                                               theJoin,
+   NCollection_DataMap<TopoDS_Shape, occ::handle<Geom_Surface>, TopTools_ShapeMapHasher>& theOffsetSurfaces,
+   const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
+-  const double                                                              theOffset)
++  const double                                                              theOffset,
++  const VanishingPairs*                                                     theVanishing   = nullptr,
++  int*                                                                      theNbInsideOut = nullptr)
+ {
+   double                         aFA, aLA, aFB, aLB;
+   const occ::handle<Geom_Curve>& aCA = BRep_Tool::Curve(theEA, aFA, aLA);
+@@ -1945,7 +2046,7 @@ static int VanishesBetween(
+   }
+   const double aDF = std::abs(FaceOffsetValue(theF, theFaceOffset, theOffset));
+   const int    aNbStations = 5;
+-  int          aNbVanished = 0, aNbKept = 0;
++  int          aNbVanished = 0, aNbKept = 0, aNbInsideOut = 0;
+   for (int i = 0; i < aNbStations; ++i)
+   {
+     const double aTA = aFA + (aLA - aFA) * (i + 0.5) / aNbStations;
+@@ -1959,7 +2060,8 @@ static int VanishesBetween(
+                                theFaceOffset,
+                                theOffset,
+                                aPA,
+-                               aImA))
++                               aImA,
++                               theVanishing))
+     {
+       return -1;
+     }
+@@ -1992,7 +2094,8 @@ static int VanishesBetween(
+                                theFaceOffset,
+                                theOffset,
+                                aPB,
+-                               aImB))
++                               aImB,
++                               theVanishing))
+     {
+       return -1;
+     }
+@@ -2001,6 +2104,10 @@ static int VanishesBetween(
+     if (aWI.Magnitude() < Precision::Confusion() || aWI.Dot(aW) < 0.)
+     {
+       ++aNbVanished;
++      if (aWI.Magnitude() >= Precision::Confusion())
++      {
++        ++aNbInsideOut;
++      }
+     }
+     else
+     {
+@@ -2009,11 +2116,44 @@ static int VanishesBetween(
+   }
+   if (aNbVanished == aNbStations)
+   {
++    if (theNbInsideOut)
++    {
++      *theNbInsideOut += aNbInsideOut;
++    }
+     return 1;
+   }
+   return aNbKept == aNbStations ? 0 : -1;
+ }
+ 
++//! The two wires of a ring (a face of two wires, such as a flat annulus):
++//! the edges of each but the seams and degenerated ones; false where the face
++//! has another number of wires or a wire has no such edge (mitcad#2936).
++static bool RingSides(const TopoDS_Face& theF, NCollection_Sequence<TopoDS_Edge> theSides[2])
++{
++  int aNbW = 0;
++  for (TopoDS_Iterator aItW(theF); aItW.More(); aItW.Next())
++  {
++    if (aItW.Value().ShapeType() != TopAbs_WIRE || aNbW == 2)
++    {
++      return false;
++    }
++    for (TopExp_Explorer aExpE(aItW.Value(), TopAbs_EDGE); aExpE.More(); aExpE.Next())
++    {
++      const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++      if (!BRep_Tool::Degenerated(aE) && !BRep_Tool::IsClosed(aE, theF))
++      {
++        theSides[aNbW].Append(aE);
++      }
++    }
++    if (theSides[aNbW].IsEmpty())
++    {
++      return false;
++    }
++    ++aNbW;
++  }
++  return aNbW == 2;
++}
++
+ //! The edges of the outer wire of the face in their order, or false if the
+ //! face has another wire.
+ static bool OrderedEdges(const TopoDS_Face& theF, NCollection_Sequence<TopoDS_Edge>& theEdges)
+@@ -2114,6 +2254,7 @@ static bool FourSides(const NCollection_Sequence<TopoDS_Edge>& theEdges,
+ //! with the nearest point of the other side. Where it vanishes at every
+ //! station (1), thePairs gets the pairs of edges, one of theA and one of
+ //! theB, that a station and its nearest point lie on (mitcad#2494).
++//! theNbInsideOut as in VanishesBetween (mitcad#2936).
+ static int VanishesBetweenSides(
+   const TopoDS_Face&                                                                   theF,
+   const NCollection_Sequence<TopoDS_Edge>&                                             theA,
+@@ -2123,11 +2264,13 @@ static int VanishesBetweenSides(
+   NCollection_DataMap<TopoDS_Shape, occ::handle<Geom_Surface>, TopTools_ShapeMapHasher>& theOffsetSurfaces,
+   const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
+   const double                                                              theOffset,
+-  NCollection_List<TopoDS_Shape>&                                           thePairs)
++  NCollection_List<TopoDS_Shape>&                                           thePairs,
++  const VanishingPairs*                                                     theVanishing   = nullptr,
++  int*                                                                      theNbInsideOut = nullptr)
+ {
+   const double   aDF         = std::abs(FaceOffsetValue(theF, theFaceOffset, theOffset));
+   const int      aNbStations = 3;
+-  int            aNbVanished = 0, aNbKept = 0;
++  int            aNbVanished = 0, aNbKept = 0, aNbInsideOut = 0;
+   NCollection_List<TopoDS_Shape> aPairs;
+   for (int s = 0; s < 2; ++s)
+   {
+@@ -2155,7 +2298,8 @@ static int VanishesBetweenSides(
+                                    theFaceOffset,
+                                    theOffset,
+                                    aP,
+-                                   aIm))
++                                   aIm,
++                                   theVanishing))
+         {
+           return -1;
+         }
+@@ -2208,7 +2352,8 @@ static int VanishesBetweenSides(
+                                    theFaceOffset,
+                                    theOffset,
+                                    aPO,
+-                                   aImO))
++                                   aImO,
++                                   theVanishing))
+         {
+           return -1;
+         }
+@@ -2217,6 +2362,10 @@ static int VanishesBetweenSides(
+         if (aWI.Magnitude() < Precision::Confusion() || aWI.Dot(aW) < 0.)
+         {
+           ++aNbVanished;
++          if (aWI.Magnitude() >= Precision::Confusion())
++          {
++            ++aNbInsideOut;
++          }
+         }
+         else
+         {
+@@ -2242,6 +2391,10 @@ static int VanishesBetweenSides(
+   if (aNbKept == 0 && aNbVanished > 0)
+   {
+     thePairs.Append(aPairs);
++    if (theNbInsideOut)
++    {
++      *theNbInsideOut += aNbInsideOut;
++    }
+     return 1;
+   }
+   return aNbVanished == 0 ? 0 : -1;
+@@ -2272,16 +2425,43 @@ static void FindVanishingFaces(
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+                                                                                       aDMFPairs;
+   NCollection_DataMap<TopoDS_Shape, occ::handle<Geom_Surface>, TopTools_ShapeMapHasher> theOffsetSurfaces;
+-  for (TopExp_Explorer aExpF(theShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
+-  {
+-    const TopoDS_Face&                aF = TopoDS::Face(aExpF.Current());
++  // The pairs of opposite edges across which aF vanishes (none where it
++  // does not), its images beyond the faces of theVanishing taken on the
++  // faces kept beyond them (mitcad#2914).
++  const auto aJudge = [&](const TopoDS_Face&   aF,
++                          const VanishingPairs* theVanishing,
++                          NCollection_List<TopoDS_Shape>& aPairs,
++                          int*                  theNbInsideOut) {
+     NCollection_Sequence<TopoDS_Edge> aLE;
+     // The four sides of the face: its four edges, or (mitcad#2494) the
+     // chains of edges between the four corners of a face of more edges.
+     NCollection_Sequence<TopoDS_Edge> aSides[4];
+-    if (!OrderedEdges(aF, aLE) || aLE.Length() < 4)
++    if (!OrderedEdges(aF, aLE))
+     {
+-      continue;
++      // (mitcad#2936) A ring (a flat annulus): its offset may turn inside out
++      // between its two wires, a flange's top whose own wall takes it past
++      // the offset of the face across its inner edge. The intersection join
++      // only.
++      NCollection_Sequence<TopoDS_Edge> aRing[2];
++      if (theJoin != GeomAbs_Arc && RingSides(aF, aRing))
++      {
++        VanishesBetweenSides(aF,
++                             aRing[0],
++                             aRing[1],
++                             theAnalyse,
++                             theJoin,
++                             theOffsetSurfaces,
++                             theFaceOffset,
++                             theOffset,
++                             aPairs,
++                             theVanishing,
++                             theNbInsideOut);
++      }
++      return;
++    }
++    if (aLE.Length() < 4)
++    {
++      return;
+     }
+     const bool bFourEdges = aLE.Length() == 4;
+     if (bFourEdges)
+@@ -2293,7 +2473,7 @@ static void FindVanishingFaces(
+     }
+     else if (!FourSides(aLE, aSides))
+     {
+-      continue;
++      return;
+     }
+     if (theJoin == GeomAbs_Arc)
+     {
+@@ -2308,12 +2488,11 @@ static void FindVanishingFaces(
+       }
+       if (bTube)
+       {
+-        continue;
++        return;
+       }
+     }
+     // The face vanishes where its offset turns inside out between two
+     // opposite sides all along them, whatever happens in the other direction.
+-    NCollection_List<TopoDS_Shape> aPairs;
+     for (int i = 1; i <= 2; ++i)
+     {
+       if (!bFourEdges)
+@@ -2327,7 +2506,9 @@ static void FindVanishingFaces(
+                              theOffsetSurfaces,
+                              theFaceOffset,
+                              theOffset,
+-                             aPairs);
++                             aPairs,
++                             theVanishing,
++                             theNbInsideOut);
+         continue;
+       }
+       const TopoDS_Edge& aEA = aLE(i);
+@@ -2343,18 +2524,86 @@ static void FindVanishingFaces(
+                                        theJoin,
+                                        theOffsetSurfaces,
+                                        theFaceOffset,
+-                                       theOffset);
++                                       theOffset,
++                                       theVanishing,
++                                       theNbInsideOut);
+       if (aRes == 1)
+       {
+         aPairs.Append(aEA);
+         aPairs.Append(aEB);
+       }
+     }
++  };
++  for (TopExp_Explorer aExpF(theShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
++  {
++    const TopoDS_Face&             aF = TopoDS::Face(aExpF.Current());
++    NCollection_List<TopoDS_Shape> aPairs;
++    aJudge(aF, nullptr, aPairs, nullptr);
+     if (!aPairs.IsEmpty())
+     {
+       aDMFPairs.Add(aF, aPairs);
+     }
+   }
++  // (mitcad#2914) A face beside vanishing faces, judged again with its image
++  // at the edge to them taken on the offset of the face kept beyond them:
++  // a flange's side under a chamfer that vanishes, whose offset has no
++  // height once it meets the offset of the flange's top beyond the chamfer
++  // (a chain of vanishing faces between a removed face and a kept one).
++  // Repeated while faces are added; the intersection join only.
++  // (mitcad#2936) Each round judges the faces against those found before it;
++  // where some of them turn inside out, those alone are added in the round:
++  // a face whose offset merely has no height may get one once they vanish
++  // (a flange's side under a vanishing rounding, of no height against the
++  // offset of the flange's top, which itself turns inside out between the
++  // side's offset and the offset across its inner edge).
++  for (bool bAdded = theJoin != GeomAbs_Arc && !aDMFPairs.IsEmpty(); bAdded;)
++  {
++    bAdded = false;
++    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++                                                           aFound;
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aInsideOut;
++    for (TopExp_Explorer aExpF(theShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
++    {
++      const TopoDS_Face& aF = TopoDS::Face(aExpF.Current());
++      if (aDMFPairs.Contains(aF))
++      {
++        continue;
++      }
++      bool bBeside = false;
++      for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More() && !bBeside; aExpE.Next())
++      {
++        const TopoDS_Face aG = OtherFace(theAnalyse, TopoDS::Edge(aExpE.Current()), aF);
++        bBeside              = !aG.IsNull() && aDMFPairs.Contains(aG);
++      }
++      if (!bBeside)
++      {
++        continue;
++      }
++      if (aFound.Contains(aF))
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape> aPairs;
++      int                            aNbInsideOut = 0;
++      aJudge(aF, &aDMFPairs, aPairs, &aNbInsideOut);
++      if (!aPairs.IsEmpty())
++      {
++        aFound.Add(aF, aPairs);
++        if (aNbInsideOut > 0)
++        {
++          aInsideOut.Add(aF);
++        }
++      }
++    }
++    for (int i = 1; i <= aFound.Extent(); ++i)
++    {
++      if (aInsideOut.IsEmpty() || aInsideOut.Contains(aFound.FindKey(i)))
++      {
++        aDMFPairs.Add(aFound.FindKey(i), aFound(i));
++        bAdded = true;
++      }
++    }
++  }
+   //
+   // Faces beyond the vanishing ones: across each pair, past vanishing faces
+   // in a row, to the first face kept on each side. A face that cannot be

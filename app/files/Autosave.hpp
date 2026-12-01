@@ -121,6 +121,7 @@ public:
   // digest of the document's file. Call after replaced().
   void recovered(const QString& baseDigest, const QString& session, std::unique_ptr<QLockFile> lock);
 
+  QString baseDigest() const { return m_baseDigest; }
   QString directory() const { return m_directory; }
   QString session() const { return m_session; }
 

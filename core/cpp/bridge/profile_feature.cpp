@@ -203,8 +203,10 @@ std::shared_ptr<geometry::Shape> hole_tool(rust::Str feature, const HoleInput& i
     }
     break;
   case 2:
+  case 3:
     spec.extent = geometry::HoleExtent::Target;
     spec.target = target(input.target, bodies);
+    spec.follow_target = input.extent == 3;
     break;
   default:
     spec.extent = geometry::HoleExtent::Distance;

@@ -19,6 +19,26 @@ namespace {
 constexpr double kLengthTolerance = 1e-6;
 constexpr double kVolumeTolerance = 1e-6;
 
+// The imperial units (mitcad#2905): the international pound and inch.
+constexpr double kKilogramsPerPound = 0.45359237;
+constexpr double kSquareMillimetresPerSquareInch = 25.4 * 25.4;
+constexpr double kSquareMillimetresPerSquareFoot = 144.0 * kSquareMillimetresPerSquareInch;
+constexpr double kCubicMillimetresPerCubicInch = 25.4 * 25.4 * 25.4;
+constexpr double kCubicMillimetresPerCubicFoot = 1728.0 * kCubicMillimetresPerCubicInch;
+// g/cm³ in a lb/in³: 453.59237 g over 16.387064 cm³.
+constexpr double kGramsPerCubicCentimetreInPoundsPerCubicInch = 453.59237 / 16.387064;
+
+// A material's rows of the answer: their names and texts.
+QVector<QPair<QString, QString>> materialRows(const QJsonValue& rows) {
+  QVector<QPair<QString, QString>> values;
+  for (const QJsonValue& row : rows.toArray()) {
+    const QJsonObject property = row.toObject();
+    values.append(qMakePair(property.value(QStringLiteral("name")).toString(),
+                            property.value(QStringLiteral("text")).toString()));
+  }
+  return values;
+}
+
 PropertiesPoint pointOf(const QJsonValue& value) {
   const QJsonArray a = value.toArray();
   return {a.at(0).toDouble(), a.at(1).toDouble(), a.at(2).toDouble()};
@@ -43,13 +63,54 @@ void add(Values& values, const QString& label, const QString& value) { values.ap
 
 } // namespace
 
-QString propertiesMassText(double kilograms) {
-  const QString text = QString::number(kilograms, 'f', 3);
-  return (text == QStringLiteral("-0.000") ? QStringLiteral("0.000") : text) + QStringLiteral(" kg");
+PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& designLength,
+                                PropertiesSystem designSystem) {
+  const QString length = unitOf(designLength);
+  switch (choice) {
+  case PropertiesUnitChoice::Design:
+    return {length, designSystem};
+  case PropertiesUnitChoice::Metric:
+    return {designSystem == PropertiesSystem::Metric ? length : QStringLiteral("mm"), PropertiesSystem::Metric};
+  case PropertiesUnitChoice::Imperial:
+    return {designSystem == PropertiesSystem::Imperial ? length : QStringLiteral("in"), PropertiesSystem::Imperial};
+  }
+  return {length, designSystem};
 }
 
-QString propertiesVolumeText(double cubicMillimetres) {
+QString propertiesMassText(double kilograms, PropertiesSystem system) {
+  const bool imperial = system == PropertiesSystem::Imperial;
+  const QString text = QString::number(imperial ? kilograms / kKilogramsPerPound : kilograms, 'f', 3);
+  return (text == QStringLiteral("-0.000") ? QStringLiteral("0.000") : text) +
+         (imperial ? QStringLiteral(" lb") : QStringLiteral(" kg"));
+}
+
+QString propertiesDensityText(double gramsPerCubicCentimetre, PropertiesSystem system) {
+  if (system == PropertiesSystem::Imperial) {
+    const double poundsPerCubicInch = gramsPerCubicCentimetre / kGramsPerCubicCentimetreInPoundsPerCubicInch;
+    return QStringLiteral("%1 lb/in³").arg(plainDecimal(poundsPerCubicInch, 5));
+  }
+  return QStringLiteral("%1 g/cm³").arg(plainDecimal(gramsPerCubicCentimetre, 4));
+}
+
+QString propertiesMomentsText(const PropertiesPoint& kilogramSquareMillimetres, PropertiesSystem system) {
+  if (system == PropertiesSystem::Imperial) {
+    const double scale = 1.0 / (kKilogramsPerPound * kSquareMillimetresPerSquareInch);
+    const PropertiesPoint& m = kilogramSquareMillimetres;
+    return QStringLiteral("%1, %2, %3 lb in²")
+        .arg(plainDecimal(m[0] * scale, 5), plainDecimal(m[1] * scale, 5), plainDecimal(m[2] * scale, 5));
+  }
+  const PropertiesPoint& m = kilogramSquareMillimetres;
+  return QStringLiteral("%1, %2, %3 kg mm²").arg(plainDecimal(m[0], 3), plainDecimal(m[1], 3), plainDecimal(m[2], 3));
+}
+
+QString propertiesVolumeText(double cubicMillimetres, PropertiesSystem system) {
   const double size = std::abs(cubicMillimetres);
+  if (system == PropertiesSystem::Imperial) {
+    if (size >= kCubicMillimetresPerCubicFoot) {
+      return plainDecimal(cubicMillimetres / kCubicMillimetresPerCubicFoot, 3) + QStringLiteral(" ft³");
+    }
+    return plainDecimal(cubicMillimetres / kCubicMillimetresPerCubicInch, 3) + QStringLiteral(" in³");
+  }
   if (size >= 1e9) {
     return plainDecimal(cubicMillimetres / 1e9, 3) + QStringLiteral(" m³");
   }
@@ -59,7 +120,13 @@ QString propertiesVolumeText(double cubicMillimetres) {
   return plainDecimal(cubicMillimetres / 1e3, 3) + QStringLiteral(" cm³");
 }
 
-QString propertiesAreaText(double squareMillimetres) {
+QString propertiesAreaText(double squareMillimetres, PropertiesSystem system) {
+  if (system == PropertiesSystem::Imperial) {
+    if (std::abs(squareMillimetres) >= kSquareMillimetresPerSquareFoot) {
+      return plainDecimal(squareMillimetres / kSquareMillimetresPerSquareFoot, 3) + QStringLiteral(" ft²");
+    }
+    return plainDecimal(squareMillimetres / kSquareMillimetresPerSquareInch, 3) + QStringLiteral(" in²");
+  }
   if (std::abs(squareMillimetres) >= 1e6) {
     return plainDecimal(squareMillimetres / 1e6, 3) + QStringLiteral(" m²");
   }
@@ -80,6 +147,9 @@ QString propertiesPointText(const PropertiesPoint& point, const QString& unit) {
 
 PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString, QString>& materialNames) {
   PropertiesReport report;
+  report.designSystem = answer.value(QStringLiteral("units")).toString() == QStringLiteral("imperial")
+                            ? PropertiesSystem::Imperial
+                            : PropertiesSystem::Metric;
   for (const QJsonValue& value : answer.value(QStringLiteral("bodies")).toArray()) {
     const QJsonObject entry = value.toObject();
     PropertiesBody body;
@@ -132,11 +202,16 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
       body.vertices = entry.value(QStringLiteral("vertices")).toInt();
     }
     if (body.hasMaterial) {
-      for (const QJsonValue& row : entry.value(QStringLiteral("material_properties")).toArray()) {
-        const QJsonObject property = row.toObject();
-        add(body.materialValues, property.value(QStringLiteral("name")).toString(),
-            property.value(QStringLiteral("text")).toString());
-      }
+      body.materialValues = materialRows(entry.value(QStringLiteral("material_properties")));
+      // Each system's rows for the Units choice (mitcad#2905); the
+      // design's where a system's are not given.
+      const QJsonObject byUnits = entry.value(QStringLiteral("material_properties_by_units")).toObject();
+      body.metricMaterialValues = byUnits.contains(QStringLiteral("metric"))
+                                      ? materialRows(byUnits.value(QStringLiteral("metric")))
+                                      : body.materialValues;
+      body.imperialMaterialValues = byUnits.contains(QStringLiteral("imperial"))
+                                        ? materialRows(byUnits.value(QStringLiteral("imperial")))
+                                        : body.materialValues;
     }
     body.part = entry.value(QStringLiteral("part")).toString();
     report.bodies.push_back(std::move(body));
@@ -207,7 +282,7 @@ QStringList propertiesHeadings() {
           QObject::tr("Volume"), QObject::tr("Size")};
 }
 
-QStringList propertiesRowCells(const PropertiesReport& report, int row, const QString& unit) {
+QStringList propertiesRowCells(const PropertiesReport& report, int row, const PropertiesUnits& units) {
   const std::vector<int>& members = report.rows.at(static_cast<std::size_t>(row));
   const PropertiesBody& first = report.bodies.at(static_cast<std::size_t>(members.front()));
   // Bodies merged by their size and volume may have other names: each once.
@@ -219,47 +294,48 @@ QStringList propertiesRowCells(const PropertiesReport& report, int row, const QS
     }
   }
   return {QString::number(static_cast<int>(members.size())), names.join(QStringLiteral(", ")), first.material,
-          first.hasMaterial ? propertiesMassText(first.mass) : QString(), propertiesVolumeText(first.volume),
-          first.hasBox ? propertiesSizeText(first.size, unit) : QString()};
+          first.hasMaterial ? propertiesMassText(first.mass, units.system) : QString(),
+          propertiesVolumeText(first.volume, units.system),
+          first.hasBox ? propertiesSizeText(first.size, units.length) : QString()};
 }
 
-QVector<QPair<QString, QString>> propertiesSummaryValues(const PropertiesSummary& summary, const QString& unit) {
+QVector<QPair<QString, QString>> propertiesSummaryValues(const PropertiesSummary& summary,
+                                                         const PropertiesUnits& units) {
   Values values;
   add(values, QObject::tr("Bodies"), QString::number(summary.count));
-  add(values, QObject::tr("Mass"), propertiesMassText(summary.mass));
+  add(values, QObject::tr("Mass"), propertiesMassText(summary.mass, units.system));
   if (summary.withoutMaterial > 0) {
     add(values, QObject::tr("Bodies without material"), QString::number(summary.withoutMaterial));
   }
-  add(values, QObject::tr("Volume"), propertiesVolumeText(summary.volume));
+  add(values, QObject::tr("Volume"), propertiesVolumeText(summary.volume, units.system));
   if (summary.center) {
-    add(values, QObject::tr("Center of Mass"), propertiesPointText(*summary.center, unit));
+    add(values, QObject::tr("Center of Mass"), propertiesPointText(*summary.center, units.length));
   }
   if (summary.hasBox) {
-    add(values, QObject::tr("Bounding Box"), propertiesSizeText(summary.size, unit));
+    add(values, QObject::tr("Bounding Box"), propertiesSizeText(summary.size, units.length));
   }
   return values;
 }
 
-PropertiesGroups propertiesGroups(const PropertiesBody& body, const QString& unit) {
+PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUnits& units) {
   PropertiesGroups groups;
   add(groups.physical, QObject::tr("Material"), body.material);
   if (body.hasMaterial) {
-    add(groups.physical, QObject::tr("Density"), QStringLiteral("%1 g/cm³").arg(plainDecimal(body.density, 4)));
-    groups.physical += body.materialValues;
-    add(groups.physical, QObject::tr("Mass"), propertiesMassText(body.mass));
+    add(groups.physical, QObject::tr("Density"), propertiesDensityText(body.density, units.system));
+    groups.physical += units.system == PropertiesSystem::Imperial ? body.imperialMaterialValues
+                                                                  : body.metricMaterialValues;
+    add(groups.physical, QObject::tr("Mass"), propertiesMassText(body.mass, units.system));
   }
-  add(groups.physical, QObject::tr("Volume"), propertiesVolumeText(body.volume));
-  add(groups.physical, QObject::tr("Area"), propertiesAreaText(body.area));
+  add(groups.physical, QObject::tr("Volume"), propertiesVolumeText(body.volume, units.system));
+  add(groups.physical, QObject::tr("Area"), propertiesAreaText(body.area, units.system));
   // The center of the body's volume where no material gives it a mass:
   // the same point for any one density.
-  add(groups.place, QObject::tr("Center of Mass"), propertiesPointText(body.center, unit));
+  add(groups.place, QObject::tr("Center of Mass"), propertiesPointText(body.center, units.length));
   if (body.hasBox) {
-    add(groups.place, QObject::tr("Bounding Box"), propertiesSizeText(body.size, unit));
+    add(groups.place, QObject::tr("Bounding Box"), propertiesSizeText(body.size, units.length));
   }
   if (body.moments && body.hasMaterial) {
-    const PropertiesPoint& m = *body.moments;
-    add(groups.more, QObject::tr("Principal Moments"),
-        QStringLiteral("%1, %2, %3 kg mm²").arg(plainDecimal(m[0], 3), plainDecimal(m[1], 3), plainDecimal(m[2], 3)));
+    add(groups.more, QObject::tr("Principal Moments"), propertiesMomentsText(*body.moments, units.system));
   }
   if (body.hasCounts) {
     add(groups.more, QObject::tr("Faces / Edges / Vertices"),
@@ -268,7 +344,7 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const QString& uni
   return groups;
 }
 
-QString propertiesCopyText(const PropertiesReport& report, const QString& unit) {
+QString propertiesCopyText(const PropertiesReport& report, const PropertiesUnits& units) {
   QStringList lines;
   const auto pairs = [&lines](const Values& values) {
     for (const auto& [label, value] : values) {
@@ -276,18 +352,18 @@ QString propertiesCopyText(const PropertiesReport& report, const QString& unit) 
     }
   };
   if (report.bodies.size() == 1) {
-    const PropertiesGroups groups = propertiesGroups(report.bodies.front(), unit);
+    const PropertiesGroups groups = propertiesGroups(report.bodies.front(), units);
     lines << report.bodies.front().name;
     pairs(groups.physical);
     pairs(groups.place);
     pairs(groups.more);
     return lines.join(QLatin1Char('\n'));
   }
-  pairs(propertiesSummaryValues(report.summary, unit));
+  pairs(propertiesSummaryValues(report.summary, units));
   lines << QString();
   lines << propertiesHeadings().join(QLatin1Char('\t'));
   for (int row = 0; row < static_cast<int>(report.rows.size()); ++row) {
-    lines << propertiesRowCells(report, row, unit).join(QLatin1Char('\t'));
+    lines << propertiesRowCells(report, row, units).join(QLatin1Char('\t'));
   }
   return lines.join(QLatin1Char('\n'));
 }

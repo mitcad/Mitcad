@@ -427,6 +427,9 @@ function Ui-Init([string]$App, [string]$Out, [string]$QtBin = '', [hashtable]$Sh
   # Versions' previews of the test's own (P12e), not the user's local data.
   $script:UiThumbnails = Join-Path $script:UiOut 'thumbnails'
   Remove-Item -Recurse -Force $script:UiThumbnails -ErrorAction SilentlyContinue
+  # Crash reports of this run only: an earlier run's report in the output
+  # folder would be offered at start-up and block the window.
+  Remove-Item -Recurse -Force (Join-Path $script:UiOut 'crashes') -ErrorAction SilentlyContinue
 }
 
 # Ui-IconsOnly: the toolbar's buttons without labels (Preferences >

@@ -71,6 +71,7 @@
 #include "mcp/AgentFolders.hpp"
 #include "mcp/LiveServer.hpp"
 #include "mcp/LogRing.hpp"
+#include "platform/GpuPreference.hpp"
 #include "platform/MacChrome.hpp"
 #include "platform/MacTestApplication.hpp"
 #include "platform/WindowsTheme.hpp"
@@ -217,7 +218,8 @@ int runApplication(int argc, char* argv[]) {
   // it can recognise (e.g. in a VM) Qt would switch to its own software
   // renderer, opengl32sw.dll, whose contexts OCCT cannot use. Which GPU
   // opengl32.dll draws on with two of them: the executable's exports in
-  // platform/windows/HighPerformanceGpu.cpp (mitcad#2743).
+  // platform/windows/HighPerformanceGpu.cpp (mitcad#2743), set below before
+  // the application object makes the first context (mitcad#2874).
   QCoreApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
 #endif
   // A document viewport can move between top-level frames. Qt otherwise
@@ -230,6 +232,14 @@ int runApplication(int argc, char* argv[]) {
   QSurfaceFormat::setDefaultFormat(mitcad::viewportSurfaceFormat());
 
   useStoredSettings();
+#ifdef _WIN32
+  // The dedicated GPU only where it can help (mitcad#2874,
+  // platform/GpuPreference.hpp): before the application object, whose
+  // shared OpenGL context is the first, and after the settings' names (an
+  // earlier request that did not move the 3D view is remembered there).
+  // The lines go to the log after "Interface size:".
+  const QStringList gpuLog = mitcad::requestWindowsGpu();
+#endif
   // Preferences › Display › Interface size (mitcad#1495): Qt's scale factor
   // for the whole UI, before the application object reads it.
   const mitcad::InterfaceScale interfaceScale = mitcad::applyInterfaceSize();
@@ -593,6 +603,11 @@ int runApplication(int argc, char* argv[]) {
   qInfo().noquote() << QStringLiteral("Frontend: %1 (%2)")
                            .arg(nativeUiRequested ? QStringLiteral("native") : QStringLiteral("qt"), frontendSource);
   qInfo().noquote() << QStringLiteral("Interface size: %1").arg(mitcad::interfaceScaleDescription(interfaceScale));
+#ifdef _WIN32
+  for (const QString& line : gpuLog) {
+    qInfo().noquote() << line;
+  }
+#endif
 #ifdef __linux__
   qInfo().noquote() << QStringLiteral("Display platform: %1")
                            .arg(mitcad::displayPlatformDescription(displayPlatform, QGuiApplication::platformName()));

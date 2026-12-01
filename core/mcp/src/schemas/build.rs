@@ -22,6 +22,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "build_upgrade",
     // End caps of profiles (mitcad#2243).
     "build_end_cap",
+    // Panel joints (mitcad#2604).
+    "build_panel_joint",
 ];
 
 /// Where BUILD's reference describes the fields.
@@ -127,6 +129,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "machining": {"type": "array", "description": "The part's own end machining, replacing the whole list ([] takes it away): [{\"end\": \"a\"/\"b\", \"hole\": {\"diameter\", \"depth\", \"thread\"}}]", "items": {"type": "object"}},
                 "spacing": object("The spacing set it is in: its fields changed"),
                 "grade": {"type": ["string", "null"], "description": "Its own grade; null clears it"},
+                "grain": {"type": ["string", "null"], "enum": ["width", "height", null], "description": "A panel's grain: along its width or height; null: along its longer side (mitcad#2604)"},
                 "cuts": {"type": "string", "enum": ["refit"], "description": "refit: its joinery cut anew from where the members are"},
                 "to": object("A member by two points: its end again"),
                 "lie": object("A member by two points: its lie again"),
@@ -232,6 +235,24 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [
                 {"cmd": "build_end_cap", "ends": [{"component": "C2", "end": "a"}, {"component": "C2", "end": "b"}], "thickness": 5},
                 {"cmd": "build_end_cap", "ends": [{"component": "C2", "end": "b"}], "thickness": "5 mm", "inset": 1, "chamfer": 6, "direction": "inward"}
+            ]
+        }),
+        // Panel joints (mitcad#2604).
+        "build_panel_joint" => json!({
+            "description": "Joins a BUILD panel's edge that lies on another BUILD part's face: the other part loses a dado, a rabbet or a groove (kept in its cuts), and the panel's width or height grows by the depth so that the part in the joint is part of its size (a tongue: the panel also loses the shoulders beside it); the panel's other edges stay where they are. One undo step. Result: kind, panel, into, parameter, size (the new value), depth, cut (kind, size, depth), shoulders, features. Refusals in words (an edge that does not meet the other part, a fixed size, a joint through the other part, a tongue as thick as the panel). model_reference {\"section\": \"Panel joints\"}.",
+            "properties": {
+                "panel": id("The panel whose edge goes into the joint (uid or name)"),
+                "into": id("The part it goes into (uid or name)"),
+                "kind": {"type": "string", "enum": ["dado", "rabbet", "tongue_and_groove"], "description": "dado: the whole edge in a housing; rabbet: the same at the other part's edge, open there; tongue_and_groove: a tongue along the edge in a groove"},
+                "depth": value_input("How far the joint goes into the other part, greater than 0"),
+                "thickness": value_input("tongue_and_groove: the tongue's thickness, less than the panel's"),
+                "offset_thickness": value_input("tongue_and_groove: the tongue's middle from the panel's middle, across it (default 0)"),
+                "clearance": value_input("The gap on each side of what goes into the cut (default 0.1 mm)")
+            },
+            "required": ["panel", "into", "kind", "depth"],
+            "examples": [
+                {"cmd": "build_panel_joint", "panel": "C4", "into": "C3", "kind": "dado", "depth": 6},
+                {"cmd": "build_panel_joint", "panel": "C5", "into": "C3", "kind": "tongue_and_groove", "depth": 8, "thickness": 6}
             ]
         }),
         _ => return None,

@@ -51,5 +51,15 @@ if(BUILD_TESTING)
   target_link_libraries(test_geometry_base PRIVATE mitcad_geometry_io TKTopAlgo TKPrim TKBO TKFillet)
   # The test writes STEP assemblies through OCCT's documents (mitcad#1274).
   target_link_libraries(test_geometry_base PRIVATE TKXSBase TKDE TKDESTEP TKLCAF TKCAF TKXCAF)
-  add_test(NAME geometry.io COMMAND test_geometry_base geometry_io "${CMAKE_CURRENT_BINARY_DIR}/test-files")
+  # One ctest per group of the test's cases (mitcad#2845: the whole test
+  # needed about 4 GB at its peak; kIoCases in tests/test_io.cpp names the
+  # groups), each writing its files into a folder of its own; the
+  # building-scale round faces are four (mitcad#2892: 3.7 GB as one;
+  # mitcad#2920: the cone's counts apart from the floors and the tank's).
+  foreach(group step iges read_stopped stl obj placements face_colors mesh mesh_reuse mesh_compare mesh_stopped
+                building_scale_sphere building_scale_round_faces building_scale_small_faces
+                building_scale_meshed_in_place building_scale_cone_faces)
+    add_test(NAME geometry.io.${group}
+      COMMAND test_geometry_base geometry_io "${CMAKE_CURRENT_BINARY_DIR}/test-files/${group}" ${group})
+  endforeach()
 endif()

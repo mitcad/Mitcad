@@ -12,7 +12,7 @@ them out.
 |---|---|
 | `compose` | The layout of a sheet: views in their places, their marks, the automatic annotations, the frame and the title block; a Flat Pattern view's bend lines in their two thin pens and its bend notes (mitcad#2280) |
 | `clip` | Detail views and breaks cut in the view's plane |
-| `convention` | Drawing conventions on the projected lines (mitcad#1112): fillets and chamfers smaller than the pen as sharp corners, tangent and short edges that would blot left out, coincident dashed lines drawn once (mitcad#2772; polylines and splines too, and hidden lines left out under visible ones, mitcad#2780), threads drawn by ISO 6410 |
+| `convention` | Drawing conventions on the projected lines (mitcad#1112): fillets and chamfers smaller than the pen as sharp corners, tangent and short edges that would blot left out, coincident dashed lines drawn once (mitcad#2772; polylines and splines too, and hidden lines left out under visible ones, mitcad#2780; checked through the kernel on a hollow rounded part by `cli.drawing_hollow_hidden_runs`, its pictures by `tools/ui-drawing-hidden-runs-look.sh`), threads drawn by ISO 6410 |
 | `annotate` | Annotations on views laid out from their picks |
 | `weld` | Weld symbols (mitcad#2350): the reference line, each side's basic symbol, sizes, contours and finishes, all around, field weld and tail, drawn by ISO 2553 or AWS A2.4 as the drawing's standard says |
 | `tables` | Hole tables and parts lists drawn from their rows |

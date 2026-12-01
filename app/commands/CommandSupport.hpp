@@ -390,9 +390,43 @@ QJsonArray assemblyComponents(const QJsonObject& components);
 // The inputs of one end (`last`: the end's, else the start's).
 QVector<InputDef> loftEndInputs(bool last);
 // The chosen conditions into a loft's definition (`start_condition`,
-// `end_condition`); free ends and sharp points are left out.
+// `end_condition`); free ends and sharp points are left out. An edited
+// loft's end keeps the keys the panel does not show while it keeps its
+// condition (mitcad#2885, LoftEnds.hpp).
 void addLoftEnds(QJsonObject& def, const CommandState& state);
-// An edited loft's conditions into the panel.
+// An edited loft's conditions into the panel, each end also kept whole.
 void loadLoftEnds(const QJsonObject& feature, CommandState& state, const CommandContext& context);
+
+// --- Two parts in components of their own (mitcad#2825): Wood Joint's and
+// Mortise and Tenon's parts, timber members Build placed side by side.
+
+// Where a feature between two picked parts goes and how it names them: the
+// component (uid, "C0" for the root) and each pick's occurrence path from
+// it, empty for a body of that component. A new feature goes into the
+// deepest component that holds both picks (the one their occurrences
+// share); an edit stays in its own, the hidden input "component"
+// (partsComponentInput). `error` says what is wrong, with no component.
+struct PartsPlacement {
+  QString component;
+  QString first;
+  QString second;
+  QString error;
+};
+PartsPlacement partsPlacement(const SelectionItem& first, const SelectionItem& second, const CommandState& state,
+                              const CommandContext& context);
+// The hidden input "component" an edit keeps its feature's component in.
+InputDef partsComponentInput();
+// add_feature's `component` of a new feature between the parts picked in
+// `firstInput` and `secondInput`: partsPlacement's; none while a pick is
+// missing or `applies` (when given) says the state does not use them.
+std::function<void(QJsonObject&, const CommandState&)> intoPartsComponent(
+    const CommandContext& context, const QString& firstInput, const QString& secondInput,
+    std::function<bool(const CommandState&)> applies = {});
+// An edited feature's component into the hidden input, and its parts'
+// picks (already loaded into `firstInput` and `secondInput`) back in the
+// occurrences its paths (`firstPath`, `secondPath`) name.
+void loadPartsPlacement(const QJsonObject& feature, CommandState& state, const CommandContext& context,
+                        const QString& firstInput, const char* firstPath, const QString& secondInput,
+                        const char* secondPath);
 
 } // namespace mitcad::cmd

@@ -40,4 +40,4 @@ recompiles the model and what is above it.
 
 The crate's own tests (`cargo test -p mitcad-sketch`) run as the ctest
 `core.sketch`; tests through the JSON api are in
-`core/model-tests/sketch` and `core/model-tests/sketch-refs`.
+`core/model-tests/sketch` and the other `core/model-tests/sketch-*` crates.

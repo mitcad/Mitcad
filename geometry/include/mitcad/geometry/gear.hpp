@@ -65,4 +65,25 @@ struct GearConeSpec {
 
 ShapePtr gear_cone(const GearConeSpec& spec);
 
+// A crown gear's tooth (mitcad#2607): a smooth solid through the planar
+// sections in order, each a closed loop of as many segments in the same
+// order. Faces are named after the first section's segments
+// ("<feature>:<segment name>"), the caps "<feature>:<start_name>" and
+// "<feature>:<end_name>".
+struct GearLoftSection {
+  Frame frame;
+  Loop outline;
+};
+
+struct GearLoftSpec {
+  std::string feature;
+  std::vector<GearLoftSection> sections;
+  std::string start_name = "start";
+  std::string end_name = "end";
+};
+
+// Throws std::invalid_argument for fewer than two sections and
+// std::runtime_error when the solid cannot be built.
+ShapePtr gear_loft(const GearLoftSpec& spec);
+
 } // namespace mitcad::geometry

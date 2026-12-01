@@ -107,6 +107,17 @@ pub mod spun;
 // mitcad/Mitcad#834).
 #[cfg(test)]
 mod x_limit_834_tests;
+// Tapered threads along their cone (mitcad#2782).
+#[cfg(test)]
+mod threading_2782_tests;
+// The 3D stock compared with a revolved section: a setup without a model
+// (mitcad#2816).
+#[cfg(test)]
+mod solid_section_2816_tests;
+// Turning posts of the user's own written as the dialects they were
+// copied from, and kept when a dialect changes (mitcad#2838).
+#[cfg(test)]
+mod my_post_tests;
 
 pub use check::{
     ProgramCheck, ReadMove, TurnPlacement, check_lathe, check_program, check_program_with,
@@ -133,6 +144,8 @@ pub use post::{DialectInfo, TurnOutput, decimal};
 pub use post::{FanucTurning, TurningPost, turning_dialect, turning_dialects, turning_post};
 pub use profile::{PV, TurnPart};
 pub use solid::{SolidSim, Voxels, simulate_solid};
+// The 3D stock against a revolved section (mitcad#2816).
+pub use solid::{SolidTarget, simulate_solid_against};
 pub use stock::{TurnStock, TurnedStock, simulate_turning};
 pub use tool::{TurningTool, TurningToolKind};
 pub use turret::turret_hits;

@@ -377,11 +377,13 @@ mark
 click-logged '^3D sketch item k3 driven at '
 wait-log '^3D sketch edit driven k3: done'
 wait-log '^3D sketch item k3 Length c3: 50[.]00 mm; driven'
-reveal-widget 'sketch3dItem k3'
-wait-log '^3D sketch item k3 remove at '
 wait-idle
+# Changing Driven rebuilds the row. Reveal its new Remove button directly;
+# scrolling to a field already in view need not log the row's places again.
+reveal-widget 'sketch3dItem remove k3'
 mark
-click-logged '^3D sketch item k3 remove at '
+button '^Remove$' 'sketch3dItem remove k3'
+wait-log '^3D sketch item k3 remove clicked$'
 wait-log '^3D sketch edit remove k3: done'
 wait-idle
 expect-no-log '^3D sketch item k3 (?!remove)'

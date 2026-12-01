@@ -234,6 +234,36 @@
         <translation>このバージョンのMitCad向けWebブラウザーコンポーネントは未公開です (インターフェース%1が必要です。公開版は%2用です)。「Webからコンポーネントを取得」を使用するにはMitCadを更新してください。</translation>
     </message>
     <message>
+        <source>This web browser component is too old to show tutorials safely.</source>
+        <translation>このWebブラウザーコンポーネントは古いため、チュートリアルを安全に表示できません。</translation>
+    </message>
+    <message>
+        <source>A newer one replaces it: the Chromium Embedded Framework %1, a download of %2. MitCad uses it from its next start. Download it now?</source>
+        <translation>新しいコンポーネントであるChromium Embedded Framework %1 (ダウンロードサイズ%2) に置き換えます。MitCadは次回の起動時から新しいコンポーネントを使用します。今すぐダウンロードしますか?</translation>
+    </message>
+    <message>
+        <source>The newer web browser components need a newer MitCad: update MitCad to open tutorials.</source>
+        <translation>新しいWebブラウザーコンポーネントには新しいバージョンのMitCadが必要です。チュートリアルを開くにはMitCadを更新してください。</translation>
+    </message>
+    <message>
+        <source>No newer web browser component is published for this version of MitCad yet. MitCad looks for one again each time you open a tutorial.</source>
+        <translation>このバージョンのMitCad向けの新しいWebブラウザーコンポーネントはまだ公開されていません。チュートリアルを開くたびにMitCadが再確認します。</translation>
+    </message>
+    <message>
+        <source>MitCad could not get a newer web browser component:
+%1
+
+Check the internet connection and open the tutorial again.</source>
+        <translation>MitCadで新しいWebブラウザーコンポーネントを取得できませんでした:
+%1
+
+インターネット接続を確認して、チュートリアルを開き直してください。</translation>
+    </message>
+    <message>
+        <source>A newer web browser component is installed. MitCad uses it from its next start. Restart MitCad now? Then open the tutorial again.</source>
+        <translation>新しいWebブラウザーコンポーネントをインストールしました。MitCadは次回の起動時からこのコンポーネントを使用します。今すぐMitCadを再起動しますか? 再起動後にチュートリアルを開き直してください。</translation>
+    </message>
+    <message>
         <source>This web browser component is for another version of MitCad (interface %1; this MitCad needs %2).</source>
         <translation>このWebブラウザーコンポーネントは別バージョンのMitCad向けです (インターフェース%1; このMitCadには%2が必要です)。</translation>
     </message>
@@ -365,6 +395,22 @@
         <translation>指定した点または面</translation>
     </message>
     <message>
+        <source>Previous Operations</source>
+        <translation>前の加工操作</translation>
+    </message>
+    <message>
+        <source>Chosen Operation</source>
+        <translation>選択した加工操作</translation>
+    </message>
+    <message>
+        <source>Bigger Tool</source>
+        <translation>より大きな工具</translation>
+    </message>
+    <message>
+        <source>None chosen</source>
+        <translation>未選択</translation>
+    </message>
+    <message>
         <source>Air Blast</source>
         <translation>エアブロー</translation>
     </message>
@@ -375,10 +421,6 @@
     <message>
         <source>Along a Line</source>
         <translation>線分に沿う</translation>
-    </message>
-    <message>
-        <source>Any bigger tool</source>
-        <translation>任意の大きな工具</translation>
     </message>
     <message>
         <source>Around the bodies</source>
@@ -1677,6 +1719,10 @@
         <translation>リング</translation>
     </message>
     <message>
+        <source>Worm Drive</source>
+        <translation>ウォームギヤ駆動</translation>
+    </message>
+    <message>
         <source>Sun</source>
         <translation>太陽歯車</translation>
     </message>
@@ -2961,6 +3007,10 @@
         <translation>ウォームホイール</translation>
     </message>
     <message>
+        <source>Crown</source>
+        <translation>クラウン</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>ナイロン</translation>
     </message>
@@ -3028,6 +3078,10 @@
     <message>
         <source>MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).</source>
         <translation>MitCadはDXFとSVGの図面 (.%1) をスケッチに取り込みます。コンポーネントには取り込めません。</translation>
+    </message>
+    <message>
+        <source>MitCad links a circuit board to its file with Insert Board, not as a downloaded component (.%1).</source>
+        <translation>MitCadでは、回路基板はダウンロードしたコンポーネントとしてではなく、「基板を挿入」でそのファイルにリンクします (.%1)。</translation>
     </message>
     <message>
         <source>MitCad cannot import files without an extension.</source>
@@ -4644,8 +4698,12 @@
         <translation>手動ブロック%1のG-codeを入力するか、ブロックを削除してください。</translation>
     </message>
     <message>
-        <source>This web browser component is too old to show tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>このWebブラウザーコンポーネントはチュートリアルを安全に表示するには古すぎます。新しい版が利用可能になると、MitCadが自動で更新します。後でMitCadを起動し、チュートリアルを開いてください。</translation>
+        <source>Downloading the web browser component…</source>
+        <translation>Webブラウザーコンポーネントをダウンロード中…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
     </message>
 </context>
 <context>
@@ -6312,6 +6370,34 @@
     <message>
         <source>Height (mm)</source>
         <translation>高さ (mm)</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>パネル</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>木目</translation>
+    </message>
+    <message>
+        <source>Joinery</source>
+        <translation>木工接合</translation>
+    </message>
+    <message>
+        <source>Area (m²)</source>
+        <translation>面積 (m²)</translation>
+    </message>
+    <message>
+        <source>Board Feet</source>
+        <translation>ボードフィート</translation>
+    </message>
+    <message>
+        <source>Along height</source>
+        <translation>高さ方向</translation>
+    </message>
+    <message>
+        <source>Along width</source>
+        <translation>幅方向</translation>
     </message>
     <message>
         <source>Bill of Materials</source>
@@ -8797,6 +8883,14 @@
         <translation>平面ツールを法線に沿って移動</translation>
     </message>
     <message>
+        <source>Pick both parts again: one is no longer in the design.</source>
+        <translation>両方の部品を指定し直してください。一方がデザインにありません。</translation>
+    </message>
+    <message>
+        <source>Pick both parts inside the component the joint is in.</source>
+        <translation>接合部があるコンポーネント内で両方の部品を指定してください。</translation>
+    </message>
+    <message>
         <source>Offset Plane</source>
         <translation>オフセット平面</translation>
     </message>
@@ -9319,6 +9413,22 @@
         <translation>ピニオンと同じ</translation>
     </message>
     <message>
+        <source>For a diameter factor of 10</source>
+        <translation>直径係数 10 に合わせて</translation>
+    </message>
+    <message>
+        <source>Long enough to engage</source>
+        <translation>かみ合いに足りる長さ</translation>
+    </message>
+    <message>
+        <source>Twice the module, at least 3 mm</source>
+        <translation>モジュールの2倍、3 mm 以上</translation>
+    </message>
+    <message>
+        <source>The module, at least 1 mm</source>
+        <translation>モジュール、1 mm 以上</translation>
+    </message>
+    <message>
         <source>Type the module of the gears.</source>
         <translation>歯車のモジュールを入力してください。</translation>
     </message>
@@ -9353,6 +9463,14 @@
     <message>
         <source>Type the teeth of both bevel gears.</source>
         <translation>両方のかさ歯車の歯数を入力してください。</translation>
+    </message>
+    <message>
+        <source>Type the starts of the worm.</source>
+        <translation>ウォームの条数を入力してください。</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the wheel.</source>
+        <translation>ウォームホイールの歯数を入力してください。</translation>
     </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
@@ -9407,8 +9525,28 @@
         <translation>円すい距離 %1</translation>
     </message>
     <message>
-        <source>Places a planetary set, gear train, rack and pinion or bevel pair</source>
-        <translation>遊星歯車、歯車列、ラックとピニオン、かさ歯車対を配置します</translation>
+        <source>Ratio %1 : 1, the worm driving the wheel</source>
+        <translation>減速比 %1 : 1、ウォームがホイールを駆動</translation>
+    </message>
+    <message>
+        <source>Center distance %1, lead angle %2</source>
+        <translation>中心間距離%1、進み角 %2</translation>
+    </message>
+    <message>
+        <source>Places gears that turn together, on joints with motion links</source>
+        <translation>一緒に回る歯車を、モーションリンク付きのジョイントで配置します</translation>
+    </message>
+    <message>
+        <source>Left-handed</source>
+        <translation>左ねじれ</translation>
+    </message>
+    <message>
+        <source>The worm and the wheel left-handed</source>
+        <translation>ウォームとホイールを左ねじれに</translation>
+    </message>
+    <message>
+        <source>%1: OK changes it in place</source>
+        <translation>%1: OK でその場で変更します</translation>
     </message>
     <message>
         <source>Module</source>
@@ -9471,6 +9609,26 @@
         <translation>2つ目の歯数</translation>
     </message>
     <message>
+        <source>The worm&apos;s threads, 1 to 8</source>
+        <translation>ウォームの条数、1～8</translation>
+    </message>
+    <message>
+        <source>Wheel Teeth</source>
+        <translation>ホイールの歯数</translation>
+    </message>
+    <message>
+        <source>Empty: for a worm 10 modules across</source>
+        <translation>空欄: 直径がモジュールの10倍のウォーム用</translation>
+    </message>
+    <message>
+        <source>Worm Length</source>
+        <translation>ウォームの長さ</translation>
+    </message>
+    <message>
+        <source>Empty: long enough for the wheel&apos;s teeth</source>
+        <translation>空欄: ホイールの歯に足りる長さ</translation>
+    </message>
+    <message>
         <source>Helical teeth</source>
         <translation>はすば</translation>
     </message>
@@ -9499,6 +9657,10 @@
         <translation>空欄なら穴なし。穴を指定すると、その直径のピンがキャリアに付きます</translation>
     </message>
     <message>
+        <source>Worm Bore</source>
+        <translation>ウォームの内径</translation>
+    </message>
+    <message>
         <source>Contact set</source>
         <translation>接触セット</translation>
     </message>
@@ -9507,12 +9669,20 @@
         <translation>歯同士が貫通する位置で動きが止まります</translation>
     </message>
     <message>
-        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
-        <translation>伝動の配置先として平面、面、軸のいずれかを指定してください。</translation>
+        <source>Housing</source>
+        <translation>ハウジング</translation>
     </message>
     <message>
-        <source>%1: OK makes its components again</source>
-        <translation>%1: OK でコンポーネントを作り直します</translation>
+        <source>A closed casing round the gears, a bore at each shaft</source>
+        <translation>歯車を囲む閉じたケース、各軸に穴</translation>
+    </message>
+    <message>
+        <source>Between the casing&apos;s inside and the gears</source>
+        <translation>ケースの内側と歯車の間</translation>
+    </message>
+    <message>
+        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
+        <translation>伝動の配置先として平面、面、軸のいずれかを指定してください。</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -9714,6 +9884,10 @@
     <message>
         <source>Method</source>
         <translation>方法</translation>
+    </message>
+    <message>
+        <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
+        <translation>「エンボス」は閉じた曲線で囲まれた領域を盛り上げます。領域の内側をクリックしてください。曲線に沿った壁には「薄肉押し出し」または「ウェブ」を使用してください。</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -10708,6 +10882,10 @@
         <translation>歯車</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
+        <translation>平歯車、はすば歯車、リングギア、ラック、かさ歯車、クラウンギア、サイクロイド歯車、ウォーム、ウォームホイール</translation>
+    </message>
+    <message>
         <source>Mesh With</source>
         <translation>かみ合い相手</translation>
     </message>
@@ -10752,10 +10930,6 @@
         <translation>バックラッシ</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel and cycloidal gears, worms and worm wheels</source>
-        <translation>平歯車、はすば歯車、リングギア、ラック、かさ歯車、サイクロイド歯車、ウォーム、ウォームホイール</translation>
-    </message>
-    <message>
         <source>Lead Angle</source>
         <translation>進み角</translation>
     </message>
@@ -10766,6 +10940,10 @@
     <message>
         <source>Wheel Width</source>
         <translation>ホイール幅</translation>
+    </message>
+    <message>
+        <source>Pinion Width</source>
+        <translation>ピニオン幅</translation>
     </message>
     <message>
         <source>Profile Shift</source>
@@ -10842,6 +11020,10 @@
     <message>
         <source>cone distance %1</source>
         <translation>円すい距離%1</translation>
+    </message>
+    <message>
+        <source>longest face width %1</source>
+        <translation>最大歯幅%1</translation>
     </message>
     <message>
         <source>pitch angle %1</source>
@@ -12258,6 +12440,26 @@
         <translation>位置と大きさ</translation>
     </message>
     <message>
+        <source>Imperial</source>
+        <translation>ヤード・ポンド法</translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation>メートル法</translation>
+    </message>
+    <message>
+        <source>Design (%1)</source>
+        <translation>デザイン (%1)</translation>
+    </message>
+    <message>
+        <source>Show the values in the design&apos;s units, in metric or in imperial units</source>
+        <translation>値をデザインの単位、メートル法またはヤード・ポンド法の単位で表示します</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>単位</translation>
+    </message>
+    <message>
         <source>Copy the values as tab-separated text</source>
         <translation>値をタブ区切りのテキストとしてコピー</translation>
     </message>
@@ -12696,6 +12898,14 @@
     <message>
         <source>Select geometry inside %1, the component the constraint goes into.</source>
         <translation>拘束の配置先である%1内のジオメトリを選択してください。</translation>
+    </message>
+    <message>
+        <source>Return on Release</source>
+        <translation>解放時に復帰</translation>
+    </message>
+    <message>
+        <source>After a drag, the motion springs back to its rest value</source>
+        <translation>ドラッグ後、動作が静止値に戻ります</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13586,10 +13796,6 @@
         <translation>ほぞ穴は、ほぞのあるボディとは別のボディに作ります。</translation>
     </message>
     <message>
-        <source>Pick both bodies in the same component.</source>
-        <translation>同じコンポーネント内の2つのボディを指定してください。</translation>
-    </message>
-    <message>
         <source>%1 is not in %2, where the component goes.</source>
         <translation>%1はコンポーネントの配置先%2内にありません。</translation>
     </message>
@@ -13986,6 +14192,10 @@
     <message>
         <source>Select the object the faces move up to.</source>
         <translation>面の移動先となるオブジェクトを選択してください。</translation>
+    </message>
+    <message>
+        <source>The gap the cut leaves around the tool bodies on every side</source>
+        <translation>切り取りでツールボディの周囲全体に残すすきま</translation>
     </message>
     <message>
         <source>Align</source>
@@ -16250,8 +16460,16 @@
         <translation>1より大きい値で拡大し、1より小さい値で縮小します。数式は1回だけ評価されます</translation>
     </message>
     <message>
+        <source>Also turns the objects about the Base Point; positive turns counter-clockwise</source>
+        <translation>オブジェクトを基点の周りに回転もします。正の値は反時計回り</translation>
+    </message>
+    <message>
         <source>The scale factor must be greater than zero.</source>
         <translation>尺度は0より大きくしてください。</translation>
+    </message>
+    <message>
+        <source>The angle must be a number.</source>
+        <translation>角度は数値で指定してください。</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -20808,8 +21026,8 @@ Kept together, the components get: %2</source>
         <translation>ターミナルで使うClaude</translation>
     </message>
     <message>
-        <source>ChatGPT&apos;s desktop app or the Codex CLI</source>
-        <translation>ChatGPTのデスクトップアプリまたはCodex CLI</translation>
+        <source>The Codex CLI or the Codex app on this computer; ChatGPT&apos;s chat window cannot connect</source>
+        <translation>このコンピューター上のCodex CLIまたはCodexアプリ。ChatGPTのチャット画面からは接続できません</translation>
     </message>
     <message>
         <source>Any assistant that takes an MCP configuration</source>
@@ -24550,8 +24768,8 @@ Kept together, the components get: %2</source>
         <translation>接合を反転。部材、側面、端部の向きを入れ替え</translation>
     </message>
     <message>
-        <source>Pick both parts in the same component.</source>
-        <translation>同じコンポーネントから両方の部材を指定してください。</translation>
+        <source>Pick both parts in the same component, or two parts of the Build tab.</source>
+        <translation>両方の部品を同じコンポーネント内で指定するか、「建築」タブの部品を2つ指定してください。</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -24719,6 +24937,66 @@ Kept together, the components get: %2</source>
         <source>Over %1 mm</source>
         <translation>%1 mm超</translation>
     </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>基板を挿入</translation>
+    </message>
+    <message>
+        <source>Insert %1 as a linked board: its components come with it, and it is read again when the file changes.</source>
+        <translation>%1をリンクされた基板として挿入します。コンポーネントも一緒に挿入され、ファイルが変更されると再度読み込まれます。</translation>
+    </message>
+    <message>
+        <source>All holes</source>
+        <translation>すべての穴</translation>
+    </message>
+    <message>
+        <source>Mounting holes only</source>
+        <translation>取り付け穴のみ</translation>
+    </message>
+    <message>
+        <source>No holes</source>
+        <translation>穴なし</translation>
+    </message>
+    <message>
+        <source>Which holes are drilled: every pad&apos;s and via&apos;s, mounting holes only, or none</source>
+        <translation>開ける穴: すべてのパッドとビアの穴、取り付け穴のみ、またはなし</translation>
+    </message>
+    <message>
+        <source>&amp;Holes:</source>
+        <translation>穴(&amp;H):</translation>
+    </message>
+    <message>
+        <source>&amp;Copper as thin bodies</source>
+        <translation>銅箔を薄いボディとして作成(&amp;C)</translation>
+    </message>
+    <message>
+        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
+        <translation>外層のパッド、配線、ビア、塗りつぶしゾーンを基板の面上に作成</translation>
+    </message>
+    <message>
+        <source>&amp;Silkscreen as thin bodies</source>
+        <translation>シルクスクリーンを薄いボディとして作成(&amp;S)</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
+        <translation>基板の面上のシルクスクリーンの線と図形。テキストは除外されます</translation>
+    </message>
+    <message>
+        <source>&amp;Insert</source>
+        <translation>挿入(&amp;I)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s).</source>
+        <translation>
+            <numerusform>%1を%n個のコンポーネントとともに挿入しました。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s); %2 without a 3D model that could be read are shown as boxes (the log says why).</source>
+        <translation>
+            <numerusform>%1を%n個のコンポーネントとともに挿入しました。読み込める3Dモデルがない%2個はボックスで表示されます (理由はログを参照してください)。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -24841,6 +25119,42 @@ Kept together, the components get: %2</source>
 </context>
 <context>
     <name>RibbonLabel</name>
+    <message>
+        <source>Press Pull</source>
+        <translation>プレス/プル</translation>
+    </message>
+    <message>
+        <source>Wood Joint</source>
+        <translation>木工接合</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>材料</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>プロパティ</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>曲げテーブル</translation>
+    </message>
+    <message>
+        <source>New Setup</source>
+        <translation>新しいセットアップ</translation>
+    </message>
+    <message>
+        <source>Auto Constrain</source>
+        <translation>自動拘束</translation>
+    </message>
+    <message>
+        <source>Fasteners</source>
+        <translation>締結具</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>外観</translation>
+    </message>
     <message>
         <source>Sketch</source>
         <translation>スケッチ</translation>
@@ -25052,6 +25366,30 @@ Kept together, the components get: %2</source>
     <message>
         <source>Publish</source>
         <translation>公開</translation>
+    </message>
+    <message>
+        <source>As-Built</source>
+        <translation>組立位置</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>原点</translation>
+    </message>
+    <message>
+        <source>Rigid</source>
+        <translation>剛体</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>駆動</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>アニメ</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>ライブラリ</translation>
     </message>
 </context>
 <context>
@@ -28664,6 +29002,10 @@ Kept together, the components get: %2</source>
         <translation>手動Gコード%1</translation>
     </message>
     <message>
+        <source>points profile %1</source>
+        <translation>点列プロファイル%1</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>%1を移動</translation>
     </message>
@@ -29211,6 +29553,14 @@ Kept together, the components get: %2</source>
         <translation>%1、%2で作成</translation>
     </message>
     <message>
+        <source>Printed with a chosen side down</source>
+        <translation>選択した面を下にして印刷</translation>
+    </message>
+    <message>
+        <source>Print orientation: %1</source>
+        <translation>印刷の向き: %1</translation>
+    </message>
+    <message>
         <source>%1: the active construction set. New sketches, construction geometry and surfaces go here.</source>
         <translation>%1はアクティブな補助形状セットです。新しいスケッチ、補助形状、サーフェスはここに入ります。</translation>
     </message>
@@ -29471,6 +29821,10 @@ Kept together, the components get: %2</source>
         <translation>抑制中: ツールパスとプログラムから除外します</translation>
     </message>
     <message>
+        <source>Generate could not compute it: %1</source>
+        <translation>「生成」で計算できませんでした: %1</translation>
+    </message>
+    <message>
         <source>not generated yet: Generate computes its toolpath</source>
         <translation>未生成。「生成」でツールパスを計算します</translation>
     </message>
@@ -29706,6 +30060,14 @@ Kept together, the components get: %2</source>
         <translation>常駐%1(最大%2)、ヒープ割り当て%3</translation>
     </message>
     <message>
+        <source>Graphics</source>
+        <translation>グラフィックス</translation>
+    </message>
+    <message>
+        <source>The 3D view has not started yet.</source>
+        <translation>3Dビューはまだ開始されていません。</translation>
+    </message>
+    <message>
         <source>Export Report</source>
         <translation>レポートをエクスポート</translation>
     </message>
@@ -29866,10 +30228,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>X (radius)</source>
         <translation>X(半径)</translation>
-    </message>
-    <message>
-        <source>The turret station the tool sits in, also its offset number</source>
-        <translation>工具を取り付けるタレットの位置。オフセット番号も兼ねます</translation>
     </message>
     <message>
         <source>Turret Station</source>
@@ -30120,6 +30478,18 @@ Kept together, the components get: %2</source>
         <translation>回転工具ホルダー</translation>
     </message>
     <message>
+        <source>A partial-profile insert&apos;s tip radius, for a standard thread&apos;s depth; empty: full profile</source>
+        <translation>部分山形インサートの先端半径。規格ねじの深さの算出に使用。空欄: 全山形</translation>
+    </message>
+    <message>
+        <source>Full profile</source>
+        <translation>全山形</translation>
+    </message>
+    <message>
+        <source>Tip Radius</source>
+        <translation>先端半径</translation>
+    </message>
+    <message>
         <source>Insert and holder</source>
         <translation>インサートとホルダー</translation>
     </message>
@@ -30244,6 +30614,98 @@ Kept together, the components get: %2</source>
         <translation>工具を追加…</translation>
     </message>
     <message>
+        <source>This project&apos;s library</source>
+        <translation>このプロジェクトのライブラリ</translation>
+    </message>
+    <message>
+        <source>A library takes machines and tools only.</source>
+        <translation>ライブラリに追加できるのは工作機械と工具だけです。</translation>
+    </message>
+    <message>
+        <source>The turret station the tool sits in, also its offset number unless one is given</source>
+        <translation>工具を取り付けるタレットの工具位置。オフセット番号を指定しない場合はオフセット番号も兼ねる</translation>
+    </message>
+    <message>
+        <source>Same as station</source>
+        <translation>工具位置と同じ</translation>
+    </message>
+    <message>
+        <source>The controller&apos;s offset number for the tool&apos;s geometry and wear, 1 to 99</source>
+        <translation>工具の形状と摩耗に使う制御装置のオフセット番号 (1～99)</translation>
+    </message>
+    <message>
+        <source>Offset Number</source>
+        <translation>オフセット番号</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>工作機械ライブラリ</translation>
+    </message>
+    <message>
+        <source>Library:</source>
+        <translation>ライブラリ:</translation>
+    </message>
+    <message>
+        <source>The machine library this window edits</source>
+        <translation>このウィンドウで編集する工作機械ライブラリ</translation>
+    </message>
+    <message>
+        <source>Drag tools onto a machine to copy them there; hold Shift to move them</source>
+        <translation>工具を工作機械にドラッグするとコピーします。Shiftを押しながらドラッグすると移動します</translation>
+    </message>
+    <message>
+        <source>Adds a machine to the library</source>
+        <translation>ライブラリに工作機械を追加</translation>
+    </message>
+    <message>
+        <source>Takes the machine out of the library</source>
+        <translation>ライブラリから工作機械を削除</translation>
+    </message>
+    <message>
+        <source>Duplicate Machine</source>
+        <translation>工作機械を複製</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the machine with its tools to the library</source>
+        <translation>工作機械のコピーを工具ごとライブラリに追加</translation>
+    </message>
+    <message>
+        <source>Add to Design</source>
+        <translation>デザインに追加</translation>
+    </message>
+    <message>
+        <source>Copies the machine with its tools and zones into the design</source>
+        <translation>工作機械を工具と領域の設定ごとデザインにコピー</translation>
+    </message>
+    <message>
+        <source>Library…</source>
+        <translation>ライブラリ…</translation>
+    </message>
+    <message>
+        <source>Edits the machines and tools of your or the project&apos;s library</source>
+        <translation>自分のライブラリまたはプロジェクトのライブラリの工作機械と工具を編集</translation>
+    </message>
+    <message>
+        <source>New setups start with this machine of your library, copied into each design</source>
+        <translation>新しいセットアップでは自分のライブラリのこの工作機械を使用し、各デザインにコピーします</translation>
+    </message>
+    <message>
+        <source>Search tools: number, name, holder, size…</source>
+        <translation>工具を検索: 番号、名前、ホルダー、サイズ…</translation>
+    </message>
+    <message>
+        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)</source>
+        <translation>番号、名前、形状、サイズ、ホルダーにこれらの語をすべて含む工具を表示 (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Shows the tools of one shape only</source>
+        <translation>1つの形状の工具だけを表示</translation>
+    </message>
+    <message>
+        <source>Click a heading to sort; right-click to choose the columns</source>
+        <translation>見出しをクリックすると並べ替え、右クリックすると表示する列を選択</translation>
+    </message>
+    <message>
         <source>Adds a tool to the machine&apos;s library</source>
         <translation>工作機械のライブラリに工具を追加します</translation>
     </message>
@@ -30264,8 +30726,92 @@ Kept together, the components get: %2</source>
         <translation>選択した工具をライブラリから削除します</translation>
     </message>
     <message>
+        <source>Tools</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>Duplicate, copy, paste, copy or move to another machine, renumber</source>
+        <translation>複製、コピー、貼り付け、別の工作機械へのコピーや移動、番号の振り直し</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>インポート</translation>
+    </message>
+    <message>
+        <source>Reads tools or a machine from a file</source>
+        <translation>ファイルから工具または工作機械を読み込み</translation>
+    </message>
+    <message>
+        <source>Tools from File…</source>
+        <translation>ファイルから工具…</translation>
+    </message>
+    <message>
+        <source>Adds a file&apos;s tools to the machine: MitCad tools or machine files, tool libraries</source>
+        <translation>ファイルの工具を工作機械に追加: MitCadの工具ファイルや工作機械ファイル、工具ライブラリ</translation>
+    </message>
+    <message>
+        <source>Machine from File…</source>
+        <translation>ファイルから工作機械…</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>エクスポート</translation>
+    </message>
+    <message>
+        <source>Writes the tools or the machine to a file: a backup, another computer, a spreadsheet</source>
+        <translation>工具または工作機械をファイルに書き出し: バックアップ、別のコンピューター、スプレッドシート用</translation>
+    </message>
+    <message>
+        <source>Machine to File…</source>
+        <translation>工作機械をファイルへ…</translation>
+    </message>
+    <message>
+        <source>The machine with its tools and zones, to read back with Import › Machine from File…</source>
+        <translation>工作機械を工具と領域の設定ごと書き出し、「インポート」›「ファイルから工作機械…」で読み戻せます</translation>
+    </message>
+    <message>
+        <source>All Tools to Spreadsheet (CSV)…</source>
+        <translation>すべての工具をスプレッドシートへ (CSV)…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to Spreadsheet (CSV)…</source>
+        <translation>選択した工具をスプレッドシートへ (CSV)…</translation>
+    </message>
+    <message>
+        <source>All Tools to File…</source>
+        <translation>すべての工具をファイルへ…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to File…</source>
+        <translation>選択した工具をファイルへ…</translation>
+    </message>
+    <message>
+        <source>Machines of this project&apos;s library</source>
+        <translation>このプロジェクトのライブラリの工作機械</translation>
+    </message>
+    <message>
+        <source>Machines of your library</source>
+        <translation>自分のライブラリの工作機械</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>工具%n本</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No machine in this library yet: New Machine…, or Save to Library in a design&apos;s Machines and Tools…</source>
+        <translation>このライブラリにはまだ工作機械がありません。「工作機械を追加…」、またはデザインの「工作機械と工具…」で「ライブラリに保存」を使用してください</translation>
+    </message>
+    <message>
         <source>No machine yet: New Machine… or Import from Library…</source>
         <translation>工作機械がありません。工作機械を追加…、またはライブラリからインポート…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1(旋盤)、制御装置%2。移動量はX軸%3(半径)、Z軸%4。主軸は%5から%6 rpm。タレットの工具位置は%7箇所。チャックの直径は%8、長さは%9。ライブラリのバージョン%n。</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).</source>
@@ -30276,6 +30822,12 @@ Kept together, the components get: %2</source>
     <message>
         <source>Station</source>
         <translation>工具位置</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1、制御装置%2。移動量は%3 × %4 × %5、主軸は%6から%7 rpm。ライブラリのバージョン%n。</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup(s).</source>
@@ -30302,6 +30854,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 rpm, %2/min, plunge %3/min</source>
         <translation>%1 rpm、送り%2/min、突き込み送り%3/min</translation>
+    </message>
+    <message>
+        <source>All kinds</source>
+        <translation>すべての種類</translation>
+    </message>
+    <message>
+        <source>All shapes</source>
+        <translation>すべての形状</translation>
     </message>
     <message>
         <source>Add Zone</source>
@@ -30412,8 +30972,24 @@ Kept together, the components get: %2</source>
         <translation>工作機械を編集</translation>
     </message>
     <message>
+        <source>%1 (My Post)</source>
+        <translation>%1(自分のポスト)</translation>
+    </message>
+    <message>
+        <source>%1 (not available)</source>
+        <translation>%1(使用不可)</translation>
+    </message>
+    <message>
         <source>The controller the machine runs: the G-code it is written for</source>
         <translation>工作機械が使用する制御装置。これに合わせたGコードを出力します</translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>自分のポストとして保存…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>コントローラーのポストを、更新で変わらない自分のポストにコピーします</translation>
     </message>
     <message>
         <source>Controller</source>
@@ -30912,6 +31488,10 @@ Kept together, the components get: %2</source>
         <translation>工作機械を変更できませんでした</translation>
     </message>
     <message>
+        <source>Delete %1 from the library? Designs that copied it keep their copies. This cannot be undone.</source>
+        <translation>%1をライブラリから削除しますか？コピーしたデザインにはそのコピーが残ります。この操作は元に戻せません。</translation>
+    </message>
+    <message>
         <source>Could not delete the machine</source>
         <translation>工作機械を削除できませんでした</translation>
     </message>
@@ -30942,6 +31522,22 @@ Kept together, the components get: %2</source>
         <translation>工作機械をインポートできませんでした</translation>
     </message>
     <message>
+        <source>%1 has a machine %2 of that name already. Replace it with this machine, or save this one as a copy beside it?</source>
+        <translation>%1には同じ名前の工作機械%2がすでにあります。この工作機械で置き換えますか？それとも、この工作機械をコピーとして並べて保存しますか？</translation>
+    </message>
+    <message>
+        <source>Your library</source>
+        <translation>自分のライブラリ</translation>
+    </message>
+    <message>
+        <source>Replace It</source>
+        <translation>置き換え</translation>
+    </message>
+    <message>
+        <source>Save as a Copy</source>
+        <translation>コピーとして保存</translation>
+    </message>
+    <message>
         <source>Could not save the machine</source>
         <translation>工作機械を保存できませんでした</translation>
     </message>
@@ -30962,6 +31558,14 @@ Kept together, the components get: %2</source>
         <translation>工作機械を自分のライブラリに保存できませんでした</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; the new tool becomes theirs:</source>
+        <translation>次の加工操作には工具%1がありません。新しい工具がこれらの加工操作の工具になります:</translation>
+    </message>
+    <message>
+        <source>Give the new tool the number %1 anyway?</source>
+        <translation>それでも新しい工具に番号%1を付けますか？</translation>
+    </message>
+    <message>
         <source>Could not add the tool</source>
         <translation>工具を追加できませんでした</translation>
     </message>
@@ -30970,12 +31574,480 @@ Kept together, the components get: %2</source>
         <translation>工具を変更できませんでした</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; this tool would become theirs:</source>
+        <translation>次の加工操作には工具%1がありません。この工具がこれらの加工操作の工具になります:</translation>
+    </message>
+    <message>
+        <source>Give the tool the number %1 anyway?</source>
+        <translation>それでも工具に番号%1を付けますか？</translation>
+    </message>
+    <message>
+        <source>These operations cut with T%1 and will use it as T%2:</source>
+        <translation>次の加工操作はT%1で加工しており、今後はT%2として使用します:</translation>
+    </message>
+    <message>
+        <source>Renumber the tool?</source>
+        <translation>工具の番号を振り直しますか？</translation>
+    </message>
+    <message>
         <source>Could not change the tool&apos;s number</source>
         <translation>工具番号を変更できませんでした</translation>
     </message>
     <message>
+        <source>Delete tool %1 from the library? This cannot be undone.</source>
+        <translation>工具%1をライブラリから削除しますか？この操作は元に戻せません。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n tools (%1) from the library? This cannot be undone.</source>
+        <translation>
+            <numerusform>工具%n本(%1)をライブラリから削除しますか？この操作は元に戻せません。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to delete:</source>
+        <translation>次の加工操作は削除する工具で加工しています:</translation>
+    </message>
+    <message>
+        <source>Delete anyway? The operations then have no tool until you give them one.</source>
+        <translation>それでも削除しますか？工具を指定し直すまで、これらの加工操作には工具がありません。</translation>
+    </message>
+    <message>
         <source>Could not delete the tool</source>
         <translation>工具を削除できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not delete the tools</source>
+        <translation>工具を削除できませんでした</translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (コピー)</translation>
+    </message>
+    <message>
+        <source>Could not duplicate the machine</source>
+        <translation>工作機械を複製できませんでした</translation>
+    </message>
+    <message>
+        <source>Could not add the machine to the design</source>
+        <translation>工作機械をデザインに追加できませんでした</translation>
+    </message>
+    <message>
+        <source>Added %1 to the design.</source>
+        <translation>%1をデザインに追加しました。</translation>
+    </message>
+    <message>
+        <source>Fit Columns to Tools</source>
+        <translation>列幅を工具に合わせる</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of %n tool(s)</source>
+        <translation>
+            <numerusform>工具%n本中%1本</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Tools…</source>
+        <translation>工具を編集…</translation>
+    </message>
+    <message>
+        <source>Delete Tools</source>
+        <translation>工具を削除</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>複製</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>貼り付け</translation>
+    </message>
+    <message>
+        <source>Move to Machine</source>
+        <translation>工作機械へ移動</translation>
+    </message>
+    <message>
+        <source>Copy to Machine</source>
+        <translation>工作機械へコピー</translation>
+    </message>
+    <message>
+        <source>No other machine here</source>
+        <translation>ほかの工作機械がありません</translation>
+    </message>
+    <message>
+        <source>No machine</source>
+        <translation>工作機械なし</translation>
+    </message>
+    <message>
+        <source>Renumber…</source>
+        <translation>番号を振り直す…</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>すべて選択</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>このデザイン</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (leftovers of T%3)</source>
+        <translation>• %1 › %2 (T%3の取り残し)</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (T%3)</source>
+        <translation>• %1 › %2 (T%3)</translation>
+    </message>
+    <message>
+        <source>Could not read the machine the tools go to.</source>
+        <translation>工具の追加先の工作機械を読み取れませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not add the tools to %1</source>
+        <translation>%1に工具を追加できませんでした</translation>
+    </message>
+    <message>
+        <source>• %1 → T%2</source>
+        <translation>• %1 → T%2</translation>
+    </message>
+    <message>
+        <source>No tool was added to %1.</source>
+        <translation>%1に追加された工具はありません。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>%2に工具%n本を%1。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2 (%3).</source>
+        <translation>
+            <numerusform>%2(%3)に工具%n本を%1。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Given another number (theirs was taken, or operations still use it):</source>
+        <translation>別の番号を付けました(元の番号は使用済みか、加工操作がまだ使用しています):</translation>
+    </message>
+    <message>
+        <source>Not added:</source>
+        <translation>追加されなかった工具:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <translation>
+            <numerusform>工具%n本をコピーしました。ここまたはライブラリの別の工作機械で「貼り付け」(Ctrl+V)してください。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The clipboard holds no tools: select tools and Copy (Ctrl+C) first.</source>
+        <translation>クリップボードに工具がありません。先に工具を選択して「コピー」(Ctrl+C)してください。</translation>
+    </message>
+    <message>
+        <source>Pasted</source>
+        <translation>貼り付けました</translation>
+    </message>
+    <message>
+        <source>Duplicated</source>
+        <translation>複製しました</translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to move:</source>
+        <translation>次の加工操作は移動する工具で加工しています:</translation>
+    </message>
+    <message>
+        <source>Move them anyway? The operations then have no tool until you give them one.</source>
+        <translation>それでも移動しますか？工具を指定し直すまで、これらの加工操作には工具がありません。</translation>
+    </message>
+    <message>
+        <source>No tool was moved to %1.</source>
+        <translation>%1に移動された工具はありません。</translation>
+    </message>
+    <message>
+        <source>Could not move the tools</source>
+        <translation>工具を移動できませんでした</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>工具%n本を%1に移動しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not moved, still here:</source>
+        <translation>移動されずにここに残っている工具:</translation>
+    </message>
+    <message>
+        <source>Moved</source>
+        <translation>移動しました</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>コピーしました</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s) to %1; they are still on %2.</source>
+        <translation>
+            <numerusform>工具%n本を%1にコピーしました。%2にも残っています。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The tools were copied to %1, but could not be taken off %2, which still has them:
+%3</source>
+        <translation>工具を%1にコピーしましたが、%2からは削除できなかったため、そのまま残っています:
+%3</translation>
+    </message>
+    <message>
+        <source>Renumber Tools</source>
+        <translation>工具の番号を振り直す</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s), in the table&apos;s order:</source>
+        <translation>
+            <numerusform>工具%n本(テーブルの順):</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>First station</source>
+        <translation>最初の工具位置</translation>
+    </message>
+    <message>
+        <source>First number</source>
+        <translation>最初の番号</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>増分</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>現在値</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>新しい値</translation>
+    </message>
+    <message>
+        <source>Renumber</source>
+        <translation>番号を振り直す</translation>
+    </message>
+    <message>
+        <source>The last tool would be at station %1: the turret has %2.</source>
+        <translation>最後の工具が工具位置%1になります。タレットの工具位置は%2箇所です。</translation>
+    </message>
+    <message>
+        <source>The last tool would be T%1: numbers go to %2.</source>
+        <translation>最後の工具がT%1になります。番号は%2までです。</translation>
+    </message>
+    <message>
+        <source>Other tools have %1 already.</source>
+        <translation>ほかの工具がすでに%1を使用しています。</translation>
+    </message>
+    <message>
+        <source>Operations whose tool was taken away still use %1: a tool given that number would become theirs.</source>
+        <translation>工具が削除された加工操作がまだ%1を使用しています。その番号を付けた工具がこれらの加工操作の工具になります。</translation>
+    </message>
+    <message>
+        <source>These operations cut with tools to renumber and will use them by their new numbers:</source>
+        <translation>次の加工操作は番号を振り直す工具で加工しており、今後は新しい番号で使用します:</translation>
+    </message>
+    <message>
+        <source>Renumber the tools?</source>
+        <translation>工具の番号を振り直しますか？</translation>
+    </message>
+    <message>
+        <source>Could not renumber the tools</source>
+        <translation>工具の番号を振り直せませんでした</translation>
+    </message>
+    <message numerus="yes">
+        <source>Renumbered %n tool(s).</source>
+        <translation>
+            <numerusform>工具%n本の番号を振り直しました。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n Tools</source>
+        <translation>
+            <numerusform>工具%n本を編集</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Tick what to change in all %n tools; the rest stays as each tool has it.</source>
+        <translation>
+            <numerusform>工具%n本すべてで変更する項目にチェックを入れてください。それ以外は各工具の設定のままです。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>(differs)</source>
+        <translation>(異なる値)</translation>
+    </message>
+    <message>
+        <source>rpm</source>
+        <translation>rpm</translation>
+    </message>
+    <message>
+        <source>feed/min</source>
+        <translation>送り/分</translation>
+    </message>
+    <message>
+        <source>plunge/min</source>
+        <translation>突っ込み送り/分</translation>
+    </message>
+    <message>
+        <source>%1 needs a length, such as 25 mm or 1 in.</source>
+        <translation>%1には25 mmや1 inなどの長さを指定してください。</translation>
+    </message>
+    <message>
+        <source>Flutes needs a whole number from 1 to 16.</source>
+        <translation>刃数には1～16の整数を指定してください。</translation>
+    </message>
+    <message>
+        <source>The spindle speed needs a number of revolutions per minute.</source>
+        <translation>主軸回転数には毎分の回転数を指定してください。</translation>
+    </message>
+    <message>
+        <source>The feed</source>
+        <translation>送り速度</translation>
+    </message>
+    <message>
+        <source>The plunge feed</source>
+        <translation>突っ込み送り速度</translation>
+    </message>
+    <message>
+        <source>Tick what to change.</source>
+        <translation>変更する項目にチェックを入れてください。</translation>
+    </message>
+    <message>
+        <source>Could not change the tools</source>
+        <translation>工具を変更できませんでした</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n tool(s).</source>
+        <translation>
+            <numerusform>工具%n本を変更しました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Tools to Spreadsheet</source>
+        <translation>工具をスプレッドシートにエクスポート</translation>
+    </message>
+    <message>
+        <source>Export Tools</source>
+        <translation>工具をエクスポート</translation>
+    </message>
+    <message>
+        <source>CSV spreadsheet (*.csv)</source>
+        <translation>CSVスプレッドシート (*.csv)</translation>
+    </message>
+    <message>
+        <source>MitCad tools (*.json)</source>
+        <translation>MitCadの工具 (*.json)</translation>
+    </message>
+    <message>
+        <source>Could not write %1:
+%2</source>
+        <translation>%1を書き込めませんでした:
+%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>工具%n本を%1に書き込みました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Machine</source>
+        <translation>工作機械をエクスポート</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json)</source>
+        <translation>MitCadの工作機械 (*.json)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %1 with its %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>%1を工具%n本とともに%2に書き込みました。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Tools</source>
+        <translation>工具をインポート</translation>
+    </message>
+    <message>
+        <source>Tool files (*.json *.tools);;All files (*)</source>
+        <translation>工具ファイル (*.json *.tools);;すべてのファイル (*)</translation>
+    </message>
+    <message>
+        <source>Could not read %1:
+%2</source>
+        <translation>%1を読み取れませんでした:
+%2</translation>
+    </message>
+    <message>
+        <source>A tool without a name</source>
+        <translation>名前のない工具</translation>
+    </message>
+    <message>
+        <source>The file has no tool this machine could take.</source>
+        <translation>ファイルにこの工作機械で使える工具がありません。</translation>
+    </message>
+    <message>
+        <source>Not read:</source>
+        <translation>読み込まれなかったもの:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n milling tool(s) of the tool library to %1?</source>
+        <translation>
+            <numerusform>工具ライブラリのフライス工具%n本を%1に追加しますか？</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>読み込まれなかったもの(%n):</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Imported</source>
+        <translation>インポートしました</translation>
+    </message>
+    <message>
+        <source>Import Machine</source>
+        <translation>工作機械をインポート</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json);;All files (*)</source>
+        <translation>MitCadの工作機械 (*.json);;すべてのファイル (*)</translation>
+    </message>
+    <message>
+        <source>It is not a machine file: Export › Machine to File… writes one.</source>
+        <translation>工作機械ファイルではありません。「エクスポート」›「工作機械をファイルへ…」で書き出せます。</translation>
+    </message>
+    <message>
+        <source>%1 has a machine %2 of that id already (%3).</source>
+        <translation>%1には同じIDの工作機械%2がすでにあります(%3)。</translation>
+    </message>
+    <message>
+        <source>The library</source>
+        <translation>ライブラリ</translation>
+    </message>
+    <message>
+        <source>The design</source>
+        <translation>デザイン</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</source>
+        <translation>
+            <numerusform>セットアップ%n件で使用中です。置き換えると、それらの加工操作はファイル内の同じ番号の工具で加工します。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add as a Copy</source>
+        <translation>コピーとして追加</translation>
     </message>
 </context>
 <context>
@@ -34389,6 +35461,10 @@ Fetch them?</source>
         <translation>%1の編集ロックを取得中…</translation>
     </message>
     <message>
+        <source>Could not verify write access to %1: %2</source>
+        <translation>%1への書き込み権限を確認できませんでした: %2</translation>
+    </message>
+    <message>
         <source>You are editing %1 in another window or on another computer (since %2): it cannot be edited in place here. Close it there first.</source>
         <translation>別のウィンドウかコンピューターで、%2から%1を編集中のため、ここではその場で編集できません。先にそちらで閉じてください。</translation>
     </message>
@@ -35536,6 +36612,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>点データファイル (*.csv *.txt *.dat);;すべてのファイル (*)</translation>
     </message>
     <message>
+        <source>Insert Board…</source>
+        <translation>基板を挿入…</translation>
+    </message>
+    <message>
+        <source>Links a circuit board from its .kicad_pcb file with its components</source>
+        <translation>.kicad_pcbファイルから回路基板をコンポーネントとともにリンク</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>基板を挿入</translation>
+    </message>
+    <message>
+        <source>Circuit boards (*.kicad_pcb *.KICAD_PCB);;All files (*)</source>
+        <translation>回路基板 (*.kicad_pcb *.KICAD_PCB);;すべてのファイル (*)</translation>
+    </message>
+    <message>
         <source>Could not insert %1:
 %2</source>
         <translation>%1を挿入できませんでした:
@@ -35866,6 +36958,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>プロセスライブラリ(&amp;O)…</translation>
     </message>
     <message>
+        <source>Mac&amp;hine Library…</source>
+        <translation>工作機械ライブラリ(&amp;H)…</translation>
+    </message>
+    <message>
         <source>Library &amp;Sources…</source>
         <translation>ライブラリソース(&amp;S)…</translation>
     </message>
@@ -35916,6 +37012,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1が見つかりません(%2)。</translation>
     </message>
     <message>
+        <source>%1 is read-only. Open the linked design to view it.</source>
+        <translation>%1は読み取り専用です。表示するにはリンクされたデザインを開いてください。</translation>
+    </message>
+    <message>
         <source>Edit in Place canceled.</source>
         <translation>その場での編集をキャンセルしました。</translation>
     </message>
@@ -35944,12 +37044,60 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1をその場で編集できません: %2</translation>
     </message>
     <message>
-        <source>Editing %1 in place in this assembly. What you pick on the assembly is fixed where it is now.</source>
-        <translation>このアセンブリで%1をその場で編集中です。アセンブリで選んだ要素は現在の位置に固定されます。</translation>
+        <source>%1 changed while it was being opened. Open the linked design again.</source>
+        <translation>%1は開いている間に変更されました。リンクされたデザインをもう一度開いてください。</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position.</source>
+        <translation>共有ソース%1を編集中です。保存すると、これをリンクしている他のアセンブリに影響します。このアセンブリから選択したジオメトリは現在の位置に固定されます。</translation>
+    </message>
+    <message>
+        <source>Edit in Place of %1 finished.</source>
+        <translation>%1のその場で編集を終了しました。</translation>
+    </message>
+    <message>
+        <source>Could not verify the identity of %1.</source>
+        <translation>%1の同一性を確認できませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not check the version of %1: %2</source>
+        <translation>%1のバージョンを確認できませんでした: %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be saved from this window.</source>
+        <translation>%1はこのウィンドウから保存できません。</translation>
+    </message>
+    <message>
+        <source>%1 changed since editing started. The pending edits are still open.</source>
+        <translation>編集開始後に%1が変更されました。保留中の編集はまだ開いています。</translation>
+    </message>
+    <message>
+        <source>Write access to %1 is required to save the shared source.</source>
+        <translation>共有ソースを保存するには%1への書き込み権限が必要です。</translation>
+    </message>
+    <message>
+        <source>Discarded the pending edits to %1.</source>
+        <translation>%1への保留中の編集を破棄しました。</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>終了</translation>
+    </message>
+    <message>
+        <source>Save the pending changes to %1?</source>
+        <translation>%1への保留中の変更を保存しますか?</translation>
+    </message>
+    <message>
+        <source>Saving the shared source affects other assemblies that link it.</source>
+        <translation>共有ソースを保存すると、これをリンクしている他のアセンブリに影響します。</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>破棄(&amp;D)</translation>
+    </message>
+    <message>
+        <source>&amp;Continue Editing</source>
+        <translation>編集を続ける(&amp;C)</translation>
     </message>
     <message>
         <source>Taking %1</source>
@@ -35968,30 +37116,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>その場での編集による変更を%1に反映できませんでした: %2</translation>
     </message>
     <message>
-        <source>%1 has changes made in place that are not saved yet; Save writes them to %2.</source>
-        <translation>%1には、その場での編集による未保存の変更があります。「保存」で%2に書き込みます。</translation>
-    </message>
-    <message>
-        <source>Edit in Place of %1 finished: nothing changed.</source>
-        <translation>%1のその場での編集が終了しました。変更はありません。</translation>
-    </message>
-    <message>
-        <source>%1 is not saved: %2</source>
-        <translation>%1は保存されていません: %2</translation>
-    </message>
-    <message>
-        <source>Save the changes made in place to %1?</source>
-        <translation>その場での編集による変更を%1に保存しますか？</translation>
-    </message>
-    <message>
-        <source>%1 is edited in place in %2. Your changes to it will be lost if you don&apos;t save them.</source>
-        <translation>%2で%1をその場で編集中です。保存しなければ、変更は失われます。</translation>
-    </message>
-    <message>
-        <source>They were made in %1. Your changes will be lost if you don&apos;t save them.</source>
-        <translation>変更は%1で行われました。保存しなければ、変更は失われます。</translation>
-    </message>
-    <message>
         <source>%1 is edited in place in %2. Finish there to edit it here again.</source>
         <translation>%1は%2でその場で編集中です。そちらで終了すると、ここで編集できるようになります。</translation>
     </message>
@@ -36004,30 +37128,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1を解除しませんでした: %2</translation>
     </message>
     <message>
-        <source>The changes made in place to %1 were not saved. The assembly keeps what it took from them as one step, which Undo takes back.</source>
-        <translation>その場での編集による%1への変更は保存されませんでした。アセンブリに反映された変更は1操作として保持され、「元に戻す」で取り消せます。</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own: the changes made in place are not saved over it.</source>
-        <translation>%1は別のタブで開いています。その場での編集による変更で上書き保存は行いません。</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own.</source>
-        <translation>%1は別のタブで開いています。</translation>
-    </message>
-    <message>
-        <source>%1 changed on disk after it was edited in place.</source>
-        <translation>%1をその場で編集した後に、ディスク上のファイルが変更されました。</translation>
-    </message>
-    <message>
-        <source>The changes made to it in place in %1 are not saved over the design of its tab. Don&apos;t Save drops them; %1 keeps what it took from them.</source>
-        <translation>%1で行ったその場での編集による変更で、別のタブのデザインを上書きすることはできません。「保存しない」を選ぶと変更は破棄されますが、%1に反映された内容は保持されます。</translation>
-    </message>
-    <message>
-        <source>Overwrite writes the changes made in place in %1 over what the file has now.</source>
-        <translation>「上書き」を選ぶと、%1でのその場での編集による変更で、現在のファイルを置き換えます。</translation>
-    </message>
-    <message>
         <source>%1 has changes made in place to %2 that are not saved yet: try again when %1 is done computing.</source>
         <translation>%1には、%2をその場で編集した未保存の変更があります。%1の計算が完了してからやり直してください。</translation>
     </message>
@@ -36036,12 +37136,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1を開く前に、その場での編集による変更を保存しますか？</translation>
     </message>
     <message>
-        <source>They were made in %1 and are not saved yet. If you don&apos;t save them, %2 opens as it was saved, and %1 keeps what it took from them.</source>
-        <translation>%1で行った変更はまだ保存されていません。保存しない場合、%2は保存済みの状態で開き、%1に反映された内容は保持されます。</translation>
-    </message>
-    <message>
         <source>Save the design first: its links are followed from its folder.</source>
         <translation>先にデザインを保存してください。リンクはデザインのフォルダーを基準に追跡されます。</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
+        <translation>共有ソース%1を編集中です。保存すると、これをリンクしている他のアセンブリに影響します。</translation>
     </message>
     <message>
         <source>Could not read the linked design: %1</source>
@@ -36474,10 +37574,6 @@ Inserts the saved design.</source>
         <translation>工具のかかり量を均一に保つ荒加工を追加します</translation>
     </message>
     <message>
-        <source>Adds clearing of what a bigger tool left in an area</source>
-        <translation>先に使った大きい工具の削り残しを除去する荒加工を追加します</translation>
-    </message>
-    <message>
         <source>Adds clearing of the stock round the bodies, level by level</source>
         <translation>ボディの周囲のストックを高さごとに荒加工するパスを追加します</translation>
     </message>
@@ -36546,6 +37642,10 @@ Inserts the saved design.</source>
         <translation>セットアップの工作機械に工具がありません。「工作機械と工具…」で工具を追加してください。</translation>
     </message>
     <message>
+        <source>Adds clearing of what earlier cutting left in an area</source>
+        <translation>先の切削で領域に残った削り残しを除去する加工を追加します</translation>
+    </message>
+    <message>
         <source>Choose a tool of the setup&apos;s machine.</source>
         <translation>セットアップの工作機械から工具を選択してください。</translation>
     </message>
@@ -36578,6 +37678,18 @@ Inserts the saved design.</source>
         <translation>この加工には、スクエアエンドミルかラジアスエンドミルを「工具」に指定してください。</translation>
     </message>
     <message>
+        <source>The setup&apos;s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools….</source>
+        <translation>セットアップの工作機械に「工具」より大きな工具がありません。この領域を先に加工した、より大きな工具を「工作機械と工具…」で追加してください。</translation>
+    </message>
+    <message>
+        <source>Choose the Bigger Tool: the larger tool that cleared the area before this one.</source>
+        <translation>「より大きな工具」を選択してください。この工具の前に領域を加工した、より大きな工具です。</translation>
+    </message>
+    <message>
+        <source>The Bigger Tool must be larger than the Tool: choose a larger one.</source>
+        <translation>「より大きな工具」は「工具」より大きくしてください。より大きな工具を選択してください。</translation>
+    </message>
+    <message>
         <source>%1 reaches the picked floor at %2.</source>
         <translation>%1は指定した底面(%2)に達します。</translation>
     </message>
@@ -36596,6 +37708,14 @@ Inserts the saved design.</source>
     <message>
         <source>A sketch text cannot be an outline: in its sketch, Explode Text in the text&apos;s context menu turns it into sketch curves to pick.</source>
         <translation>スケッチテキストは輪郭として使えません。スケッチ内のテキストを右クリックし、「テキストを分解」でスケッチ曲線に変換してから指定してください。</translation>
+    </message>
+    <message>
+        <source>Enter a valid X, Y, and Z position in machine coordinates.</source>
+        <translation>機械座標で有効なX、Y、Zの位置を入力してください。</translation>
+    </message>
+    <message>
+        <source>Choose the operation the rest machining follows.</source>
+        <translation>取り残し加工の前に行う加工操作を選択してください。</translation>
     </message>
     <message>
         <source>Pick the holes: points, vertices, round edges or holes&apos; faces.</source>
@@ -36640,6 +37760,14 @@ Inserts the saved design.</source>
     <message>
         <source>Stepover</source>
         <translation>横送りピッチ</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement</source>
+        <translation>最大かみ合い角</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement must be more than 0° and less than 180°.</source>
+        <translation>「最大かみ合い角」は0°より大きく180°未満にしてください。</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -36694,6 +37822,478 @@ Inserts the saved design.</source>
         <translation>B軸角度</translation>
     </message>
     <message>
+        <source>%1 to %2 by region</source>
+        <translation>領域ごとに%1～%2</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s cutting values</source>
+        <translation>自動: 工具の切削条件</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s flute length</source>
+        <translation>自動: 工具の刃長</translation>
+    </message>
+    <message>
+        <source>Auto: the width the tool&apos;s end cuts flat</source>
+        <translation>自動: 工具先端が平らに削る幅</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the width the tool&apos;s end cuts flat</source>
+        <translation>自動: 工具先端が平らに削る幅の%1 %</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s diameter</source>
+        <translation>自動: 工具径</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the tool&apos;s diameter</source>
+        <translation>自動: 工具径の%1 %</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s top</source>
+        <translation>自動: ストック上面</translation>
+    </message>
+    <message>
+        <source>Auto: the setup&apos;s safe height</source>
+        <translation>自動: セットアップの安全高さ</translation>
+    </message>
+    <message>
+        <source>Auto: %1 above the top</source>
+        <translation>自動: 上面から%1上</translation>
+    </message>
+    <message>
+        <source>Auto: the clearance height</source>
+        <translation>自動: クリアランス高さ</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the picks</source>
+        <translation>自動: 指定要素の深さ</translation>
+    </message>
+    <message>
+        <source>Auto: each region to its own floor</source>
+        <translation>自動: 各領域をそれぞれの底面まで</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the chosen operation&apos;s areas</source>
+        <translation>自動: 選択した加工操作の領域の深さ</translation>
+    </message>
+    <message>
+        <source>Auto: each of the chosen operation&apos;s areas to its own floor</source>
+        <translation>自動: 選択した加工操作の各領域をそれぞれの底面まで</translation>
+    </message>
+    <message>
+        <source>Auto: the picked floor</source>
+        <translation>自動: 指定した底面</translation>
+    </message>
+    <message>
+        <source>Auto: the bottom of the blind holes</source>
+        <translation>自動: 止まり穴の底</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, to cut the outline out</source>
+        <translation>自動: ストック下面 (輪郭を切り抜く)</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, as this saved operation keeps it</source>
+        <translation>自動: ストック下面 (この保存済みの加工操作の設定どおり)</translation>
+    </message>
+    <message>
+        <source>Auto: the top of the bodies</source>
+        <translation>自動: ボディの上面</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom</source>
+        <translation>自動: ストック下面</translation>
+    </message>
+    <message>
+        <source>%1 (My Post, cannot be read)</source>
+        <translation>%1(自分のポスト、読み込み不可)</translation>
+    </message>
+    <message>
+        <source>%1 (My Post)</source>
+        <translation>%1(自分のポスト)</translation>
+    </message>
+    <message>
+        <source>As the setup says</source>
+        <translation>セットアップの設定に従う</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>オフ</translation>
+    </message>
+    <message>
+        <source>Save as My Post</source>
+        <translation>自分のポストとして保存</translation>
+    </message>
+    <message>
+        <source>The post&apos;s name in the controller lists</source>
+        <translation>制御装置の一覧に表示するポストの名前</translation>
+    </message>
+    <message>
+        <source>Comments in the program, whatever the setup says</source>
+        <translation>セットアップの設定にかかわらず、プログラムにコメントを出力します</translation>
+    </message>
+    <message>
+        <source>Line numbers in the program, whatever the setup says</source>
+        <translation>セットアップの設定にかかわらず、プログラムに行番号を出力します</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in millimeters</source>
+        <translation>ミリメートル単位のプログラムでの長さの小数桁数</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in inches</source>
+        <translation>インチ単位のプログラムでの長さの小数桁数</translation>
+    </message>
+    <message>
+        <source>Where the tool goes before a tool change</source>
+        <translation>工具交換前の工具の移動先</translation>
+    </message>
+    <message>
+        <source>The tape mark and the program&apos;s number, {number} and {name}</source>
+        <translation>テープマークとプログラム番号。{number}と{name}を使用できます</translation>
+    </message>
+    <message>
+        <source>The modes, written again after manual G-code</source>
+        <translation>手動Gコードの後に再出力するモード</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>モード</translation>
+    </message>
+    <message>
+        <source>The lines of the program&apos;s header</source>
+        <translation>プログラムのヘッダーの行</translation>
+    </message>
+    <message>
+        <source>Header</source>
+        <translation>ヘッダー</translation>
+    </message>
+    <message>
+        <source>The turret&apos;s index: {station}, {offset}, {station2}, {offset2}</source>
+        <translation>タレットの割り出し: {station}、{offset}、{station2}、{offset2}</translation>
+    </message>
+    <message>
+        <source>Tool change</source>
+        <translation>工具交換</translation>
+    </message>
+    <message>
+        <source>As the lathe says</source>
+        <translation>旋盤の設定に従う</translation>
+    </message>
+    <message>
+        <source>By G30</source>
+        <translation>G30で移動</translation>
+    </message>
+    <message>
+        <source>A rapid to the setup&apos;s change position</source>
+        <translation>セットアップの交換位置への早送り</translation>
+    </message>
+    <message>
+        <source>Change position</source>
+        <translation>交換位置</translation>
+    </message>
+    <message>
+        <source>The block that goes to the tool change position by G30</source>
+        <translation>G30で工具交換位置に移動するブロック</translation>
+    </message>
+    <message>
+        <source>G30 block</source>
+        <translation>G30ブロック</translation>
+    </message>
+    <message>
+        <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
+        <translation>制御装置の工具交換装置で交換するときの行: {tool}、{name}</translation>
+    </message>
+    <message>
+        <source>The lines of a change by hand: {tool}, {name}</source>
+        <translation>手動で交換するときの行: {tool}、{name}</translation>
+    </message>
+    <message>
+        <source>Manual tool change</source>
+        <translation>手動工具交換</translation>
+    </message>
+    <message>
+        <source>G28</source>
+        <translation>G28</translation>
+    </message>
+    <message>
+        <source>G30</source>
+        <translation>G30</translation>
+    </message>
+    <message>
+        <source>A rapid to a machine position</source>
+        <translation>機械座標位置への早送り</translation>
+    </message>
+    <message>
+        <source>The machine position X Y Z in millimeters</source>
+        <translation>機械座標位置 X Y Z (ミリメートル)</translation>
+    </message>
+    <message>
+        <source>Machine position</source>
+        <translation>機械座標位置</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s clockwise start code</source>
+        <translation>主軸の正転開始コード</translation>
+    </message>
+    <message>
+        <source>The spindle on clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>主軸正転: {rpm}。空欄: ポストにこのコマンドはありません</translation>
+    </message>
+    <message>
+        <source>Spindle clockwise</source>
+        <translation>主軸正転</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s counter-clockwise start code</source>
+        <translation>主軸の逆転開始コード</translation>
+    </message>
+    <message>
+        <source>The spindle on counter-clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>主軸逆転: {rpm}。空欄: ポストにこのコマンドはありません</translation>
+    </message>
+    <message>
+        <source>Spindle counter-clockwise</source>
+        <translation>主軸逆転</translation>
+    </message>
+    <message>
+        <source>The code that stops the spindle</source>
+        <translation>主軸を停止するコード</translation>
+    </message>
+    <message>
+        <source>Spindle stop</source>
+        <translation>主軸停止</translation>
+    </message>
+    <message>
+        <source>A constant spindle speed: {rpm}, {m} (the start code)</source>
+        <translation>主軸回転数一定: {rpm}、{m} (開始コード)</translation>
+    </message>
+    <message>
+        <source>Constant speed</source>
+        <translation>回転数一定</translation>
+    </message>
+    <message>
+        <source>A constant surface speed: {speed}, {limit}, {m} (the start code)</source>
+        <translation>周速一定: {speed}、{limit}、{m} (開始コード)</translation>
+    </message>
+    <message>
+        <source>Constant surface speed</source>
+        <translation>周速一定</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s limit before a surface speed: {rpm}; empty: in its block</source>
+        <translation>周速一定の前の主軸回転数制限: {rpm}。空欄: 同じブロック内</translation>
+    </message>
+    <message>
+        <source>Spindle limit</source>
+        <translation>主軸回転数制限</translation>
+    </message>
+    <message>
+        <source>The lines that stop the spindle</source>
+        <translation>主軸を停止する行</translation>
+    </message>
+    <message>
+        <source>The spindle command waits for the speed</source>
+        <translation>主軸コマンドが回転数到達を待つ</translation>
+    </message>
+    <message>
+        <source>No dwell for the spindle&apos;s spin-up after it starts</source>
+        <translation>主軸の始動後に立ち上がりのドウェルを入れません</translation>
+    </message>
+    <message>
+        <source>The code that turns the coolant off</source>
+        <translation>クーラントを停止するコード</translation>
+    </message>
+    <message>
+        <source>Coolant off</source>
+        <translation>クーラント停止</translation>
+    </message>
+    <message>
+        <source>Flood coolant on; empty: the post has no such command</source>
+        <translation>注水クーラント開始。空欄: ポストにこのコマンドはありません</translation>
+    </message>
+    <message>
+        <source>Flood coolant</source>
+        <translation>注水クーラント</translation>
+    </message>
+    <message>
+        <source>Mist coolant on; empty: the post has no such command</source>
+        <translation>ミストクーラント開始。空欄: ポストにこのコマンドはありません</translation>
+    </message>
+    <message>
+        <source>Mist coolant</source>
+        <translation>ミストクーラント</translation>
+    </message>
+    <message>
+        <source>Air blast on; empty: the post has no such command</source>
+        <translation>エアブロー開始。空欄: ポストにこのコマンドはありません</translation>
+    </message>
+    <message>
+        <source>Air blast</source>
+        <translation>エアブロー</translation>
+    </message>
+    <message>
+        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>主軸の立ち上がりのための {seconds} の停止。空欄: ドウェルなし</translation>
+    </message>
+    <message>
+        <source>Dwell</source>
+        <translation>ドウェル</translation>
+    </message>
+    <message>
+        <source>The lowest tool number the tool change takes</source>
+        <translation>工具交換が受け付ける最小の工具番号</translation>
+    </message>
+    <message>
+        <source>The highest tool number the tool change takes</source>
+        <translation>工具交換が受け付ける最大の工具番号</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>～</translation>
+    </message>
+    <message>
+        <source>Tool numbers</source>
+        <translation>工具番号</translation>
+    </message>
+    <message>
+        <source>Per tool where a header line is {tool_table}: {tool}, {name}, {radius}</source>
+        <translation>ヘッダーの行が {tool_table} の位置に工具ごと: {tool}、{name}、{radius}</translation>
+    </message>
+    <message>
+        <source>Tool table</source>
+        <translation>工具テーブル</translation>
+    </message>
+    <message>
+        <source>Where a header line is {probe}: {work_offset}, {work_offset_number}</source>
+        <translation>ヘッダーの行が {probe} の位置: {work_offset}、{work_offset_number}</translation>
+    </message>
+    <message>
+        <source>Probe the work zero</source>
+        <translation>ワーク原点をプローブで測定</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in millimeters, always written</source>
+        <translation>ミリメートルのプログラムのヘッダー前のコメント (常に出力)</translation>
+    </message>
+    <message>
+        <source>Notices in mm</source>
+        <translation>注意書き (mm)</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in inches, always written</source>
+        <translation>インチのプログラムのヘッダー前のコメント (常に出力)</translation>
+    </message>
+    <message>
+        <source>Notices in inches</source>
+        <translation>注意書き (インチ)</translation>
+    </message>
+    <message>
+        <source>One work zero, set in the controller</source>
+        <translation>ワーク原点は 1 つ (コントローラーで設定)</translation>
+    </message>
+    <message>
+        <source>Refuses a setup whose work offset is not G54</source>
+        <translation>ワークオフセットが G54 でないセットアップを拒否します</translation>
+    </message>
+    <message>
+        <source>The lines that end the program</source>
+        <translation>プログラムを終了する行</translation>
+    </message>
+    <message>
+        <source>Program end</source>
+        <translation>プログラム終了</translation>
+    </message>
+    <message>
+        <source>The lines after the program&apos;s end</source>
+        <translation>プログラム終了後の行</translation>
+    </message>
+    <message>
+        <source>Footer</source>
+        <translation>フッター</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>コメント</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>行番号</translation>
+    </message>
+    <message>
+        <source>The first line number</source>
+        <translation>最初の行番号</translation>
+    </message>
+    <message>
+        <source>First line number</source>
+        <translation>開始行番号</translation>
+    </message>
+    <message>
+        <source>The step between two line numbers</source>
+        <translation>連続する行番号の間隔</translation>
+    </message>
+    <message>
+        <source>Line number step</source>
+        <translation>行番号の増分</translation>
+    </message>
+    <message>
+        <source>Decimals in mm</source>
+        <translation>小数桁数 (mm)</translation>
+    </message>
+    <message>
+        <source>Decimals in inches</source>
+        <translation>小数桁数 (インチ)</translation>
+    </message>
+    <message>
+        <source>A decimal point in every number</source>
+        <translation>すべての数値に小数点を付ける</translation>
+    </message>
+    <message>
+        <source>Writes 10. for ten, as some controls read whole numbers</source>
+        <translation>一部の制御装置は整数を別の意味で読み取るため、10を「10.」と出力します</translation>
+    </message>
+    <message>
+        <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
+        <translation>このポストはコピーです。MitCadを更新しても出力内容は変わりません。波かっこ内の値はプログラムの書き出し時に埋め込まれ、かっこで囲んだ行はコメントになります。</translation>
+    </message>
+    <message>
+        <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
+        <translation>機械座標位置をミリメートル単位の3つの数値で入力してください: X Y Z。</translation>
+    </message>
+    <message>
+        <source>Line %1:</source>
+        <translation>%1行目:</translation>
+    </message>
+    <message>
+        <source>More lines changed than are shown here.</source>
+        <translation>ここに表示されている以外にも変更された行があります。</translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>このMitCadは、同じツールパスと選択内容から、以前にポスト処理したものとは異なる%1のプログラムを書き出します: %n行が変更されています。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>このMitCadは、同じツールパスと選択内容から、%2にポスト処理したものとは異なる%1のプログラムを書き出します: %n行が変更されています。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>このMitCadは、同じツールパスと選択内容から、以前にポスト処理したものとは異なる%1のプログラムを書き出します。プログラムが長すぎるため、変更された行を表示できません。</translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>このMitCadは、同じツールパスと選択内容から、%2にポスト処理したものとは異なる%1のプログラムを書き出します。プログラムが長すぎるため、変更された行を表示できません。</translation>
+    </message>
+    <message>
+        <source>Write Anyway…</source>
+        <translation>それでも書き出す…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>生成</translation>
     </message>
@@ -36724,6 +38324,14 @@ Inserts the saved design.</source>
     <message>
         <source>Edits the design&apos;s CNC machines and their tool libraries</source>
         <translation>デザインのCNC工作機械と工具ライブラリを編集します</translation>
+    </message>
+    <message>
+        <source>Machine Library…</source>
+        <translation>工作機械ライブラリ…</translation>
+    </message>
+    <message>
+        <source>Your own CNC machines and their tools: create, edit, import and delete them</source>
+        <translation>自分のCNC工作機械とその工具の作成、編集、インポート、削除</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -36760,10 +38368,6 @@ Inserts the saved design.</source>
     <message>
         <source>Work Zero</source>
         <translation>ワーク原点</translation>
-    </message>
-    <message>
-        <source>Where X, Y and Z are zero for the machine</source>
-        <translation>工作機械のX、Y、Zが0になる位置</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -36852,6 +38456,30 @@ Inserts the saved design.</source>
     <message>
         <source>This saved operation uses the stock bottom while Bottom is empty.</source>
         <translation>この保存済みの加工操作は、「下」が空欄の間はストック下面を使用します。</translation>
+    </message>
+    <message>
+        <source>Could not generate every toolpath.</source>
+        <translation>一部のツールパスを生成できませんでした。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) failed: the Browser marks each with its reason.</source>
+        <translation>
+            <numerusform>加工操作%n件が失敗しました。ブラウザーに各操作の理由が表示されます。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) could not be computed.</source>
+        <translation>
+            <numerusform>セットアップ%n件を計算できませんでした。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>自分のポストとして保存…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>制御装置のポストを、更新で変更されない自分のポストにコピーします</translation>
     </message>
     <message>
         <source>Millimeters</source>
@@ -36978,14 +38606,6 @@ Inserts the saved design.</source>
         <translation>工具の中心が内側にとどまる平らな面かスケッチのプロファイル。指定しなければストックの範囲</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>自動</translation>
-    </message>
-    <message>
-        <source>From the tool</source>
-        <translation>工具から</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>セットアップ</translation>
     </message>
@@ -37030,10 +38650,6 @@ Inserts the saved design.</source>
         <translation>より大きな工具</translation>
     </message>
     <message>
-        <source>The tool that cleared the area before</source>
-        <translation>先にこの領域を荒加工した工具</translation>
-    </message>
-    <message>
         <source>Adaptive clearing</source>
         <translation>アダプティブ荒加工</translation>
     </message>
@@ -37064,10 +38680,6 @@ Inserts the saved design.</source>
     <message>
         <source>Depths</source>
         <translation>深さ</translation>
-    </message>
-    <message>
-        <source>Stock top</source>
-        <translation>ストック上面</translation>
     </message>
     <message>
         <source>The depth of each peck; empty: from the tool</source>
@@ -37114,6 +38726,10 @@ Inserts the saved design.</source>
         <translation>下面の余裕の代わりに使うストックの棒材の長さ。端面からチャック側への長さ</translation>
     </message>
     <message>
+        <source>Where the program&apos;s coordinates are zero in the design</source>
+        <translation>デザイン内でプログラムの座標が0になる位置</translation>
+    </message>
+    <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>頂点、点、または円形エッジの中心。旋盤では軸に直交する平らな面も指定可能</translation>
     </message>
@@ -37130,12 +38746,52 @@ Inserts the saved design.</source>
         <translation>チャックで部品を掴み替えて反転した後のように、反対側の端から旋削します</translation>
     </message>
     <message>
+        <source>Set the work zero&apos;s machine position</source>
+        <translation>ワーク原点の機械座標を設定</translation>
+    </message>
+    <message>
+        <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
+        <translation>ワーク原点の機械座標を使って、移動範囲と進入禁止領域を確認します</translation>
+    </message>
+    <message>
+        <source>Machine X</source>
+        <translation>機械X</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s X coordinate on the machine</source>
+        <translation>ワーク原点の機械X座標</translation>
+    </message>
+    <message>
+        <source>Machine Y</source>
+        <translation>機械Y</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Y coordinate on the machine</source>
+        <translation>ワーク原点の機械Y座標</translation>
+    </message>
+    <message>
+        <source>Machine Z</source>
+        <translation>機械Z</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Z coordinate on the machine</source>
+        <translation>ワーク原点の機械Z座標</translation>
+    </message>
+    <message>
         <source>Spun target</source>
         <translation>回転対象</translation>
     </message>
     <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>ボディを軸の周りに回転させた形状に合わせて旋削します。角度の付いたフィーチャーはフライス加工用に残します</translation>
+    </message>
+    <message>
+        <source>This setup cannot be machined yet: %1</source>
+        <translation>このセットアップはまだ加工できません: %1</translation>
+    </message>
+    <message>
+        <source>%1 cannot be machined yet: %2</source>
+        <translation>%1はまだ加工できません: %2</translation>
     </message>
     <message>
         <source>Where the lathe&apos;s live tool cuts: the part&apos;s face, its diameter, or a plane with the Y axis</source>
@@ -37160,6 +38816,26 @@ Inserts the saved design.</source>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>この加工操作で使う、セットアップの工作機械の工具</translation>
+    </message>
+    <message>
+        <source>Rest From</source>
+        <translation>取り残しの元</translation>
+    </message>
+    <message>
+        <source>What left the material to clean up</source>
+        <translation>除去する削り残しを残した加工</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>加工操作</translation>
+    </message>
+    <message>
+        <source>The earlier operation of the setup whose cut is cleaned up</source>
+        <translation>セットアップ内の前の加工操作。その削り残しを除去します</translation>
+    </message>
+    <message>
+        <source>The larger tool that cleared the area before this one</source>
+        <translation>この工具の前に領域を加工した、より大きな工具</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -37200,6 +38876,14 @@ Inserts the saved design.</source>
     <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>パスまたはループ間の距離。空欄なら工具径に対する割合で決まります</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>The largest arc of the tool&apos;s edge in the material; empty: 45°</source>
+        <translation>材料に接する工具刃先の最大円弧角。空欄の場合: 45°</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
@@ -37286,10 +38970,6 @@ Inserts the saved design.</source>
         <translation>CAM加工操作を編集</translation>
     </message>
     <message>
-        <source>Could not generate every toolpath. %1</source>
-        <translation>一部のツールパスを生成できませんでした。%1</translation>
-    </message>
-    <message>
         <source>The machine check found a problem. %1</source>
         <translation>機械の検査で問題が見つかりました。%1</translation>
     </message>
@@ -37298,6 +38978,10 @@ Inserts the saved design.</source>
         <translation>
             <numerusform>ツールパスを%n個生成しました。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Travel and keep-out checks were skipped where work zero has no machine position.</source>
+        <translation>ワーク原点に機械座標がない箇所では、移動範囲と進入禁止領域の確認を省略しました。</translation>
     </message>
     <message>
         <source>Could not simulate %1: %2</source>
@@ -37332,6 +39016,20 @@ Inserts the saved design.</source>
         <translation>単位</translation>
     </message>
     <message>
+        <source>%1 (not available)</source>
+        <translation>%1(使用不可)</translation>
+    </message>
+    <message>
+        <source>Could not copy the post of %1:
+%2</source>
+        <translation>%1のポストをコピーできませんでした:
+%2</translation>
+    </message>
+    <message>
+        <source>Saved the post as %1. A machine writes with it once Machines and Tools… makes it its controller.</source>
+        <translation>ポストを%1として保存しました。「工作機械と工具…」で工作機械の制御装置に指定すると、このポストで書き出します。</translation>
+    </message>
+    <message>
         <source>Post…</source>
         <translation>ポスト出力…</translation>
     </message>
@@ -37346,6 +39044,10 @@ Inserts the saved design.</source>
 %2</translation>
     </message>
     <message>
+        <source>Did not write the program of %1.</source>
+        <translation>%1のプログラムを書き出しませんでした。</translation>
+    </message>
+    <message>
         <source>G-code for %1 (*.%2)</source>
         <translation>%1用Gコード (*.%2)</translation>
     </message>
@@ -37356,6 +39058,14 @@ Inserts the saved design.</source>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
         <translation>%1のプログラムを%2に書き出しました。手入力のGコードはシミュレーションと読み戻しの対象外です。</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.</source>
+        <translation>%1のプログラムを%2に書き出しました。前回のポスト処理以降にツールパスが変更されています。</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its controller, units or post settings changed since it was last posted.</source>
+        <translation>%1のプログラムを%2に書き出しました。前回のポスト処理以降に制御装置、単位、またはポスト設定が変更されています。</translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2.</source>
@@ -38676,6 +40386,14 @@ Inserts the saved design.</source>
         <translation>ジョイントを保持したまま、コンポーネントを別のデザインまたはコンポーネントに置き換えます</translation>
     </message>
     <message>
+        <source>Message History</source>
+        <translation>メッセージ履歴</translation>
+    </message>
+    <message>
+        <source>Shows the messages of this session, the newest first</source>
+        <translation>このセッションのメッセージを新しい順に表示します</translation>
+    </message>
+    <message>
         <source>&amp;Macro</source>
         <translation>マクロ(&amp;M)</translation>
     </message>
@@ -38988,6 +40706,26 @@ Inserts the saved design.</source>
         <translation> デザインポリシーにより、%1の面と平面は対象外です。</translation>
     </message>
     <message>
+        <source>Enable assembly-level sketches and machining in Design Policy first.</source>
+        <translation>先にデザインポリシーでアセンブリレベルのスケッチと加工を有効にしてください。</translation>
+    </message>
+    <message>
+        <source>Assembly Modeling</source>
+        <translation>アセンブリモデリング</translation>
+    </message>
+    <message>
+        <source>Enable sketches and machining in %1?</source>
+        <translation>%1でスケッチと加工を有効にしますか?</translation>
+    </message>
+    <message>
+        <source>These operations belong to this assembly. Linked source designs keep their own geometry.</source>
+        <translation>これらの操作はこのアセンブリに属します。リンクされたソースデザインは独自のジオメトリを保持します。</translation>
+    </message>
+    <message>
+        <source>&amp;Enable</source>
+        <translation>有効にする(&amp;E)</translation>
+    </message>
+    <message>
         <source>Sketch: %1, %2, %3, %4; %5.</source>
         <translation>スケッチ：%1、%2、%3、%4。%5。</translation>
     </message>
@@ -39036,6 +40774,10 @@ Inserts the saved design.</source>
         <translation>%1を開いています…</translation>
     </message>
     <message>
+        <source>Use Save Source to save %1, or finish Edit in Place to save the assembly.</source>
+        <translation>%1を保存するには「ソースを保存」を使用し、アセンブリを保存するには「その場で編集」を終了してください。</translation>
+    </message>
+    <message>
         <source>Finish Edit in Place first: Save writes %1.</source>
         <translation>先に「その場で編集」を終了してください。「保存」では%1が書き込まれます。</translation>
     </message>
@@ -39052,10 +40794,26 @@ Inserts the saved design.</source>
         <translation>保存をキャンセルしました。</translation>
     </message>
     <message>
+        <source>Could not verify the current version and edit lock of %1.</source>
+        <translation>%1の現在のバージョンと編集ロックを確認できませんでした。</translation>
+    </message>
+    <message>
+        <source>%1 changed since it was opened. The pending edits are still open.</source>
+        <translation>開いた後に%1が変更されました。保留中の編集はまだ開いています。</translation>
+    </message>
+    <message>
+        <source>Could not preserve the current contents of %1.</source>
+        <translation>%1の現在の内容を保持できませんでした。</translation>
+    </message>
+    <message>
         <source>Could not save %1:
 %2</source>
         <translation>%1を保存できませんでした:
 %2</translation>
+    </message>
+    <message>
+        <source>Could not restore %1 after its version was refused. %2</source>
+        <translation>バージョンが拒否された後、%1を復元できませんでした。%2</translation>
     </message>
     <message>
         <source>Save changes to %1?</source>
@@ -39090,6 +40848,14 @@ Inserts the saved design.</source>
     <message>
         <source>%1 in place in %2</source>
         <translation>%2内で%1をその場で編集中</translation>
+    </message>
+    <message>
+        <source>&amp;Save Source %1</source>
+        <translation>ソース%1を保存(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Save Source %1 with &amp;Description…</source>
+        <translation>ソース%1を説明付きで保存(&amp;D)…</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -39646,6 +41412,14 @@ Inserts the saved design.</source>
         <translation>%1の輪郭を%2にエクスポートしました(%3)。</translation>
     </message>
     <message>
+        <source>On the bed: %1</source>
+        <translation>ベッド上: %1</translation>
+    </message>
+    <message>
+        <source>Lay Flat: %1</source>
+        <translation>面で寝かせる: %1</translation>
+    </message>
+    <message>
         <source>Material: %1</source>
         <translation>材料: %1</translation>
     </message>
@@ -40090,8 +41864,36 @@ Inserts the saved design.</source>
         <translation>現在のプロジェクトで選択中のフォルダーにデザインを新規作成します。保存先がなければ無題のデザインを開きます</translation>
     </message>
     <message>
+        <source>Quick New</source>
+        <translation>クイック新規</translation>
+    </message>
+    <message>
+        <source>Creates a Hybrid, Assembly or Component design</source>
+        <translation>ハイブリッド、アセンブリ、コンポーネントのいずれかのデザインを作成</translation>
+    </message>
+    <message>
         <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
         <translation>%1をプロジェクトパネルから外しました。フォルダーはそのままです。「プロジェクトを開く」か「既存のプロジェクトフォルダーを追加」で再表示できます。</translation>
+    </message>
+    <message>
+        <source>Choose a design preset.</source>
+        <translation>デザインのプリセットを選択してください。</translation>
+    </message>
+    <message>
+        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component starts in a local modeling component with outgoing links disabled.</source>
+        <translation>ハイブリッドではすべてのモデリング操作ができます。アセンブリはコンポーネントのみのルートで始まります。コンポーネントは、外部へのリンクを無効にしたローカルのモデリングコンポーネントで始まります。</translation>
+    </message>
+    <message>
+        <source>&amp;Hybrid</source>
+        <translation>ハイブリッド(&amp;H)</translation>
+    </message>
+    <message>
+        <source>&amp;Assembly</source>
+        <translation>アセンブリ(&amp;A)</translation>
+    </message>
+    <message>
+        <source>&amp;Component</source>
+        <translation>コンポーネント(&amp;C)</translation>
     </message>
     <message>
         <source>The new design&apos;s name:</source>
@@ -40450,6 +42252,22 @@ Delete all the same? Those changes are lost.</source>
         <translation>Webからコンポーネントを取得</translation>
     </message>
     <message>
+        <source>The web browser could not be started: Windows gives its version as older than Windows 10, and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; your designs and the rest of MitCad are not affected.</source>
+        <translation>Webブラウザーを起動できませんでした: Windows がバージョンを Windows 10 より古いと報告しており、ブラウザーには Windows 10 以降が必要です。チュートリアルと「Webからコンポーネントを取得」は使用できません。デザインと MitCad のその他の機能には影響しません。</translation>
+    </message>
+    <message>
+        <source>It is the component of this build of MitCad, which MitCad does not replace: build the web browser component again.</source>
+        <translation>これはこのMitCadビルドに付属するコンポーネントで、MitCadは置き換えません。Webブラウザーコンポーネントをビルドし直してください。</translation>
+    </message>
+    <message>
+        <source>MitCad is checking for a newer one already. Open the tutorial again in a moment.</source>
+        <translation>MitCadはすでに新しいコンポーネントを確認中です。しばらくしてからチュートリアルを開き直してください。</translation>
+    </message>
+    <message>
+        <source>This build of MitCad has no release key to verify a download with.</source>
+        <translation>このMitCadビルドには、ダウンロードを検証するためのリリースキーがありません。</translation>
+    </message>
+    <message>
         <source>Tutorials</source>
         <translation>チュートリアル</translation>
     </message>
@@ -40464,8 +42282,8 @@ Delete all the same? Those changes are lost.</source>
 %1</translation>
     </message>
     <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>このチュートリアルはMitCad独自のチュートリアルではありません。また、このWebブラウザーのコンポーネントは古いため、このようなチュートリアルを安全に表示できません。新しいものが利用可能になるとMitCadが自動的に更新するので、後でMitCadを再起動してからチュートリアルを開いてください。</translation>
+        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely.</source>
+        <translation>このチュートリアルはMitCad公式のチュートリアルではありません。このWebブラウザーコンポーネントは古いため、このようなチュートリアルを安全に表示できません。</translation>
     </message>
     <message>
         <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, and this computer does not allow that: it lets programs make no user namespaces and has no sandbox helper installed. MitCad&apos;s own tutorials open as before.</source>
@@ -40526,10 +42344,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Component from Web needs MitCad&apos;s web browser component (the Chromium Embedded Framework %1), a download of %2. Download it now?</source>
         <translation>「Webからコンポーネントを取得」にはMitCadのWebブラウザーコンポーネント(Chromium Embedded Framework %1)が必要です。ダウンロードのサイズは%2です。今すぐダウンロードしますか？</translation>
-    </message>
-    <message>
-        <source>Downloading the web browser component…</source>
-        <translation>Webブラウザーコンポーネントをダウンロード中…</translation>
     </message>
     <message>
         <source>The web browser component was updated; MitCad uses it from its next start.</source>
@@ -40824,16 +42638,20 @@ Delete all the same? Those changes are lost.</source>
         <translation>ねじのピッチを指定してください。</translation>
     </message>
     <message>
-        <source>Thread Diameter</source>
-        <translation>ねじ径</translation>
+        <source>X1 Start Diameter</source>
+        <translation>X1開始径</translation>
     </message>
     <message>
-        <source>Thread Start</source>
-        <translation>ねじ開始</translation>
+        <source>X2 End Diameter</source>
+        <translation>X2終了径</translation>
     </message>
     <message>
-        <source>Thread End</source>
-        <translation>ねじ終了</translation>
+        <source>Z Start</source>
+        <translation>Z開始</translation>
+    </message>
+    <message>
+        <source>Z End</source>
+        <translation>Z終了</translation>
     </message>
     <message>
         <source>Thread Depth</source>
@@ -40886,6 +42704,22 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Limit X</source>
         <translation>X限界</translation>
+    </message>
+    <message>
+        <source>As X1</source>
+        <translation>X1と同じ</translation>
+    </message>
+    <message>
+        <source>1:16 from X1</source>
+        <translation>X1から1:16</translation>
+    </message>
+    <message>
+        <source>From the pitch</source>
+        <translation>ピッチから算出</translation>
+    </message>
+    <message>
+        <source>Not known for this insert</source>
+        <translation>このインサートでは不明</translation>
     </message>
     <message>
         <source>Point %1 X</source>
@@ -41032,8 +42866,12 @@ Delete all the same? Those changes are lost.</source>
         <translation>溝の底面を選択するか、Z座標の開始と終了を指定します</translation>
     </message>
     <message>
-        <source>The threaded face; or give the thread&apos;s diameter, start and end</source>
-        <translation>ねじ切り面を選択するか、ねじの直径、開始位置、終了位置を指定します</translation>
+        <source>The threaded face: it fills Z Start, Z End and X1</source>
+        <translation>ねじを切る面。Z開始、Z終了、X1を設定します</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
+        <translation>半径方向のねじの切込み深さ。空欄: 規格またはピッチから算出</translation>
     </message>
     <message>
         <source>A tool on the lathe&apos;s turret</source>
@@ -41096,16 +42934,36 @@ Delete all the same? Those changes are lost.</source>
         <translation>部品の突切り位置をワーク座標のZで指定します</translation>
     </message>
     <message>
+        <source>Standard</source>
+        <translation>規格</translation>
+    </message>
+    <message>
         <source>Thread</source>
         <translation>ねじ</translation>
     </message>
     <message>
-        <source>The thread&apos;s lead per turn</source>
-        <translation>ねじが1回転で進む距離</translation>
+        <source>A standard thread from the thread table fills Pitch and X1</source>
+        <translation>ねじテーブルの規格ねじでピッチとX1を設定します</translation>
     </message>
     <message>
-        <source>The major diameter outside, the minor in a bore; empty: from the face</source>
-        <translation>外ねじは大径、内ねじは小径。未入力時は面の径を使います</translation>
+        <source>Size</source>
+        <translation>サイズ</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size: it fills Pitch and X1 and keeps the Z</source>
+        <translation>ねじのサイズ。ピッチとX1を設定し、Zはそのまま保持します</translation>
+    </message>
+    <message>
+        <source>The crest at Z Start: the major diameter, or the bore; empty: from the face</source>
+        <translation>Z開始での山頂。外径または内径。空欄: 面から算出</translation>
+    </message>
+    <message>
+        <source>The crest at Z End; empty: a taper pipe thread&apos;s 1:16 from X1, else X1</source>
+        <translation>Z終了での山頂。空欄: 管用テーパねじはX1から1:16、それ以外はX1</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s lead per turn</source>
+        <translation>ねじが1回転で進む距離</translation>
     </message>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
@@ -41114,10 +42972,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
         <translation>チャック側のねじの終了位置。未入力時は面の端から取得します</translation>
-    </message>
-    <message>
-        <source>How deep the thread is cut on its radius; empty: from the pitch</source>
-        <translation>ねじの半径方向の切込み深さ。未入力時はピッチから求めます</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -41669,6 +43523,54 @@ Delete all the same? Those changes are lost.</source>
         <translation>材料を編集…</translation>
     </message>
     <message>
+        <source>On the bed</source>
+        <translation>ベッド上</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自動</translation>
+    </message>
+    <message>
+        <source>Face picked with Lay Flat</source>
+        <translation>「面で寝かせる」で選択した面</translation>
+    </message>
+    <message>
+        <source>Another direction</source>
+        <translation>その他の方向</translation>
+    </message>
+    <message>
+        <source>Bottom down</source>
+        <translation>底面を下</translation>
+    </message>
+    <message>
+        <source>Top down</source>
+        <translation>上面を下</translation>
+    </message>
+    <message>
+        <source>Front down</source>
+        <translation>前面を下</translation>
+    </message>
+    <message>
+        <source>Back down</source>
+        <translation>背面を下</translation>
+    </message>
+    <message>
+        <source>Left side down</source>
+        <translation>左側面を下</translation>
+    </message>
+    <message>
+        <source>Right side down</source>
+        <translation>右側面を下</translation>
+    </message>
+    <message>
+        <source>Not used: %1. The export lays the body on a flat face of its own choice.</source>
+        <translation>未使用: %1。エクスポートはボディを自動で選んだ平らな面で置きます。</translation>
+    </message>
+    <message>
+        <source>How the body lies on the print bed; a side stays down when options change the body</source>
+        <translation>印刷ベッド上でのボディの置き方。オプションでボディが変わっても下にする面は保たれます</translation>
+    </message>
+    <message>
         <source>Make: %1</source>
         <translation>製造：%1</translation>
     </message>
@@ -41715,6 +43617,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Add a printer or process setting to %1, starting from the value it prints with now</source>
         <translation>現在の造形設定値を基に、%1にプリンターまたはプロセスの設定を追加します</translation>
+    </message>
+    <message>
+        <source>Lay Flat</source>
+        <translation>面で寝かせる</translation>
+    </message>
+    <message>
+        <source>Print %1 lying on the selected face</source>
+        <translation>%1を選択した面を下にして印刷</translation>
+    </message>
+    <message>
+        <source>Select a flat face of %1 to lay it on</source>
+        <translation>%1の平らな面を選択して、その面で寝かせます</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
@@ -44042,8 +45956,8 @@ Click for this session&apos;s messages.</source>
         <translation>アセンブリ(&amp;A)</translation>
     </message>
     <message>
-        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components. Assembly: components only. Component and Assembly refuse sketch attachment in both directions, except a component&apos;s first sketch, and allow references.</source>
-        <translation>「ハイブリッド」(既定値)はすべてを許可します。「コンポーネント」はスケッチとフィーチャーを許可し、子コンポーネントを作成できません。「アセンブリ」はコンポーネントだけを許可します。「コンポーネント」と「アセンブリ」では、コンポーネントの最初のスケッチを除き、双方向のスケッチのアタッチはできません。参照リンクは許可します。</translation>
+        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components only, with assembly-level modeling available on request.</source>
+        <translation>ハイブリッド (既定): すべて許可。コンポーネント: スケッチとフィーチャー、コンポーネントなし、外部参照と最初のスケッチのアタッチは無効。アセンブリ: コンポーネントのみ、アセンブリレベルのモデリングは要求に応じて使用可能。</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -51420,6 +53334,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>アカウントの確認に失敗しました：%1</translation>
     </message>
     <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the newest part of it as context. Older messages did not fit and were left out.</source>
+        <translation>%1が前の会話を続けられなかったため、その最新の部分を文脈として新しい会話を開始しました。古いメッセージは収まらなかったため省略されました。</translation>
+    </message>
+    <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the earlier messages as context.</source>
+        <translation>%1が前の会話を続けられなかったため、前のメッセージを文脈として新しい会話を開始しました。</translation>
+    </message>
+    <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
         <translation>%1はオフです。アシスタントのメニューの「送信接続」でチェックを入れてください。</translation>
     </message>
@@ -51585,6 +53507,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>%1 wants to export to %2.</source>
         <translation>%1が%2へのエクスポートを要求しています。</translation>
+    </message>
+    <message>
+        <source>%1 wants to insert the circuit board %2.</source>
+        <translation>%1が回路基板%2を挿入しようとしています。</translation>
     </message>
     <message>
         <source>%1 wants to make a new design beside this one.</source>
@@ -52078,6 +54004,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>End cap plates</source>
         <translation>端部キャップの板</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>パネル</translation>
     </message>
     <message>
         <source>Property keys, separated by commas: Mark, Pset_WallCommon/FireRating, Mass</source>
@@ -54369,8 +56299,12 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>このシステムではClaude Desktopを使用できません</translation>
     </message>
     <message>
-        <source>ChatGPT or Codex was not found on this computer</source>
-        <translation>このコンピューターにChatGPTまたはCodexが見つかりません</translation>
+        <source>Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app</source>
+        <translation>MitCadを使うには、Codexの新しいセッションを開始してください。ターミナルでcodexを実行するか、Codexアプリを開きます</translation>
+    </message>
+    <message>
+        <source>Codex disconnected: run codex in a terminal or open the Codex app to start a new session</source>
+        <translation>Codexが切断されました。ターミナルでcodexを実行するか、Codexアプリを開いて新しいセッションを開始してください</translation>
     </message>
     <message>
         <source>%1 was not found on this computer</source>
@@ -54385,16 +56319,8 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>MitCadを使用するには、新しいClaude Codeセッションを開始してください</translation>
     </message>
     <message>
-        <source>Restart ChatGPT or start a new Codex session to use MitCad</source>
-        <translation>MitCadを使用するには、ChatGPTを再起動するか、新しいCodexセッションを開始してください</translation>
-    </message>
-    <message>
         <source>Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session</source>
         <translation>Claude CodeでMitCadを再接続する(/mcp › mitcad › Reconnect)か、新しいセッションを開始してください</translation>
-    </message>
-    <message>
-        <source>Restart ChatGPT or Codex, or start a new session</source>
-        <translation>ChatGPTまたはCodexを再起動するか、新しいセッションを開始してください</translation>
     </message>
     <message>
         <source>Ready to connect %1</source>

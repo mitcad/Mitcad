@@ -2810,6 +2810,11 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     // The face that lies on the print bed (mitcad#731).
     if (!body.printBedFace.isEmpty()) {
       tip += QLatin1Char('\n') + tr("Print bed face: %1").arg(printBedText(snapshot, body));
+    } else if (!body.printDown.isEmpty()) {
+      // Its print orientation as a direction (mitcad#2910).
+      tip += QLatin1Char('\n') + (body.printBedError.isEmpty()
+                                      ? tr("Printed with a chosen side down")
+                                      : tr("Print orientation: %1").arg(printBedText(snapshot, body)));
     }
     QTreeWidgetItem* row = addRow(into, node, QStringLiteral("body"), tip);
     gray(row, drawn);
@@ -3257,9 +3262,10 @@ QTreeWidgetItem* BrowserPanel::addSketchRow(QTreeWidgetItem* parent, const Docum
   QString icon = featureIcon(feature.type);
   QString tip = failed ? QStringLiteral("%1: %2").arg(feature.name, feature.error) : QString();
   if (sketch && !failed && feature.dof >= 0) {
-    // A 3D sketch's own lock (mitcad#1544).
-    const QString locked =
-        feature.isSpatialSketch() ? QStringLiteral("sketch-3d-locked") : QStringLiteral("sketch-locked");
+    // A 3D sketch's own lock (mitcad#1544), on the sketch features' violet
+    // sheet (mitcad#2785, mitcad#2869).
+    const QString locked = feature.isSpatialSketch() ? QStringLiteral("sketch-3d-feature-locked")
+                                                     : QStringLiteral("sketch-feature-locked");
     icon = feature.dof == 0 ? locked : icon;
     tip = feature.dof == 0 ? tr("%1: fully constrained").arg(feature.name)
                            : tr("%1: %n degree(s) of freedom", nullptr, feature.dof).arg(feature.name);
@@ -4105,7 +4111,8 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   // CAM (mitcad#1013): the root's CAM folder, a row per setup with its eye
   // (its toolpaths in the view), its operations in order under it, each
   // with its state's icon and the state in words in its tooltip; a
-  // suppressed one dimmed, a setup whose work frame is not found red.
+  // suppressed one dimmed, a setup whose work frame is not found red, and
+  // an operation the last Generate could not compute (mitcad#2841).
   if (!snapshot.camSetups.isEmpty()) {
     BrowserNode folder;
     folder.type = BrowserNode::Type::CamFolder;
@@ -4172,15 +4179,21 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         op.camSetup = row.uid;
         op.camState = operation.value(QStringLiteral("state")).toString();
         const bool suppressed = op.camState == QStringLiteral("suppressed");
+        // An operation the last Generate could not compute, while its
+        // inputs are as they were then (mitcad#2841): red, the model's
+        // reason in its tooltip.
+        const bool failed = op.camState == QStringLiteral("failed");
         const QString icon = op.camState == QStringLiteral("up_to_date")    ? QStringLiteral("cnc-op-current")
                              : op.camState == QStringLiteral("out_of_date") ? QStringLiteral("cnc-op-outdated")
                              : suppressed                                   ? QStringLiteral("cnc-op-suppressed")
                                                                             : QStringLiteral("cnc-op-pending");
+        const QString failure = mitcad::modelMessage(operation.value(QStringLiteral("error")).toString());
         const QString words = op.camState == QStringLiteral("up_to_date")
                                   ? tr("toolpath up to date")
                               : op.camState == QStringLiteral("out_of_date")
                                   ? tr("out of date: the model or the operation changed; Generate computes it again")
                               : suppressed ? tr("suppressed: left out of the toolpaths and the program")
+                              : failed     ? tr("Generate could not compute it: %1").arg(failure)
                                            : tr("not generated yet: Generate computes its toolpath");
         // An operation Generate refuses for its place (mitcad#2392: on the
         // main spindle after the sub-spindle's): red, the problem in words
@@ -4190,12 +4203,13 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
                                          QStringLiteral("%1: %2").arg(op.name, problem.isEmpty() ? words : problem));
         if (suppressed) {
           setNameRole(opItem, ColorRole::TextHidden);
-        } else if (!problem.isEmpty()) {
+        } else if (!problem.isEmpty() || failed) {
           setNameRole(opItem, ColorRole::ErrorText);
         }
-        states << (problem.isEmpty() ? QStringLiteral("%1 %2").arg(op.name, op.camState)
-                                     : QStringLiteral("%1 %2 (%3)").arg(op.name, op.camState,
-                                                                       operation.value(QStringLiteral("problem")).toString()));
+        const QString reason = !problem.isEmpty() ? operation.value(QStringLiteral("problem")).toString()
+                                                  : operation.value(QStringLiteral("error")).toString();
+        states << (reason.isEmpty() ? QStringLiteral("%1 %2").arg(op.name, op.camState)
+                                    : QStringLiteral("%1 %2 (%3)").arg(op.name, op.camState, reason));
         addManual(at + 1);
       }
       logged << QStringLiteral("%1 [%2]").arg(row.name, states.join(QStringLiteral(", ")));

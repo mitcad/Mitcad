@@ -9,9 +9,14 @@
 // `faces.txt`, the two faces, one name per line: two pieces of one side
 // face. The file's delete removes 125.3 mm3 (196 faces to 194).
 //
-// The test keeps the case: while the delete fails, the failure says so and
-// the kernel's own alerts and the faces around the gap are printed (the
-// cause); once it builds, it must be the file's state after it.
+// The two pieces are the undersides of two overhangs, one at each end of a
+// rail: their neighbours trimmed by each other did not close the gap (the
+// wall below each overhang has to rise until it meets the slope and the top
+// beyond the neighbours, and the rounded reliefs beside it, whose faces run
+// across their cylinders' seams, rise to the top as well). Since port patch
+// 2715 the delete builds (mitcad#2715): it must be the file's state after
+// it, valid, with the file's 194 faces. Should it fail again, the failure
+// is printed with the kernel's own alerts and the faces around the gap.
 
 #include <cmath>
 #include <cstdio>
@@ -26,6 +31,7 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp_Explorer.hxx>
@@ -221,10 +227,10 @@ void test_delete_of_two_side_face_pieces() {
   }
   // (The input stays as it was.)
   CHECK(std::abs(mass_properties(*input).volume - input_volume) <= 1e-9 * input_volume);
+  CHECK(result != nullptr);
   if (!result) {
     std::printf("%s: not deleted: %s\n", name, error.c_str());
     describe(*input, chosen);
-    CHECK(error.find("do not close the gap") != std::string::npos);
     return;
   }
   const double volume = mass_properties(*result).volume;
@@ -233,6 +239,12 @@ void test_delete_of_two_side_face_pieces() {
               result->face_count(), stored_volume, after->face_count());
   // Within the history's exact match (1e-5 relative).
   CHECK_NEAR_TOL(volume, stored_volume, 1e-5);
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  CHECK(result->face_count() == after->face_count());
+  // The two faces are gone.
+  for (const std::string& face : faces) {
+    CHECK(face_named(*result, face) < 0);
+  }
 }
 
 } // namespace

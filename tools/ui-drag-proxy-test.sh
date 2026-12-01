@@ -119,7 +119,11 @@ drag_summary() {
   # The drag's lines up to the release: the values the proxy drew, and the
   # frames' own times.
   DRAWN=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed '/Manipulator Extrude distance dragged to /q')
-  values=$(grep -oE "^Drag proxy Extrude distance: [-0-9.e]+ mm over the exact" <<< "$DRAWN" | sort -u | wc -l)
+  # The distinct values compared byte by byte (mitcad#2917): in en_US.UTF-8
+  # the cluster nodes' sort -u takes lines that differ only in a point or a
+  # minus as one ("8.6 mm" and "86 mm"), so a drag through both counted one
+  # value fewer than the proxy drew (tools/testrun/README.md).
+  values=$(grep -oE "^Drag proxy Extrude distance: [-0-9.e]+ mm over the exact" <<< "$DRAWN" | LC_ALL=C sort -u | wc -l)
   frame_ms=$(sed -n 's/^Timing frame: \([0-9.]*\) ms.*/\1/p' <<< "$DRAWN" | sort -n |
     awk '{ v[NR] = $1 } END { if (NR) printf "%.0f", v[int((NR + 1) / 2)]; else printf "-" }')
   echo "Drag cadence $1: 180 moves sent in ${HELD_MS} ms (xdotool); held ${held} ms in the app;" \

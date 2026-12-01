@@ -67,10 +67,12 @@ opened() {
 }
 
 # new_design name: a new project's first design (mitcad#145: New Project
-# makes an empty project), named in the Projects panel and opened.
+# makes an empty project), named in the Projects panel and opened. Quick
+# New (Ctrl+N) makes it without asking for a preset; New Design asks for one
+# first (mitcad#2781, tools/ui-project-test.sh goes through it).
 new_design() {
   ui_focus_main
-  ui_step "new design (search)"          ui_command "New Design"
+  ui_step "new design (search)"          ui_command "Quick New"
   ui_expect_new "Projects panel: naming a new design in " "named in the Projects panel" 20
   ui_step "type its name"                xdotool type --delay 40 "$1"
   ui_step "take it (Enter)"              ui_key Return

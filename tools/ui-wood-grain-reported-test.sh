@@ -75,7 +75,7 @@ cp "$reported" "$FILE" || ui_fail "the reported design was not copied"
 # per line, sorted; a body drawn with two offsets has two lines.
 offsets() {
   grep -o "^View textured body F[34]\.b0: [0-9]* textured looks, grain offset [-0-9.]* [-0-9.]*" "$UI_LOG" |
-    sed 's/^View textured body \([^:]*\): .* grain offset /\1 /' | sort -u
+    sed 's/^View textured body \([^:]*\): .* grain offset /\1 /' | LC_ALL=C sort -u
 }
 
 # expect_offsets what: both bodies drawn with one offset each, as at first.
@@ -270,7 +270,7 @@ done
 first=$(offsets)
 echo "     grain offsets: $(tr '\n' ';' <<< "$first")"
 [ "$(grep -c . <<< "$first")" = 2 ] || ui_fail "not one grain offset for each body: '$first'"
-[ "$(cut -d' ' -f2- <<< "$first" | sort -u | grep -c .)" = 2 ] || ui_fail "the two bodies have the same grain offset"
+[ "$(cut -d' ' -f2- <<< "$first" | LC_ALL=C sort -u | grep -c .)" = 2 ] || ui_fail "the two bodies have the same grain offset"
 echo "ok   each body has a grain offset of its own"
 ui_step "hide the layout grid"           ui_command "Layout Grid"
 ui_step "orthographic (search)"          ui_command "Orthographic"

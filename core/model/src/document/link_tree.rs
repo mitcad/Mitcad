@@ -70,6 +70,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use super::board_link::board_properties;
 use super::copy::CopySource;
 use super::linked_looks::SourceLook;
 use super::mounts::SourceMount;
@@ -120,6 +121,10 @@ pub(super) struct ReadComponent {
     pub policy: Policy,
     pub bodies: Vec<BaseBody>,
     pub looks: Vec<SourceLook>,
+    /// Its properties from a linked board's file (source `pcb`,
+    /// mitcad#2648), which the component made for it follows; none for a
+    /// design file's.
+    pub properties: Vec<crate::properties::PropertyGroup>,
 }
 
 /// An occurrence of the design: where the design places it at its marker.
@@ -898,7 +903,17 @@ impl<K: Kernel> Document<K> {
                         transform: Transform::IDENTITY,
                         visible: true,
                     };
-                    looks.push(super::linked_looks::source_look(source, &instance, origin));
+                    let mut look = super::linked_looks::source_look(source, &instance, origin);
+                    // Its painted faces (mitcad#2926).
+                    super::linked_looks::add_face_looks(
+                        kernel,
+                        source,
+                        *body,
+                        &shape.value,
+                        origin,
+                        &mut look,
+                    );
+                    looks.push(look);
                     numbers.push(index);
                 }
                 let mut bodies = self.base_bodies(&bodies)?;
@@ -928,6 +943,7 @@ impl<K: Kernel> Document<K> {
                     policy: c.policy,
                     bodies,
                     looks,
+                    properties: board_properties(source, c.uid),
                 });
             }
         }
@@ -1197,6 +1213,7 @@ impl DocState {
         self.assembly.set_policy(component, c.policy);
         let added = self.add_feature_in(&tree_base(c.bodies.clone(), file), None, component)?;
         self.give_new_link_looks(added.uid, &c.looks)?;
+        self.follow_board_properties(component, &c.properties);
         Ok(LinkedComponent {
             source: c.source,
             name: c.name.clone(),
@@ -1722,6 +1739,7 @@ impl DocState {
                     let (component, feature) =
                         (tree.components[i].component, tree.components[i].feature);
                     self.set_tree_bodies(feature, c.bodies.clone(), &c.looks)?;
+                    self.follow_board_properties(component, &c.properties);
                     // Renamed in the design: renamed here.
                     if tree.components[i].name != c.name {
                         let name = self.free_component_name(&c.name);

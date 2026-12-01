@@ -46,7 +46,11 @@ $wall1 = $script:Wall1
 # Enter places no second wall there; a click on a start previews the next
 # wall there (Wall-From below).
 Ui-ExpectNew 'View hint Wall: Click where the next wall starts' 'the view asks where the next wall starts'
-Expect-Inspect 'Wall' @('failed: Click where the next wall starts.') 'the panel waits for the next wall''s start'
+# The wait is guidance, not a failure, with Place off (mitcad#2854).
+Expect-Inspect 'Wall' @('asks: Click where the next wall starts.') 'the panel waits for the next wall''s start'
+Ui-ExpectNew 'Inspect Wall: OK off while it asks' 'Place stays off while the panel waits'
+$waitFailed = @(Ui-NewLines | Where-Object { $_.StartsWith('Inspect Wall: failed: ') })
+if ($waitFailed.Count -gt 0) { Ui-Fail "the wait for the next wall's start shown as a failure: $($waitFailed[0])" }
 No-Ghost 'Wall' 'frame wall ' 'no wall previewed at the origin on top of Wall 1 after Place'
 Ui-Mark
 Ui-Step 'Enter without a click'          { Ui-Key 'Return' }
@@ -194,6 +198,10 @@ Ui-ExpectNew 'Command Timber started' 'Timber started'
 Ui-Mark
 Ui-Step 'Mode: Two points'               { Ui-ClickLogged 'Panel Timber input how=points' }
 Ui-ExpectNew 'View hint Timber: Click where the member starts' "the view's hint for the start"
+# The wait for the start is guidance, not a failure, with Place off
+# (mitcad#2854).
+Ui-ExpectNew 'Inspect Timber: asks: Click where the member starts: a plane, a face or another member.' 'the panel asks for the start'
+Ui-ExpectNew 'Inspect Timber: OK off while it asks' 'Place off while the panel waits for the start'
 Ui-Step 'fit the view (F6)'              { Ui-Key 'F6' }
 Ui-Step 'the start pick'                 { Ui-ClickLogged 'Panel Timber input start' }
 # Each stud's +X side: of its sides in sight, the one furthest right (the

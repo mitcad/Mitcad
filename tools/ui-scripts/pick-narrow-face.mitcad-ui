@@ -16,6 +16,7 @@ expect-log 'Fillet Edges: 1 face'
 expect-log 'Preview Fillet: ok' 30
 # Frame the completed preview with its command card in place. Keep the
 # half-millimetre strip and the original selected top face as the target.
+wait-log '^Preview Fillet: display meshes refined$' 30
 wait-idle
 command view.fit
 wait-idle

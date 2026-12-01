@@ -3,15 +3,9 @@
 # check-all sources: app/files/MainWindowEditInPlace.cpp app/files/MainWindowFiles.cpp app/files/MainWindowProjects.cpp app/MainWindow.cpp app/WindowManager.cpp
 # check-all sources: tools/ui-scripts/edit-in-place-kept.mitcad-ui tools/ui-scripts/edit-in-place-part.json
 # check-all sources: tools/ui-scripts/edit-in-place-part-newer.json tools/ui-scripts/edit-in-place-holder.json tools/cli
-# Edit in Place's kept edits (mitcad#2527) never go over the linked design's
-# own saves unasked (tools/ui-scripts/edit-in-place-kept.mitcad-ui): the part
-# edited in place without a tab and Finish keep unsaved edits for the
-# holder's Save; opening part.mitcad in a tab then asks about them first
-# (Don't Save), the tab's change is saved, and the holder's Save leaves the
-# tab's file as it was saved (compared byte for byte here, and read again in
-# a new tab). Kept edits again, the file changed on disk meanwhile (here,
-# with mitcad-cli): the holder's Save asks (Don't Save) and the file keeps
-# what it has. All geometry is synthetic.
+# Check that Finish resolves source edits and that holder Save does not
+# write the source (mitcad#2781). Then revoke source write access and
+# replace its file during Edit in Place. The source saves must be refused.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-edit-in-place-kept-test.sh
@@ -58,26 +52,32 @@ wait_count() {
 # The part as another program will have written it (two cubes, 2000 mm3).
 "$cli" run "$here/ui-scripts/edit-in-place-part-newer.json" --save "$work/newer.mitcad" || exit 1
 
+cp "$work/part.mitcad" "$work/original.mitcad" || exit 1
+
 ui_start_display
 ui_start_app --ui=qt --no-mcp --no-recovery --open "$work/holder.mitcad"
 
-echo "--- 1. The tab's save stays on disk after the holder's Save"
-wait_for '^Saved .*/part[.]mitcad$' 180
-# The tab's saved design, as the script waits for it.
-cp "$work/part.mitcad" "$work/tab-saved.tmp" && mv "$work/tab-saved.tmp" "$work/tab-saved.mitcad"
-wait_for '^Saved .*/holder[.]mitcad$' 120
-if cmp -s "$work/part.mitcad" "$work/tab-saved.mitcad"; then
-  echo "ok   part.mitcad is as its tab saved it after the holder's Save"
-else
-  ui_fail "the holder's Save wrote part.mitcad over the tab's save"
+echo "--- 1. The holder saves without writing the source"
+wait_for '^Saved .*/holder[.]mitcad$' 180
+cmp -s "$work/part.mitcad" "$work/original.mitcad" || {
+  ui_fail "the holder's Save wrote the source"
   exit 1
-fi
+}
+: > "$work/holder-verified"
 
-echo "--- 2. The file changed on disk while edits made in place are kept"
-wait_count '^Finish Edit in Place C[0-9]+: changed, unsaved; ' 2 180
+echo "--- 2. The source loses write access while open"
+wait_count '^Edit in Place C[0-9]+: part[.]mitcad read,' 2 180
+chmod a-w "$work/part.mitcad" || exit 1
+: > "$work/source-readonly"
+wait_for 'Write access to part[.]mitcad is required to save the shared source' 120
+cmp -s "$work/part.mitcad" "$work/original.mitcad" || {
+  ui_fail "the source was written after write access was revoked"
+  exit 1
+}
+
+echo "--- 3. The source changes on disk while open"
 cp "$work/newer.mitcad" "$work/part.tmp" && mv -f "$work/part.tmp" "$work/part.mitcad" || exit 1
 : > "$work/part-changed"
-echo "ok   part.mitcad changed on disk"
 
 for _ in $(seq 1 1800); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
@@ -85,10 +85,10 @@ for _ in $(seq 1 1800); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'edit in place kept driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: quit' 'Kept edits asked about before the tab opens, and before a write over a changed file'
+ui_expect_log 'TestDriver: quit' 'Finish resolved source edits and both refused saves preserved them'
 if cmp -s "$work/part.mitcad" "$work/newer.mitcad"; then
-  echo "ok   part.mitcad keeps what it had on disk after Don't Save"
+  echo "ok   part.mitcad keeps the external write after Discard"
 else
-  ui_fail "the holder's Save wrote part.mitcad over the file changed on disk"
+  ui_fail "the source save overwrote the newer file"
 fi
 ui_finish 'UI Edit in Place kept edits'

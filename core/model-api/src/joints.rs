@@ -1271,6 +1271,10 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
                     l.insert(key.to_owned(), json!(v));
                 }
             }
+            // Back to the rest value when a drag lets go (mitcad#2812).
+            if limits.get(&m).is_some_and(|limit| limit.return_on_release) {
+                l.insert("return_on_release".to_owned(), json!(true));
+            }
             limit_map.insert(m.as_str().to_owned(), Value::Object(l));
         }
         value["limits"] = Value::Object(limit_map);

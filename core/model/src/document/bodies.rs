@@ -2,7 +2,8 @@
 //! Body attributes: visibility (the browser's light bulb), transparency
 //! (mitcad#1093), physical material and
 //! appearance of each body, the appearances of single faces (mitcad#53)
-//! and the print bed face (mitcad#731, `print_bed.rs`). They are part of the definition state, so they are saved
+//! and the print orientation, a print bed face (mitcad#731) or a direction
+//! (mitcad#2910, `print_bed.rs`). They are part of the definition state, so they are saved
 //! with the body's name and undo restores them; they do not change the
 //! geometry.
 //!
@@ -44,6 +45,11 @@ pub struct BodyAttributes {
     /// text), found as a face appearance's is. None: the design's −Z is
     /// down.
     pub print_bed_face: Option<String>,
+    /// The direction in the body's own coordinates that points down onto
+    /// the print bed (mitcad#2910, `print_bed.rs`): the body's print
+    /// orientation when it is no face. A body has a face or a direction,
+    /// not both; None with `print_bed_face` None: none.
+    pub print_down: Option<PrintDown>,
     // Bindings (mitcad#800, `bindings.rs`): expressions of parameters that
     // the values above follow; None (or no entry) for a value set by hand.
     /// A text: an appearance id, else a unique appearance name.
@@ -72,6 +78,7 @@ impl Default for BodyAttributes {
             appearance: None,
             face_appearances: BTreeMap::new(),
             print_bed_face: None,
+            print_down: None,
             appearance_expr: None,
             material_expr: None,
             visible_when: None,
@@ -79,6 +86,39 @@ impl Default for BodyAttributes {
             transparent: false,
             folder: None,
         }
+    }
+}
+
+/// A direction of a body's print orientation (mitcad#2910): a unit vector
+/// in the body's own coordinates, pointing down onto the print bed. Two are
+/// equal when their numbers are the same bits, so that the attributes stay
+/// comparable as a whole.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PrintDown(pub [f64; 3]);
+
+impl Eq for PrintDown {}
+
+impl PrintDown {
+    /// The unit vector of a direction (any length), with no negative
+    /// zeros; None for one without a length or with a number that is not
+    /// finite. A unit vector already (within 1e-12) keeps its numbers, so
+    /// that a design file read and saved again is the same.
+    pub fn of(direction: [f64; 3]) -> Option<Self> {
+        if direction.iter().any(|c| !c.is_finite()) {
+            return None;
+        }
+        let length = mitcad_vec3::norm(direction);
+        let unit = if (length - 1.0).abs() <= 1e-12 {
+            direction
+        } else {
+            mitcad_vec3::unit(direction)?
+        };
+        Some(Self(unit.map(|c| c + 0.0)))
+    }
+
+    /// Its numbers as bits, for comparing what a result read.
+    pub fn bits(self) -> [u64; 3] {
+        self.0.map(f64::to_bits)
     }
 }
 

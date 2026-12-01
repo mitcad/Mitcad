@@ -21,6 +21,9 @@ fi
 ui_init "$1" "${3:-ui-macos-cam-mill-turn}"
 UI_TIMEOUT=300
 mkdir -p "$UI_OUT/files"
+FILE=$UI_OUT/files/setup1.nc
+# A previous post must not trigger the save dialog's overwrite prompt.
+rm -f -- "$FILE" || exit 1
 "$2" run "$here/ui-scripts/cam-mill-turn.json" --save "$UI_OUT/files/cam-mill-turn.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 || {
   cat "$UI_OUT/setup.log" >&2
@@ -31,7 +34,6 @@ MITCAD_TEST_WORK=$UI_OUT/files MITCAD_TEST_STEP_MS=100 MITCAD_CAM_LIBRARY_DIR=$U
   ui_run_app cam-mill-turn --ui=qt --no-native-dialogs --no-recovery --no-mcp --open "$UI_OUT/files/cam-mill-turn.mitcad"
 ui_expect_log 'TestDriver: done' 'a lathe setup, turning and live tool operations, generate, simulate and post'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
-FILE=$UI_OUT/files/setup1.nc
 if [ ! -s "$FILE" ]; then
   ui_fail "no program written"
 else

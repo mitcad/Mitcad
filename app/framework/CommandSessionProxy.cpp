@@ -414,7 +414,8 @@ void CommandSession::updateMotionProxy() {
   if (from && to && sameMotion(*from, *to)) {
     // The exact preview shows where the value puts them: it is what is
     // shown and committed.
-    if (m_proxyStats.active && m_proxyStats.releasedAt >= 0) {
+    const bool released = m_proxyStats.releasedAt >= 0;
+    if (m_proxyStats.active && (released || (dragging && timingLogged()))) {
       // How far from where the proxy last drew the first moved body the
       // exact preview draws it, when the proxy was drawn at this value:
       // the two agree (mitcad#838).
@@ -426,11 +427,17 @@ void CommandSession::updateMotionProxy() {
             m_proxyBasis->drawn[static_cast<std::size_t>(index)].placement.Transformation());
         apart = QStringLiteral(", %1 mm from the proxy").arg(exact.Distance(*m_motionAt), 0, 'f', 6);
       }
-      qDebug().noquote() << QStringLiteral("Drag proxy %1: the exact preview of %2 replaced it %3 ms after the release%4")
-                                .arg(m_def.name, proxyValueText(m_proxyKey, m_proxyValue))
-                                .arg(m_proxyStats.clock.elapsed() - m_proxyStats.releasedAt)
-                                .arg(apart);
-      m_proxyStats.active = false;
+      if (released) {
+        qDebug().noquote()
+            << QStringLiteral("Drag proxy %1: the exact preview of %2 replaced it %3 ms after the release%4")
+                   .arg(m_def.name, proxyValueText(m_proxyKey, m_proxyValue))
+                   .arg(m_proxyStats.clock.elapsed() - m_proxyStats.releasedAt)
+                   .arg(apart);
+        m_proxyStats.active = false;
+      } else if (!apart.isEmpty()) {
+        qDebug().noquote() << QStringLiteral("Drag proxy %1: the held exact preview of %2 replaced it%3")
+                                  .arg(m_def.name, proxyValueText(m_proxyKey, m_proxyValue), apart);
+      }
     }
     hideDragProxy(QStringLiteral("the exact preview shows %1").arg(proxyValueText(m_proxyKey, m_proxyValue)),
                   !dragging);

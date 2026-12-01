@@ -464,7 +464,15 @@ pub(crate) fn evaluate<K: Kernel>(
     for region in &mut outline {
         orient(region).map_err(invalid)?;
     }
-    if outline.len() != 1 {
+    // A pattern laid flat by triangulation whose strip is split into fans
+    // touching at points has a region of each fan (mitcad#2600); any other
+    // pattern is one region.
+    let pieces = if developed.approximation.is_some() {
+        subject.regions.len().max(1)
+    } else {
+        1
+    };
+    if outline.len() != pieces {
         return Err(invalid(format!(
             "the developed material forms {} separate regions",
             outline.len()
@@ -656,28 +664,55 @@ pub(crate) fn evaluate<K: Kernel>(
                 .collect(),
         });
     }
-    let geometry = kernel
-        .sheet_shape(
-            &SheetShapeSpec {
-                thickness,
-                patches: &developed.charts,
-                ports: &developed.joins,
-                tolerance: TOLERANCE,
-            },
-            &format!("{}:flat", body),
-        )
-        .map_err(|e| invalid(format!("the developed solid: {e}")))?;
-    if geometry.solids.len() != 1 {
-        return Err(invalid(format!(
-            "the developed solid has {} pieces",
-            geometry.solids.len()
-        )));
-    }
-    let solid = geometry.solids.into_iter().next().expect("one").shape;
-    let volume = kernel
-        .mass_properties(&solid)
-        .map(|m| m.volume)
+    // The developed solid: one piece of material.
+    let blank = |patches: &[SheetPatch], ports: &[ShapePort]| -> Result<K::Shape, FlatFailure> {
+        let geometry = kernel
+            .sheet_shape(
+                &SheetShapeSpec {
+                    thickness,
+                    patches,
+                    ports,
+                    tolerance: TOLERANCE,
+                },
+                &format!("{}:flat", body),
+            )
+            .map_err(|e| invalid(format!("the developed solid: {e}")))?;
+        let count = geometry.solids.len();
+        match <[_; 1]>::try_from(geometry.solids) {
+            Ok([one]) => Ok(one.shape),
+            Err(_) => Err(invalid(format!("the developed solid has {count} pieces"))),
+        }
+    };
+    // The fans of a strip split where its rails meet (mitcad#2600) touch at
+    // points: they are pieces of material of their own, a blank of each
+    // (the kernel builds no one sheet of material touching at a point,
+    // which is no manifold sheet).
+    let shapes: Vec<K::Shape> = if pieces > 1 {
+        subject
+            .regions
+            .iter()
+            .map(|region| {
+                let piece = SheetPatch {
+                    regions: vec![region.clone()],
+                    ..subject.clone()
+                };
+                blank(std::slice::from_ref(&piece), &[])
+            })
+            .collect::<Result<_, _>>()?
+    } else {
+        vec![blank(&developed.charts, &developed.joins)?]
+    };
+    let volume = shapes
+        .iter()
+        .map(|s| kernel.mass_properties(s).map(|m| m.volume))
+        .sum::<Result<f64, _>>()
         .unwrap_or(f64::NAN);
+    let solid = match <[K::Shape; 1]>::try_from(shapes) {
+        Ok([one]) => one,
+        Err(shapes) => kernel
+            .compound(&shapes)
+            .map_err(|e| invalid(format!("the developed solid: {e}")))?,
+    };
     let SheetEmbedding::Plane {
         front_frame,
         front_to_back_sign,

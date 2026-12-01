@@ -116,7 +116,7 @@ void MainWindow::registerProjectsPanelCommands() {
   m_registry->add(panel);
   CommandDef design;
   design.id = QStringLiteral("file.new_design");
-  design.name = tr("New Design…");
+  design.name = tr("Quick New");
   design.icon = QStringLiteral("add");
   design.tooltip = tr("A new design in the current project's selected folder, or an untitled one");
   design.kind = CommandDef::Kind::Action;
@@ -127,6 +127,12 @@ void MainWindow::registerProjectsPanelCommands() {
                      QStringLiteral("folder"), QStringLiteral("new"),      QStringLiteral("untitled"),
                      QStringLiteral("document"), QStringLiteral("blank")};
   design.run = [this] { newDesign(); };
+  m_registry->add(design);
+  design.id = QStringLiteral("file.new_with_preset");
+  design.name = tr("New Design…");
+  design.shortcut = QKeySequence();
+  design.tooltip = tr("Creates a Hybrid, Assembly or Component design");
+  design.run = [this] { chooseNewDesignPreset(); };
   m_registry->add(design);
 }
 
@@ -152,7 +158,9 @@ void MainWindow::createProjectsPanel() {
   const Qt::ConnectionType queued = Qt::QueuedConnection;
   connect(panel, &ProjectsPanel::openRequested, this, [this](const QString& path) { openPanelDesign(path); }, queued);
   connect(panel, &ProjectsPanel::newDesignRequested, this,
-          [this](const QString& root, const QString& path) { createDesignInProject(root, path); }, queued);
+          [this](const QString& root, const QString& path, const QString& preset) {
+            createDesignInProject(root, path, preset);
+          }, queued);
   connect(panel, &ProjectsPanel::newFolderRequested, this,
           [this](const QString& root, const QString& path) { createFolderInProject(root, path); }, queued);
   connect(panel, &ProjectsPanel::moveRequested, this,
@@ -481,12 +489,32 @@ QString MainWindow::projectsPanelFolder() const {
 // ---------------------------------------------------------------------------
 // New Design
 
-void MainWindow::newDesign() {
+void MainWindow::chooseNewDesignPreset() {
+  QMessageBox box(QMessageBox::Question, tr("New Design"), tr("Choose a design preset."),
+                  QMessageBox::Cancel, this);
+  box.setInformativeText(tr("Hybrid allows every modeling operation. Assembly starts with a components-only root. "
+                            "Component starts in a local modeling component with outgoing links disabled."));
+  QPushButton* hybrid = box.addButton(tr("&Hybrid"), QMessageBox::AcceptRole);
+  QPushButton* assembly = box.addButton(tr("&Assembly"), QMessageBox::AcceptRole);
+  QPushButton* component = box.addButton(tr("&Component"), QMessageBox::AcceptRole);
+  box.setDefaultButton(hybrid);
+  prepareModal(&box);
+  execDialog(&box);
+  if (box.clickedButton() == hybrid) {
+    newDesign(QStringLiteral("hybrid"));
+  } else if (box.clickedButton() == assembly) {
+    newDesign(QStringLiteral("assembly"));
+  } else if (box.clickedButton() == component) {
+    newDesign(QStringLiteral("part"));
+  }
+}
+
+void MainWindow::newDesign(const QString& preset) {
   if (!m_project.hasHistory()) {
     // New and New Design are one command (mitcad#175): without a current
     // project an untitled design, as New was.
     qInfo().noquote() << QStringLiteral("New Design: no project, an untitled design");
-    newDocument();
+    newDocument(preset);
     return;
   }
   const QString root = m_project.root;
@@ -506,7 +534,7 @@ void MainWindow::newDesign() {
   if (m_projectsPanel != nullptr) {
     // Named in place in the panel, which is shown for it and put back
     // afterwards (showProjectsForNaming, mitcad#1268).
-    m_projectsPanel->startNewDesign(root, folder);
+    m_projectsPanel->startNewDesign(root, folder, preset);
     return;
   }
   // Without the panel: the name asked. Both frontends have it; the AppKit
@@ -521,7 +549,7 @@ void MainWindow::newDesign() {
   if (!name.endsWith(QStringLiteral(".mitcad"), Qt::CaseInsensitive)) {
     name += QStringLiteral(".mitcad");
   }
-  createDesignInProject(root, joinPath(folder, name));
+  createDesignInProject(root, joinPath(folder, name), preset);
 }
 
 // ---------------------------------------------------------------------------
@@ -609,7 +637,7 @@ void MainWindow::sendPanelProjectVersions(const QString& root) {
   task->start();
 }
 
-void MainWindow::createDesignInProject(const QString& root, const QString& path) {
+void MainWindow::createDesignInProject(const QString& root, const QString& path, const QString& preset) {
   const bool replacing = m_windowManager == nullptr || GeneralSettings::load().openInCurrentWindow;
   if (replacing && !maybeSave()) {
     qInfo().noquote() << QStringLiteral("New Design cancelled");
@@ -632,7 +660,8 @@ void MainWindow::createDesignInProject(const QString& root, const QString& path)
       projectWrite(root,
                    {{QStringLiteral("cmd"), QStringLiteral("new_design")},
                     {QStringLiteral("path"), path},
-                    {QStringLiteral("units"), units}},
+                    {QStringLiteral("units"), units},
+                    {QStringLiteral("preset"), preset}},
                    tr("New Design"), &refused);
   refreshProjectsPanel();
   if (!answer) {

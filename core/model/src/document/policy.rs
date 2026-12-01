@@ -10,7 +10,7 @@ use crate::expr::LengthUnit;
 use crate::features::FeatureDef;
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
-use crate::policy::{self, Policy, PolicyObject, Setting, Violation};
+use crate::policy::{self, DesignPreset, Policy, PolicyObject, Setting, Violation};
 use crate::transform::Transform;
 
 /// The component a new design starts with, active: named as any other new
@@ -49,10 +49,19 @@ impl DocState {
     /// Component1. Both have the general defaults (the Hybrid preset,
     /// everything allowed, mitcad#421): Component1 takes components too.
     pub(crate) fn new_design() -> Self {
+        Self::new_design_with_preset(DesignPreset::Hybrid)
+    }
+
+    fn new_design_with_preset(preset: DesignPreset) -> Self {
         let mut state = Self::default();
-        state.assembly.root_policy = Policy::GENERAL;
+        if preset == DesignPreset::Assembly {
+            state.assembly.root_policy = Policy::ASSEMBLY;
+            return state;
+        }
         let component = state.assembly.create(Some(NEW_DESIGN_COMPONENT), None);
-        state.assembly.set_policy(component, Policy::GENERAL);
+        if preset == DesignPreset::Component {
+            state.assembly.set_policy(component, Policy::PART);
+        }
         state
             .assembly
             .place(component, ComponentUid::ROOT, Transform::IDENTITY);
@@ -65,7 +74,11 @@ impl DocState {
     /// designs): bare numbers in its expressions are read in it, as after
     /// `set_units`, but as its initial state, not a change.
     pub(crate) fn new_design_in(length: LengthUnit) -> Self {
-        let mut state = Self::new_design();
+        Self::new_design_from_preset(length, DesignPreset::Hybrid)
+    }
+
+    pub(crate) fn new_design_from_preset(length: LengthUnit, preset: DesignPreset) -> Self {
+        let mut state = Self::new_design_with_preset(preset);
         let mut context = state.parameters.context();
         context.default_length_unit = length;
         state
@@ -194,6 +207,14 @@ impl<K: Kernel> Document<K> {
     /// as [`Document::new_design`].
     pub fn new_design_in(kernel: K, length: LengthUnit) -> Self {
         let mut document = Self::from_state(kernel, DocState::new_design_in(length));
+        document.mark_saved();
+        document
+    }
+
+    /// A new design with the layout and policies of the chosen preset.
+    pub fn new_design_from_preset(kernel: K, length: LengthUnit, preset: DesignPreset) -> Self {
+        let mut document =
+            Self::from_state(kernel, DocState::new_design_from_preset(length, preset));
         document.mark_saved();
         document
     }

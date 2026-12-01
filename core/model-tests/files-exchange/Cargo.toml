@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-model-tests-files-exchange"
+description = "Tests of the MitCad model through its JSON api: files-exchange"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+mitcad-model = { workspace = true, features = ["testing"] }
+mitcad-model-api = { path = "../../model-api" }
+serde_json.workspace = true
+mitcad-3mf = { path = "../../3mf" }
+mitcad-dxf = { path = "../../dxf" }
+mitcad-usdz = { path = "../../usdz" }
+mitcad-zip = { path = "../../zip" }
+# The api's commands for the mock kernel, compiled there once (mitcad#2867).
+mitcad-model-tests-support = { path = "../support" }

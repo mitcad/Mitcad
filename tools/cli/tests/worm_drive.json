@@ -1,0 +1,32 @@
+[
+  {"comment": "Gear Drive's worm drive (mitcad#2827): a worm of one start and a wheel of 30 teeth, module 2, the lead angle of a worm 10 modules across (5.71 degrees), the wheel 10 mm wide, in a housing. Worm Drive: Wheel F1, Worm F2, Wheel Joint F3, Worm Joint F4, Worm Mesh F5, Housing F6 with its inside F7 and its bores F8 (the wheel's shaft) and F9 (the worm's), Housing Joint F10."},
+  {"cmd": "add_gear_drive", "drive": {"type": "worm_drive", "module": 2, "face_width": 10, "wheel_teeth": 30,
+    "housing": true}},
+  {"expect": {"feature": "Wheel", "status": "ok"}},
+  {"expect": {"feature": "Worm", "status": "ok"}},
+  {"expect": {"feature": "Housing", "status": "ok"}},
+  {"expect": {"feature": "Housing Inside", "status": "ok"}},
+  {"expect": {"feature": "Housing Bore 1", "status": "ok"}},
+  {"expect": {"feature": "Housing Bore 2", "status": "ok"}},
+  {"expect": {"query": {"query": "gear_drive", "component": "Worm Drive"}, "tolerance": 1e-9, "result": {
+    "feature": "F1", "drive": {"type": "worm_drive", "housing": true},
+    "values": {"ratio": 30, "centre_distance": 40, "housing": {"wall": 4, "clearance": 2}}}}},
+  {"expect": {"query": {"query": "joints"}, "result": {"links": [{"name": "Worm Mesh", "uid": "F5", "solved": true}]}}},
+
+  {"comment": "Changed in place to 40 teeth: the wheel, the worm, their joints and the link keep their ids; the centre distance 50 mm, the ratio 40."},
+  {"cmd": "edit_gear_drive", "component": "Worm Drive", "drive": {"type": "worm_drive", "module": 2, "face_width": 10,
+    "wheel_teeth": 40, "housing": true}},
+  {"expect": {"feature": "Wheel", "status": "ok"}},
+  {"expect": {"feature": "Worm", "status": "ok"}},
+  {"expect": {"feature": "Housing", "status": "ok"}},
+  {"expect": {"query": {"query": "gear_drive", "component": "Worm"}, "tolerance": 1e-9, "result": {
+    "feature": "F1", "values": {"ratio": 40, "centre_distance": 50}}}},
+
+  {"comment": "The worm driven a quarter turn: the right-handed worm turns the wheel a fortieth of that back."},
+  {"cmd": "drive_joint", "joint": "Worm Joint", "values": {"rz": "90 deg"}},
+  {"expect": {"query": {"query": "joints"}, "tolerance": 1e-5, "result": {"joints": [
+    {"name": "Wheel Joint", "uid": "F3", "values": {"rz": -0.039269908169872414}},
+    {"name": "Worm Joint", "uid": "F4", "values": {"rz": 1.5707963267948966}},
+    {"name": "Housing Joint", "uid": "F10"}],
+    "links": [{"name": "Worm Mesh", "uid": "F5", "solved": true}]}}}
+]

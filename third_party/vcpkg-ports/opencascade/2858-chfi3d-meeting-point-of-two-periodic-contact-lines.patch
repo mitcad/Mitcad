@@ -1,0 +1,72 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: the meeting point of two stripes on their common
+face when both contact lines are periodic (mitcad#2858, GitHub #912).
+
+ChFi3d_IntTraces intersects the contact lines of two stripes ending at the
+same vertex on their common face. Patch 0023 lets the vertex choose between
+two intersections when the first, periodic, contact line and the second,
+non-periodic, one prefer different points (their reference parameters lie
+on the stripes' extensions, far beyond the vertex). Where both contact
+lines are periodic, the first one's preference won: two chamfers along
+arcs meeting at a reflex corner (a convex arc of radius 9 and a concave arc
+of radius 5 on a prism's start face, both stripes extended by about a
+radian past the corner) met at the far intersection of their contact
+circles, 4.25 mm from the vertex instead of 1.05 mm, when the stripe of
+the concave arc came first, and the bevel along the convex arc got a
+self-intersecting wire; the same edges in the other order built cleanly.
+The second contact line's parameter is now taken in the period of its
+reference when it is periodic, and the vertex decides whenever the two
+prefer different points: the choice no longer depends on the stripes'
+order.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2858.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 2c83c830..614053f3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -1672,17 +1672,22 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+             double pp1 = int2d.ParamOnFirst();
+             pp1        = recadre(pp1, pref1, sens1, first1, last1);
+             // The reference parameter of a periodic trace may lie on the
+-            // extension of its stripe, far from the vertex: when the other,
+-            // non-periodic, trace prefers the other point, the vertex decides.
++            // extension of its stripe, far from the vertex: when the other
++            // trace prefers the other point, the vertex decides. The other
++            // trace may be periodic too (two chamfers along arcs meeting at a
++            // reflex corner, both extended far past it): its parameter is
++            // then taken in the period of its reference, and the choice no
++            // longer depends on which stripe comes first.
++            const double pp2 = isper2 ? recadre(int2d.ParamOnSecond(), pref2, sens2, first2, last2)
++                                      : int2d.ParamOnSecond();
+             const bool isCloser1 = std::abs(pp1 - pref1) < std::abs(p1 - pref1);
+-            const bool isCloser2 =
+-              std::abs(int2d.ParamOnSecond() - pref2) < std::abs(p2 - pref2);
+-            if (Check2dDistance && !isper2 && isCloser1 != isCloser2)
++            const bool isCloser2 = std::abs(pp2 - pref2) < std::abs(p2 - pref2);
++            if (Check2dDistance && isCloser1 != isCloser2)
+             {
+               if (RefP2d.Distance(int2d.Value()) < RefP2d.Distance(p2d))
+               {
+                 p1  = pp1;
+-                p2  = int2d.ParamOnSecond();
++                p2  = pp2;
+                 p2d = int2d.Value();
+               }
+             }
+@@ -1695,13 +1700,6 @@ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+             //  Modified by skv - Mon Jun 16 15:51:21 2003 OCC615 Begin
+             else if (Check2dDistance && RefP2d.Distance(int2d.Value()) < RefP2d.Distance(p2d))
+             {
+-              double pp2 = int2d.ParamOnSecond();
+-
+-              if (isper2)
+-              {
+-                pp2 = recadre(pp2, pref2, sens2, first2, last2);
+-              }
+-
+               p1  = pp1;
+               p2  = pp2;
+               p2d = int2d.Value();

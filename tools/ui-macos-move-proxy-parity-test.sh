@@ -11,7 +11,9 @@ cli=$2
 frontend=$4
 case "$frontend" in qt|native) ;; *) exit 2 ;; esac
 ui_init "$1" "$3"
-UI_TIMEOUT=240
+# A 2x software-rendered viewport can take more than four minutes to
+# deliver the held motions and redraw the result. Keep all 64 moves.
+UI_TIMEOUT=480
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 for fixture in motion face; do
@@ -31,9 +33,10 @@ for scheme in light dark; do
     cp "$MITCAD_TEST_WORK/$fixture.mitcad" "$model"
     script=$UI_OUT/$case-$frontend-$scheme.mitcad-ui
     python3 "$here/ui-scripts/move-proxy-parity-script.py" "$frontend" "$case" > "$script"
-    # Rigid motions intentionally defer their exact preview until release.
+    # Rigid motions defer their exact preview until a rest or release.
     # Move Face instead computes exact changing solids while the ring moves.
     # No timing/throughput assertion is inferred from the 64 delivered moves.
+    previous_failures=$UI_FAILURES
     MITCAD_LOG_TIMING=1 MITCAD_MESH_TRACE=1 MITCAD_TEST_STEP_MS=16 MITCAD_TEST_SETTLE_MS=0 \
       MITCAD_TEST_DRAG_STEPS=64 MITCAD_TEST_DRAG_PAUSE_TICKS=6 MITCAD_TEST_DRAG_WAIT_PREVIEW=0 \
       MITCAD_TEST_COLOR_SCHEME=$scheme MITCAD_TEST_INPUT=$script \
@@ -42,10 +45,14 @@ for scheme in light dark; do
     for problem in 'TestDriver: FAIL' 'OCCT view event failed:' 'Native Mac canvas:' 'Recompute failed'; do
       ui_expect_no_log "$problem" "$case/$frontend/$scheme: no $problem"
     done
-    [ "$UI_FAILURES" = 0 ] || { ui_log_tail; exit 1; }
+    if [ "$UI_FAILURES" -ne "$previous_failures" ]; then
+      ui_log_tail
+      continue
+    fi
     python3 "$here/ui-scripts/move-proxy-parity-verify.py" "$UI_LOG_FILE" "$model" "$case" \
-      "$UI_OUT/evidence-$case-$frontend-$scheme.json"
-    [ -s "$MITCAD_TEST_WORK/$case-$frontend-$scheme-preview.png" ] || exit 1
+      "$UI_OUT/evidence-$case-$frontend-$scheme.json" || ui_fail "$case/$frontend/$scheme: preview verification"
+    [ -s "$MITCAD_TEST_WORK/$case-$frontend-$scheme-preview.png" ] || ui_fail "$case/$frontend/$scheme: missing preview"
   done
 done
+[ "$UI_FAILURES" = 0 ] || exit 1
 echo "PASS: held Move/Copy proxies, Move Face exact ring, geometry and undo/redo ($frontend, light and dark)"

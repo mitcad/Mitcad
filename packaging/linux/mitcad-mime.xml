@@ -70,4 +70,8 @@
     <comment>3DM model</comment>
     <glob pattern="*.3dm"/>
   </mime-type>
+  <mime-type type="application/x-kicad-pcb">
+    <comment>Circuit board</comment>
+    <glob pattern="*.kicad_pcb"/>
+  </mime-type>
 </mime-info>

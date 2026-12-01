@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Your machine library without a design (mitcad#2839), the second input
+# script of tools/ui-cam-tool-library-test.sh: MitCad started again with
+# the library the first script left (the copy of the second router, its
+# tool deleted there). Tools › Libraries › Machine Library… opens it
+# through a model of its own; closing it leaves the empty window's design
+# unchanged.
+wait-idle
+
+mark
+command tools.cam_machine_library
+focus-dialog '^Machine Library$'
+wait-log '^CAM machine library user: 1 machine\(s\): router-2-2 15 tool\(s\)$'
+wait-log '^CAM machine library opened: user, without a design$'
+wait-log '^CAM machine shown: router-2-2: T1 flat 2-01 [|] T3 flat 02 '
+key Escape
+wait-log '^CAM machine library closed: user$'

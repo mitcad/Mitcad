@@ -234,6 +234,36 @@
         <translation>没有发布适用于此版本 MitCad 的网页浏览器组件（需要接口 %1，已发布的组件适用于 %2）。请更新 MitCad 以使用从网页获取零部件。</translation>
     </message>
     <message>
+        <source>This web browser component is too old to show tutorials safely.</source>
+        <translation>此网页浏览器组件版本过旧，无法安全地显示教程。</translation>
+    </message>
+    <message>
+        <source>A newer one replaces it: the Chromium Embedded Framework %1, a download of %2. MitCad uses it from its next start. Download it now?</source>
+        <translation>将由较新的组件替换它：Chromium Embedded Framework %1，需要下载 %2。MitCad 将从下次启动起使用它。现在下载吗？</translation>
+    </message>
+    <message>
+        <source>The newer web browser components need a newer MitCad: update MitCad to open tutorials.</source>
+        <translation>较新的网页浏览器组件需要较新版本的 MitCad：请更新 MitCad 以打开教程。</translation>
+    </message>
+    <message>
+        <source>No newer web browser component is published for this version of MitCad yet. MitCad looks for one again each time you open a tutorial.</source>
+        <translation>尚未发布适用于此版本 MitCad 的较新网页浏览器组件。每次您打开教程时，MitCad 都会再次查找。</translation>
+    </message>
+    <message>
+        <source>MitCad could not get a newer web browser component:
+%1
+
+Check the internet connection and open the tutorial again.</source>
+        <translation>MitCad 无法获取较新的网页浏览器组件：
+%1
+
+请检查网络连接，然后重新打开教程。</translation>
+    </message>
+    <message>
+        <source>A newer web browser component is installed. MitCad uses it from its next start. Restart MitCad now? Then open the tutorial again.</source>
+        <translation>已安装较新的网页浏览器组件。MitCad 将从下次启动起使用它。现在重新启动 MitCad 吗？重启后请重新打开教程。</translation>
+    </message>
+    <message>
         <source>This web browser component is for another version of MitCad (interface %1; this MitCad needs %2).</source>
         <translation>此网页浏览器组件适用于另一版本的 MitCad（接口 %1；此 MitCad 需要 %2）。</translation>
     </message>
@@ -365,6 +395,22 @@
         <translation>拾取的点或面</translation>
     </message>
     <message>
+        <source>Previous Operations</source>
+        <translation>先前工序</translation>
+    </message>
+    <message>
+        <source>Chosen Operation</source>
+        <translation>所选工序</translation>
+    </message>
+    <message>
+        <source>Bigger Tool</source>
+        <translation>较大刀具</translation>
+    </message>
+    <message>
+        <source>None chosen</source>
+        <translation>未选择</translation>
+    </message>
+    <message>
         <source>Air Blast</source>
         <translation>吹气</translation>
     </message>
@@ -375,10 +421,6 @@
     <message>
         <source>Along a Line</source>
         <translation>沿直线</translation>
-    </message>
-    <message>
-        <source>Any bigger tool</source>
-        <translation>任意较大的刀具</translation>
     </message>
     <message>
         <source>Around the bodies</source>
@@ -1677,6 +1719,10 @@
         <translation>内齿圈</translation>
     </message>
     <message>
+        <source>Worm Drive</source>
+        <translation>蜗杆传动</translation>
+    </message>
+    <message>
         <source>Sun</source>
         <translation>太阳轮</translation>
     </message>
@@ -2961,6 +3007,10 @@
         <translation>蜗轮</translation>
     </message>
     <message>
+        <source>Crown</source>
+        <translation>冠齿轮</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>尼龙</translation>
     </message>
@@ -3028,6 +3078,10 @@
     <message>
         <source>MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).</source>
         <translation>MitCad 将 DXF 和 SVG 图形导入草图，而不是作为零部件导入 (.%1)。</translation>
+    </message>
+    <message>
+        <source>MitCad links a circuit board to its file with Insert Board, not as a downloaded component (.%1).</source>
+        <translation>MitCad 通过“插入电路板”将电路板链接到其文件，而不是作为下载的零部件导入 (.%1)。</translation>
     </message>
     <message>
         <source>MitCad cannot import files without an extension.</source>
@@ -4644,8 +4698,12 @@
         <translation>编写手动程序段 %1 的 G-code，或删除该程序段。</translation>
     </message>
     <message>
-        <source>This web browser component is too old to show tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>此网页浏览器组件版本过旧，无法安全显示教程。有新版本时 MitCad 会自动更新它；请稍后重新启动 MitCad，再打开教程。</translation>
+        <source>Downloading the web browser component…</source>
+        <translation>正在下载网页浏览器组件…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 <context>
@@ -6312,6 +6370,34 @@
     <message>
         <source>Height (mm)</source>
         <translation>高度 (mm)</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>板材</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>纹理</translation>
+    </message>
+    <message>
+        <source>Joinery</source>
+        <translation>木工连接</translation>
+    </message>
+    <message>
+        <source>Area (m²)</source>
+        <translation>面积 (m²)</translation>
+    </message>
+    <message>
+        <source>Board Feet</source>
+        <translation>板英尺</translation>
+    </message>
+    <message>
+        <source>Along height</source>
+        <translation>沿高度方向</translation>
+    </message>
+    <message>
+        <source>Along width</source>
+        <translation>沿宽度方向</translation>
     </message>
     <message>
         <source>Bill of Materials</source>
@@ -8797,6 +8883,14 @@
         <translation>沿法向移动作为工具的平面</translation>
     </message>
     <message>
+        <source>Pick both parts again: one is no longer in the design.</source>
+        <translation>重新拾取两个零件：其中一个已不在设计中。</translation>
+    </message>
+    <message>
+        <source>Pick both parts inside the component the joint is in.</source>
+        <translation>在接头所在的零部件内拾取两个零件。</translation>
+    </message>
+    <message>
         <source>Offset Plane</source>
         <translation>偏移平面</translation>
     </message>
@@ -9319,6 +9413,22 @@
         <translation>与小齿轮相同</translation>
     </message>
     <message>
+        <source>For a diameter factor of 10</source>
+        <translation>按直径系数 10</translation>
+    </message>
+    <message>
+        <source>Long enough to engage</source>
+        <translation>长度足以啮合</translation>
+    </message>
+    <message>
+        <source>Twice the module, at least 3 mm</source>
+        <translation>模数的两倍，至少 3 mm</translation>
+    </message>
+    <message>
+        <source>The module, at least 1 mm</source>
+        <translation>模数，至少 1 mm</translation>
+    </message>
+    <message>
         <source>Type the module of the gears.</source>
         <translation>请输入齿轮的模数。</translation>
     </message>
@@ -9353,6 +9463,14 @@
     <message>
         <source>Type the teeth of both bevel gears.</source>
         <translation>请输入两个锥齿轮的齿数。</translation>
+    </message>
+    <message>
+        <source>Type the starts of the worm.</source>
+        <translation>请输入蜗杆的头数。</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the wheel.</source>
+        <translation>请输入蜗轮的齿数。</translation>
     </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
@@ -9407,8 +9525,28 @@
         <translation>锥距 %1</translation>
     </message>
     <message>
-        <source>Places a planetary set, gear train, rack and pinion or bevel pair</source>
-        <translation>放置行星齿轮组、齿轮系、齿轮齿条或锥齿轮副</translation>
+        <source>Ratio %1 : 1, the worm driving the wheel</source>
+        <translation>传动比 %1 : 1，蜗杆驱动蜗轮</translation>
+    </message>
+    <message>
+        <source>Center distance %1, lead angle %2</source>
+        <translation>中心距 %1，导程角 %2</translation>
+    </message>
+    <message>
+        <source>Places gears that turn together, on joints with motion links</source>
+        <translation>放置一起转动的齿轮，位于带运动链接的联接上</translation>
+    </message>
+    <message>
+        <source>Left-handed</source>
+        <translation>左旋</translation>
+    </message>
+    <message>
+        <source>The worm and the wheel left-handed</source>
+        <translation>蜗杆和蜗轮均为左旋</translation>
+    </message>
+    <message>
+        <source>%1: OK changes it in place</source>
+        <translation>%1：确定将原位修改它</translation>
     </message>
     <message>
         <source>Module</source>
@@ -9471,6 +9609,26 @@
         <translation>第二个齿数</translation>
     </message>
     <message>
+        <source>The worm&apos;s threads, 1 to 8</source>
+        <translation>蜗杆的头数，1 到 8</translation>
+    </message>
+    <message>
+        <source>Wheel Teeth</source>
+        <translation>蜗轮齿数</translation>
+    </message>
+    <message>
+        <source>Empty: for a worm 10 modules across</source>
+        <translation>留空：按直径为 10 个模数的蜗杆</translation>
+    </message>
+    <message>
+        <source>Worm Length</source>
+        <translation>蜗杆长度</translation>
+    </message>
+    <message>
+        <source>Empty: long enough for the wheel&apos;s teeth</source>
+        <translation>留空：长度足够覆盖蜗轮的齿</translation>
+    </message>
+    <message>
         <source>Helical teeth</source>
         <translation>斜齿</translation>
     </message>
@@ -9499,6 +9657,10 @@
         <translation>留空：无孔；指定孔径会在行星架上放置该直径的销轴</translation>
     </message>
     <message>
+        <source>Worm Bore</source>
+        <translation>蜗杆轴孔</translation>
+    </message>
+    <message>
         <source>Contact set</source>
         <translation>接触集</translation>
     </message>
@@ -9507,12 +9669,20 @@
         <translation>运动在齿将相互穿透处停止</translation>
     </message>
     <message>
-        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
-        <translation>拾取传动的放置位置：平面、面或轴。</translation>
+        <source>Housing</source>
+        <translation>壳体</translation>
     </message>
     <message>
-        <source>%1: OK makes its components again</source>
-        <translation>%1：“确定”将重新生成其零部件</translation>
+        <source>A closed casing round the gears, a bore at each shaft</source>
+        <translation>围住齿轮的封闭壳体，每根轴处一个孔</translation>
+    </message>
+    <message>
+        <source>Between the casing&apos;s inside and the gears</source>
+        <translation>壳体内壁与齿轮之间</translation>
+    </message>
+    <message>
+        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
+        <translation>拾取传动的放置位置：平面、面或轴。</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -9714,6 +9884,10 @@
     <message>
         <source>Method</source>
         <translation>方法</translation>
+    </message>
+    <message>
+        <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
+        <translation>浮雕使闭合曲线围成的区域凸起：在区域内单击。要沿曲线生成壁，使用薄壁拉伸或腹板。</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -10708,6 +10882,10 @@
         <translation>齿轮</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
+        <translation>直齿轮、斜齿轮、内齿圈、齿条、锥齿轮、冠齿轮和摆线齿轮，以及蜗杆和蜗轮</translation>
+    </message>
+    <message>
         <source>Mesh With</source>
         <translation>啮合齿轮</translation>
     </message>
@@ -10752,10 +10930,6 @@
         <translation>侧隙</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel and cycloidal gears, worms and worm wheels</source>
-        <translation>直齿轮、斜齿轮、内齿圈、齿条、锥齿轮和摆线齿轮，以及蜗杆和蜗轮</translation>
-    </message>
-    <message>
         <source>Lead Angle</source>
         <translation>导程角</translation>
     </message>
@@ -10766,6 +10940,10 @@
     <message>
         <source>Wheel Width</source>
         <translation>蜗轮宽度</translation>
+    </message>
+    <message>
+        <source>Pinion Width</source>
+        <translation>小齿轮宽度</translation>
     </message>
     <message>
         <source>Profile Shift</source>
@@ -10842,6 +11020,10 @@
     <message>
         <source>cone distance %1</source>
         <translation>锥距 %1</translation>
+    </message>
+    <message>
+        <source>longest face width %1</source>
+        <translation>最大齿宽 %1</translation>
     </message>
     <message>
         <source>pitch angle %1</source>
@@ -12258,6 +12440,26 @@
         <translation>位置和尺寸</translation>
     </message>
     <message>
+        <source>Imperial</source>
+        <translation>英制</translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation>公制</translation>
+    </message>
+    <message>
+        <source>Design (%1)</source>
+        <translation>设计（%1）</translation>
+    </message>
+    <message>
+        <source>Show the values in the design&apos;s units, in metric or in imperial units</source>
+        <translation>以设计的单位、公制或英制单位显示数值</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>单位</translation>
+    </message>
+    <message>
         <source>Copy the values as tab-separated text</source>
         <translation>以制表符分隔的文本复制值</translation>
     </message>
@@ -12696,6 +12898,14 @@
     <message>
         <source>Select geometry inside %1, the component the constraint goes into.</source>
         <translation>选择零部件 %1 内的几何，约束将放入该零部件。</translation>
+    </message>
+    <message>
+        <source>Return on Release</source>
+        <translation>释放后回位</translation>
+    </message>
+    <message>
+        <source>After a drag, the motion springs back to its rest value</source>
+        <translation>拖动后，运动弹回到静止值</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13586,10 +13796,6 @@
         <translation>榫眼须位于榫头所在实体以外的另一实体中。</translation>
     </message>
     <message>
-        <source>Pick both bodies in the same component.</source>
-        <translation>在同一零部件中拾取两个实体。</translation>
-    </message>
-    <message>
         <source>%1 is not in %2, where the component goes.</source>
         <translation>%1 不在零部件要放入的 %2 中。</translation>
     </message>
@@ -13986,6 +14192,10 @@
     <message>
         <source>Select the object the faces move up to.</source>
         <translation>选择面要移动到的对象。</translation>
+    </message>
+    <message>
+        <source>The gap the cut leaves around the tool bodies on every side</source>
+        <translation>剪切在工具实体四周各侧留出的间隙</translation>
     </message>
     <message>
         <source>Align</source>
@@ -16250,8 +16460,16 @@
         <translation>大于 1 时放大，小于 1 时缩小；表达式只求值一次</translation>
     </message>
     <message>
+        <source>Also turns the objects about the Base Point; positive turns counter-clockwise</source>
+        <translation>同时绕基点旋转对象；正值为逆时针旋转</translation>
+    </message>
+    <message>
         <source>The scale factor must be greater than zero.</source>
         <translation>比例因子必须大于零。</translation>
+    </message>
+    <message>
+        <source>The angle must be a number.</source>
+        <translation>角度必须是数字。</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -20808,8 +21026,8 @@ Kept together, the components get: %2</source>
         <translation>终端中的 Claude</translation>
     </message>
     <message>
-        <source>ChatGPT&apos;s desktop app or the Codex CLI</source>
-        <translation>ChatGPT 桌面应用或 Codex CLI</translation>
+        <source>The Codex CLI or the Codex app on this computer; ChatGPT&apos;s chat window cannot connect</source>
+        <translation>本计算机上的 Codex CLI 或 Codex 应用；ChatGPT 的聊天窗口无法连接</translation>
     </message>
     <message>
         <source>Any assistant that takes an MCP configuration</source>
@@ -24550,8 +24768,8 @@ Kept together, the components get: %2</source>
         <translation>反转接合：交换零件、侧面或端部</translation>
     </message>
     <message>
-        <source>Pick both parts in the same component.</source>
-        <translation>在同一零部件中拾取两个工件。</translation>
+        <source>Pick both parts in the same component, or two parts of the Build tab.</source>
+        <translation>在同一零部件中拾取两个零件，或拾取“建造”选项卡中的两个零件。</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -24719,6 +24937,66 @@ Kept together, the components get: %2</source>
         <source>Over %1 mm</source>
         <translation>超过 %1 mm</translation>
     </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>插入电路板</translation>
+    </message>
+    <message>
+        <source>Insert %1 as a linked board: its components come with it, and it is read again when the file changes.</source>
+        <translation>将 %1 作为链接电路板插入：其零部件随之插入，文件更改时会重新读取。</translation>
+    </message>
+    <message>
+        <source>All holes</source>
+        <translation>所有孔</translation>
+    </message>
+    <message>
+        <source>Mounting holes only</source>
+        <translation>仅安装孔</translation>
+    </message>
+    <message>
+        <source>No holes</source>
+        <translation>无孔</translation>
+    </message>
+    <message>
+        <source>Which holes are drilled: every pad&apos;s and via&apos;s, mounting holes only, or none</source>
+        <translation>钻出哪些孔：所有焊盘孔和过孔、仅安装孔，或不钻孔</translation>
+    </message>
+    <message>
+        <source>&amp;Holes:</source>
+        <translation>孔(&amp;H)：</translation>
+    </message>
+    <message>
+        <source>&amp;Copper as thin bodies</source>
+        <translation>铜层作为薄实体(&amp;C)</translation>
+    </message>
+    <message>
+        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
+        <translation>外层的焊盘、走线、过孔和覆铜区，位于电路板表面</translation>
+    </message>
+    <message>
+        <source>&amp;Silkscreen as thin bodies</source>
+        <translation>丝印作为薄实体(&amp;S)</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
+        <translation>电路板表面的丝印线条和形状；不含丝印文字</translation>
+    </message>
+    <message>
+        <source>&amp;Insert</source>
+        <translation>插入(&amp;I)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s).</source>
+        <translation>
+            <numerusform>已插入 %1，含 %n 个零部件。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s); %2 without a 3D model that could be read are shown as boxes (the log says why).</source>
+        <translation>
+            <numerusform>已插入 %1，含 %n 个零部件；其中 %2 个没有可读取的 3D 模型，显示为方框（原因见日志）。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -24841,6 +25119,42 @@ Kept together, the components get: %2</source>
 </context>
 <context>
     <name>RibbonLabel</name>
+    <message>
+        <source>Press Pull</source>
+        <translation>推拉</translation>
+    </message>
+    <message>
+        <source>Wood Joint</source>
+        <translation>木工接头</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>材料</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>属性</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>折弯表</translation>
+    </message>
+    <message>
+        <source>New Setup</source>
+        <translation>新建装夹</translation>
+    </message>
+    <message>
+        <source>Auto Constrain</source>
+        <translation>自动约束</translation>
+    </message>
+    <message>
+        <source>Fasteners</source>
+        <translation>紧固件</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>外观</translation>
+    </message>
     <message>
         <source>Sketch</source>
         <translation>草图</translation>
@@ -25052,6 +25366,30 @@ Kept together, the components get: %2</source>
     <message>
         <source>Publish</source>
         <translation>发布</translation>
+    </message>
+    <message>
+        <source>As-Built</source>
+        <translation>原位</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>原点</translation>
+    </message>
+    <message>
+        <source>Rigid</source>
+        <translation>刚性</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>驱动</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>动画</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>库</translation>
     </message>
 </context>
 <context>
@@ -28664,6 +29002,10 @@ Kept together, the components get: %2</source>
         <translation>手动 G-code %1</translation>
     </message>
     <message>
+        <source>points profile %1</source>
+        <translation>点轮廓 %1</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>移动 %1</translation>
     </message>
@@ -29211,6 +29553,14 @@ Kept together, the components get: %2</source>
         <translation>%1，由 %2 创建</translation>
     </message>
     <message>
+        <source>Printed with a chosen side down</source>
+        <translation>以选定的一面朝下打印</translation>
+    </message>
+    <message>
+        <source>Print orientation: %1</source>
+        <translation>打印方向：%1</translation>
+    </message>
+    <message>
         <source>%1: the active construction set. New sketches, construction geometry and surfaces go here.</source>
         <translation>%1：当前使用的构造集。新的草图、构造几何和曲面会放入此处。</translation>
     </message>
@@ -29471,6 +29821,10 @@ Kept together, the components get: %2</source>
         <translation>已抑制：不纳入刀具路径和程序</translation>
     </message>
     <message>
+        <source>Generate could not compute it: %1</source>
+        <translation>“生成”无法计算：%1</translation>
+    </message>
+    <message>
         <source>not generated yet: Generate computes its toolpath</source>
         <translation>尚未生成：用“生成”计算刀具路径</translation>
     </message>
@@ -29706,6 +30060,14 @@ Kept together, the components get: %2</source>
         <translation>驻留内存 %1（峰值 %2），已分配 %3</translation>
     </message>
     <message>
+        <source>Graphics</source>
+        <translation>图形</translation>
+    </message>
+    <message>
+        <source>The 3D view has not started yet.</source>
+        <translation>3D 视图尚未启动。</translation>
+    </message>
+    <message>
         <source>Export Report</source>
         <translation>导出报告</translation>
     </message>
@@ -29866,10 +30228,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>X (radius)</source>
         <translation>X（半径）</translation>
-    </message>
-    <message>
-        <source>The turret station the tool sits in, also its offset number</source>
-        <translation>刀具所在的刀塔工位，也用作其刀补编号</translation>
     </message>
     <message>
         <source>Turret Station</source>
@@ -30120,6 +30478,18 @@ Kept together, the components get: %2</source>
         <translation>动力刀座</translation>
     </message>
     <message>
+        <source>A partial-profile insert&apos;s tip radius, for a standard thread&apos;s depth; empty: full profile</source>
+        <translation>非全牙型刀片的刀尖圆弧半径，用于确定标准螺纹的深度；留空：全牙型</translation>
+    </message>
+    <message>
+        <source>Full profile</source>
+        <translation>全牙型</translation>
+    </message>
+    <message>
+        <source>Tip Radius</source>
+        <translation>刀尖圆弧半径</translation>
+    </message>
+    <message>
         <source>Insert and holder</source>
         <translation>刀片与刀柄</translation>
     </message>
@@ -30244,6 +30614,98 @@ Kept together, the components get: %2</source>
         <translation>添加刀具…</translation>
     </message>
     <message>
+        <source>This project&apos;s library</source>
+        <translation>本项目的库</translation>
+    </message>
+    <message>
+        <source>A library takes machines and tools only.</source>
+        <translation>库只能包含机床和刀具。</translation>
+    </message>
+    <message>
+        <source>The turret station the tool sits in, also its offset number unless one is given</source>
+        <translation>刀具所在的刀塔刀位；未指定刀补号时也用作刀补号</translation>
+    </message>
+    <message>
+        <source>Same as station</source>
+        <translation>与刀位相同</translation>
+    </message>
+    <message>
+        <source>The controller&apos;s offset number for the tool&apos;s geometry and wear, 1 to 99</source>
+        <translation>控制器中刀具几何和磨损的刀补号，1 至 99</translation>
+    </message>
+    <message>
+        <source>Offset Number</source>
+        <translation>刀补号</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>机床库</translation>
+    </message>
+    <message>
+        <source>Library:</source>
+        <translation>库：</translation>
+    </message>
+    <message>
+        <source>The machine library this window edits</source>
+        <translation>此窗口编辑的机床库</translation>
+    </message>
+    <message>
+        <source>Drag tools onto a machine to copy them there; hold Shift to move them</source>
+        <translation>将刀具拖到机床上即可复制；按住 Shift 则为移动</translation>
+    </message>
+    <message>
+        <source>Adds a machine to the library</source>
+        <translation>向库中添加机床</translation>
+    </message>
+    <message>
+        <source>Takes the machine out of the library</source>
+        <translation>从库中移除机床</translation>
+    </message>
+    <message>
+        <source>Duplicate Machine</source>
+        <translation>复制机床</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the machine with its tools to the library</source>
+        <translation>将机床连同其刀具复制一份添加到库中</translation>
+    </message>
+    <message>
+        <source>Add to Design</source>
+        <translation>添加到设计</translation>
+    </message>
+    <message>
+        <source>Copies the machine with its tools and zones into the design</source>
+        <translation>将机床及其刀具和禁入区复制到设计中</translation>
+    </message>
+    <message>
+        <source>Library…</source>
+        <translation>库…</translation>
+    </message>
+    <message>
+        <source>Edits the machines and tools of your or the project&apos;s library</source>
+        <translation>编辑“我的库”或项目库中的机床和刀具</translation>
+    </message>
+    <message>
+        <source>New setups start with this machine of your library, copied into each design</source>
+        <translation>新装夹默认使用“我的库”中的此机床，并将其复制到各个设计中</translation>
+    </message>
+    <message>
+        <source>Search tools: number, name, holder, size…</source>
+        <translation>搜索刀具：编号、名称、刀柄、尺寸…</translation>
+    </message>
+    <message>
+        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)</source>
+        <translation>显示编号、名称、形状、尺寸或刀柄中包含所有这些词的刀具 (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Shows the tools of one shape only</source>
+        <translation>仅显示一种形状的刀具</translation>
+    </message>
+    <message>
+        <source>Click a heading to sort; right-click to choose the columns</source>
+        <translation>单击列标题排序；右键单击选择要显示的列</translation>
+    </message>
+    <message>
         <source>Adds a tool to the machine&apos;s library</source>
         <translation>向机床的刀具库添加刀具</translation>
     </message>
@@ -30261,11 +30723,95 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Takes the selected tool out of the library</source>
-        <translation>从库中移除所选刀具</translation>
+        <translation>将所选刀具从刀具库中移除</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>刀具</translation>
+    </message>
+    <message>
+        <source>Duplicate, copy, paste, copy or move to another machine, renumber</source>
+        <translation>创建副本、复制、粘贴、复制或移动到其他机床、重新编号</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <source>Reads tools or a machine from a file</source>
+        <translation>从文件读取刀具或机床</translation>
+    </message>
+    <message>
+        <source>Tools from File…</source>
+        <translation>从文件导入刀具…</translation>
+    </message>
+    <message>
+        <source>Adds a file&apos;s tools to the machine: MitCad tools or machine files, tool libraries</source>
+        <translation>将文件中的刀具添加到机床：MitCad 刀具文件或机床文件、刀具库</translation>
+    </message>
+    <message>
+        <source>Machine from File…</source>
+        <translation>从文件导入机床…</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>导出</translation>
+    </message>
+    <message>
+        <source>Writes the tools or the machine to a file: a backup, another computer, a spreadsheet</source>
+        <translation>将刀具或机床写入文件：用于备份、其他计算机或电子表格</translation>
+    </message>
+    <message>
+        <source>Machine to File…</source>
+        <translation>机床导出到文件…</translation>
+    </message>
+    <message>
+        <source>The machine with its tools and zones, to read back with Import › Machine from File…</source>
+        <translation>机床及其刀具和禁入区，可通过“导入 › 从文件导入机床…”读回</translation>
+    </message>
+    <message>
+        <source>All Tools to Spreadsheet (CSV)…</source>
+        <translation>所有刀具导出到电子表格 (CSV)…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to Spreadsheet (CSV)…</source>
+        <translation>所选刀具导出到电子表格 (CSV)…</translation>
+    </message>
+    <message>
+        <source>All Tools to File…</source>
+        <translation>所有刀具导出到文件…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to File…</source>
+        <translation>所选刀具导出到文件…</translation>
+    </message>
+    <message>
+        <source>Machines of this project&apos;s library</source>
+        <translation>本项目库中的机床</translation>
+    </message>
+    <message>
+        <source>Machines of your library</source>
+        <translation>“我的库”中的机床</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>%n 把刀具</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No machine in this library yet: New Machine…, or Save to Library in a design&apos;s Machines and Tools…</source>
+        <translation>此库中还没有机床：使用“新建机床…”，或在设计的“机床与刀具…”中使用“保存到库”</translation>
     </message>
     <message>
         <source>No machine yet: New Machine… or Import from Library…</source>
         <translation>尚未添加机床：选择“新建机床…”或“从库导入…”</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1，车床，控制器 %2。行程：X 轴 %3（半径）、Z 轴 %4；主轴转速 %5 至 %6 rpm；刀塔 %7 个工位；卡盘直径 %8、长度 %9。库中版本 %n。</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).</source>
@@ -30276,6 +30822,12 @@ Kept together, the components get: %2</source>
     <message>
         <source>Station</source>
         <translation>刀位</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1，控制器 %2。行程 %3 × %4 × %5；主轴转速 %6 至 %7 rpm。库中版本 %n。</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup(s).</source>
@@ -30302,6 +30854,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 rpm, %2/min, plunge %3/min</source>
         <translation>%1 rpm，进给 %2/min，下刀进给 %3/min</translation>
+    </message>
+    <message>
+        <source>All kinds</source>
+        <translation>所有类型</translation>
+    </message>
+    <message>
+        <source>All shapes</source>
+        <translation>所有形状</translation>
     </message>
     <message>
         <source>Add Zone</source>
@@ -30412,8 +30972,24 @@ Kept together, the components get: %2</source>
         <translation>编辑机床</translation>
     </message>
     <message>
+        <source>%1 (My Post)</source>
+        <translation>%1（我的后处理器）</translation>
+    </message>
+    <message>
+        <source>%1 (not available)</source>
+        <translation>%1（不可用）</translation>
+    </message>
+    <message>
         <source>The controller the machine runs: the G-code it is written for</source>
         <translation>机床所用的控制器，决定生成哪种 G-code</translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>另存为我的后处理器…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>将控制器的后处理器复制为您自己的后处理器，更新不会更改它</translation>
     </message>
     <message>
         <source>Controller</source>
@@ -30912,6 +31488,10 @@ Kept together, the components get: %2</source>
         <translation>无法更改机床</translation>
     </message>
     <message>
+        <source>Delete %1 from the library? Designs that copied it keep their copies. This cannot be undone.</source>
+        <translation>要从库中删除 %1 吗？复制过它的设计将保留各自的副本。此操作无法撤销。</translation>
+    </message>
+    <message>
         <source>Could not delete the machine</source>
         <translation>无法删除机床</translation>
     </message>
@@ -30942,6 +31522,22 @@ Kept together, the components get: %2</source>
         <translation>无法导入机床</translation>
     </message>
     <message>
+        <source>%1 has a machine %2 of that name already. Replace it with this machine, or save this one as a copy beside it?</source>
+        <translation>%1 中已有同名机床 %2。要用此机床替换它，还是将此机床另存为副本？</translation>
+    </message>
+    <message>
+        <source>Your library</source>
+        <translation>我的库</translation>
+    </message>
+    <message>
+        <source>Replace It</source>
+        <translation>替换</translation>
+    </message>
+    <message>
+        <source>Save as a Copy</source>
+        <translation>另存为副本</translation>
+    </message>
+    <message>
         <source>Could not save the machine</source>
         <translation>无法保存机床</translation>
     </message>
@@ -30962,6 +31558,14 @@ Kept together, the components get: %2</source>
         <translation>无法将机床保存到“我的库”</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; the new tool becomes theirs:</source>
+        <translation>以下工序没有刀具 %1；新刀具将成为它们的刀具：</translation>
+    </message>
+    <message>
+        <source>Give the new tool the number %1 anyway?</source>
+        <translation>仍要为新刀具指定编号 %1 吗？</translation>
+    </message>
+    <message>
         <source>Could not add the tool</source>
         <translation>无法添加刀具</translation>
     </message>
@@ -30970,12 +31574,480 @@ Kept together, the components get: %2</source>
         <translation>无法更改刀具</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; this tool would become theirs:</source>
+        <translation>以下工序没有刀具 %1；此刀具将成为它们的刀具：</translation>
+    </message>
+    <message>
+        <source>Give the tool the number %1 anyway?</source>
+        <translation>仍要为该刀具指定编号 %1 吗？</translation>
+    </message>
+    <message>
+        <source>These operations cut with T%1 and will use it as T%2:</source>
+        <translation>以下工序使用 T%1 切削，之后将以 T%2 使用它：</translation>
+    </message>
+    <message>
+        <source>Renumber the tool?</source>
+        <translation>要重新编号该刀具吗？</translation>
+    </message>
+    <message>
         <source>Could not change the tool&apos;s number</source>
         <translation>无法更改刀具编号</translation>
     </message>
     <message>
+        <source>Delete tool %1 from the library? This cannot be undone.</source>
+        <translation>要从库中删除刀具 %1 吗？此操作无法撤销。</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n tools (%1) from the library? This cannot be undone.</source>
+        <translation>
+            <numerusform>要从库中删除 %n 把刀具 (%1) 吗？此操作无法撤销。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to delete:</source>
+        <translation>以下工序使用要删除的刀具切削：</translation>
+    </message>
+    <message>
+        <source>Delete anyway? The operations then have no tool until you give them one.</source>
+        <translation>仍要删除吗？在您重新指定刀具之前，这些工序将没有刀具。</translation>
+    </message>
+    <message>
         <source>Could not delete the tool</source>
         <translation>无法删除刀具</translation>
+    </message>
+    <message>
+        <source>Could not delete the tools</source>
+        <translation>无法删除刀具</translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1（副本）</translation>
+    </message>
+    <message>
+        <source>Could not duplicate the machine</source>
+        <translation>无法复制机床</translation>
+    </message>
+    <message>
+        <source>Could not add the machine to the design</source>
+        <translation>无法将机床添加到设计</translation>
+    </message>
+    <message>
+        <source>Added %1 to the design.</source>
+        <translation>已将 %1 添加到设计。</translation>
+    </message>
+    <message>
+        <source>Fit Columns to Tools</source>
+        <translation>列宽适应刀具</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of %n tool(s)</source>
+        <translation>
+            <numerusform>%n 把刀具中的 %1 把</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Tools…</source>
+        <translation>编辑刀具…</translation>
+    </message>
+    <message>
+        <source>Delete Tools</source>
+        <translation>删除刀具</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>创建副本</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>Move to Machine</source>
+        <translation>移动到机床</translation>
+    </message>
+    <message>
+        <source>Copy to Machine</source>
+        <translation>复制到机床</translation>
+    </message>
+    <message>
+        <source>No other machine here</source>
+        <translation>此处没有其他机床</translation>
+    </message>
+    <message>
+        <source>No machine</source>
+        <translation>无机床</translation>
+    </message>
+    <message>
+        <source>Renumber…</source>
+        <translation>重新编号…</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>此设计</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (leftovers of T%3)</source>
+        <translation>• %1 › %2（T%3 的残料）</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (T%3)</source>
+        <translation>• %1 › %2 (T%3)</translation>
+    </message>
+    <message>
+        <source>Could not read the machine the tools go to.</source>
+        <translation>无法读取刀具的目标机床。</translation>
+    </message>
+    <message>
+        <source>Could not add the tools to %1</source>
+        <translation>无法将刀具添加到 %1</translation>
+    </message>
+    <message>
+        <source>• %1 → T%2</source>
+        <translation>• %1 → T%2</translation>
+    </message>
+    <message>
+        <source>No tool was added to %1.</source>
+        <translation>未向 %1 添加任何刀具。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>已将 %n 把刀具%1到 %2。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2 (%3).</source>
+        <translation>
+            <numerusform>已将 %n 把刀具%1到 %2 (%3)。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Given another number (theirs was taken, or operations still use it):</source>
+        <translation>已指定其他编号（原编号已被占用，或仍有工序在使用）：</translation>
+    </message>
+    <message>
+        <source>Not added:</source>
+        <translation>未添加：</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <translation>
+            <numerusform>已复制 %n 把刀具：在此处或库中的其他机床中粘贴 (Ctrl+V)。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The clipboard holds no tools: select tools and Copy (Ctrl+C) first.</source>
+        <translation>剪贴板中没有刀具：先选择刀具并复制 (Ctrl+C)。</translation>
+    </message>
+    <message>
+        <source>Pasted</source>
+        <translation>粘贴</translation>
+    </message>
+    <message>
+        <source>Duplicated</source>
+        <translation>复制</translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to move:</source>
+        <translation>以下工序使用要移动的刀具切削：</translation>
+    </message>
+    <message>
+        <source>Move them anyway? The operations then have no tool until you give them one.</source>
+        <translation>仍要移动吗？在您重新指定刀具之前，这些工序将没有刀具。</translation>
+    </message>
+    <message>
+        <source>No tool was moved to %1.</source>
+        <translation>未向 %1 移动任何刀具。</translation>
+    </message>
+    <message>
+        <source>Could not move the tools</source>
+        <translation>无法移动刀具</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>已将 %n 把刀具移动到 %1。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not moved, still here:</source>
+        <translation>未移动，仍在此处：</translation>
+    </message>
+    <message>
+        <source>Moved</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>复制</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s) to %1; they are still on %2.</source>
+        <translation>
+            <numerusform>已将 %n 把刀具复制到 %1；%2 上仍保留这些刀具。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The tools were copied to %1, but could not be taken off %2, which still has them:
+%3</source>
+        <translation>刀具已复制到 %1，但无法从 %2 中移除，这些刀具仍在其上：
+%3</translation>
+    </message>
+    <message>
+        <source>Renumber Tools</source>
+        <translation>重新编号刀具</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s), in the table&apos;s order:</source>
+        <translation>
+            <numerusform>%n 把刀具，按表格顺序：</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>First station</source>
+        <translation>起始刀位</translation>
+    </message>
+    <message>
+        <source>First number</source>
+        <translation>起始编号</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>步长</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>当前值</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>新值</translation>
+    </message>
+    <message>
+        <source>Renumber</source>
+        <translation>重新编号</translation>
+    </message>
+    <message>
+        <source>The last tool would be at station %1: the turret has %2.</source>
+        <translation>最后一把刀具将位于刀位 %1：刀塔只有 %2 个刀位。</translation>
+    </message>
+    <message>
+        <source>The last tool would be T%1: numbers go to %2.</source>
+        <translation>最后一把刀具将是 T%1：编号最大为 %2。</translation>
+    </message>
+    <message>
+        <source>Other tools have %1 already.</source>
+        <translation>其他刀具已使用 %1。</translation>
+    </message>
+    <message>
+        <source>Operations whose tool was taken away still use %1: a tool given that number would become theirs.</source>
+        <translation>刀具已被移除的工序仍在使用 %1：指定该编号的刀具将成为它们的刀具。</translation>
+    </message>
+    <message>
+        <source>These operations cut with tools to renumber and will use them by their new numbers:</source>
+        <translation>以下工序使用要重新编号的刀具切削，之后将按新编号使用它们：</translation>
+    </message>
+    <message>
+        <source>Renumber the tools?</source>
+        <translation>要重新编号这些刀具吗？</translation>
+    </message>
+    <message>
+        <source>Could not renumber the tools</source>
+        <translation>无法重新编号刀具</translation>
+    </message>
+    <message numerus="yes">
+        <source>Renumbered %n tool(s).</source>
+        <translation>
+            <numerusform>已重新编号 %n 把刀具。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n Tools</source>
+        <translation>
+            <numerusform>编辑 %n 把刀具</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Tick what to change in all %n tools; the rest stays as each tool has it.</source>
+        <translation>
+            <numerusform>勾选要在全部 %n 把刀具中更改的项；其余项保持各刀具原有设置。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>(differs)</source>
+        <translation>（不同）</translation>
+    </message>
+    <message>
+        <source>rpm</source>
+        <translation>rpm</translation>
+    </message>
+    <message>
+        <source>feed/min</source>
+        <translation>进给/分钟</translation>
+    </message>
+    <message>
+        <source>plunge/min</source>
+        <translation>下刀进给/分钟</translation>
+    </message>
+    <message>
+        <source>%1 needs a length, such as 25 mm or 1 in.</source>
+        <translation>%1 需要长度值，例如 25 mm 或 1 in。</translation>
+    </message>
+    <message>
+        <source>Flutes needs a whole number from 1 to 16.</source>
+        <translation>刃数需要 1 至 16 之间的整数。</translation>
+    </message>
+    <message>
+        <source>The spindle speed needs a number of revolutions per minute.</source>
+        <translation>主轴转速需要每分钟转数。</translation>
+    </message>
+    <message>
+        <source>The feed</source>
+        <translation>进给</translation>
+    </message>
+    <message>
+        <source>The plunge feed</source>
+        <translation>下刀进给</translation>
+    </message>
+    <message>
+        <source>Tick what to change.</source>
+        <translation>勾选要更改的项。</translation>
+    </message>
+    <message>
+        <source>Could not change the tools</source>
+        <translation>无法更改刀具</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n tool(s).</source>
+        <translation>
+            <numerusform>已更改 %n 把刀具。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Tools to Spreadsheet</source>
+        <translation>将刀具导出到电子表格</translation>
+    </message>
+    <message>
+        <source>Export Tools</source>
+        <translation>导出刀具</translation>
+    </message>
+    <message>
+        <source>CSV spreadsheet (*.csv)</source>
+        <translation>CSV 电子表格 (*.csv)</translation>
+    </message>
+    <message>
+        <source>MitCad tools (*.json)</source>
+        <translation>MitCad 刀具 (*.json)</translation>
+    </message>
+    <message>
+        <source>Could not write %1:
+%2</source>
+        <translation>无法写入 %1：
+%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>已将 %n 把刀具写入 %1。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Machine</source>
+        <translation>导出机床</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json)</source>
+        <translation>MitCad 机床 (*.json)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %1 with its %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>已将 %1 及其 %n 把刀具写入 %2。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Tools</source>
+        <translation>导入刀具</translation>
+    </message>
+    <message>
+        <source>Tool files (*.json *.tools);;All files (*)</source>
+        <translation>刀具文件 (*.json *.tools);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Could not read %1:
+%2</source>
+        <translation>无法读取 %1：
+%2</translation>
+    </message>
+    <message>
+        <source>A tool without a name</source>
+        <translation>无名称的刀具</translation>
+    </message>
+    <message>
+        <source>The file has no tool this machine could take.</source>
+        <translation>文件中没有此机床可用的刀具。</translation>
+    </message>
+    <message>
+        <source>Not read:</source>
+        <translation>未读取：</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n milling tool(s) of the tool library to %1?</source>
+        <translation>
+            <numerusform>要将刀具库中的 %n 把铣削刀具添加到 %1 吗？</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>未读取 (%n)：</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Imported</source>
+        <translation>导入</translation>
+    </message>
+    <message>
+        <source>Import Machine</source>
+        <translation>导入机床</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json);;All files (*)</source>
+        <translation>MitCad 机床 (*.json);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>It is not a machine file: Export › Machine to File… writes one.</source>
+        <translation>这不是机床文件：可通过“导出 › 机床导出到文件…”生成。</translation>
+    </message>
+    <message>
+        <source>%1 has a machine %2 of that id already (%3).</source>
+        <translation>%1 中已有相同 ID 的机床 %2 (%3)。</translation>
+    </message>
+    <message>
+        <source>The library</source>
+        <translation>库</translation>
+    </message>
+    <message>
+        <source>The design</source>
+        <translation>该设计</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</source>
+        <translation>
+            <numerusform>%n 项装夹使用此机床：替换后，其工序将使用文件中相同编号的刀具切削。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add as a Copy</source>
+        <translation>添加为副本</translation>
     </message>
 </context>
 <context>
@@ -34389,6 +35461,10 @@ Fetch them?</source>
         <translation>正在获取 %1 的编辑锁…</translation>
     </message>
     <message>
+        <source>Could not verify write access to %1: %2</source>
+        <translation>无法验证对 %1 的写入权限：%2</translation>
+    </message>
+    <message>
         <source>You are editing %1 in another window or on another computer (since %2): it cannot be edited in place here. Close it there first.</source>
         <translation>您正在另一个窗口或另一台计算机上编辑 %1（自 %2 起）：无法在此进行在位编辑。先在那里关闭它。</translation>
     </message>
@@ -35536,6 +36612,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>点文件 (*.csv *.txt *.dat);;所有文件 (*)</translation>
     </message>
     <message>
+        <source>Insert Board…</source>
+        <translation>插入电路板…</translation>
+    </message>
+    <message>
+        <source>Links a circuit board from its .kicad_pcb file with its components</source>
+        <translation>从 .kicad_pcb 文件链接电路板及其零部件</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>插入电路板</translation>
+    </message>
+    <message>
+        <source>Circuit boards (*.kicad_pcb *.KICAD_PCB);;All files (*)</source>
+        <translation>电路板 (*.kicad_pcb *.KICAD_PCB);;所有文件 (*)</translation>
+    </message>
+    <message>
         <source>Could not insert %1:
 %2</source>
         <translation>无法插入 %1：
@@ -35866,6 +36958,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>工艺库(&amp;O)…</translation>
     </message>
     <message>
+        <source>Mac&amp;hine Library…</source>
+        <translation>机床库(&amp;H)…</translation>
+    </message>
+    <message>
         <source>Library &amp;Sources…</source>
         <translation>库来源(&amp;S)…</translation>
     </message>
@@ -35916,6 +37012,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 不存在 (%2)。</translation>
     </message>
     <message>
+        <source>%1 is read-only. Open the linked design to view it.</source>
+        <translation>%1 为只读。请打开链接的设计进行查看。</translation>
+    </message>
+    <message>
         <source>Edit in Place canceled.</source>
         <translation>已取消在位编辑。</translation>
     </message>
@@ -35944,12 +37044,60 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 无法进行在位编辑：%2</translation>
     </message>
     <message>
-        <source>Editing %1 in place in this assembly. What you pick on the assembly is fixed where it is now.</source>
-        <translation>正在此装配中在位编辑 %1。您在装配上拾取的对象固定在其当前位置。</translation>
+        <source>%1 changed while it was being opened. Open the linked design again.</source>
+        <translation>%1 在打开过程中已更改。请重新打开链接的设计。</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position.</source>
+        <translation>正在编辑共享源 %1。保存后会影响链接它的其他装配。从此装配中拾取的几何固定在其当前位置。</translation>
+    </message>
+    <message>
+        <source>Edit in Place of %1 finished.</source>
+        <translation>%1 的在位编辑已结束。</translation>
+    </message>
+    <message>
+        <source>Could not verify the identity of %1.</source>
+        <translation>无法验证 %1 的身份。</translation>
+    </message>
+    <message>
+        <source>Could not check the version of %1: %2</source>
+        <translation>无法检查 %1 的版本：%2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be saved from this window.</source>
+        <translation>无法从此窗口保存 %1。</translation>
+    </message>
+    <message>
+        <source>%1 changed since editing started. The pending edits are still open.</source>
+        <translation>编辑开始后 %1 已更改。待处理的编辑仍处于打开状态。</translation>
+    </message>
+    <message>
+        <source>Write access to %1 is required to save the shared source.</source>
+        <translation>保存共享源需要对 %1 的写入权限。</translation>
+    </message>
+    <message>
+        <source>Discarded the pending edits to %1.</source>
+        <translation>已放弃对 %1 的待处理编辑。</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>完成</translation>
+    </message>
+    <message>
+        <source>Save the pending changes to %1?</source>
+        <translation>保存对 %1 的待处理更改？</translation>
+    </message>
+    <message>
+        <source>Saving the shared source affects other assemblies that link it.</source>
+        <translation>保存共享源会影响链接它的其他装配。</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>放弃(&amp;D)</translation>
+    </message>
+    <message>
+        <source>&amp;Continue Editing</source>
+        <translation>继续编辑(&amp;C)</translation>
     </message>
     <message>
         <source>Taking %1</source>
@@ -35968,30 +37116,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 未接收在位编辑所做的更改：%2</translation>
     </message>
     <message>
-        <source>%1 has changes made in place that are not saved yet; Save writes them to %2.</source>
-        <translation>%1 有尚未保存的在位编辑更改；保存会将其写入 %2。</translation>
-    </message>
-    <message>
-        <source>Edit in Place of %1 finished: nothing changed.</source>
-        <translation>%1 的在位编辑已完成：没有任何更改。</translation>
-    </message>
-    <message>
-        <source>%1 is not saved: %2</source>
-        <translation>%1 未保存：%2</translation>
-    </message>
-    <message>
-        <source>Save the changes made in place to %1?</source>
-        <translation>将在位编辑所做的更改保存到 %1 吗？</translation>
-    </message>
-    <message>
-        <source>%1 is edited in place in %2. Your changes to it will be lost if you don&apos;t save them.</source>
-        <translation>%1 正在 %2 中进行在位编辑。如果不保存，您对它的更改将丢失。</translation>
-    </message>
-    <message>
-        <source>They were made in %1. Your changes will be lost if you don&apos;t save them.</source>
-        <translation>这些更改是在 %1 中做出的。如果不保存，您的更改将丢失。</translation>
-    </message>
-    <message>
         <source>%1 is edited in place in %2. Finish there to edit it here again.</source>
         <translation>%1 正在 %2 中进行在位编辑。在那里完成后才能再次在此处编辑。</translation>
     </message>
@@ -36004,30 +37128,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 未释放：%2</translation>
     </message>
     <message>
-        <source>The changes made in place to %1 were not saved. The assembly keeps what it took from them as one step, which Undo takes back.</source>
-        <translation>在位编辑对 %1 所做的更改未保存。装配将从中接收的内容保留为一个步骤，撤消可将其撤回。</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own: the changes made in place are not saved over it.</source>
-        <translation>%1 在其自己的标签页中打开：在位编辑所做的更改不会覆盖保存到其中。</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own.</source>
-        <translation>%1 在其自己的标签页中打开。</translation>
-    </message>
-    <message>
-        <source>%1 changed on disk after it was edited in place.</source>
-        <translation>%1 在进行在位编辑后已在磁盘上发生更改。</translation>
-    </message>
-    <message>
-        <source>The changes made to it in place in %1 are not saved over the design of its tab. Don&apos;t Save drops them; %1 keeps what it took from them.</source>
-        <translation>在 %1 中对其所做的在位编辑更改不会覆盖保存到其标签页的设计。不保存会丢弃这些更改；%1 保留从中接收的内容。</translation>
-    </message>
-    <message>
-        <source>Overwrite writes the changes made in place in %1 over what the file has now.</source>
-        <translation>覆盖会将在 %1 中所做的在位编辑更改写入文件，覆盖其现有内容。</translation>
-    </message>
-    <message>
         <source>%1 has changes made in place to %2 that are not saved yet: try again when %1 is done computing.</source>
         <translation>%1 中有对 %2 所做的尚未保存的在位编辑更改：%1 计算完成后重试。</translation>
     </message>
@@ -36036,12 +37136,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>在 %1 打开前保存对其所做的在位编辑更改吗？</translation>
     </message>
     <message>
-        <source>They were made in %1 and are not saved yet. If you don&apos;t save them, %2 opens as it was saved, and %1 keeps what it took from them.</source>
-        <translation>这些更改是在 %1 中做出的，尚未保存。如果不保存，%2 将按其保存时的状态打开，%1 保留从中接收的内容。</translation>
-    </message>
-    <message>
         <source>Save the design first: its links are followed from its folder.</source>
         <translation>先保存设计：其链接从其文件夹开始查找。</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
+        <translation>正在编辑共享源 %1。保存后会影响链接它的其他装配。</translation>
     </message>
     <message>
         <source>Could not read the linked design: %1</source>
@@ -36474,10 +37574,6 @@ Inserts the saved design.</source>
         <translation>添加保持刀具切入角恒定的清除加工</translation>
     </message>
     <message>
-        <source>Adds clearing of what a bigger tool left in an area</source>
-        <translation>添加清除较大刀具在区域内残留材料的加工</translation>
-    </message>
-    <message>
         <source>Adds clearing of the stock round the bodies, level by level</source>
         <translation>逐层添加清除实体周围毛坯的加工</translation>
     </message>
@@ -36546,6 +37642,10 @@ Inserts the saved design.</source>
         <translation>装夹的机床还没有刀具：使用机床与刀具…添加。</translation>
     </message>
     <message>
+        <source>Adds clearing of what earlier cutting left in an area</source>
+        <translation>添加清除先前切削在区域内残留材料的加工</translation>
+    </message>
+    <message>
         <source>Choose a tool of the setup&apos;s machine.</source>
         <translation>选择装夹机床的一把刀具。</translation>
     </message>
@@ -36578,6 +37678,18 @@ Inserts the saved design.</source>
         <translation>此工序使用平底或圆鼻立铣刀切削：选择其中一种作为刀具。</translation>
     </message>
     <message>
+        <source>The setup&apos;s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools….</source>
+        <translation>装夹所用的机床中没有比“刀具”更大的刀具：请用“机床与刀具…”添加先前清除该区域的较大刀具。</translation>
+    </message>
+    <message>
+        <source>Choose the Bigger Tool: the larger tool that cleared the area before this one.</source>
+        <translation>选择“较大刀具”：在此之前清除该区域的更大刀具。</translation>
+    </message>
+    <message>
+        <source>The Bigger Tool must be larger than the Tool: choose a larger one.</source>
+        <translation>“较大刀具”必须大于“刀具”：请选择更大的刀具。</translation>
+    </message>
+    <message>
         <source>%1 reaches the picked floor at %2.</source>
         <translation>%1 到达拾取的底面，位于 %2。</translation>
     </message>
@@ -36596,6 +37708,14 @@ Inserts the saved design.</source>
     <message>
         <source>A sketch text cannot be an outline: in its sketch, Explode Text in the text&apos;s context menu turns it into sketch curves to pick.</source>
         <translation>草图文字不能作为轮廓：在其草图中，使用文字上下文菜单中的分解文字将其转换为可拾取的草图曲线。</translation>
+    </message>
+    <message>
+        <source>Enter a valid X, Y, and Z position in machine coordinates.</source>
+        <translation>输入机床坐标系中有效的 X、Y 和 Z 位置。</translation>
+    </message>
+    <message>
+        <source>Choose the operation the rest machining follows.</source>
+        <translation>请选择残料加工之前的工序。</translation>
     </message>
     <message>
         <source>Pick the holes: points, vertices, round edges or holes&apos; faces.</source>
@@ -36640,6 +37760,14 @@ Inserts the saved design.</source>
     <message>
         <source>Stepover</source>
         <translation>步距</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement</source>
+        <translation>最大切入角</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement must be more than 0° and less than 180°.</source>
+        <translation>最大切入角必须大于 0° 且小于 180°。</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -36694,6 +37822,478 @@ Inserts the saved design.</source>
         <translation>B 角</translation>
     </message>
     <message>
+        <source>%1 to %2 by region</source>
+        <translation>%1 至 %2（按区域）</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s cutting values</source>
+        <translation>自动：刀具的切削参数</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s flute length</source>
+        <translation>自动：刀具的刃长</translation>
+    </message>
+    <message>
+        <source>Auto: the width the tool&apos;s end cuts flat</source>
+        <translation>自动：刀具端部平切的宽度</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the width the tool&apos;s end cuts flat</source>
+        <translation>自动：刀具端部平切宽度的 %1 %</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s diameter</source>
+        <translation>自动：刀具直径</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the tool&apos;s diameter</source>
+        <translation>自动：刀具直径的 %1 %</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s top</source>
+        <translation>自动：毛坯顶部</translation>
+    </message>
+    <message>
+        <source>Auto: the setup&apos;s safe height</source>
+        <translation>自动：装夹的安全高度</translation>
+    </message>
+    <message>
+        <source>Auto: %1 above the top</source>
+        <translation>自动：顶部以上 %1</translation>
+    </message>
+    <message>
+        <source>Auto: the clearance height</source>
+        <translation>自动：间隙高度</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the picks</source>
+        <translation>自动：所拾取对象的深度</translation>
+    </message>
+    <message>
+        <source>Auto: each region to its own floor</source>
+        <translation>自动：每个区域到其自身底面</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the chosen operation&apos;s areas</source>
+        <translation>自动：所选工序各区域的深度</translation>
+    </message>
+    <message>
+        <source>Auto: each of the chosen operation&apos;s areas to its own floor</source>
+        <translation>自动：所选工序的每个区域到其自身底面</translation>
+    </message>
+    <message>
+        <source>Auto: the picked floor</source>
+        <translation>自动：所拾取的底面</translation>
+    </message>
+    <message>
+        <source>Auto: the bottom of the blind holes</source>
+        <translation>自动：盲孔底部</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, to cut the outline out</source>
+        <translation>自动：毛坯底部，以切出轮廓</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, as this saved operation keeps it</source>
+        <translation>自动：毛坯底部，按此已保存工序的设定</translation>
+    </message>
+    <message>
+        <source>Auto: the top of the bodies</source>
+        <translation>自动：实体顶部</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom</source>
+        <translation>自动：毛坯底部</translation>
+    </message>
+    <message>
+        <source>%1 (My Post, cannot be read)</source>
+        <translation>%1（我的后处理器，无法读取）</translation>
+    </message>
+    <message>
+        <source>%1 (My Post)</source>
+        <translation>%1（我的后处理器）</translation>
+    </message>
+    <message>
+        <source>As the setup says</source>
+        <translation>按装夹设置</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Save as My Post</source>
+        <translation>另存为我的后处理器</translation>
+    </message>
+    <message>
+        <source>The post&apos;s name in the controller lists</source>
+        <translation>后处理器在控制器列表中显示的名称</translation>
+    </message>
+    <message>
+        <source>Comments in the program, whatever the setup says</source>
+        <translation>程序中的注释，不受装夹设置影响</translation>
+    </message>
+    <message>
+        <source>Line numbers in the program, whatever the setup says</source>
+        <translation>程序中的行号，不受装夹设置影响</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in millimeters</source>
+        <translation>以毫米为单位的程序中长度的小数位数</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in inches</source>
+        <translation>以英寸为单位的程序中长度的小数位数</translation>
+    </message>
+    <message>
+        <source>Where the tool goes before a tool change</source>
+        <translation>换刀前刀具移动到的位置</translation>
+    </message>
+    <message>
+        <source>The tape mark and the program&apos;s number, {number} and {name}</source>
+        <translation>纸带标记和程序号，{number} 和 {name}</translation>
+    </message>
+    <message>
+        <source>The modes, written again after manual G-code</source>
+        <translation>模态代码，在手动 G-code 之后重新写出</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>模态</translation>
+    </message>
+    <message>
+        <source>The lines of the program&apos;s header</source>
+        <translation>程序头的各行</translation>
+    </message>
+    <message>
+        <source>Header</source>
+        <translation>程序头</translation>
+    </message>
+    <message>
+        <source>The turret&apos;s index: {station}, {offset}, {station2}, {offset2}</source>
+        <translation>刀塔转位：{station}、{offset}、{station2}、{offset2}</translation>
+    </message>
+    <message>
+        <source>Tool change</source>
+        <translation>换刀</translation>
+    </message>
+    <message>
+        <source>As the lathe says</source>
+        <translation>按车床设置</translation>
+    </message>
+    <message>
+        <source>By G30</source>
+        <translation>通过 G30</translation>
+    </message>
+    <message>
+        <source>A rapid to the setup&apos;s change position</source>
+        <translation>快速移动到装夹的换刀位置</translation>
+    </message>
+    <message>
+        <source>Change position</source>
+        <translation>换刀位置</translation>
+    </message>
+    <message>
+        <source>The block that goes to the tool change position by G30</source>
+        <translation>通过 G30 移动到换刀位置的程序段</translation>
+    </message>
+    <message>
+        <source>G30 block</source>
+        <translation>G30 程序段</translation>
+    </message>
+    <message>
+        <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
+        <translation>由控制器的换刀装置换刀时的各行：{tool}、{name}</translation>
+    </message>
+    <message>
+        <source>The lines of a change by hand: {tool}, {name}</source>
+        <translation>手动换刀时的各行：{tool}、{name}</translation>
+    </message>
+    <message>
+        <source>Manual tool change</source>
+        <translation>手动换刀</translation>
+    </message>
+    <message>
+        <source>G28</source>
+        <translation>G28</translation>
+    </message>
+    <message>
+        <source>G30</source>
+        <translation>G30</translation>
+    </message>
+    <message>
+        <source>A rapid to a machine position</source>
+        <translation>快速移动到机床位置</translation>
+    </message>
+    <message>
+        <source>The machine position X Y Z in millimeters</source>
+        <translation>机床位置 X Y Z，单位为毫米</translation>
+    </message>
+    <message>
+        <source>Machine position</source>
+        <translation>机床位置</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s clockwise start code</source>
+        <translation>主轴顺时针启动代码</translation>
+    </message>
+    <message>
+        <source>The spindle on clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>主轴顺时针启动：{rpm}；留空：后处理器没有此命令</translation>
+    </message>
+    <message>
+        <source>Spindle clockwise</source>
+        <translation>主轴顺时针</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s counter-clockwise start code</source>
+        <translation>主轴逆时针启动代码</translation>
+    </message>
+    <message>
+        <source>The spindle on counter-clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>主轴逆时针启动：{rpm}；留空：后处理器没有此命令</translation>
+    </message>
+    <message>
+        <source>Spindle counter-clockwise</source>
+        <translation>主轴逆时针</translation>
+    </message>
+    <message>
+        <source>The code that stops the spindle</source>
+        <translation>停止主轴的代码</translation>
+    </message>
+    <message>
+        <source>Spindle stop</source>
+        <translation>主轴停止</translation>
+    </message>
+    <message>
+        <source>A constant spindle speed: {rpm}, {m} (the start code)</source>
+        <translation>恒定主轴转速：{rpm}、{m}（启动代码）</translation>
+    </message>
+    <message>
+        <source>Constant speed</source>
+        <translation>恒转速</translation>
+    </message>
+    <message>
+        <source>A constant surface speed: {speed}, {limit}, {m} (the start code)</source>
+        <translation>恒线速度：{speed}、{limit}、{m}（启动代码）</translation>
+    </message>
+    <message>
+        <source>Constant surface speed</source>
+        <translation>恒线速度</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s limit before a surface speed: {rpm}; empty: in its block</source>
+        <translation>恒线速度之前的主轴限速：{rpm}；留空：在其程序段中</translation>
+    </message>
+    <message>
+        <source>Spindle limit</source>
+        <translation>主轴限速</translation>
+    </message>
+    <message>
+        <source>The lines that stop the spindle</source>
+        <translation>停止主轴的各行</translation>
+    </message>
+    <message>
+        <source>The spindle command waits for the speed</source>
+        <translation>主轴命令等待达到转速</translation>
+    </message>
+    <message>
+        <source>No dwell for the spindle&apos;s spin-up after it starts</source>
+        <translation>主轴启动后不为加速暂停</translation>
+    </message>
+    <message>
+        <source>The code that turns the coolant off</source>
+        <translation>关闭冷却的代码</translation>
+    </message>
+    <message>
+        <source>Coolant off</source>
+        <translation>冷却关闭</translation>
+    </message>
+    <message>
+        <source>Flood coolant on; empty: the post has no such command</source>
+        <translation>开启浇注冷却；留空：后处理器没有此命令</translation>
+    </message>
+    <message>
+        <source>Flood coolant</source>
+        <translation>浇注冷却</translation>
+    </message>
+    <message>
+        <source>Mist coolant on; empty: the post has no such command</source>
+        <translation>开启喷雾冷却；留空：后处理器没有此命令</translation>
+    </message>
+    <message>
+        <source>Mist coolant</source>
+        <translation>喷雾冷却</translation>
+    </message>
+    <message>
+        <source>Air blast on; empty: the post has no such command</source>
+        <translation>开启吹气；留空：后处理器没有此命令</translation>
+    </message>
+    <message>
+        <source>Air blast</source>
+        <translation>吹气</translation>
+    </message>
+    <message>
+        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>为主轴加速暂停 {seconds}；留空：不暂停</translation>
+    </message>
+    <message>
+        <source>Dwell</source>
+        <translation>暂停</translation>
+    </message>
+    <message>
+        <source>The lowest tool number the tool change takes</source>
+        <translation>换刀接受的最小刀具号</translation>
+    </message>
+    <message>
+        <source>The highest tool number the tool change takes</source>
+        <translation>换刀接受的最大刀具号</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>至</translation>
+    </message>
+    <message>
+        <source>Tool numbers</source>
+        <translation>刀具号</translation>
+    </message>
+    <message>
+        <source>Per tool where a header line is {tool_table}: {tool}, {name}, {radius}</source>
+        <translation>在程序头中为 {tool_table} 的行处，每把刀具：{tool}、{name}、{radius}</translation>
+    </message>
+    <message>
+        <source>Tool table</source>
+        <translation>刀具表</translation>
+    </message>
+    <message>
+        <source>Where a header line is {probe}: {work_offset}, {work_offset_number}</source>
+        <translation>在程序头中为 {probe} 的行处：{work_offset}、{work_offset_number}</translation>
+    </message>
+    <message>
+        <source>Probe the work zero</source>
+        <translation>探测工件零点</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in millimeters, always written</source>
+        <translation>毫米程序的程序头之前的注释，始终写出</translation>
+    </message>
+    <message>
+        <source>Notices in mm</source>
+        <translation>提示 (mm)</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in inches, always written</source>
+        <translation>英寸程序的程序头之前的注释，始终写出</translation>
+    </message>
+    <message>
+        <source>Notices in inches</source>
+        <translation>提示（英寸）</translation>
+    </message>
+    <message>
+        <source>One work zero, set in the controller</source>
+        <translation>一个工件零点，在控制器中设置</translation>
+    </message>
+    <message>
+        <source>Refuses a setup whose work offset is not G54</source>
+        <translation>拒绝工件坐标系不是 G54 的装夹</translation>
+    </message>
+    <message>
+        <source>The lines that end the program</source>
+        <translation>结束程序的各行</translation>
+    </message>
+    <message>
+        <source>Program end</source>
+        <translation>程序结束</translation>
+    </message>
+    <message>
+        <source>The lines after the program&apos;s end</source>
+        <translation>程序结束之后的各行</translation>
+    </message>
+    <message>
+        <source>Footer</source>
+        <translation>程序尾</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>注释</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>行号</translation>
+    </message>
+    <message>
+        <source>The first line number</source>
+        <translation>起始行号</translation>
+    </message>
+    <message>
+        <source>First line number</source>
+        <translation>起始行号</translation>
+    </message>
+    <message>
+        <source>The step between two line numbers</source>
+        <translation>相邻两个行号之间的增量</translation>
+    </message>
+    <message>
+        <source>Line number step</source>
+        <translation>行号增量</translation>
+    </message>
+    <message>
+        <source>Decimals in mm</source>
+        <translation>小数位数 (mm)</translation>
+    </message>
+    <message>
+        <source>Decimals in inches</source>
+        <translation>小数位数（英寸）</translation>
+    </message>
+    <message>
+        <source>A decimal point in every number</source>
+        <translation>每个数字都带小数点</translation>
+    </message>
+    <message>
+        <source>Writes 10. for ten, as some controls read whole numbers</source>
+        <translation>将十写为 10.，因为某些数控系统会按最小增量解释整数</translation>
+    </message>
+    <message>
+        <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
+        <translation>此后处理器是一份副本：MitCad 的更新不会改变它写出的内容。花括号中的值在写出程序时填入；括号中的行是注释。</translation>
+    </message>
+    <message>
+        <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
+        <translation>以毫米为单位，将机床位置输入为三个数字：X Y Z。</translation>
+    </message>
+    <message>
+        <source>Line %1:</source>
+        <translation>第 %1 行：</translation>
+    </message>
+    <message>
+        <source>More lines changed than are shown here.</source>
+        <translation>更改的行多于此处显示的行。</translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>此版本 MitCad 根据相同的刀具路径和选项为 %1 写出的程序，与您之前后处理得到的程序不同：%n 行有更改。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>此版本 MitCad 根据相同的刀具路径和选项为 %1 写出的程序，与您在 %2 后处理得到的程序不同：%n 行有更改。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>此版本 MitCad 根据相同的刀具路径和选项为 %1 写出的程序，与您之前后处理得到的程序不同。程序太长，无法显示更改的行。</translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>此版本 MitCad 根据相同的刀具路径和选项为 %1 写出的程序，与您在 %2 后处理得到的程序不同。程序太长，无法显示更改的行。</translation>
+    </message>
+    <message>
+        <source>Write Anyway…</source>
+        <translation>仍然写出…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>生成</translation>
     </message>
@@ -36724,6 +38324,14 @@ Inserts the saved design.</source>
     <message>
         <source>Edits the design&apos;s CNC machines and their tool libraries</source>
         <translation>编辑设计的 CNC 机床及其刀具库</translation>
+    </message>
+    <message>
+        <source>Machine Library…</source>
+        <translation>机床库…</translation>
+    </message>
+    <message>
+        <source>Your own CNC machines and their tools: create, edit, import and delete them</source>
+        <translation>您自己的 CNC 机床及其刀具：创建、编辑、导入和删除</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -36760,10 +38368,6 @@ Inserts the saved design.</source>
     <message>
         <source>Work Zero</source>
         <translation>工件零点</translation>
-    </message>
-    <message>
-        <source>Where X, Y and Z are zero for the machine</source>
-        <translation>机床的 X、Y 和 Z 为零的位置</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -36852,6 +38456,30 @@ Inserts the saved design.</source>
     <message>
         <source>This saved operation uses the stock bottom while Bottom is empty.</source>
         <translation>此已保存的工序在“底部”为空时使用毛坯底面。</translation>
+    </message>
+    <message>
+        <source>Could not generate every toolpath.</source>
+        <translation>无法生成所有刀具路径。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) failed: the Browser marks each with its reason.</source>
+        <translation>
+            <numerusform>%n 个工序失败：浏览器中标出了各自的原因。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) could not be computed.</source>
+        <translation>
+            <numerusform>%n 项装夹无法计算。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>另存为我的后处理器…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>将控制器的后处理器复制为您自己的后处理器，更新不会改变它</translation>
     </message>
     <message>
         <source>Millimeters</source>
@@ -36978,14 +38606,6 @@ Inserts the saved design.</source>
         <translation>刀具中心保持在其内的平面面或草图轮廓；无：毛坯</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>自动</translation>
-    </message>
-    <message>
-        <source>From the tool</source>
-        <translation>取自刀具</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>装夹</translation>
     </message>
@@ -37030,10 +38650,6 @@ Inserts the saved design.</source>
         <translation>较大刀具</translation>
     </message>
     <message>
-        <source>The tool that cleared the area before</source>
-        <translation>之前清除该区域的刀具</translation>
-    </message>
-    <message>
         <source>Adaptive clearing</source>
         <translation>自适应清除</translation>
     </message>
@@ -37064,10 +38680,6 @@ Inserts the saved design.</source>
     <message>
         <source>Depths</source>
         <translation>深度</translation>
-    </message>
-    <message>
-        <source>Stock top</source>
-        <translation>毛坯顶面</translation>
     </message>
     <message>
         <source>The depth of each peck; empty: from the tool</source>
@@ -37114,6 +38726,10 @@ Inserts the saved design.</source>
         <translation>棒料毛坯从端面朝卡盘方向的长度，代替底面余量</translation>
     </message>
     <message>
+        <source>Where the program&apos;s coordinates are zero in the design</source>
+        <translation>程序坐标在设计中的零点位置</translation>
+    </message>
+    <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>顶点、点或圆形边的圆心；在车床上也可以是垂直于轴线的平坦面</translation>
     </message>
@@ -37130,12 +38746,52 @@ Inserts the saved design.</source>
         <translation>从工件另一端车削，如同在卡盘中掉头装夹后</translation>
     </message>
     <message>
+        <source>Set the work zero&apos;s machine position</source>
+        <translation>设置工件零点的机床位置</translation>
+    </message>
+    <message>
+        <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
+        <translation>使用工件零点的机床坐标检查行程和禁入区</translation>
+    </message>
+    <message>
+        <source>Machine X</source>
+        <translation>机床 X</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s X coordinate on the machine</source>
+        <translation>工件零点在机床上的 X 坐标</translation>
+    </message>
+    <message>
+        <source>Machine Y</source>
+        <translation>机床 Y</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Y coordinate on the machine</source>
+        <translation>工件零点在机床上的 Y 坐标</translation>
+    </message>
+    <message>
+        <source>Machine Z</source>
+        <translation>机床 Z</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Z coordinate on the machine</source>
+        <translation>工件零点在机床上的 Z 坐标</translation>
+    </message>
+    <message>
         <source>Spun target</source>
         <translation>回转体目标</translation>
     </message>
     <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>车削至实体绕轴旋转形成的回转体，将任意角度的特征留给铣削</translation>
+    </message>
+    <message>
+        <source>This setup cannot be machined yet: %1</source>
+        <translation>此装夹尚无法加工：%1</translation>
+    </message>
+    <message>
+        <source>%1 cannot be machined yet: %2</source>
+        <translation>%1 尚无法加工：%2</translation>
     </message>
     <message>
         <source>Where the lathe&apos;s live tool cuts: the part&apos;s face, its diameter, or a plane with the Y axis</source>
@@ -37160,6 +38816,26 @@ Inserts the saved design.</source>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>此工序切削所用的装夹机床刀具</translation>
+    </message>
+    <message>
+        <source>Rest From</source>
+        <translation>残料来源</translation>
+    </message>
+    <message>
+        <source>What left the material to clean up</source>
+        <translation>留下待清除残料的来源</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>工序</translation>
+    </message>
+    <message>
+        <source>The earlier operation of the setup whose cut is cleaned up</source>
+        <translation>装夹中较早的工序，清除其切削后留下的残料</translation>
+    </message>
+    <message>
+        <source>The larger tool that cleared the area before this one</source>
+        <translation>在此之前清除该区域的较大刀具</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -37200,6 +38876,14 @@ Inserts the saved design.</source>
     <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>行或环之间的距离；留空：直径的一定比例</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>The largest arc of the tool&apos;s edge in the material; empty: 45°</source>
+        <translation>刀具切削刃在材料中的最大圆弧角；留空：45°</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
@@ -37286,10 +38970,6 @@ Inserts the saved design.</source>
         <translation>编辑 CAM 工序</translation>
     </message>
     <message>
-        <source>Could not generate every toolpath. %1</source>
-        <translation>无法生成所有刀具路径。%1</translation>
-    </message>
-    <message>
         <source>The machine check found a problem. %1</source>
         <translation>机床检查发现问题。%1</translation>
     </message>
@@ -37298,6 +38978,10 @@ Inserts the saved design.</source>
         <translation>
             <numerusform>已生成 %n 条刀具路径。</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Travel and keep-out checks were skipped where work zero has no machine position.</source>
+        <translation>工件零点没有机床位置时，已跳过行程和禁入区检查。</translation>
     </message>
     <message>
         <source>Could not simulate %1: %2</source>
@@ -37332,6 +39016,20 @@ Inserts the saved design.</source>
         <translation>单位</translation>
     </message>
     <message>
+        <source>%1 (not available)</source>
+        <translation>%1（不可用）</translation>
+    </message>
+    <message>
+        <source>Could not copy the post of %1:
+%2</source>
+        <translation>无法复制 %1 的后处理器：
+%2</translation>
+    </message>
+    <message>
+        <source>Saved the post as %1. A machine writes with it once Machines and Tools… makes it its controller.</source>
+        <translation>已将后处理器保存为 %1。在“机床与刀具…”中将其设为机床的控制器后，机床即用它写出程序。</translation>
+    </message>
+    <message>
         <source>Post…</source>
         <translation>后处理…</translation>
     </message>
@@ -37346,6 +39044,10 @@ Inserts the saved design.</source>
 %2</translation>
     </message>
     <message>
+        <source>Did not write the program of %1.</source>
+        <translation>未写出 %1 的程序。</translation>
+    </message>
+    <message>
         <source>G-code for %1 (*.%2)</source>
         <translation>适用于 %1 的 G-code (*.%2)</translation>
     </message>
@@ -37356,6 +39058,14 @@ Inserts the saved design.</source>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
         <translation>已将 %1 的程序写入 %2。其手动 G-code 既不仿真也不回读。</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.</source>
+        <translation>已将 %1 的程序写入 %2。自上次后处理以来，其刀具路径已更改。</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its controller, units or post settings changed since it was last posted.</source>
+        <translation>已将 %1 的程序写入 %2。自上次后处理以来，其控制器、单位或后处理设置已更改。</translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2.</source>
@@ -38676,6 +40386,14 @@ Inserts the saved design.</source>
         <translation>用另一个设计或零部件替换此零部件，并保留其联接</translation>
     </message>
     <message>
+        <source>Message History</source>
+        <translation>消息历史</translation>
+    </message>
+    <message>
+        <source>Shows the messages of this session, the newest first</source>
+        <translation>显示本次会话的消息，最新的排在最前</translation>
+    </message>
+    <message>
         <source>&amp;Macro</source>
         <translation>宏(&amp;M)</translation>
     </message>
@@ -38988,6 +40706,26 @@ Inserts the saved design.</source>
         <translation> 按设计规范，不能使用 %1 的面和平面。</translation>
     </message>
     <message>
+        <source>Enable assembly-level sketches and machining in Design Policy first.</source>
+        <translation>请先在设计规范中启用装配级草图和加工。</translation>
+    </message>
+    <message>
+        <source>Assembly Modeling</source>
+        <translation>装配建模</translation>
+    </message>
+    <message>
+        <source>Enable sketches and machining in %1?</source>
+        <translation>在 %1 中启用草图和加工？</translation>
+    </message>
+    <message>
+        <source>These operations belong to this assembly. Linked source designs keep their own geometry.</source>
+        <translation>这些操作属于此装配。链接的源设计保留其自身的几何。</translation>
+    </message>
+    <message>
+        <source>&amp;Enable</source>
+        <translation>启用(&amp;E)</translation>
+    </message>
+    <message>
         <source>Sketch: %1, %2, %3, %4; %5.</source>
         <translation>草图：%1、%2、%3、%4；%5。</translation>
     </message>
@@ -39036,6 +40774,10 @@ Inserts the saved design.</source>
         <translation>正在打开 %1…</translation>
     </message>
     <message>
+        <source>Use Save Source to save %1, or finish Edit in Place to save the assembly.</source>
+        <translation>使用“保存源”保存 %1，或结束在位编辑以保存装配。</translation>
+    </message>
+    <message>
         <source>Finish Edit in Place first: Save writes %1.</source>
         <translation>先执行“完成在位编辑”；保存会写入 %1。</translation>
     </message>
@@ -39052,10 +40794,26 @@ Inserts the saved design.</source>
         <translation>保存已取消。</translation>
     </message>
     <message>
+        <source>Could not verify the current version and edit lock of %1.</source>
+        <translation>无法验证 %1 的当前版本和编辑锁。</translation>
+    </message>
+    <message>
+        <source>%1 changed since it was opened. The pending edits are still open.</source>
+        <translation>打开后 %1 已更改。待处理的编辑仍处于打开状态。</translation>
+    </message>
+    <message>
+        <source>Could not preserve the current contents of %1.</source>
+        <translation>无法保留 %1 的当前内容。</translation>
+    </message>
+    <message>
         <source>Could not save %1:
 %2</source>
         <translation>无法保存 %1：
 %2</translation>
+    </message>
+    <message>
+        <source>Could not restore %1 after its version was refused. %2</source>
+        <translation>%1 的版本被拒绝后无法恢复。%2</translation>
     </message>
     <message>
         <source>Save changes to %1?</source>
@@ -39090,6 +40848,14 @@ Inserts the saved design.</source>
     <message>
         <source>%1 in place in %2</source>
         <translation>在位编辑 %1（位于 %2 中）</translation>
+    </message>
+    <message>
+        <source>&amp;Save Source %1</source>
+        <translation>保存源 %1(&amp;S)</translation>
+    </message>
+    <message>
+        <source>Save Source %1 with &amp;Description…</source>
+        <translation>带说明保存源 %1(&amp;D)…</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -39646,6 +41412,14 @@ Inserts the saved design.</source>
         <translation>已将 %1 的轮廓导出到 %2（单位：%3）。</translation>
     </message>
     <message>
+        <source>On the bed: %1</source>
+        <translation>平台放置：%1</translation>
+    </message>
+    <message>
+        <source>Lay Flat: %1</source>
+        <translation>贴面放平：%1</translation>
+    </message>
+    <message>
         <source>Material: %1</source>
         <translation>材料：%1</translation>
     </message>
@@ -40090,8 +41864,36 @@ Inserts the saved design.</source>
         <translation>在当前项目的选定文件夹中创建新设计，或创建未命名设计</translation>
     </message>
     <message>
+        <source>Quick New</source>
+        <translation>快速新建</translation>
+    </message>
+    <message>
+        <source>Creates a Hybrid, Assembly or Component design</source>
+        <translation>创建混合、装配或零部件设计</translation>
+    </message>
+    <message>
         <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
         <translation>已将 %1 从“项目”面板移除，其文件夹保持不变。可用“打开项目”或“添加现有项目文件夹”将其重新添加。</translation>
+    </message>
+    <message>
+        <source>Choose a design preset.</source>
+        <translation>请选择设计预设。</translation>
+    </message>
+    <message>
+        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component starts in a local modeling component with outgoing links disabled.</source>
+        <translation>混合允许所有建模操作。装配从仅含零部件的根开始。零部件从本地建模零部件开始，并禁用对外链接。</translation>
+    </message>
+    <message>
+        <source>&amp;Hybrid</source>
+        <translation>混合(&amp;H)</translation>
+    </message>
+    <message>
+        <source>&amp;Assembly</source>
+        <translation>装配(&amp;A)</translation>
+    </message>
+    <message>
+        <source>&amp;Component</source>
+        <translation>零部件(&amp;C)</translation>
     </message>
     <message>
         <source>The new design&apos;s name:</source>
@@ -40450,6 +42252,22 @@ Delete all the same? Those changes are lost.</source>
         <translation>来自网络的零部件</translation>
     </message>
     <message>
+        <source>The web browser could not be started: Windows gives its version as older than Windows 10, and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; your designs and the rest of MitCad are not affected.</source>
+        <translation>无法启动网页浏览器：Windows 报告的版本早于 Windows 10，而浏览器需要 Windows 10 或更高版本。教程和“来自网络的零部件”不可用；您的设计和 MitCad 的其他功能不受影响。</translation>
+    </message>
+    <message>
+        <source>It is the component of this build of MitCad, which MitCad does not replace: build the web browser component again.</source>
+        <translation>这是此 MitCad 构建自带的组件，MitCad 不会替换它：请重新构建网页浏览器组件。</translation>
+    </message>
+    <message>
+        <source>MitCad is checking for a newer one already. Open the tutorial again in a moment.</source>
+        <translation>MitCad 已在检查较新的组件。请稍后重新打开教程。</translation>
+    </message>
+    <message>
+        <source>This build of MitCad has no release key to verify a download with.</source>
+        <translation>此 MitCad 构建没有用于验证下载内容的发布密钥。</translation>
+    </message>
+    <message>
         <source>Tutorials</source>
         <translation>教程</translation>
     </message>
@@ -40464,8 +42282,8 @@ Delete all the same? Those changes are lost.</source>
 %1</translation>
     </message>
     <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>此教程不是 MitCad 自带的教程，而此网页浏览器组件版本过旧，无法安全显示此类教程。有新版本时 MitCad 会自动更新它；请稍后重新启动 MitCad，再打开教程。</translation>
+        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely.</source>
+        <translation>此教程不是 MitCad 自带的教程，而此网页浏览器组件版本过旧，无法安全地显示此类教程。</translation>
     </message>
     <message>
         <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, and this computer does not allow that: it lets programs make no user namespaces and has no sandbox helper installed. MitCad&apos;s own tutorials open as before.</source>
@@ -40526,10 +42344,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Component from Web needs MitCad&apos;s web browser component (the Chromium Embedded Framework %1), a download of %2. Download it now?</source>
         <translation>“来自网络的零部件”需要 MitCad 的网页浏览器组件（Chromium Embedded Framework %1），需要下载 %2。现在下载吗？</translation>
-    </message>
-    <message>
-        <source>Downloading the web browser component…</source>
-        <translation>正在下载网页浏览器组件…</translation>
     </message>
     <message>
         <source>The web browser component was updated; MitCad uses it from its next start.</source>
@@ -40824,16 +42638,20 @@ Delete all the same? Those changes are lost.</source>
         <translation>指定螺纹的螺距。</translation>
     </message>
     <message>
-        <source>Thread Diameter</source>
-        <translation>螺纹直径</translation>
+        <source>X1 Start Diameter</source>
+        <translation>X1 起点直径</translation>
     </message>
     <message>
-        <source>Thread Start</source>
-        <translation>螺纹起点</translation>
+        <source>X2 End Diameter</source>
+        <translation>X2 终点直径</translation>
     </message>
     <message>
-        <source>Thread End</source>
-        <translation>螺纹终点</translation>
+        <source>Z Start</source>
+        <translation>Z 起点</translation>
+    </message>
+    <message>
+        <source>Z End</source>
+        <translation>Z 终点</translation>
     </message>
     <message>
         <source>Thread Depth</source>
@@ -40886,6 +42704,22 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Limit X</source>
         <translation>X 限位</translation>
+    </message>
+    <message>
+        <source>As X1</source>
+        <translation>同 X1</translation>
+    </message>
+    <message>
+        <source>1:16 from X1</source>
+        <translation>自 X1 起 1:16</translation>
+    </message>
+    <message>
+        <source>From the pitch</source>
+        <translation>按螺距</translation>
+    </message>
+    <message>
+        <source>Not known for this insert</source>
+        <translation>此刀片无此数据</translation>
     </message>
     <message>
         <source>Point %1 X</source>
@@ -41032,8 +42866,12 @@ Delete all the same? Those changes are lost.</source>
         <translation>槽底面，也可指定槽的 Z 起点和终点</translation>
     </message>
     <message>
-        <source>The threaded face; or give the thread&apos;s diameter, start and end</source>
-        <translation>螺纹面，也可指定螺纹的直径、起点和终点</translation>
+        <source>The threaded face: it fills Z Start, Z End and X1</source>
+        <translation>螺纹所在的面：据此填写“Z 起点”、“Z 终点”和“X1”</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
+        <translation>螺纹在半径方向上的切削深度；留空：按其标准或螺距确定</translation>
     </message>
     <message>
         <source>A tool on the lathe&apos;s turret</source>
@@ -41096,16 +42934,36 @@ Delete all the same? Those changes are lost.</source>
         <translation>切断工件的位置，采用工件 Z 坐标</translation>
     </message>
     <message>
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
         <source>Thread</source>
         <translation>螺纹</translation>
     </message>
     <message>
-        <source>The thread&apos;s lead per turn</source>
-        <translation>螺纹每转一圈的导程</translation>
+        <source>A standard thread from the thread table fills Pitch and X1</source>
+        <translation>螺纹表中的标准螺纹，据此填写“螺距”和“X1”</translation>
     </message>
     <message>
-        <source>The major diameter outside, the minor in a bore; empty: from the face</source>
-        <translation>外螺纹取大径，内螺纹取小径；留空时按所选面确定</translation>
+        <source>Size</source>
+        <translation>尺寸</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size: it fills Pitch and X1 and keeps the Z</source>
+        <translation>螺纹尺寸：据此填写“螺距”和“X1”，并保留 Z 值</translation>
+    </message>
+    <message>
+        <source>The crest at Z Start: the major diameter, or the bore; empty: from the face</source>
+        <translation>Z 起点处的牙顶：大径或内孔；留空：按所选面确定</translation>
+    </message>
+    <message>
+        <source>The crest at Z End; empty: a taper pipe thread&apos;s 1:16 from X1, else X1</source>
+        <translation>Z 终点处的牙顶；留空：锥管螺纹自 X1 起按 1:16，否则同 X1</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s lead per turn</source>
+        <translation>螺纹每转一圈的导程</translation>
     </message>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
@@ -41114,10 +42972,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
         <translation>靠近卡盘的螺纹终点；留空时按所选面确定</translation>
-    </message>
-    <message>
-        <source>How deep the thread is cut on its radius; empty: from the pitch</source>
-        <translation>螺纹的径向切深；留空时按螺距确定</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -41669,6 +43523,54 @@ Delete all the same? Those changes are lost.</source>
         <translation>编辑材料…</translation>
     </message>
     <message>
+        <source>On the bed</source>
+        <translation>平台放置</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Face picked with Lay Flat</source>
+        <translation>用“贴面放平”选取的面</translation>
+    </message>
+    <message>
+        <source>Another direction</source>
+        <translation>其他方向</translation>
+    </message>
+    <message>
+        <source>Bottom down</source>
+        <translation>底面朝下</translation>
+    </message>
+    <message>
+        <source>Top down</source>
+        <translation>顶面朝下</translation>
+    </message>
+    <message>
+        <source>Front down</source>
+        <translation>前面朝下</translation>
+    </message>
+    <message>
+        <source>Back down</source>
+        <translation>背面朝下</translation>
+    </message>
+    <message>
+        <source>Left side down</source>
+        <translation>左侧面朝下</translation>
+    </message>
+    <message>
+        <source>Right side down</source>
+        <translation>右侧面朝下</translation>
+    </message>
+    <message>
+        <source>Not used: %1. The export lays the body on a flat face of its own choice.</source>
+        <translation>未使用：%1。导出时将实体放在其自行选择的平面上。</translation>
+    </message>
+    <message>
+        <source>How the body lies on the print bed; a side stays down when options change the body</source>
+        <translation>实体在打印平台上的放置方式；选项改变实体时，所选的一面仍朝下</translation>
+    </message>
+    <message>
         <source>Make: %1</source>
         <translation>制造：%1</translation>
     </message>
@@ -41715,6 +43617,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Add a printer or process setting to %1, starting from the value it prints with now</source>
         <translation>为 %1 添加打印机或工艺设置，初始值采用当前的打印值</translation>
+    </message>
+    <message>
+        <source>Lay Flat</source>
+        <translation>贴面放平</translation>
+    </message>
+    <message>
+        <source>Print %1 lying on the selected face</source>
+        <translation>将 %1 以所选面贴住平台打印</translation>
+    </message>
+    <message>
+        <source>Select a flat face of %1 to lay it on</source>
+        <translation>选择 %1 的一个平面，使其以该面放平</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
@@ -44042,8 +45956,8 @@ Click for this session&apos;s messages.</source>
         <translation>装配(&amp;A)</translation>
     </message>
     <message>
-        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components. Assembly: components only. Component and Assembly refuse sketch attachment in both directions, except a component&apos;s first sketch, and allow references.</source>
-        <translation>混合（默认）：全部允许。零部件：草图和特征，不含零部件。装配：仅零部件。零部件和装配在两个方向上都拒绝草图附着（零部件的第一个草图除外），并允许参考。</translation>
+        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components only, with assembly-level modeling available on request.</source>
+        <translation>混合（默认）：全部允许。零部件：草图和特征，无零部件，禁用对外引用和首个草图附着。装配：仅零部件，可按需启用装配级建模。</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -51420,6 +53334,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>账户检查失败：%1</translation>
     </message>
     <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the newest part of it as context. Older messages did not fit and were left out.</source>
+        <translation>%1 无法继续之前的对话，已新建对话，并以其最新部分作为上下文。较早的消息放不下，已省略。</translation>
+    </message>
+    <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the earlier messages as context.</source>
+        <translation>%1 无法继续之前的对话，已新建对话，并以之前的消息作为上下文。</translation>
+    </message>
+    <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
         <translation>%1 已关闭。请在助手菜单的“传出连接”中勾选它。</translation>
     </message>
@@ -51585,6 +53507,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>%1 wants to export to %2.</source>
         <translation>%1 请求导出到 %2。</translation>
+    </message>
+    <message>
+        <source>%1 wants to insert the circuit board %2.</source>
+        <translation>%1 请求插入电路板 %2。</translation>
     </message>
     <message>
         <source>%1 wants to make a new design beside this one.</source>
@@ -52078,6 +54004,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>End cap plates</source>
         <translation>封端板</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>板材</translation>
     </message>
     <message>
         <source>Property keys, separated by commas: Mark, Pset_WallCommon/FireRating, Mass</source>
@@ -54369,8 +56299,12 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>此系统不支持 Claude Desktop</translation>
     </message>
     <message>
-        <source>ChatGPT or Codex was not found on this computer</source>
-        <translation>此计算机上未找到 ChatGPT 或 Codex</translation>
+        <source>Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app</source>
+        <translation>启动新的 Codex 会话以使用 MitCad：在终端中运行 codex，或打开 Codex 应用</translation>
+    </message>
+    <message>
+        <source>Codex disconnected: run codex in a terminal or open the Codex app to start a new session</source>
+        <translation>Codex 已断开连接：在终端中运行 codex 或打开 Codex 应用以启动新会话</translation>
     </message>
     <message>
         <source>%1 was not found on this computer</source>
@@ -54385,16 +56319,8 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>启动新的 Claude Code 会话以使用 MitCad</translation>
     </message>
     <message>
-        <source>Restart ChatGPT or start a new Codex session to use MitCad</source>
-        <translation>重新启动 ChatGPT 或启动新的 Codex 会话以使用 MitCad</translation>
-    </message>
-    <message>
         <source>Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session</source>
         <translation>在 Claude Code 中重新连接 MitCad（/mcp › mitcad › Reconnect），或启动新会话</translation>
-    </message>
-    <message>
-        <source>Restart ChatGPT or Codex, or start a new session</source>
-        <translation>重新启动 ChatGPT 或 Codex，或启动新会话</translation>
     </message>
     <message>
         <source>Ready to connect %1</source>

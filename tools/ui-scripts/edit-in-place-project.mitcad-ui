@@ -40,8 +40,10 @@ wait-log '^Timeline feature colors: Box1 root, Box2 root$'
 expect-no-log '^Timeline feature colors: .*[(]assembly[)]'
 wait-log '^View inactive ghosts: 1 body [(]active the design edited in place[)]$'
 
-# An edit, saved under the lock the mode holds: a version recorded, the lock
-# neither taken again nor released by the write.
+# An edit, saved under the lock the mode holds: a version recorded. The save
+# of the linked source checks the lock again before it writes (mitcad#2781):
+# the mode's own lock, so refreshed, neither taken anew nor released by the
+# write.
 model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,0],"length":10,"width":10,"height":10,"operation":"new_body"}}'
 expect-document-modified yes
 mark
@@ -50,10 +52,10 @@ focus-dialog '^Save with Description$'
 type "Third box edited in place"
 button '^Save$'
 focus-main
-wait-log '^Edit lock for writing: part[.]mitcad held for Edit in Place$' 60
+wait-log '^Edit lock for writing: part[.]mitcad refreshed$' 60
 wait-log '^Version recorded: part[.]mitcad [0-9a-f]+ v[0-9]+: ' 60
 wait-log '^Edit in Place: saved .*/part[.]mitcad$' 60
-expect-no-log '^Edit lock for writing: part[.]mitcad (taken|refreshed|released)$'
+expect-no-log '^Edit lock for writing: part[.]mitcad (taken|released)$'
 expect-no-log '^Edit lock for Edit in Place: part[.]mitcad released$'
 expect-document-modified no
 

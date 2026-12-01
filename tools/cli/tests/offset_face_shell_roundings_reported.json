@@ -9,12 +9,12 @@
   {"expect": {"body": "F371.b0", "volume": 15698.1197, "tolerance": 1e-6,
     "has_face": "F366:offset(F327:fillet(E{F326:side(c7[c3,c10])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"}},
 
-  {"comment": "The torus alone, which the report's application crashed on: its seams with the straight roundings and the top plane become steps, the swept band below it is trimmed to its new position (radius 10.99)."},
+  {"comment": "The torus alone, which the report's application crashed on: its seams with the straight roundings and the top plane become steps. The swept band below it is trimmed to the new minor radius of 10.99 mm. The reference is the original body volume plus the swept half-circle cross sections bounded by the band, torus and top step."},
   {"cmd": "edit_feature", "uid": "F457", "def": {"type": "offset_face", "body": "F371.b0",
     "faces": ["F366:offset(F327:fillet(E{F326:side(c3[c4,c7])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"],
     "distance": 2}},
   {"expect": {"feature": "F457", "status": "ok"}},
-  {"expect": {"body": "F371.b0", "volume": 17158.012, "tolerance": 1e-5,
+  {"expect": {"body": "F371.b0", "volume": 17144.746331, "tolerance": 1e-5,
     "has_face": "F366:offset(F327:fillet(E{F326:side(c3[c4,c7])|F326:start(r{c3[c4,c7],c4[c3,c10],c7[c3,c10],c10[c7,c4]})}))"}},
 
   {"comment": "The three faces the report moved without trouble: a straight rounding, the top plane and the other straight rounding; the torus stays, its seams with them become steps."},

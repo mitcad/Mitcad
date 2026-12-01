@@ -23,6 +23,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
+use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FileFormat, InsertOptions, LibraryChange, LibraryPart};
 use mitcad_model_api::DocumentApi;
 
@@ -645,4 +646,250 @@ fn a_design_saved_before_its_links_took_materials_gets_them_once() {
     let messages = old.update_links(Some(&dir)).unwrap();
     assert_eq!(messages, Vec::<String>::new());
     mitcad_model::testing::remove_temp(&dir);
+}
+
+// Faces painted in the source design (mitcad#2926): a linked component's
+// faces show the appearances painted on them there, and follow a changed
+// or cleared paint when the link is read again; a face painted in the
+// assembly keeps its own.
+
+/// Makes the design's own appearances `Test blue` and `Test green`.
+fn face_looks(doc: &mut Document<MockKernel>) {
+    command(
+        doc,
+        json!({"cmd": "create_appearance", "id": "test_blue", "name": "Test blue",
+               "base_color": [0.1, 0.2, 0.8]}),
+    );
+    command(
+        doc,
+        json!({"cmd": "create_appearance", "id": "test_green", "name": "Test green",
+               "base_color": [0.1, 0.7, 0.2]}),
+    );
+}
+
+/// Paints faces of `blocks`: each (block, the face's place among the
+/// block's faces, appearance id).
+fn paint(doc: &mut Document<MockKernel>, blocks: &[BodyUid], paints: &[(usize, usize, &str)]) {
+    for (block, face, look) in paints {
+        let body = blocks[*block];
+        let name = doc.body_shape(body).unwrap().faces[*face].to_string();
+        command(
+            doc,
+            json!({"cmd": "set_face_appearance", "uid": body.to_string(),
+                   "faces": [name], "appearance": look}),
+        );
+    }
+}
+
+/// The source design (`source`, its first block of oak in `Test red`)
+/// with its blocks' faces painted as `paints` says (see [`paint`]).
+fn painted_source(paints: &[(usize, usize, &str)]) -> Document<MockKernel> {
+    let mut doc = source("test_oak");
+    face_looks(&mut doc);
+    let blocks = bodies(&doc, ComponentUid::ROOT);
+    paint(&mut doc, &blocks, paints);
+    doc
+}
+
+/// The faces of `body` that show an appearance of their own: each face's
+/// place among the body's faces with the appearance's name, in order.
+fn painted(doc: &Document<MockKernel>, body: BodyUid) -> Vec<(usize, String)> {
+    let faces: Vec<String> = doc
+        .body_shape(body)
+        .unwrap()
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let mut found = Vec::new();
+    for assigned in doc.face_appearances(body) {
+        let name = doc
+            .appearance(&assigned.appearance)
+            .map_or_else(|| assigned.appearance.clone(), |a| a.name.clone());
+        for face in &assigned.faces {
+            let at = faces
+                .iter()
+                .position(|f| f == face)
+                .unwrap_or_else(|| panic!("{face} is no face of {body}: {faces:?}"));
+            found.push((at, name.clone()));
+        }
+    }
+    found.sort();
+    found
+}
+
+fn look(face: usize, name: &str) -> (usize, String) {
+    (face, name.to_owned())
+}
+
+#[test]
+fn a_linked_file_brings_its_painted_faces_and_follows_them() {
+    let dir = mitcad_model::testing::unique_temp_dir("inserted-painted-faces");
+    std::fs::create_dir_all(dir.join("parts")).unwrap();
+    let path = dir.join("parts").join("block.mitcad");
+    painted_source(&[(0, 2, "test_blue"), (1, 4, "test_green")])
+        .save_file(&path, FileFormat::Auto)
+        .unwrap();
+    let mut doc = holder();
+    let (first, _) = doc
+        .insert_component("parts/block.mitcad", &from(&dir, true))
+        .unwrap();
+    let (second, _) = doc
+        .insert_component("parts/block.mitcad", &from(&dir, true))
+        .unwrap();
+    let first = bodies(&doc, first);
+    let second = bodies(&doc, second);
+    for inserted in [&first, &second] {
+        assert_eq!(painted(&doc, inserted[0]), [look(2, "Test blue")]);
+        // The second block's faces are numbered after the first's.
+        assert_eq!(painted(&doc, inserted[1]), [look(4, "Test green")]);
+        // The other faces show the body's look.
+        check_bodies(&doc, inserted, ("Test oak", 0.71));
+    }
+    // The source's own appearances are brought in once.
+    let looks = query(&doc, json!({"query": "appearances"})).to_string();
+    assert_eq!(looks.matches("\"Test blue").count(), 1, "{looks}");
+    assert_eq!(looks.matches("\"Test green").count(), 1, "{looks}");
+
+    // The assembly paints the second's first block by hand: a face the
+    // source paints and one it does not.
+    command(
+        &mut doc,
+        json!({"cmd": "create_appearance", "id": "test_yellow", "name": "Test yellow",
+               "base_color": [0.9, 0.8, 0.1]}),
+    );
+    paint(
+        &mut doc,
+        &second,
+        &[(0, 2, "test_yellow"), (0, 5, "test_yellow")],
+    );
+
+    // The source paints its face otherwise, paints another and clears the
+    // second block's: the links follow, the faces painted by hand stay.
+    painted_source(&[(0, 2, "test_green"), (0, 3, "test_blue")])
+        .save_file(&path, FileFormat::Auto)
+        .unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(
+        painted(&doc, first[0]),
+        [look(2, "Test green"), look(3, "Test blue")]
+    );
+    assert_eq!(painted(&doc, first[1]), []);
+    assert_eq!(
+        painted(&doc, second[0]),
+        [
+            look(2, "Test yellow"),
+            look(3, "Test blue"),
+            look(5, "Test yellow")
+        ]
+    );
+    assert_eq!(painted(&doc, second[1]), []);
+    check_bodies(&doc, &first, ("Test oak", 0.71));
+    check_bodies(&doc, &second, ("Test oak", 0.71));
+
+    // Saved and opened again, the faces keep what the source gave them:
+    // nothing to update.
+    let saved = dir.join("holder.mitcad");
+    doc.save_file(&saved, FileFormat::Auto).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap();
+    let mut again = Document::from_json_at(&text, &saved, MockKernel::default()).unwrap();
+    let messages = again.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages, Vec::<String>::new());
+    again.recompute();
+    assert_eq!(
+        painted(&again, first[0]),
+        [look(2, "Test green"), look(3, "Test blue")]
+    );
+
+    // The source paints no face any more: the faces show the body's look
+    // again but for those painted by hand.
+    painted_source(&[])
+        .save_file(&path, FileFormat::Auto)
+        .unwrap();
+    let messages = doc.update_links(Some(&dir)).unwrap();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(painted(&doc, first[0]), []);
+    assert_eq!(
+        painted(&doc, second[0]),
+        [look(2, "Test yellow"), look(5, "Test yellow")]
+    );
+    check_bodies(&doc, &first, ("Test oak", 0.71));
+    mitcad_model::testing::remove_temp(&dir);
+}
+
+/// A design of two blocks, painted as `paints` says (see [`paint`]): with
+/// `in_root`, the first in the root and the second in the component Part;
+/// else both in Part, the design's one component (a new design's shape,
+/// linked as that component, mitcad#2429).
+fn design_with_part(paints: &[(usize, usize, &str)], in_root: bool) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    if in_root {
+        block(&mut doc, 0.0);
+    }
+    let (part, _) = doc
+        .create_component(Some("Part"), Transform::IDENTITY, true)
+        .unwrap();
+    if !in_root {
+        block(&mut doc, 0.0);
+    }
+    block(&mut doc, 20.0);
+    doc.activate_component(ComponentUid::ROOT).unwrap();
+    face_looks(&mut doc);
+    let blocks: Vec<BodyUid> = bodies(&doc, ComponentUid::ROOT)
+        .into_iter()
+        .chain(bodies(&doc, part))
+        .collect();
+    assert_eq!(blocks.len(), 2, "{blocks:?}");
+    paint(&mut doc, &blocks, paints);
+    doc
+}
+
+/// Every painted face of a design: its place among its body's faces and
+/// its appearance's name, in order.
+fn all_painted(doc: &Document<MockKernel>) -> Vec<(usize, String)> {
+    let mut found: Vec<(usize, String)> = doc
+        .assembly()
+        .components
+        .iter()
+        .flat_map(|c| bodies(doc, c.uid))
+        .flat_map(|body| painted(doc, body))
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_design_linked_with_its_components_brings_its_painted_faces() {
+    for in_root in [true, false] {
+        let dir = mitcad_model::testing::unique_temp_dir("inserted-painted-tree");
+        let path = dir.join("design.mitcad");
+        design_with_part(&[(0, 2, "test_blue"), (1, 4, "test_green")], in_root)
+            .save_file(&path, FileFormat::Auto)
+            .unwrap();
+        let mut doc = holder();
+        let (linked, _) = doc
+            .insert_component("design.mitcad", &from(&dir, true))
+            .unwrap();
+        assert!(
+            doc.assembly()
+                .component(linked)
+                .is_some_and(|c| c.link.as_ref().is_some_and(|l| l.tree.is_some())),
+            "linked with its components ({in_root})"
+        );
+        assert_eq!(
+            all_painted(&doc),
+            [look(2, "Test blue"), look(4, "Test green")],
+            "{in_root}"
+        );
+
+        // Painted otherwise in the source: the link follows.
+        design_with_part(&[(1, 3, "test_blue")], in_root)
+            .save_file(&path, FileFormat::Auto)
+            .unwrap();
+        let messages = doc.update_links(Some(&dir)).unwrap();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!(all_painted(&doc), [look(3, "Test blue")], "{in_root}");
+        mitcad_model::testing::remove_temp(&dir);
+    }
 }

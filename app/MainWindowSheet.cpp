@@ -380,6 +380,11 @@ void MainWindow::resumeSketchingCommand() {
     if (page) {
       page->deleteLater();
     }
+    // A Command dock shown for its panel closes again, unless the command
+    // running now has its panel in it (mitcad#2857).
+    if (!m_session) {
+      endCommandDockReveal();
+    }
     qInfo().noquote() << QStringLiteral("%1 set aside was cancelled: another command took over").arg(name);
     return;
   }

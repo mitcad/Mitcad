@@ -65,7 +65,11 @@ foreach ($run in $runs) {
     # download, nothing of the user's.
     $env:MITCAD_BROWSER_COMPONENT_DIR = (Resolve-Path $WebBrowser).Path
     $env:MITCAD_BROWSER_COMPONENTS_DIR = Join-Path $work 'components'
-    $env:MITCAD_WEB_PROFILE_DIR = Join-Path $work 'profile'
+    # A fresh browsing profile in each run: what an earlier run left in the
+    # output folder is removed (mitcad#2876).
+    $webProfile = Join-Path $work 'profile'
+    if (Test-Path $webProfile) { Remove-Item -Recurse -Force $webProfile }
+    $env:MITCAD_WEB_PROFILE_DIR = $webProfile
     $env:MITCAD_WEB_DOWNLOADS_DIR = Join-Path $work 'downloads'
     Remove-Item Env:MITCAD_WEB_GPU -ErrorAction SilentlyContinue
     Remove-Item Env:MITCAD_TEST_WEB_GPU_FAILURE -ErrorAction SilentlyContinue

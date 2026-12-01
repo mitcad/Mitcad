@@ -90,4 +90,24 @@ QString browserModuleInterfaceMessage(int abi, int module);
 // "52.3 MB" for the question before a download.
 QString browserDownloadSize(qint64 bytes);
 
+// Tutorials with an installed component that loads but is too old to show
+// tutorials safely (mitcad#2842, MainWindow::replaceTutorialBrowserComponent):
+// what the manifest's offer for the installed version means. Replace: a
+// newer package of this MitCad's interface, downloaded when the user agrees,
+// verified, installed and used from the next start; NoneNewer: nothing newer
+// for this MitCad (only the same version, other interfaces or nothing for
+// the platform), so the component stays refused for tutorials; Unchecked:
+// the manifest could not be read or verified.
+enum class TutorialComponentRecovery { Replace, NoneNewer, Unchecked };
+TutorialComponentRecovery tutorialComponentRecovery(const BrowserOffer& offer);
+// Its messages. `lead` is the sentence saying why the tutorial does not
+// open (tutorialComponentTooOldMessage, or the one for a tutorial from
+// another source). The question before the download has the CEF version
+// (%1) and the size (%2) to fill in.
+QString tutorialComponentTooOldMessage();
+QString tutorialComponentReplaceQuestion(const QString& lead);
+QString tutorialComponentNoneNewerMessage(const QString& lead, const BrowserOffer& offer, int abi);
+QString tutorialComponentFailedMessage(const QString& lead, const QString& reason);
+QString tutorialComponentInstalledQuestion();
+
 } // namespace mitcad

@@ -279,7 +279,8 @@ beam=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^New body .* (\(F[0-9]*\.
 # lines after "Placed" only: the member's own preview before Enter (the
 # length typed) is no ghost.
 UI_MARK=$(grep -n "^Placed Timber 48x98 test as " "$UI_LOG" | tail -1 | cut -d: -f1)
-expect_inspect Timber "failed: Click a member's side or end." "after Place the panel waits for a click on a member"
+# The wait is guidance, not a failure, with Place off (mitcad#2819).
+expect_inspect Timber "asks: Click a member's side or end." "after Place the panel waits for a click on a member"
 sleep 1.5
 ui_sync
 ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Timber: place grounded" ||

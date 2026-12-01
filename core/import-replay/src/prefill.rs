@@ -106,6 +106,10 @@ impl<K: ImportKernel> Importer<'_, K> {
                     .push(format!("{name}: its captured position: {e}"));
             }
         }
+        // (The grounded ones the paths through the copies place otherwise
+        // stay where their documents have them through the timeline, so
+        // that the copied documents' joints on them hold; they move after
+        // it, mitcad#2731.)
         if self.abandoned() {
             return;
         }

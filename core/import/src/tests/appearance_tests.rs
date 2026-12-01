@@ -310,3 +310,177 @@ fn a_stored_body_of_two_lumps_gets_its_appearance_on_both() {
     );
     assert_eq!(other.body_attributes(uid).appearance, None);
 }
+
+// Body names, body folders and bodies out of the design (mitcad#1802),
+// the facts a large reported design's whole import checked body by body
+// before it became a diagnosis script (mitcad#2845).
+
+/// A body record's name and folder come in on the replay's body (one
+/// `Name Bodies` step), counted in the report; a record that stores none
+/// leaves the body's own name and no folder.
+#[test]
+fn a_body_comes_in_with_the_files_name_and_in_its_body_folder() {
+    let kernel = || TestKernel {
+        face_listing: true,
+        ..TestKernel::default()
+    };
+    let replay = |name: Option<&str>, folder: Option<&str>| {
+        let (items, geometry) = block_history(Vec::new());
+        let mut data = appearance_data([0.0; 3]);
+        let body = data["bodies"][0].as_object_mut().unwrap();
+        body.remove("name");
+        if let Some(name) = name {
+            body.insert("name".to_owned(), json!(name));
+        }
+        if let Some(folder) = folder {
+            body.insert("folder".to_owned(), json!(folder));
+        }
+        let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
+        source["_f3d"] = json!({"appearance": data});
+        let mut doc = Document::new(kernel());
+        let mut geometry = BlobGeometry(geometry);
+        let report = import_design(&mut doc, &dump(source), &mut geometry, &Options::default());
+        (doc, report)
+    };
+
+    let (doc, report) = replay(Some("North wall"), Some("Walls"));
+    let uid = doc.bodies()[0].uid;
+    let a = &report.appearances;
+    assert_eq!((a.named_set, a.named), (1, 1), "{}", report.text());
+    assert_eq!(
+        (a.in_folders_set, a.in_folders),
+        (1, 1),
+        "{}",
+        report.text()
+    );
+    assert_eq!(doc.body_name(uid), "North wall");
+    assert_eq!(doc.body_attributes(uid).folder.as_deref(), Some("Walls"));
+    assert!(doc.body_attributes(uid).visible);
+    assert!(
+        report
+            .text()
+            .contains("body names: 1/1 of the file's names kept, 1/1 bodies in their folders"),
+        "{}",
+        report.text()
+    );
+
+    // No name and no folder in the record: the body keeps MitCad's name.
+    let (plain, report) = replay(None, None);
+    let uid = plain.bodies()[0].uid;
+    let a = &report.appearances;
+    assert_eq!((a.named, a.in_folders), (0, 0), "{}", report.text());
+    assert_ne!(plain.body_name(uid), "North wall");
+    assert!(plain.body_attributes(uid).folder.is_none());
+}
+
+/// A body whose record says the file took it out of the design (its
+/// browser node's `out`), but which is matched with a body of the
+/// document (its removal did not come in), is hidden and counted by the
+/// appearances' step; one the file keeps in the design stays shown.
+/// (A whole import leaves such stored bodies out of its final comparison,
+/// `Importer::out_of_design`, so the step sees them only where a caller
+/// gives them.)
+#[test]
+fn a_body_the_file_took_out_of_the_design_comes_in_hidden() {
+    let replay = |removed: Option<bool>| {
+        let mut doc = Document::new(TestKernel {
+            face_listing: true,
+            ..TestKernel::default()
+        });
+        import_design(
+            &mut doc,
+            &timeline_dump(vec![
+                rectangle_sketch(0),
+                extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            ]),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        let uid = doc.bodies()[0].uid;
+        let mut data = appearance_data([0.0; 3]);
+        if let Some(removed) = removed {
+            data["bodies"][0]["removed"] = json!(removed);
+        }
+        let data: mitcad_dump::AppearanceData = serde_json::from_value(data).unwrap();
+        let stored = vec![("BREP.test.smbh#7".to_owned(), Some(uid))];
+        let components = crate::components::Components::default();
+        let a = crate::appearances::apply(&mut doc, &data, &stored, &components);
+        let visible = doc.body_attributes(uid).visible;
+        (a, visible)
+    };
+    let (a, visible) = replay(Some(true));
+    assert_eq!(a.removed_left, 1, "{a:?}");
+    assert!(!visible, "{a:?}");
+    assert!(
+        a.gaps
+            .iter()
+            .any(|g| g.contains("the file took it out of the design; its removal did not come in")),
+        "{:?}",
+        a.gaps
+    );
+    for removed in [Some(false), None] {
+        let (a, visible) = replay(removed);
+        assert_eq!(a.removed_left, 0, "{a:?}");
+        assert!(visible, "{a:?}");
+    }
+}
+
+/// Where the body records name the bodies of their blobs, a stored solid
+/// no record names is no body of the design (a tool or a copy its blob
+/// keeps): it is hidden and counted; the named one keeps its name and
+/// stays shown. Where the records name their bodies otherwise (by
+/// source), such a solid is only listed.
+#[test]
+fn a_stored_solid_no_body_record_names_is_hidden() {
+    let kernel = TestKernel {
+        face_listing: true,
+        ..TestKernel::default()
+    };
+    // Two blocks, one body each.
+    let mut doc = Document::new(kernel);
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let region = "r{c5[c8,c6],c6[c5,c7],c7[c6,c8],c8[c7,c5]}";
+    add(
+        &mut doc,
+        json!({"type": "extrude", "profiles": [{"sketch": "F1", "region": region}],
+               "extent": {"type": "distance", "distance": "d2"}, "flip": false,
+               "operation": "new_body"}),
+    );
+    let uids: Vec<BodyUid> = doc.bodies().iter().map(|b| b.uid).collect();
+    assert_eq!(uids.len(), 2);
+
+    let mut data = appearance_data([0.0; 3]);
+    data["bodies"][0]["folder"] = json!("Walls");
+    let data: mitcad_dump::AppearanceData = serde_json::from_value(data).unwrap();
+    let stored = vec![
+        ("BREP.test.smbh#7".to_owned(), Some(uids[0])),
+        ("BREP.test.smbh#8".to_owned(), Some(uids[1])),
+    ];
+    let components = crate::components::Components::default();
+    let a = crate::appearances::apply(&mut doc, &data, &stored, &components);
+    assert_eq!(a.unnamed_hidden, 1, "{a:?}");
+    assert!(
+        a.gaps
+            .iter()
+            .any(|g| g.contains("stored body BREP.test.smbh#8: no body record names it")),
+        "{:?}",
+        a.gaps
+    );
+    assert!(!doc.body_attributes(uids[1]).visible);
+    assert!(doc.body_attributes(uids[0]).visible);
+    assert_eq!(doc.body_name(uids[0]), "Block");
+    assert_eq!(
+        doc.body_attributes(uids[0]).folder.as_deref(),
+        Some("Walls")
+    );
+    assert!(doc.body_attributes(uids[1]).folder.is_none());
+}

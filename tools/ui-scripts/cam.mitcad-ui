@@ -7,7 +7,8 @@
 #
 #   1. New Setup from the Make tab, the stock 1 mm above the block;
 #   2. Facing (the stock), Contour (the block's top face selected first),
-#      Pocket (the second sketch's profile, 3 mm deep) and Drill (a
+#      Pocket (the second sketch's profile, 3 mm deep; its empty fields
+#      showing the values the toolpath takes, mitcad#2813) and Drill (a
 #      vertex with an explicit Bottom), each added to the setup, none generated;
 #   3. Generate: every operation up to date, its toolpath drawn
 #      (the wrappers compare the moves logged per operation with the
@@ -25,7 +26,9 @@
 #      click;
 #   9. the 3-axis operations (phase 3): 3D Roughing and Waterline
 #      Finishing from their panels on the setup's bodies within the stock,
-#      generated up to date with the others.
+#      generated up to date with the others;
+#  10. machine limits without a position, a second setup with its own
+#      machine position, and the spatial check after saving and clearing it.
 wait-idle
 command view.fit
 wait-idle
@@ -70,8 +73,17 @@ wait-log '^CAM operation added: Contour 1 to Setup 1$'
 mark
 command make.cam_pocket
 wait-log '^Command Pocket started'
+# Its empty fields show what the toolpath takes (mitcad#2813): before a
+# pick the tool's cutting values and 40 % of its flat as the stepover,
+# its source the tooltip, Bottom plain Auto; then the profile's depth.
+wait-log '^Panel Pocket placeholder spindle_rpm: Auto \(18000\)$'
+wait-log '^Panel Pocket placeholder feed: Auto \(1200 mm\)$'
+wait-log '^Panel Pocket placeholder stepover: Auto \(2[.]4 mm\)$'
+wait-log '^Panel Pocket auto source stepover: Auto: 40 % of the width the tool.s end cuts flat$'
+expect-no-log '^Panel Pocket placeholder bottom: Auto \('
 click-pick 'profile F3/'
 wait-log '^Pocket Areas: 1 profile'
+wait-log '^Panel Pocket placeholder bottom: Auto \(-[0-9.]+ mm\)$'
 type-in '^Panel Pocket input bottom at ' '-3 mm'
 key Return
 wait-log '^CAM operation added: Pocket 1 to Setup 1$'
@@ -95,6 +107,8 @@ wait-log '^CAM generate Setup 1: Facing 1 up_to_date, [1-9][0-9]* moves, .*; Con
 wait-log '^CAM states: Setup 1: Facing 1 up_to_date, Contour 1 up_to_date, Pocket 1 up_to_date, Drill 1 up_to_date$' 30
 wait-log '^CAM toolpaths drawn: 4 operation\(s\), [1-9][0-9]* moves$' 30
 wait-log '^CAM toolpath overlay: [0-9]+ groups, [1-9][0-9]* segments \(rapid [1-9][0-9]*, feed [1-9][0-9]*, entry [1-9][0-9]*, stale 0\)$'
+wait-log '^Status info: Generated 4 toolpath.* Travel and keep-out checks were skipped where work zero has no machine position[.]( |$)'
+expect-no-log '^CAM finding Setup 1:'
 expect-never 'CAM generate .* failed'
 
 # 3b. Setup 1's eye: kept in the design (cam_setup_edit's visible), one
@@ -213,4 +227,64 @@ mark
 command make.cam_generate
 wait-log '^CAM generate Setup 1: .*; 3D Roughing 1 up_to_date, [1-9][0-9]* moves, [^;]*; Waterline Finishing 1 up_to_date, [1-9][0-9]* moves, ' 120
 wait-log '^CAM states: Setup 1: .*3D Roughing 1 up_to_date, Waterline Finishing 1 up_to_date$' 30
+
+# 10. The setup without a machine position still checks spindle and feed.
+model-command '{"cmd":"cam_operation_edit","operation":2,"changes":{"cutting":{"spindle_rpm":30000,"feed":6000}}}'
+mark
+command make.cam_generate
+wait-log '^CAM finding Setup 1: Facing 1: the spindle speed is outside what the spindle can do[.]$'
+wait-log '^CAM finding Setup 1: Facing 1: a feed is faster than the machine can cut[.]$'
+wait-log '^Status warning: The machine check found a problem[.] .* Travel and keep-out checks were skipped where work zero has no machine position[.]( |$)'
+expect-no-log '^CAM finding Setup 1: .*travel'
+
+# An assigned position outside the router's X travel is saved with the
+# setup. The Facing operation itself uses the in-range tool defaults.
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+type-in '^Panel New Setup input name at ' 'Placed check'
+type-in '^Panel New Setup input top at ' '1 mm'
+click-logged '^Panel New Setup input work_zero_machine_position at '
+type-in '^Panel New Setup input machine_x at ' '725.1256789 mm'
+type-in '^Panel New Setup input machine_y at ' '40 mm'
+type-in '^Panel New Setup input machine_z at ' '-2 in'
+key Return
+wait-log '^CAM setup added: Placed check$'
+mark
+command make.cam_facing
+wait-log '^CAM operation panel facing: setup Placed check, tool 1$'
+key Return
+wait-log '^CAM operation added: Facing 1 to Placed check$'
+mark
+command file.save
+wait-log '^Saved .*/cam[.]mitcad$'
+mark
+command file.close
+wait-log '^Last design closed: Start page$'
+open-file '${MITCAD_TEST_WORK}/cam.mitcad'
+wait-idle 30
+# The reopened design shows its CAM folder folded: unfold it, so that the
+# setup's row has a place again (its place before the close is stale).
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser Root/CAM/Placed check at ' 30
+mark
+context-menu-logged '^Browser Root/CAM/Placed check at ' 'Generate'
+wait-log '^CAM finding Placed check: Facing 1: the tool goes beyond the machine.s travel[.]$'
+wait-log '^Status warning: The machine check found a problem[.] .*machine.s travel[.]$'
+expect-no-log '^CAM finding Placed check: .*spindle speed|^CAM finding Placed check: .*feed'
+
+mark
+dblclick-logged '^Browser Root/CAM/Placed check at '
+wait-log '^Editing CAM setup Placed check with New Setup$'
+expect-input-text machine_x '^725[.]1256789 mm$'
+expect-input-text machine_y '^40 mm$'
+expect-input-text machine_z '^-50[.]8 mm$'
+click-logged '^Panel New Setup input work_zero_machine_position at '
+key Return
+wait-log '^CAM setup edited: Placed check$'
+mark
+context-menu-logged '^Browser Root/CAM/Placed check at ' 'Generate'
+wait-log '^Status info: Generated 1 toolpath.* Travel and keep-out checks were skipped where work zero has no machine position[.]( |$)'
+expect-no-log '^CAM finding Placed check:'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM post refused'

@@ -118,8 +118,16 @@ VOLUME = 0.01  # relative volume difference of a body taken for a solid
 # gave 24 in the bundle-dev-181 and -183 checks but broke two joints of
 # the wheel assembly document (93 joints) and was taken back: 26 expected,
 # the wheel assemblies (20), the sun gears (2), the input gears (2) and the
-# connectors (2).)
-MISPLACED_AT_MOST = 26
+# connectors (2). mitcad#2731's traced run, the grounded levels placed
+# before the replay with the copied joints on them left out: 24, the sun
+# gears placed, but the wheels' parts 25 to 116 mm off and 93 joints. The
+# grounded levels now move after the timeline (95 joints expected), and a
+# path to a level the design's own captured position put elsewhere places
+# it after the timeline: the input gears, which the planetary assembly's
+# Position3 put 13 mm off the motor's axis, on it. 22 expected (the wheel
+# assemblies 20, the connectors 2); the limit stays at the measured 24
+# until a check measures it.)
+MISPLACED_AT_MOST = 24
 # Without mitcad#2492's documents: 33 before mitcad#2493's decoder fixes,
 # 16 in its first run (the board holes' flat bottoms and the derive of one
 # body at two placements were fixed after it). With both, measured in the
@@ -146,8 +154,18 @@ MISPLACED_AT_MOST = 26
 # one: the base's rectangular pattern (its chamfer), path pattern, mirror
 # and Fillet8, a two-face delete, an electronics board item, a component
 # mirror and a circular pattern of faces. The gear ring's third extrusion
-# and the one-face offset read.
-FALLBACKS_AT_MOST = 8
+# and the one-face offset read. The two-face delete reads since port patch
+# 2715 (mitcad#2715: on the file's own state it builds the file's result):
+# 7 expected. Measured in the import lab on dev with occt-hold-1
+# (mitcad#2832, 30.11.2026, four threads): 5, the base's rectangular
+# pattern of a pattern (its inner-element candidate finds no copy of the
+# cut it repeats on a body, and on the file's own state its time ran out
+# before that candidate; mitcad#2846) and mirror, an electronics
+# board item, a component mirror and a circular pattern of faces. The
+# base's Fillet8 (mitcad#2713) and Chamfer3 at once (mitcad#2714), the
+# two-face delete (mitcad#2715), the one-face offset (mitcad#2716) and the
+# base's path pattern read.
+FALLBACKS_AT_MOST = 5
 # Sketches whose light bulb the decoder does not read (sketch class 12).
 UNKNOWN_BULBS_AT_MOST = 0
 # Construction features whose light bulb the decoder does not read: 11
@@ -175,9 +193,10 @@ SHOWN_PLANES_AT_MOST = 5
 # two); Assemble6 and Assemble52 come in as joints. The same in the check
 # of bundle-dev-180, -181 and -183 (mitcad#2597). The design's path to that
 # side part puts it where the STEP export has it, but the side part is
-# grounded in its own document and stays where its side assembly puts it
-# (a grounded level inside a copy is not moved: its document's own joints
-# would carry the levels joined to it along).
+# grounded in its own document and stays where its side assembly puts it:
+# the top design stores no path to it, and its path to the second side
+# assembly ends at the top occurrence's stored transform (mitcad#2731's
+# traced run).
 TOP_NOT_JOINTS_AT_MOST = 1
 # The joints that come in as joints, the top design's and each document's
 # once: 36 before mitcad#2530 (2 of the top design); with the top design's
@@ -189,6 +208,10 @@ TOP_NOT_JOINTS_AT_MOST = 1
 # as-built joints, as the wheel's grounded hub, placed where that
 # document's paths put it, carried the wheel's bearings along by the
 # wheel's own joints (mitcad#2597; grounded levels are not moved again).
+# mitcad#2731's first round placed them so again with the wheel's copied
+# joints left out: still 93 (the wheel's second bearing fell back 103 mm
+# and Assemble6 moved the wheel). They now move after the timeline, where
+# no joint follows them: 95 expected.
 JOINTS_AT_LEAST = 95
 # The joints that fail on recompute because neither side can move. 8 at
 # 0.76.0 and dev b2e5ed15 (mitcad#2706): four as-built joints in each

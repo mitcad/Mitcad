@@ -201,6 +201,8 @@ private:
   // step() with the gate taken.
   bool send(const QJsonObject& command);
   void startSteps();
+  // Start a new settling period and its live time budget.
+  void beginSettling();
   // It settles again after a change (unless it is dragged).
   void settleAgain();
   void togglePin(const QString& node);
@@ -245,7 +247,8 @@ private:
   std::optional<QPointF> m_pointer;
   StepGate m_gate;
   QElapsedTimer m_frame;  // since the last step began
-  QElapsedTimer m_settle; // since the release
+  QElapsedTimer m_settle; // since this settling period began
+  double m_settledSeconds = 0.0;
   // The step in flight (its serial), the serial of the last one started,
   // since when it is computed, and how long the steps took.
   std::optional<quint64> m_pending;

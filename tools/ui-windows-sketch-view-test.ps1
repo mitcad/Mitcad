@@ -455,7 +455,12 @@ function Expect-LookAtAgain([string]$Description, [string]$Side, [string]$Along)
   Ui-Mark
   Ui-Step 'isometric view (F12)'          { Ui-Key 'F12' }
   Ui-ExpectNew 'Camera direction' "${Description}: the view turned away" 8
-  Ui-ExpectLog 'Palette Look At at' "${Description}: the palette's Look At is laid out"
+  Ui-ExpectLog 'Palette Look At ' "${Description}: the palette's Look At is laid out"
+  # Look At is in the palette's last rows: scrolled into sight first, as the
+  # Floating Command card below a cube nested beside the toolbar panel's
+  # groups (mitcad#2872) is too short for the whole palette.
+  Ui-Step 'palette scrolled to its end (wheel)' { Ui-WheelLogged 'Palette paletteConstruction' -10 }
+  Ui-Sync
   Ui-Mark
   Ui-Step 'Look At (palette)'             { Ui-ClickLogged 'Palette Look At' }
   Expect-Side "$Description after Look At" $Side $Along

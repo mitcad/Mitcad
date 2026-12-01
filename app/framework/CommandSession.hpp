@@ -802,6 +802,9 @@ private:
   // feature's preview only (not a sketch command's or an application
   // panel's), once one is drawn.
   bool keepsDrawnPreview(bool typing) const;
+  // Whether OK runs `build`'s model commands (CommandDef::modelCommand, or
+  // CommandDef::modelCommandWhen for the inputs as they are now).
+  bool runsModelCommands() const;
   void updateHighlights();
   // The occurrences the inputs' items name as ghosts (InputDef::ghosts),
   // those of the active input left out, to the view (mitcad#147).
@@ -999,6 +1002,9 @@ private:
   QString m_shownOperation; // the operation of the preview shown (its tool's look)
   bool m_toolOverlaysShown = false; // drawn with the active input's tool overlays (mitcad#561)
   bool m_failed = false; // the model could not compute the preview
+  // The inspection shown only says what it waits for (Inspection::asks,
+  // mitcad#2819): no failure, but OK stays off.
+  bool m_inspectionAsks = false;
   QByteArray m_shownKey; // the command whose preview is shown
   QString m_shownNote;   // the command's note shown with it
   // The places of the shown preview's notices and its bodies, painted

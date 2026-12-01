@@ -2,6 +2,7 @@
 #include "MakeBodyCard.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include <QApplication>
@@ -77,19 +78,70 @@ QString makeCardLevelIcon(const QString& level) {
   return QStringLiteral("settings");
 }
 
+QString makeCardDownSide(const QVector<double>& down) {
+  if (down.size() != 3) {
+    return QString();
+  }
+  // Within a millionth of an axis: that axis' side.
+  static const struct {
+    const char* side;
+    double x, y, z;
+  } sides[] = {{"bottom", 0, 0, -1}, {"top", 0, 0, 1},  {"front", 0, -1, 0},
+               {"back", 0, 1, 0},    {"left", -1, 0, 0}, {"right", 1, 0, 0}};
+  for (const auto& s : sides) {
+    if (std::abs(down.at(0) - s.x) < 1e-6 && std::abs(down.at(1) - s.y) < 1e-6 && std::abs(down.at(2) - s.z) < 1e-6) {
+      return QString::fromLatin1(s.side);
+    }
+  }
+  return QString();
+}
+
+QVector<double> makeCardSideDown(const QString& side) {
+  if (side == QLatin1String("bottom")) {
+    return {0.0, 0.0, -1.0};
+  }
+  if (side == QLatin1String("top")) {
+    return {0.0, 0.0, 1.0};
+  }
+  if (side == QLatin1String("front")) {
+    return {0.0, -1.0, 0.0};
+  }
+  if (side == QLatin1String("back")) {
+    return {0.0, 1.0, 0.0};
+  }
+  if (side == QLatin1String("left")) {
+    return {-1.0, 0.0, 0.0};
+  }
+  if (side == QLatin1String("right")) {
+    return {1.0, 0.0, 0.0};
+  }
+  return {};
+}
+
 QString makeCardSummary(const MakeCardData& data) {
   QStringList own;
   for (const MakeCardValue& value : data.values) {
     own << QStringLiteral("%1 = %2 (%3)").arg(value.name, value.text, levelWords(value.level, value.owner));
   }
-  return QStringLiteral("%1: material %2 (%3); printer %4 (%5); process %6 (%7); own: %8")
+  // How it lies on the bed (mitcad#2910).
+  QString bed = QStringLiteral("automatic");
+  if (data.orientation == QLatin1String("face")) {
+    bed = QStringLiteral("a face");
+  } else if (data.orientation == QLatin1String("down")) {
+    const QString side = makeCardDownSide(data.down);
+    bed = side.isEmpty() ? QStringLiteral("another direction") : side + QStringLiteral(" down");
+  }
+  if (!data.orientation.isEmpty() && !data.orientationError.isEmpty()) {
+    bed += QStringLiteral(" (not used)");
+  }
+  return QStringLiteral("%1: material %2 (%3); printer %4 (%5); process %6 (%7); own: %8; on the bed: %9")
       .arg(data.body, data.material,
            data.materialLevel == QLatin1String("component") || data.materialLevel == QLatin1String("body")
                ? data.materialLevel
                : QStringLiteral("default"),
            data.printer, levelWords(data.printerLevel, data.printerOwner), data.process,
            levelWords(data.processLevel, data.processOwner),
-           own.isEmpty() ? QStringLiteral("none") : own.join(QStringLiteral("; ")));
+           own.isEmpty() ? QStringLiteral("none") : own.join(QStringLiteral("; ")), bed);
 }
 
 QString makeCardChoiceList(const QVector<ProfilePickerRow>& rows) {
@@ -189,9 +241,10 @@ PickerComboBox* MakeBodyCard::profilePicker(const QString& kind, const QVector<P
     if (!current.isEmpty() && box->findData(current) < 0) {
       box->addItem(currentName, current); // a profile no list has (none of the kind's)
     }
-    // Last, below a line: the kind's manager on the one chosen. The wheel
-    // and the arrow keys on the closed field pass over both (not enabled
-    // in its list; the picker lists them all the same).
+    // Last, below a line: the kind's manager on the one chosen. Not
+    // enabled in its list (the picker lists them all the same); the wheel
+    // and the arrow keys on the closed field choose nothing at all
+    // (PickerComboBox, mitcad#2924).
     box->addItem(QString(), choiceSeparatorPrefix() + managerRow());
     box->addItem(printer ? tr("Printers…") : tr("Processes…"), managerRow());
     if (auto* model = qobject_cast<QStandardItemModel*>(box->model())) {
@@ -298,6 +351,57 @@ PickerComboBox* MakeBodyCard::materialPicker() {
   return box;
 }
 
+QComboBox* MakeBodyCard::orientationPicker() {
+  auto* box = new QComboBox(this);
+  box->setObjectName(QStringLiteral("makeCardOnBed"));
+  box->setAccessibleName(tr("On the bed"));
+  fitToCard(box);
+  const QString side = makeCardDownSide(m_data.down);
+  QString current = QStringLiteral("automatic");
+  {
+    const QSignalBlocker blocker(box);
+    box->addItem(tr("Automatic"), QStringLiteral("automatic"));
+    // The face Lay Flat set, or a direction that is no side: shown while
+    // the body has it, not chosen here.
+    if (m_data.orientation == QLatin1String("face")) {
+      box->addItem(tr("Face picked with Lay Flat"), QStringLiteral("face"));
+      current = QStringLiteral("face");
+    } else if (m_data.orientation == QLatin1String("down") && side.isEmpty()) {
+      box->addItem(tr("Another direction"), QStringLiteral("other"));
+      current = QStringLiteral("other");
+    } else if (m_data.orientation == QLatin1String("down")) {
+      current = side;
+    }
+    box->addItem(tr("Bottom down"), QStringLiteral("bottom"));
+    box->addItem(tr("Top down"), QStringLiteral("top"));
+    box->addItem(tr("Front down"), QStringLiteral("front"));
+    box->addItem(tr("Back down"), QStringLiteral("back"));
+    box->addItem(tr("Left side down"), QStringLiteral("left"));
+    box->addItem(tr("Right side down"), QStringLiteral("right"));
+    box->setCurrentIndex(std::max(0, box->findData(current)));
+  }
+  if (!m_data.orientation.isEmpty() && !m_data.orientationError.isEmpty()) {
+    box->setToolTip(tr("Not used: %1. The export lays the body on a flat face of its own choice.")
+                        .arg(m_data.orientationError));
+  } else {
+    box->setToolTip(tr("How the body lies on the print bed; a side stays down when options change the body"));
+  }
+  connect(box, &QComboBox::activated, this, [this, box, current](int index) {
+    const QString key = box->itemData(index).toString();
+    // The field shows the body's orientation until the data has the one
+    // chosen.
+    {
+      const QSignalBlocker blocker(box);
+      box->setCurrentIndex(std::max(0, box->findData(current)));
+    }
+    if (key == current || key == QLatin1String("face") || key == QLatin1String("other")) {
+      return;
+    }
+    emit orientationChosen(key);
+  });
+  return box;
+}
+
 void MakeBodyCard::rebuild() {
   // A field that had the keyboard goes with the rows: the keyboard goes
   // back to the window, whose shortcuts (Undo) then work.
@@ -317,6 +421,8 @@ void MakeBodyCard::rebuild() {
   m_icons.clear();
   m_add = nullptr;
   m_send = nullptr;
+  m_orientation = nullptr;
+  m_layFlat = nullptr;
   m_printer = nullptr;
   m_process = nullptr;
   m_material = nullptr;
@@ -424,6 +530,23 @@ void MakeBodyCard::rebuild() {
   connect(add, &QPushButton::clicked, this, [this] { emit addValueRequested(); });
   m_add = add;
   m_grid->addWidget(add, row++, 0, 1, 4, Qt::AlignLeft);
+  // How it lies on the print bed (mitcad#2910): its print orientation, set
+  // on the body, and Lay Flat on the planar face of it that is selected.
+  const bool oriented = !m_data.orientation.isEmpty();
+  m_grid->addWidget(levelIcon(oriented ? QStringLiteral("body") : QString(), oriented ? m_data.body : QString()), row,
+                    0);
+  m_grid->addWidget(new QLabel(tr("On the bed"), this), row, 1);
+  m_orientation = orientationPicker();
+  m_grid->addWidget(m_orientation, row++, 2, 1, 2);
+  auto* layFlat = new QPushButton(themeIcon(QStringLiteral("print-plates")), tr("Lay Flat"), this);
+  layFlat->setObjectName(QStringLiteral("makeCardLayFlat"));
+  const bool picked = !m_data.selectedFace.isEmpty();
+  layFlat->setEnabled(picked);
+  layFlat->setToolTip(picked ? tr("Print %1 lying on the selected face").arg(m_data.body)
+                             : tr("Select a flat face of %1 to lay it on").arg(m_data.body));
+  connect(layFlat, &QPushButton::clicked, this, [this] { emit layFlatRequested(); });
+  m_layFlat = layFlat;
+  m_grid->addWidget(layFlat, row++, 0, 1, 4, Qt::AlignLeft);
   // Send to Slicer (mitcad#1377): the command's panel with this body alone
   // in Bodies, named and drawn as the command (MainWindow::print3dCommand).
   auto* send = new QPushButton(themeIcon(QStringLiteral("print-3d")), tr("Send to Slicer"), this);
@@ -497,6 +620,13 @@ QStringList MakeBodyCard::places() const {
   }
   if (m_add != nullptr) {
     lines << QStringLiteral("Make card add value at %1").arg(at(m_add));
+  }
+  if (m_orientation != nullptr) {
+    lines << QStringLiteral("Make card on the bed at %1").arg(at(m_orientation));
+  }
+  if (m_layFlat != nullptr) {
+    lines << QStringLiteral("Make card lay flat at %1%2")
+                 .arg(at(m_layFlat), m_layFlat->isEnabled() ? QString() : QStringLiteral(" (disabled)"));
   }
   if (m_send != nullptr) {
     lines << QStringLiteral("Make card send to slicer at %1%2")

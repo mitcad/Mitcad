@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Adaptive Clearing's Maximum Engagement and no Stepover (mitcad#2824, GitHub mitcad/Mitcad#880), run with --open on the plate that tools/cli/tests/cam_auto_bottom.json builds (a 60 x 40 x 10 plate with a 30 x 20 pocket 4 mm deep, floor F2:bottom, and Setup 1 on a router with a 6 mm flat end mill): a 2 mm flat end mill added as tool 3, and three operations saved on the pocket's floor as an older design keeps them: Saved pocket, Saved adaptive with a Stepover of 8 mm and Saved rest after the 6 mm tool with one of 0.5 mm."},
+  {"cmd": "cam_tool_put", "machine": "router", "tool": {"number": 3, "name": "2 mm flat end mill",
+    "shape": {"kind": "flat"}, "diameter": 2, "flute_length": 6, "length": 12,
+    "cutting": {"spindle_rpm": 20000, "feed": 600, "plunge_feed": 150}}},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "Saved pocket",
+    "kind": {"type": "pocket"}, "tool": 1,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}]}},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "Saved adaptive",
+    "kind": {"type": "adaptive"}, "tool": 1, "stepover": 8,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}]}},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "Saved rest",
+    "kind": {"type": "rest", "from_tool": 1}, "tool": 3, "stepover": 0.5,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}]}}
+]

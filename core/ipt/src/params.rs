@@ -46,6 +46,12 @@ const OPERATORS: [(u8, Op); 6] = [
 /// The header flag of a parameter whose value the model computes, not its
 /// expression (see the module docs).
 pub const COMPUTED: u32 = 0x0100_0000;
+/// The header flag of a feature's parameter that its options leave unused
+/// (mitcad#2790): the distance of an extrusion up to a face or through
+/// all, the depth of a rib up to the next faces *(verified: the distance
+/// of all 99 extrusions of the test files has it exactly when the
+/// extrusion's extent is not a distance)*.
+pub const UNUSED: u32 = 0x0800_0000;
 /// The last 15 bytes of the expression node types.
 const NODE_SUFFIX: [u8; 15] = [
     0x7A, 0xA7, 0xF8, 0xD2, 0x11, 0x8F, 0x09, 0xC0, 0x00, 0x5A, 0x9A, 0x23, 0x78, 0xD0, 0x4F,

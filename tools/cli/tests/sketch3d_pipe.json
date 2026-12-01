@@ -73,5 +73,28 @@
   {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
     "size": 12, "operation": "new_body"}},
   {"expect": {"feature": "F8", "status": "error", "error_contains": "the pipe passes through itself; in pieces: ", "bodies": 4}},
-  {"expect": {"feature": "F8", "error_contains": "the pipe needs at least 6 mm"}}
+  {"expect": {"feature": "F8", "error_contains": "the pipe needs at least 6 mm"}},
+
+  {"comment": "F9: a 3 mm square round the same closed spline (mitcad#2863, GitHub #911). The section keeps its angle to the axis the loop winds round (Z), so it comes back to itself where the spline closes: one valid solid, its four sides closed round the loop, no caps. Every section is at right angles to the path with its centre on it, so the volume is the square's area 9 times the path's length 161.71803977. The circle round the square reaches 2.121 mm, inside the spline's tightest bends."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "section": "square", "size": 3, "operation": "new_body"}}},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "section": "square", "size": 3, "operation": "new_body"}},
+  {"expect": {"feature": "F9", "status": "ok", "bodies": 5, "body": "F9.b0", "volume": 1455.46235793,
+    "tolerance": 2e-3, "has_face": "F9:side0", "no_face": "F9:start"}},
+  {"expect": {"body": "F9.b0", "has_face": "F9:side1", "no_face": "F9:end"}},
+  {"expect": {"body": "F9.b0", "has_face": "F9:side2"}},
+  {"expect": {"body": "F9.b0", "has_face": "F9:side3"}},
+
+  {"comment": "F10: the same square hollow with a 0.5 mm wall: the bore, a 2 mm square, runs round the loop and through where it closes, so the volume is (9 - 4) times the path's length."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "section": "square", "size": 3, "thickness": 0.5, "operation": "new_body"}}},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "section": "square", "size": 3, "thickness": 0.5, "operation": "new_body"}},
+  {"expect": {"feature": "F10", "status": "ok", "bodies": 6, "body": "F10.b0", "volume": 808.59019885,
+    "tolerance": 2e-3, "has_face": "F10:inner0", "no_face": "F10:start"}},
+  {"expect": {"body": "F10.b0", "has_face": "F10:side0"}},
+
+  {"comment": "The circular Pipe3 round the loop is still as it was (mitcad#2718)."},
+  {"expect": {"feature": "Pipe3", "status": "ok", "body": "F7.b0", "volume": 1143.11746, "tolerance": 2e-3}}
 ]

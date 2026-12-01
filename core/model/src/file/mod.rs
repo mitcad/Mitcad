@@ -200,6 +200,13 @@
 //! that are gone and members whose items are gone are left out when the
 //! design is read.
 //!
+//! Purchased items (mitcad#2913), when there are any: `purchased_items`
+//! (`designation`, `quantity` and `length` expressions of the design's
+//! parameters as written, `length` left out when the item has none,
+//! `supplier`, `part_number`, `supplier_url` when set), see
+//! [`crate::PurchasedItem`]. They are worked out when they are listed, so an
+//! item whose expressions the parameters do not work out loads.
+//!
 //! Point clouds (mitcad#2240), when there are any: `point_clouds` (`name`,
 //! `"visible": false`, `occurrence`, `placement` (`linear`, `translation`)
 //! unless it is the identity, `origin`, `file_name`, `file_points`,
@@ -775,6 +782,18 @@ impl<K: Kernel> Document<K> {
     ) -> Result<String, DesignError> {
         let absolute = std::path::absolute(path)
             .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))?;
+        // Replacing a directory entry can succeed even when the existing
+        // design itself is read-only. Check access to the actual target.
+        match std::fs::OpenOptions::new().write(true).open(path) {
+            Ok(file) => drop(file),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(DesignError::Io(format!(
+                    "cannot write {}: {error}",
+                    path.display()
+                )));
+            }
+        }
         let (json, project) = self.file_text(path, format, state)?;
         write_atomically(path, json.as_bytes())
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", path.display())))?;
@@ -1555,6 +1574,14 @@ pub fn empty_design() -> String {
 /// mitcad#1036): the projects' `new_design` with `units`.
 pub fn empty_design_in(length: crate::expr::LengthUnit) -> String {
     v2::save(&DocState::new_design_in(length))
+}
+
+/// The file of an empty design with the chosen preset and length unit.
+pub fn empty_design_from_preset(
+    length: crate::expr::LengthUnit,
+    preset: crate::policy::DesignPreset,
+) -> String {
+    v2::save(&DocState::new_design_from_preset(length, preset))
 }
 
 /// A length unit by its name, as `set_units` reads it (`mm`, `cm`, `m`,

@@ -1629,6 +1629,7 @@ impl<K: Kernel> Document<K> {
                         parts: chosen,
                         unlinked: Vec::new(),
                         tree,
+                        board: None,
                     });
                     frames
                 }
@@ -1897,6 +1898,24 @@ impl<K: Kernel> Document<K> {
                     None => continue,
                 },
             };
+            if let Some(origin) = origin {
+                let mut look = super::linked_looks::source_look(source, &instance, origin);
+                // Its painted faces (mitcad#2926), in the order a move
+                // keeps.
+                super::linked_looks::add_face_looks(
+                    kernel,
+                    source,
+                    instance.body,
+                    &shape.value,
+                    origin,
+                    &mut look,
+                );
+                // Its print orientation there (mitcad#2910), by the body as
+                // the source made it.
+                look.print_down =
+                    super::linked_looks::source_print_down(kernel, source, &instance, &shape.value);
+                looks.push(look);
+            }
             let shape = if instance.transform.is_identity() {
                 shape.value.clone()
             } else {
@@ -1910,9 +1929,6 @@ impl<K: Kernel> Document<K> {
                 shape,
                 face_colors: Vec::new(),
             });
-            if let Some(origin) = origin {
-                looks.push(super::linked_looks::source_look(source, &instance, origin));
-            }
             part_of.push(part);
             whole_index.push(index);
         }

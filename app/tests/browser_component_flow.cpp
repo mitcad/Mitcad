@@ -5,7 +5,9 @@
 // offer read through the bridge, the package verified (signature, size,
 // SHA-256), unpacked, checked and made the one in use, its helper made
 // executable; a tampered package, a manifest signed with another key and
-// another interface refused, nothing of them left. No network: the
+// another interface refused, nothing of them left; an older installed
+// component replaced for the next start as Tutorials does for one too old
+// to show tutorials (mitcad#2842). No network: the
 // application's download (BrowserComponentDownload) is what fetches these
 // files from the release.
 //
@@ -302,6 +304,49 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
   // Installed: nothing newer offered.
   CHECK(mitcad::checkBrowserManifest(manifest, keys, kPlatform, abi, kVersion, &error).status ==
         mitcad::BrowserOffer::Status::Current);
+
+  // Tutorials with an installed component of this interface that is too
+  // old to show tutorials (mitcad#2842): the manifest checked for its
+  // version offers the newer package, which is verified, installed beside
+  // it and made the one of the next start; the one this run loaded stays.
+  {
+    const QString olderVersion = QStringLiteral("2026.1101.100");
+    const QString olderZip = work.filePath(QStringLiteral("older.zip"));
+    CHECK(writeFile(olderZip, zipOf({{QStringLiteral("component.json"), componentJson(abi, olderVersion)},
+                                     {QStringLiteral("mitcad-webbrowser.so"), QByteArray("the older module")}})));
+    const QByteArray olderManifest =
+        manifestFor(tool, kKey, olderZip, abi, olderVersion, work.filePath(QStringLiteral("older.json")));
+    const QString replacedRoot = work.filePath(QStringLiteral("replaced"));
+    const mitcad::BrowserOffer first =
+        mitcad::checkBrowserManifest(olderManifest, keys, kPlatform, abi, QString(), &error);
+    CHECK(mitcad::installBrowserPackage(olderManifest, keys, kPlatform, abi, first, olderZip, replacedRoot, &error));
+    const std::optional<mitcad::BrowserComponentInfo> inUse = mitcad::installedBrowserComponent(replacedRoot, &problem);
+    CHECK(inUse && inUse->version == olderVersion);
+    const mitcad::BrowserOffer newer = mitcad::checkBrowserManifest(manifest, keys, kPlatform, abi, olderVersion, &error);
+    CHECK(newer.status == mitcad::BrowserOffer::Status::Available && newer.version == kVersion);
+    CHECK(mitcad::tutorialComponentRecovery(newer) == mitcad::TutorialComponentRecovery::Replace);
+    CHECK(mitcad::installBrowserPackage(manifest, keys, kPlatform, abi, newer, zip, replacedRoot, &error));
+    const std::optional<mitcad::BrowserComponentInfo> next = mitcad::installedBrowserComponent(replacedRoot, &problem);
+    CHECK(next && next->version == kVersion);
+    CHECK(mitcad::removeOldBrowserComponents(replacedRoot, olderVersion) == 0);
+    CHECK(QFileInfo(QDir(replacedRoot).filePath(olderVersion)).isDir());
+    // Asked again with the new one installed: nothing newer.
+    CHECK(mitcad::tutorialComponentRecovery(mitcad::checkBrowserManifest(manifest, keys, kPlatform, abi, kVersion,
+                                                                         &error)) ==
+          mitcad::TutorialComponentRecovery::NoneNewer);
+    // The older manifest offers nothing newer than the one in use: it stays
+    // refused for tutorials.
+    CHECK(mitcad::tutorialComponentRecovery(mitcad::checkBrowserManifest(olderManifest, keys, kPlatform, abi,
+                                                                         olderVersion, &error)) ==
+          mitcad::TutorialComponentRecovery::NoneNewer);
+    // A manifest not signed with the trusted key: not checked, nothing
+    // installed of it.
+    const QByteArray forgedNewer =
+        manifestFor(tool, kOtherKey, zip, abi, kVersion, work.filePath(QStringLiteral("forged-newer.json")));
+    CHECK(mitcad::tutorialComponentRecovery(mitcad::checkBrowserManifest(forgedNewer, keys, kPlatform, abi,
+                                                                         olderVersion, &error)) ==
+          mitcad::TutorialComponentRecovery::Unchecked);
+  }
 
   // Another interface: refused before any download, with the published ones.
   const mitcad::BrowserOffer other = mitcad::checkBrowserManifest(manifest, keys, kPlatform, abi + 1, QString(), &error);

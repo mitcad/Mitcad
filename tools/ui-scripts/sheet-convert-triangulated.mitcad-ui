@@ -36,6 +36,7 @@ wait-idle
 wait-log '^Pick places:' 30
 mark
 click-pick 'face F5[.]b0/F5:side[(]c1[[]c4,c2[]][)] at'
+wait-log '^Convert to Sheet Metal Face: 1 face ' 30
 wait-idle
 mark
 qt-choice input_development 'Approximate'
@@ -47,15 +48,19 @@ wait-log '^Pick places:' 30
 wait-idle
 mark
 click-pick 'face F5[.]b0/F5:side[(]c2[[]c1,c3[]][)]#0 at'
+wait-log '^Convert to Sheet Metal Further Faces: 1 face ' 30
 wait-idle
 mark
 click-pick 'face F5[.]b0/F5:side[(]c2[[]c1,c3[]][)]#1 at'
+wait-log '^Convert to Sheet Metal Further Faces: 2 faces ' 30
 wait-idle
 mark
 click-pick 'face F5[.]b0/F5:side[(]c3[[]c2,c4[]][)] at'
+wait-log '^Convert to Sheet Metal Further Faces: 3 faces ' 30
 wait-idle
 mark
 click-pick 'face F5[.]b0/F5:side[(]c4[[]c3,c1[]][)] at'
+wait-log '^Convert to Sheet Metal Further Faces: 4 faces ' 30
 wait-log '^Preview Convert to Sheet Metal: ok' 120
 wait-idle
 

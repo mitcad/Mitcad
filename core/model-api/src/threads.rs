@@ -776,6 +776,73 @@ pub(super) fn thread_chamfer_json(query: &ThreadChamferQuery) -> Result<Value, A
     }))
 }
 
+/// The `cam_thread_standard` query (mitcad#2782): a standard thread's
+/// numbers for Turn Threading, outside or in a bore (`inside`), a taper's
+/// X2 over `length` (its standard length when left out), the depth left out
+/// at `pitch` (the standard's when left out) for a tool of `tool_angle`
+/// (the form's when left out) and, a partial-profile insert, `tip_radius`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CamThreadStandardQuery {
+    #[serde(default)]
+    standard: ThreadStandard,
+    designation: String,
+    #[serde(default)]
+    inside: bool,
+    #[serde(default)]
+    length: Option<f64>,
+    #[serde(default)]
+    pitch: Option<f64>,
+    #[serde(default)]
+    tool_angle: Option<f64>,
+    #[serde(default)]
+    tip_radius: Option<f64>,
+}
+
+/// The `cam_thread_standard` query: refused in words for a size the table
+/// does not have, a multi-start thread or a thread of a size of its own;
+/// a depth the generation would refuse (a partial-profile insert it has no
+/// correction for) is left out, with `depth_problem` saying why.
+pub(super) fn cam_thread_standard_json(query: &CamThreadStandardQuery) -> Result<Value, ApiError> {
+    use mitcad_model::cam::threading::{ThreadCut, auto_depth};
+    if query.length.is_some_and(|l| !(l.is_finite() && l > 0.0)) {
+        return Err(ApiError("A thread's length must be above zero.".to_owned()));
+    }
+    let cut = ThreadCut::lookup(
+        query.standard,
+        &query.designation,
+        query.inside,
+        query.length,
+    )
+    .map_err(ApiError)?;
+    let pitch = query
+        .pitch
+        .filter(|p| p.is_finite() && *p > 0.0)
+        .unwrap_or(cut.pitch);
+    let mut value = json!({
+        "designation": cut.designation,
+        "form": cut.form.id(),
+        "angle": cut.form.angle(),
+        "pitch": cut.pitch,
+        "diameter": cut.diameter,
+        "diameter_end": cut.diameter_end,
+        "length": cut.length,
+        "taper": cut.taper,
+        "full_depth": cut.form.depth(pitch, query.inside),
+    });
+    match auto_depth(
+        Some(cut.form),
+        pitch,
+        query.inside,
+        query.tool_angle.unwrap_or(cut.form.angle()),
+        query.tip_radius,
+    ) {
+        Ok(depth) => value["depth"] = json!(depth),
+        Err(problem) => value["depth_problem"] = json!(problem),
+    }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

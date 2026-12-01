@@ -133,15 +133,21 @@ fn a_panel_fills_the_frame_in_its_slots() {
         mitcad_model::internal::build::part_values(info.def.as_ref().unwrap(), doc.parameters());
     assert!((values["W"] - 417.0).abs() < 1e-9, "{values:?}");
     assert!((values["H"] - 287.0).abs() < 1e-9, "{values:?}");
-    // In the cut list's other parts, not its rows.
+    // In the cut list's sheets (mitcad#2604), not its rows or other parts.
     let list = query(&doc, json!({"query": "build_cut_list"}));
     assert!(
-        list["other"]
+        !list["other"]
             .as_array()
             .unwrap()
             .iter()
             .any(|r| r["component"] == answer["component"])
     );
+    let sheets = list["sheets"].as_array().unwrap();
+    assert_eq!(sheets.len(), 1, "{list}");
+    assert_eq!(sheets[0]["components"], json!([answer["component"]]));
+    assert!((sheets[0]["width"].as_f64().unwrap() - 417.0).abs() < 1e-9);
+    assert!((sheets[0]["height"].as_f64().unwrap() - 287.0).abs() < 1e-9);
+    assert_eq!(sheets[0]["grain"], "width");
 }
 
 #[test]

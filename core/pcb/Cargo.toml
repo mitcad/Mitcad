@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-pcb"
+description = "Reader of .kicad_pcb printed circuit boards: outline, thickness, holes, footprints with their placements, properties, 3D models and courtyards, and the outer copper and silkscreen, for the linked board import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_pcb"

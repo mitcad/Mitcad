@@ -1,0 +1,180 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: a closed contact on a face that runs along an arc of
+the face's boundary for part of its length and on inside the face for the
+rest (mitcad#2714).
+
+The case: a hole of radius 1.5 in a floor, a raised block beside it whose
+wall has a half-round notch of radius 3 about the hole's axis, the hole's
+rim chamfered by 1.5. The chamfer's contact on the floor is the circle of
+radius 3: along the notch's foot for half the circle (the floor there is a
+half ring exactly as wide as the chamfer, consumed by it), inside the
+floor for the other half. A design's base with six such hole rims among
+31 edges chamfered at once failed, and so did each rim alone.
+
+- ChFi3d_Builder_SpKP's HatchOnBoundary: the hatcher leaves the part of
+  such a line on the boundary out (the domain is the part inside the face
+  only, and the rest went to the walk: "Chaining is impossible"). 0140
+  took the domain of the closed line moved into the face (one domain all
+  round) only where every sample of the line was on the boundary. It is
+  now taken where no sample is off the face and at least two are on its
+  boundary, as 0148 does for the domains of open lines: the analytic
+  blend is one SurfData all round.
+- ChFi3d_ContactsAlongFaceEdges' edgeEndOnContact (the split of a
+  contact at the ends of the edge it runs along) took the side of the
+  edge along the contact from the parameter of the edge's other vertex,
+  and an edge as lying on the contact only where all of it lay within the
+  part of the contact the SurfData holds. On a closed spine the edge may
+  run across the contact's start, which is also its end, its other vertex
+  at the start or beyond it: the side came out wrong, or the edge was not
+  taken as along the contact once the SurfData was split, and the contact
+  was not split (a face of the result unorientable). The side is now
+  where the contact, just past the vertex, lies on the edge (the
+  parameter's side where neither or both do), and on a closed contact
+  line the edge lies along it where it lies on the whole closed curve.
+- ChFi3d_ContactsAlongFaceEdges: a contact along a whole open edge whose
+  end at the edge's vertex is the start (or the end) of a closed stripe
+  made the stripe's point there that vertex (ChFi3d_StripeEndAtVertex);
+  the stripe's other end, the same point on the last (or first) SurfData,
+  whose contact runs on inside the face, kept its point beside the vertex,
+  and the topological build failed (TopoDS_Builder::Add). That end is now
+  the vertex too.
+
+The conditions are geometric: a closed contact line with no sample off
+its face and two or more on the face's boundary, an edge's side taken
+from the contact's points beside the vertex, and a closed stripe's ends at
+one point. Nothing depends on the hole, the notch or the chamfer's size.
+A contact on the boundary nowhere, or off the face somewhere, is hatched
+as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2714.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 9ff2e074..2c83c830 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -3767,7 +3767,9 @@ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+     t = aProj.LowerDistanceParameter();
+     return true;
+   };
+-  // Whether edge E lies on C on its whole curve.
++  // Whether edge E lies on C on its whole curve. (On a closed contact
++  // line, on the whole closed curve: the edge may run on across the
++  // contact's start, past the part of it this SurfData holds.)
+   const auto along = [&](const TopoDS_Edge& E) {
+     double                        f = 0., l = 0.;
+     const occ::handle<Geom_Curve> aCE = BRep_Tool::Curve(E, f, l);
+@@ -3777,8 +3779,17 @@ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+     }
+     for (int i = 0; i <= 8; i++)
+     {
+-      double t = 0.;
+-      if (!onC(aCE->Value(f + (l - f) * i / 8.), Tol, t))
++      const gp_Pnt aP = aCE->Value(f + (l - f) * i / 8.);
++      double       t  = 0.;
++      if (C->IsPeriodic())
++      {
++        GeomAPI_ProjectPointOnCurve aProj(aP, C);
++        if (aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
++        {
++          return false;
++        }
++      }
++      else if (!onC(aP, Tol, t))
+       {
+         return false;
+       }
+@@ -3865,7 +3876,39 @@ static TopoDS_Vertex edgeEndOnContact(const occ::handle<Geom_Curve>&   C,
+     {
+       continue;
+     }
+-    const Cand aCand = {V, t, to > t ? 1 : -1};
++    // The side the edge lies on: where the contact runs along it from V.
++    // (On a closed spine the edge may run on across the contact's start,
++    // which is also its end, its other vertex beyond: that vertex's
++    // parameter does not tell the side.)
++    int aSide = to > t ? 1 : -1;
++    {
++      double                        fa = 0., la = 0.;
++      const occ::handle<Geom_Curve> aCA = BRep_Tool::Curve(anAlong, fa, la);
++      const double                  aStep = 1.e-3 * (tmax - tmin);
++      double                        aGap[2] = {RealLast(), RealLast()};
++      for (int s = 0; s < 2; s++)
++      {
++        const double ts = t + (s == 0 ? aStep : -aStep);
++        if (aCA.IsNull() || ts <= tmin || ts >= tmax)
++        {
++          continue;
++        }
++        GeomAPI_ProjectPointOnCurve aProj(C->Value(ts), aCA, fa, la);
++        if (aProj.NbPoints() > 0)
++        {
++          aGap[s] = aProj.LowerDistance();
++        }
++      }
++      if (aGap[0] <= Tol && aGap[1] > Tol)
++      {
++        aSide = 1;
++      }
++      else if (aGap[1] <= Tol && aGap[0] > Tol)
++      {
++        aSide = -1;
++      }
++    }
++    const Cand aCand = {V, t, aSide};
+     aCands.Append(aCand);
+   }
+   TopoDS_Vertex aBest;
+@@ -4175,6 +4218,20 @@ void ChFi3d_ContactsAlongFaceEdges(TopOpeBRepDS_DataStructure&       DStr,
+               if ((isFirst && j == 1) || (!isFirst && j == SeqFil.Length()))
+               {
+                 ChFi3d_StripeEndAtVertex(DStr, CorDat, isFirst, ons, aV);
++                // (A closed stripe ends where it starts: its other end, the
++                // same point on another SurfData whose contact runs on inside
++                // F there, is that vertex too.)
++                const occ::handle<ChFiDS_SurfData>& Fo = SeqFil(isFirst ? SeqFil.Length() : 1);
++                if (aSpine->IsPeriodic() && Fo != Fd)
++                {
++                  ChFiDS_CommonPoint& CPo = Fo->ChangeVertex(!isFirst, ons);
++                  if (!CPo.IsOnArc() && !CPo.IsVertex()
++                      && CPo.Point().Distance(BRep_Tool::Pnt(aV)) <= Tol3d + BRep_Tool::Tolerance(aV))
++                  {
++                    CPo.SetVertex(aV);
++                    ChFi3d_StripeEndAtVertex(DStr, CorDat, !isFirst, ons, aV);
++                  }
++                }
+               }
+               break;
+             }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+index f67af201..c78fe02a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -754,13 +754,21 @@ static int HatchOnBoundary(Geom2dHatch_Hatcher&                    H,
+       const HatchGen_Domain& aDom = H.Domain(iHs, i);
+       if (aNb == 1 && !aDom.HasFirstPoint() && !aDom.HasSecondPoint() && C->IsPeriodic())
+       {
+-        // A closed line inside the face all round.
+-        for (int k = 0; k < 8 && onBoundary; k++)
++        // A closed line inside the face all round: on the boundary all
++        // round, or along part of the face's boundary and inside the face
++        // for the rest (a contact along an arc of the face's edge that runs
++        // on round inside the face, which the hatcher left out along the
++        // edge), nowhere off the face.
++        int aNbIn = 0;
++        for (int k = 0; k < 16 && onBoundary; k++)
+         {
+-          onBoundary =
+-            I->Classify(C->Value(f + (l - f) * k / 8.), Precision::Confusion(), false) == TopAbs_ON;
++          const TopAbs_State aState =
++            I->Classify(C->Value(f + (l - f) * k / 16.), Precision::Confusion(), false);
++          onBoundary = aState != TopAbs_OUT;
++          aNbOn += aState == TopAbs_ON ? 1 : 0;
++          aNbIn += aState == TopAbs_IN ? 1 : 0;
+         }
+-        aClosedRound = true;
++        aClosedRound = aNbIn == 0;
+         break;
+       }
+       if (!aDom.HasFirstPoint() || !aDom.HasSecondPoint())

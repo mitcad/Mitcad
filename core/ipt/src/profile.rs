@@ -380,6 +380,12 @@ impl Profiles {
         wire_loops(file, body)
     }
 
+    /// The edges of a path selection's wire body ([`WireEdge`], mm).
+    pub fn edges(&mut self, dc: &Definitions, selection: usize) -> Option<Vec<WireEdge>> {
+        let (body, file) = self.body(dc, selection)?;
+        path_edges(file, body)
+    }
+
     /// A profile selection's area and centroid in the sketch whose
     /// transform (sketch to model, cm) is `m`.
     pub fn measure(
@@ -389,39 +395,47 @@ impl Profiles {
         m: &[[f64; 4]; 4],
     ) -> Option<Measured> {
         let loops = self.loops(dc, selection)?;
-        let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
-        let (x, y, o) = (column(0), column(1), column(3));
-        let local = |p: [f64; 3]| {
-            let d = [p[0] / 10.0 - o[0], p[1] / 10.0 - o[1], p[2] / 10.0 - o[2]];
-            [
-                d[0] * x[0] + d[1] * x[1] + d[2] * x[2],
-                d[0] * y[0] + d[1] * y[1] + d[2] * y[2],
-            ]
-        };
-        let mut parts: Vec<(f64, [f64; 2], Vec<[f64; 2]>)> = loops
-            .iter()
-            .map(|l| {
-                let pts: Vec<[f64; 2]> = l.iter().map(|&p| local(p)).collect();
-                let (a, c) = shoelace(&pts);
-                (a, c, pts)
-            })
-            .collect();
-        parts.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
-        let (outer, inner) = parts.split_first()?;
-        let mut area = outer.0.abs();
-        let mut moment = [outer.1[0] * area, outer.1[1] * area];
-        for (a, c, _) in inner {
-            area -= a.abs();
-            moment[0] -= c[0] * a.abs();
-            moment[1] -= c[1] * a.abs();
-        }
-        (area > 1e-12).then(|| Measured {
-            area,
-            centroid: [moment[0] / area, moment[1] / area],
-            outer: outer.2.clone(),
-            loops: parts.iter().map(|p| p.2.clone()).collect(),
-        })
+        measure_loops(&loops, m)
     }
+}
+
+/// Loops (points along them, mm, model coordinates) measured in the sketch
+/// whose transform (sketch to model, cm) is `m`, as a profile selection's
+/// ([`Profiles::measure`]): the largest is the outer boundary, the others
+/// its holes.
+pub fn measure_loops(loops: &[Vec<[f64; 3]>], m: &[[f64; 4]; 4]) -> Option<Measured> {
+    let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
+    let (x, y, o) = (column(0), column(1), column(3));
+    let local = |p: [f64; 3]| {
+        let d = [p[0] / 10.0 - o[0], p[1] / 10.0 - o[1], p[2] / 10.0 - o[2]];
+        [
+            d[0] * x[0] + d[1] * x[1] + d[2] * x[2],
+            d[0] * y[0] + d[1] * y[1] + d[2] * y[2],
+        ]
+    };
+    let mut parts: Vec<(f64, [f64; 2], Vec<[f64; 2]>)> = loops
+        .iter()
+        .map(|l| {
+            let pts: Vec<[f64; 2]> = l.iter().map(|&p| local(p)).collect();
+            let (a, c) = shoelace(&pts);
+            (a, c, pts)
+        })
+        .collect();
+    parts.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
+    let (outer, inner) = parts.split_first()?;
+    let mut area = outer.0.abs();
+    let mut moment = [outer.1[0] * area, outer.1[1] * area];
+    for (a, c, _) in inner {
+        area -= a.abs();
+        moment[0] -= c[0] * a.abs();
+        moment[1] -= c[1] * a.abs();
+    }
+    (area > 1e-12).then(|| Measured {
+        area,
+        centroid: [moment[0] / area, moment[1] / area],
+        outer: outer.2.clone(),
+        loops: parts.iter().map(|p| p.2.clone()).collect(),
+    })
 }
 
 impl Profiles {
@@ -873,28 +887,7 @@ fn coedge_loop(
         if *guard > 100_000 {
             return None;
         }
-        let edge = ptr(file, c, 6)?;
-        let reversed = matches!(file.fields(c).get(7), Some(Token::True));
-        let (curve, t, transform) = convert::edge_curve(file, body, edge, &options, None).ok()?;
-        let n = if matches!(curve, mitcad_asm::brep::Curve::Line { .. }) {
-            1
-        } else {
-            720
-        };
-        let mut s: Vec<[f64; 3]> = (0..=n)
-            .map(|k| curve.eval(t[0] + (t[1] - t[0]) * k as f64 / n as f64))
-            .map(|p| match &transform {
-                Some(tr) => [
-                    tr.m[0][0] * p[0] + tr.m[0][1] * p[1] + tr.m[0][2] * p[2] + tr.t[0],
-                    tr.m[1][0] * p[0] + tr.m[1][1] * p[1] + tr.m[1][2] * p[2] + tr.t[1],
-                    tr.m[2][0] * p[0] + tr.m[2][1] * p[1] + tr.m[2][2] * p[2] + tr.t[2],
-                ],
-                None => p,
-            })
-            .collect();
-        if reversed {
-            s.reverse();
-        }
+        let mut s = coedge_points(file, body, c, &options)?;
         let end = s.pop();
         points.extend(s);
         let next = ptr(file, c, 3);
@@ -907,6 +900,107 @@ fn coedge_loop(
         coedge = next.filter(|&n| n != first && n != c);
     }
     Some((points.len() >= if open { 2 } else { 3 }).then_some(points))
+}
+
+/// Points along a coedge's edge in the coedge's direction (mm, model
+/// coordinates): its two ends for a line, else 721 points at equal steps of
+/// the edge's parameter (the middle one at the middle of its range).
+fn coedge_points(
+    file: &AsmFile,
+    body: usize,
+    coedge: usize,
+    options: &convert::Options,
+) -> Option<Vec<[f64; 3]>> {
+    let edge = ptr(file, coedge, 6)?;
+    let reversed = matches!(file.fields(coedge).get(7), Some(Token::True));
+    let (curve, t, transform) = convert::edge_curve(file, body, edge, options, None).ok()?;
+    let n = if matches!(curve, mitcad_asm::brep::Curve::Line { .. }) {
+        1
+    } else {
+        720
+    };
+    let mut s: Vec<[f64; 3]> = (0..=n)
+        .map(|k| curve.eval(t[0] + (t[1] - t[0]) * k as f64 / n as f64))
+        .map(|p| match &transform {
+            Some(tr) => [
+                tr.m[0][0] * p[0] + tr.m[0][1] * p[1] + tr.m[0][2] * p[2] + tr.t[0],
+                tr.m[1][0] * p[0] + tr.m[1][1] * p[1] + tr.m[1][2] * p[2] + tr.t[1],
+                tr.m[2][0] * p[0] + tr.m[2][1] * p[1] + tr.m[2][2] * p[2] + tr.t[2],
+            ],
+            None => p,
+        })
+        .collect();
+    if reversed {
+        s.reverse();
+    }
+    Some(s)
+}
+
+/// An edge of a wire body (a sweep's path): its ends along the wire, the
+/// point at the middle of its parameter range and its length (mm, model
+/// coordinates), as the import finds a body's edge by them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WireEdge {
+    pub start: [f64; 3],
+    pub mid: [f64; 3],
+    pub end: [f64; 3],
+    pub length: f64,
+}
+
+/// The edges of a wire body's wires, each wire's in the order of its
+/// coedges (as [`wire_loops`] walks them). None when the body has a face
+/// (a profile kept as a sheet) or an edge cannot be read.
+fn path_edges(file: &AsmFile, body: usize) -> Option<Vec<WireEdge>> {
+    let options = crate::convert_options();
+    let mut out = Vec::new();
+    let mut steps = ChainSteps::new(file);
+    let mut lump = ptr(file, body, 3);
+    while let Some(l) = lump {
+        steps.step()?;
+        let mut shell = ptr(file, l, 4);
+        while let Some(s) = shell {
+            steps.step()?;
+            if ptr(file, s, 5).is_some() {
+                return None;
+            }
+            let mut wire = ptr(file, s, 6);
+            while let Some(w) = wire {
+                steps.step()?;
+                let first = ptr(file, w, 4)?;
+                let mut coedge = Some(first);
+                while let Some(c) = coedge {
+                    steps.step()?;
+                    let p = coedge_points(file, body, c, &options)?;
+                    let (start, end) = (*p.first()?, *p.last()?);
+                    let mid = if p.len() % 2 == 1 {
+                        p[p.len() / 2]
+                    } else {
+                        [0, 1, 2].map(|i| (start[i] + end[i]) / 2.0)
+                    };
+                    let length = p
+                        .windows(2)
+                        .map(|w| {
+                            (0..3)
+                                .map(|i| (w[1][i] - w[0][i]).powi(2))
+                                .sum::<f64>()
+                                .sqrt()
+                        })
+                        .sum();
+                    out.push(WireEdge {
+                        start,
+                        mid,
+                        end,
+                        length,
+                    });
+                    coedge = ptr(file, c, 3).filter(|&n| n != first && n != c);
+                }
+                wire = ptr(file, w, 3);
+            }
+            shell = ptr(file, s, 3);
+        }
+        lump = ptr(file, l, 3);
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// The signed area and centroid of a closed polygon.
@@ -990,6 +1084,35 @@ mod tests {
         let file = AsmFile::parse(&asm).expect("parsed");
         assert_eq!(wire_loops(&file, 1).map(|l| l.len()), Some(1));
         assert_eq!(wire_edges(&file, 1).map(|e| e.len()), Some(4));
+    }
+
+    /// mitcad#2826: a sweep's path of a body's edges lies in no sketch; its
+    /// wire's edges are read with their ends along the wire, middles and
+    /// lengths (mm), as the import finds the body's edges by them.
+    #[test]
+    fn a_path_wire_gives_its_edges_in_order() {
+        let asm =
+            crate::testdesign::open_wire(&[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 0.0, 1.5]]);
+        let mut w = crate::testdesign::DesignWriter::new(24);
+        let selection = w.selection(&asm, 4);
+        let dc = Definitions::from_records(24, &w.records);
+        let mut profiles = Profiles::default();
+        let edges = profiles.edges(&dc, selection).expect("the path's edges");
+        let close = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+        assert_eq!(edges.len(), 2, "{edges:?}");
+        assert!(close(edges[0].start, [0.0, 0.0, 0.0]), "{edges:?}");
+        assert!(close(edges[0].mid, [10.0, 0.0, 0.0]), "{edges:?}");
+        assert!(close(edges[0].end, [20.0, 0.0, 0.0]), "{edges:?}");
+        assert!((edges[0].length - 20.0).abs() < 1e-9, "{edges:?}");
+        assert!(close(edges[1].start, [20.0, 0.0, 0.0]), "{edges:?}");
+        assert!(close(edges[1].mid, [20.0, 0.0, 7.5]), "{edges:?}");
+        assert!(close(edges[1].end, [20.0, 0.0, 15.0]), "{edges:?}");
+        assert!((edges[1].length - 15.0).abs() < 1e-9, "{edges:?}");
+        // A profile kept as a sheet's face is no path.
+        let mut w = crate::testdesign::DesignWriter::new(24);
+        let sheet = w.selection(&crate::testdesign::square_sheet(), 4);
+        let dc = Definitions::from_records(24, &w.records);
+        assert_eq!(Profiles::default().edges(&dc, sheet), None);
     }
 
     /// A selection of these loops, measured as `Profiles::measure` does.

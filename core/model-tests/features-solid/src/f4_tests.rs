@@ -1072,6 +1072,68 @@ fn patterns_and_mirrors_repeat_fillets_and_chamfers_on_the_copies() {
 }
 
 #[test]
+fn a_patterns_chamfer_the_kernel_fails_is_recorded_with_its_input() {
+    // mitcad#2722: the chamfer a pattern repeats on its copies runs inside
+    // the pattern's evaluation; while a recording runs, each failure there
+    // is kept with the body and the definition the kernel was given.
+    use mitcad_model::dressup_record::Recording;
+    let mut b = block();
+    let (cut, region) = hole(&mut b.doc);
+    let side: FaceName = format!("{cut}:side(c1)").parse().unwrap();
+    let rim = EdgeName::new(side, FaceName::end(cut, region));
+    let chamfer = add(
+        &mut b.doc,
+        json!({"type": "chamfer", "body": "F2.b0", "edges": [rim],
+               "size": {"type": "equal_distance", "distance": 1.25}}),
+    );
+    assert_eq!(status(&b.doc, chamfer), FeatureStatus::Ok);
+    // (The chamfer itself stays as it was built; only its copies fail.)
+    b.doc.kernel().fail.borrow_mut().insert("chamfer");
+    let recording = Recording::start();
+    let pattern = add(
+        &mut b.doc,
+        json!({"type": "rectangular_pattern",
+               "objects": {"type": "features", "features": [cut, chamfer]},
+               "direction1": {"axis": "x", "quantity": 3, "distance": 20},
+               "distance_type": "spacing"}),
+    );
+    let records = recording.take();
+    assert!(
+        matches!(status(&b.doc, pattern), FeatureStatus::Failed(m)
+            if m.contains("Chamfer1 at element 1: chamfer failed")),
+        "{:?}",
+        status(&b.doc, pattern)
+    );
+    // Both copies at once, the first alone, then the first element's
+    // features one after another.
+    let elements: Vec<Vec<u32>> = records.iter().map(|r| r.elements.clone()).collect();
+    assert_eq!(elements, vec![vec![1, 2], vec![1], vec![1]]);
+    for record in &records {
+        assert_eq!(record.kind, "chamfer");
+        assert_eq!((record.pattern, record.feature), (pattern, chamfer));
+        assert!(record.error.contains("chamfer failed"), "{}", record.error);
+        assert!(!record.input.is_empty());
+        // The copies' edges, the distance as its value.
+        let def = record.def.to_string();
+        assert_eq!(record.def["type"], "chamfer", "{def}");
+        assert!(def.contains(&format!("{pattern}:inst1(")), "{def}");
+        assert!(def.contains("1.25"), "{def}");
+    }
+    // Without a recording nothing is kept.
+    b.doc.kernel().fail.borrow_mut().clear();
+    b.doc.undo();
+    b.doc.kernel().fail.borrow_mut().insert("chamfer");
+    add(
+        &mut b.doc,
+        json!({"type": "rectangular_pattern",
+               "objects": {"type": "features", "features": [cut, chamfer]},
+               "direction1": {"axis": "x", "quantity": 2, "distance": 20},
+               "distance_type": "spacing"}),
+    );
+    assert!(Recording::start().take().is_empty());
+}
+
+#[test]
 fn patterns_and_mirrors_repeat_threads_on_the_copies() {
     // The hole (Extrude2, F4) with a modelled thread on its wall (Thread1,
     // F5): a tapped hole as the .f3d import makes it (mitcad#719).

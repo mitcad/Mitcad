@@ -62,7 +62,7 @@ fn css(surface_speed: f64, max_rpm: f64) -> TurnSpindle {
 /// The reference program: a 16 mm pin faced, roughed, finished with a
 /// 1 mm corner radius at its face, and an M16x1.5 thread cut in two
 /// passes with tool 3 on offset 13.
-fn reference() -> TurningProgram {
+pub(super) fn reference() -> TurningProgram {
     let turning = tool(1, 0, "Turning tool", TurningToolKind::Turning);
     let threading = tool(
         3,

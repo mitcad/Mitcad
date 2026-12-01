@@ -306,8 +306,24 @@ impl Turn {
                     .map(|c| c.mapped(&|v| self.vector(v)))
                     .collect(),
             ),
-            PathRef::Edges { .. }
-            | PathRef::SketchCurve { .. }
+            // The points that pick free edges of the path (mitcad#2820).
+            PathRef::Edges {
+                body,
+                edges,
+                openings,
+            } => PathRef::Edges {
+                body: *body,
+                edges: edges.clone(),
+                openings: openings
+                    .iter()
+                    .map(|o| {
+                        let mut turned = o.clone();
+                        turned.at.iter_mut().for_each(|p| *p = self.vector(*p));
+                        turned
+                    })
+                    .collect(),
+            },
+            PathRef::SketchCurve { .. }
             | PathRef::SketchCurves { .. }
             | PathRef::FeatureCurve(_)
             | PathRef::Spatial(_) => path.clone(),

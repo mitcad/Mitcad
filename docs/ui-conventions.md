@@ -284,7 +284,7 @@ platform requires it (a system menu item such as *Show Sidebar*).
 | **Toolbar**, **tab**, **group** | The strip of tabs (the Solid tab) and their groups (the Assemble group) of commands. Not "ribbon" in user-facing text; *Ribbon* stays the class name. | `Ribbon` |
 | **Make tabs** (**3D Print tab**, **Laser tab**, **CNC tab**) | The tabs of everything about making a design, one per manufacturing method (mitcad#1049; one Make tab until the owner's split of 18.11.2026): the tabs of the **Make** workspace, in the Floating toolbar panel (mitcad#1990) and in the Docked tab row with its selector (mitcad#2082). Each starts with its method's groups (3D Print: **Slice**, with *Send to Slicer*, the page's most important button, first on the tab (the owner, 18.11.2026), **Printers**, **Prepare**; Laser: **Export**; CNC: **Setup**, **2D Milling**, **3D Milling**, **Turning**, **Toolpath**), then the same **Materials**, **Annotate** and the Solid tab's **Inspect** group (mitcad#1975). A group without commands is not shown. *Send to Slicer* is the command once called *3D Print*; *3D Print* is the tab's name. | `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC` in `app/resources/layout/default.json`, `MainWindowMake.cpp` |
 | **Surface tab**, **Sheet Parts tab** | The tabs of surface modeling and of sheet parts, after the Solid tab (mitcad#1975; groups of the Solid tab before). The Sheet Parts tab holds one sheet-parts system whose material and process decide the folds, joints and output (mitcad#1939): sheet metal, board (cardboard, corrugated board, folding carton) and laser-cut sheet such as plywood; it was the Sheet Metal tab until mitcad#2602. Not *Sheet Metal tab*, which names one of its materials only, and not *Sheet tab* (a *sheet* is not a body of open faces in user text, see **Body**). Commands keep their names where they mean metal (*Convert to Sheet Metal*, *sheet metal body*). Each starts with Create Sketch and ends with the Solid tab's **Construct** and **Select** groups. | `SURFACE`, `SHEET PARTS` in `app/resources/layout/default.json` |
-| **Assembly tab** | The tab of assembly work, after the Sheet Parts tab (mitcad#2690, GitHub #773; the Solid tab's **Assemble** group before): the **Assemble** group (New Component, joints, constraints, motion, Explode), then the Solid tab's **Select** group. The tab is *Assembly*, its group *Assemble*; an assembly command has its home here and no second place on the Solid tab. | `ASSEMBLY` in `app/resources/layout/default.json` |
+| **Assembly tab** | The tab of assembly work, after the Sheet Parts tab (mitcad#2690, GitHub #773; the Solid tab's **Assemble** group before): the **Assemble** group (New Component, joints, constraints, motion, Explode), then the Solid tab's **Select** group. The tab is *Assembly*, its group *Assemble*; an assembly command has its home here. Since mitcad#2859 (GitHub #910, the owner 30.11.2026) the Solid tab has the **Assemble** group again by default, as a second place (repeats), for designs that alternate modeling and assembly; the user can hide it there with its **Show … group** tick. The Assembly tab is for the more advanced assembly work done quickly: its Assemble group is laid out wide (most of its commands buttons), then an **Insert** group of the commands that put components in (Insert from Library, Insert Component, Place Component, From an Open Design…, Component from Web…, Components in This Design…; repeats where they have a home elsewhere), then Select. | `ASSEMBLY` in `app/resources/layout/default.json` |
 | **Manage tab** | The tab of what belongs to the whole design rather than to its shapes, after the Make tabs (mitcad#1975): **Parameters**, **Configurations**, **Materials**, **Rules**, **Design**. A command that edits the design's parameters, configurations, materials, appearances, rules or settings has its home here and may also show where it is used. | `MANAGE` in `app/resources/layout/default.json` |
 | **Second place** | A command shown in more than one place on the toolbar (mitcad#1975: Create Sketch on Solid, Surface and Sheet Parts; Material on Solid › Modify and the three Make tabs). One command, one shortcut; its first place that is not marked a repeat is its home (`CommandLayout::home`). No two commands share a label on one tab. | `"repeat"` in the layout file |
 | **Layout** | The window's arrangement: the **Floating layout** (the default) or the **Docked layout**. *Chrome* is a developer word. | `chromeStyle()`, `FloatingLayout` |
@@ -774,6 +774,15 @@ Where the window's messages are shown and kept (mitcad#1042,
   again. Esc or a click elsewhere closes it. In the Docked layout the
   status bar keeps its line (the level's icon and the text, until the
   next message) and its history button opens the same history.
+  **View › Message History** opens it in either layout whatever the band
+  shows: a message in full, the stub or nothing (mitcad#2864); a way to
+  the history never depends on what the band shows.
+- **What the Docked status bar shows has a place in Floating**
+  (mitcad#2864). The summary of a recompute the user asked for
+  (Recompute All: the count and the time) is a hint in the band and the
+  history, under the rules above; the summary after every other command
+  stays on the Docked line only, as it would fill the history. The
+  OpenGL renderer of the Docked readout is in Help › Diagnostics.
 - **Another design.** Starting, opening or otherwise replacing the
   window's design (New, Open, Open Recent, a file from the system,
   recovery, an import into a new design) clears the band: its message,
@@ -1375,16 +1384,33 @@ so Text size scales them all.
   third-party art.
 - **Sketches** (mitcad#2785, GitHub mitcad/Mitcad#715): a sketch feature
   is told apart from the solid features by shape and hue, so that it is
-  found in a long timeline even with the colours muted. A 2D sketch
-  (`sketch`, `sketch-locked`) is a flat sheet seen face on (never the
-  solids' dimetric view) with an open drawn contour and its end points; a
-  3D sketch (`sketch-3d`, `sketch-3d-locked`) a route rising out of a plane
-  that lies in depth; Finish Sketch the sheet with the success's check.
+  found in a long timeline even with the colours muted. These are the
+  features' own assets, shown only where a sketch feature is listed (the
+  timeline strip, the History list, the Browser; `featureIcon`): a 2D
+  sketch (`sketch-feature`, `sketch-feature-locked`) is a flat sheet seen
+  face on (never the solids' dimetric view) with an open drawn contour and
+  its end points; a 3D sketch (`sketch-3d-feature`,
+  `sketch-3d-feature-locked`) a route rising out of a plane that lies in
+  depth. The commands keep their own icons without the violet
+  (mitcad#2869): Create Sketch's pencil over a pale plane (`sketch`),
+  Finish Sketch's check over it (`finish-sketch`), on the toolbar, in
+  menus and in the command search.
   Their sheet, plane and contour are the icon role `SketchAccent`
-  (source #a040d0): violet, #922fc0 / #d08cff, the sheet a 14 % / 24 %
-  tint of it, at least 3:1 on the surfaces and the hovered fill, at least
-  45° of hue from the action's and the selection's blue, the construction
-  amber, the status hues and the search's teal. No other icon uses it; the
+  (source #a040d0): violet, #922fc0 / #dc80ff (one hue: the dark theme's
+  a clear, fully saturated and lighter violet, never a greyed one), at
+  least 3:1 on the surfaces and the hovered fill, at least 45° of hue from
+  the action's and the selection's blue, the construction amber, the
+  status hues and the search's teal. The line work carries the hue and the
+  icon stays calm beside the other features' icons (mitcad#2869): the
+  sheet and the plane are a faint tint, 6 % / 8 % and never above 10 %,
+  with the common outline around them; the contour has the common 1.3
+  weight (no width of its own above it), and its end points are filled
+  points of radius 1.5 without a ring, solid in the full accent: they are
+  filled with the role's point source #b050e0, since a fill of #a040d0 is
+  the faint sheet (mitcad#2908; at the timeline's 24 px a contour of the
+  common weight on pixel edges has no quite opaque pixel, and the points
+  carry the hue). No other icon uses it (no command's
+  either); the
   sketch tools inside a sketch keep the sketch blue (`Sketch`). The
   contour leaves the lower right corner free for the lock and the
   Browser's status badge; the timeline's badge (upper right) covers at
@@ -1541,6 +1567,15 @@ shown last in it, at first on its first tab.
   names (the shown one on a filled accent rectangle of the control
   radius), the + of the tabs' menu, and at the row's right end the
   command search field; a hairline under the row.
+- **The orientation cube's corner** (Floating, mitcad#2872): when the
+  cube's whole corner (the cube, its house and arrows) fits right of the
+  shown groups, a gap from them, below the tab row, the cube sits there
+  and the card leaves that corner to the view: under the tab row the card
+  ends a gap left of the cube (its corners rounded, the hairline ending
+  there), and clicks in the corner reach the cube. The cards on the upper
+  right start below the cube and never push it into the view. When the
+  groups need the room, the cube is below the panel. The groups never
+  fold to make room for the cube.
 - **The groups' row** under it: the shown tab's groups side by side,
   divided by a one-pixel line in the groups' spacing; each group
   its buttons with a short label under each icon (Preferences › Display ›
@@ -1576,7 +1611,12 @@ shown last in it, at first on its first tab.
   that every tab fits a 1024 px window with labels; the rest are rows of
   the group's menu. The Make workspace's tabs are the pattern: every
   command of 3D Print's Slice, Printers and Prepare and of Laser's Export a
-  button, CNC's groups one or two buttons each.
+  button, CNC's groups one or two buttons each. The Assembly tab's
+  Assemble group (mitcad#2859) has the room for nine buttons; the same
+  group as a second place on the crowded Solid tab keeps three (New
+  Component, Joint, Constraint). A wider group keeps every language's
+  labels whole: a name too long under its icon gets a short label
+  (`RibbonLabel`, translated in every catalog).
 - **A tab's own groups first:** a workspace whose tabs share groups (the
   Make tabs' Materials, Annotate and Inspect) puts each tab's own groups
   first, the shared ones after them in the same order on every tab.
@@ -1623,7 +1663,8 @@ work with no design open.
   Appearances…**), Manage › Libraries (**Components in This Design…**,
   **Publish to Library…**), 3D Print › Printers (**Printers…**,
   **Processes…**), CNC › Setup (**Machines and Tools…**), Solid ›
-  Insert (**Insert from Library**).
+  Insert (**Insert from Library**), Assembly › Insert (**Insert from
+  Library**, **Components in This Design…**, mitcad#2859).
 - In the Tools menu only: Tools › Libraries' **Browse Components…**,
   **Material Library…**, **Printer Library…**, **Process Library…** and
   **Library Sources…**; **Tools › Preferences…**, the shortcuts, the
@@ -1746,7 +1787,10 @@ places in the log (`Floating cards: … timelineDock x,y WxH`,
   tint ([States](#17-states)) of the control radius, never more than
   half its height; disabled (the field's text is an expression or a
   parameter's name) they take the palette's disabled text colour and no
-  tint. They take no keyboard focus. A field narrow enough that its
+  tint. They take no keyboard focus. A press held repeats only while
+  that press lasts: a click is one step, and the repeats end with the
+  release, also when a busy preview delays it or a dialog takes the
+  mouse (mitcad#2873). A field narrow enough that its
   value would not show beside them (a slider's field, a field beside a
   reference, a sketch tool's field) is wider by their room
   (`ParameterField::stepButtonsRoom`). No step buttons in a table's
@@ -1812,6 +1856,15 @@ macOS), so it reads as the label does in both themes, on a highlighted
 row and after a theme change; never a fixed grey. A picture with colours
 of its own (a material's swatch) keeps them. Such a picture is a line
 high (24 px) where the option's name must stay readable beside it.
+
+A drop-down that opens a searchable picker (`PickerComboBox`: every panel
+choice with `withChoicePicker`, such as Send to Slicer's Printer and
+Process, and the Make card's Printer, Process and Material) changes its choice only in the open picker: the
+wheel over the closed field scrolls the panel or card under it, the keys
+that would step a closed drop-down (the arrows, Page Up, Page Down,
+Home, End, typed text) do nothing, Space, F4 and Alt+Down open the
+picker. Its options may be actions (New process…, Edit processes…), and
+the pointer passing over a field must never run one (mitcad#2924).
 
 ## 18. Alignment
 

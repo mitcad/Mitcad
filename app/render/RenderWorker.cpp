@@ -79,7 +79,9 @@ void emitError(const QString& message) {
 // An exception escaped one of the renderer's threads (mitcad#2686,
 // RenderThreadGuard.hpp; Cycles' std::bad_alloc when a device's working
 // memory could not be allocated): the application hears why in words (an
-// "error" event), the log the exception's own text, and the worker ends
+// "error" event), the log the exception's own text with the render device,
+// the stage the renderer reached and the memory figures
+// (threadFailureDetail), and the worker ends
 // with kThreadFailureExit instead of abort(). Nothing here allocates
 // (memory may be what ran out), and the output lock is taken only if it
 // comes free soon: the failed thread may hold it.

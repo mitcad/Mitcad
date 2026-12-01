@@ -33,6 +33,9 @@ wait-idle
 click-logged '^Panel Patch input whole_opening at '
 wait-log '^Patch: Whole Opening = off$' 10
 wait-idle
+# Fit with the command panel in place so it cannot cover the slanted edge.
+command view.fit
+wait-idle
 # The top free edge (its middle at x 11.318849, z 10) and the slanted one
 # (its middle at x 45.733373, z 5).
 mark
@@ -43,10 +46,9 @@ mark
 click-pick 'edge F2[.]b0/[{]"at":\[45[.]7333[0-9]*,-22[.]0598[0-9]*,5\][^ ]* at '
 wait-log '^Patch Profiles or Edges: 2 edges' 20
 wait-idle 30
-# The line across the wall beside them: the loop closes.
-expect-ever '^Sketch entity F[0-9]+/c42 at ' 20
+# The midpoint of c42 across the wall, projected with the fitted camera.
 mark
-click-logged '^Sketch entity F[0-9]+/c42 at '
+click-view-point 8.577470,-22.059883,5
 wait-log '^Patch Profiles or Edges: 2 edges, 1 sketch curve ' 20
 expect-no-log ' not taken: '
 wait-log '^Preview Patch: ok' 60

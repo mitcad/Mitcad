@@ -31,6 +31,11 @@ use crate::geom::{Contour, POS_EPS, Region};
 use crate::tool::{Cutting, Tool, ToolShape, fmt_mm};
 use crate::toolpath::{PathBuilder, Toolpath};
 
+/// The distance between a pocket's loops when it sets none, as a share of
+/// the width the tool's end cuts flat (3D roughing's pockets: of its
+/// diameter); the operation panels show it (mitcad#2813).
+pub const DEFAULT_STEPOVER_SHARE: f64 = 0.4;
+
 /// A pocket operation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PocketOp {
@@ -66,7 +71,7 @@ impl PocketOp {
     /// The distance between loops spaced for a floor `width` wide under
     /// the tool ([`Room::width`]).
     fn stepover_across(&self, width: f64) -> f64 {
-        self.stepover.unwrap_or(width * 0.4)
+        self.stepover.unwrap_or(width * DEFAULT_STEPOVER_SHARE)
     }
 }
 

@@ -17,6 +17,11 @@
 //! The tool is read in its component and moved into the combine's
 //! coordinates by the placements at the combine's point of the timeline;
 //! a consumed tool leaves its own component.
+//!
+//! A cut may take a clearance (mitcad#2928): copies of the tools grown by
+//! it on every side ([`Kernel::offset_solid`]) cut in their place, so the
+//! cavity leaves that gap around each tool; the tools themselves are not
+//! changed.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -139,7 +144,7 @@ impl<'de> Deserialize<'de> for CombineTool {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
 pub struct CombineDef<P = ParamId> {
     pub target: BodyUid,
     pub tools: Vec<CombineTool>,
@@ -154,6 +159,12 @@ pub struct CombineDef<P = ParamId> {
     /// own link instead.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tool_links: BTreeMap<BodyUid, OccurrenceLink>,
+    /// A cut's clearance in mm (mitcad#2928): temporary copies of the
+    /// tools, grown by it on every side, cut in their place, so the cavity
+    /// is that much larger than each tool; the tools stay as they are. Left
+    /// out or 0: the tools cut as they are. Only a cut takes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<P>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
 }
@@ -170,6 +181,7 @@ impl<P> CombineDef<P> {
             keep_tools: copy,
             new_component: copy,
             tool_links: clone,
+            clearance: option,
             marker: phantom,
         }
     }
@@ -251,7 +263,19 @@ impl FeatureInfo for CombineDef {
         {
             return Err(format!("body {other} is linked but not a tool"));
         }
+        if self.clearance.is_some() && self.operation != CombineOperation::Cut {
+            return Err(CLEARANCE_CUT_ONLY.to_owned());
+        }
         Ok(())
+    }
+
+    fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
+        match self.clearance.map(value) {
+            Some(clearance) if !clearance.is_finite() || clearance < 0.0 => {
+                Err(CLEARANCE_NEGATIVE.to_owned())
+            }
+            _ => Ok(()),
+        }
     }
 
     fn creates_bodies(&self) -> bool {
@@ -276,6 +300,22 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                 None => ctx.surface_body(tool.body),
             })
             .collect::<Result<Vec<_>, _>>()?;
+        // A cut's clearance (mitcad#2928): grown copies of the tools cut,
+        // each where it was picked; the tools stay as they are.
+        let tools = match self.clearance {
+            Some(id) if self.operation == CombineOperation::Cut => {
+                let clearance = ctx.param(id)?;
+                if !clearance.is_finite() || clearance < 0.0 {
+                    return Err(CLEARANCE_NEGATIVE.to_owned());
+                }
+                if clearance > 0.0 {
+                    grown_tools(ctx, &tools, clearance)?
+                } else {
+                    tools
+                }
+            }
+            _ => tools,
+        };
         let kernel = ctx.kernel;
         let error = |e: crate::kernel::KernelError| e.to_string();
         let mut changes = Vec::new();
@@ -297,6 +337,12 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     require_solid(kernel, &joined, || {
                         format!("the join of {count} bodies gave an empty result")
                     })?;
+                    // Bodies that do not touch stay separate solids, now in
+                    // one body (mitcad#2810): said, the result kept.
+                    let tolerance = unchanged_tolerance(ctx.join_tolerance());
+                    if joined_apart(kernel, &all, &joined, tolerance) {
+                        ctx.remark(JOINED_APART, Vec::new());
+                    }
                 }
                 // Sheet metal bodies of this component joined as one sheet
                 // where they meet as a sheet and its mirror image or copy
@@ -387,6 +433,17 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                         require_solid(kernel, &common, || {
                             format!("the {verb} of {count} bodies gave an empty result")
                         })?;
+                        // A target lying wholly inside the tools is kept
+                        // whole (mitcad#2810): said, the result kept.
+                        let tolerance = unchanged_tolerance(ctx.join_tolerance());
+                        if kept_whole(kernel, &target, &common, tolerance) {
+                            let message = if self.keep_tools {
+                                INTERSECT_WHOLE
+                            } else {
+                                INTERSECT_WHOLE_TOOLS_GONE
+                            };
+                            ctx.remark(message, target_place(kernel, &target));
+                        }
                     }
                     changes.push(BodyChange::Set(self.target, common));
                 } else if result.touched[0] {
@@ -401,6 +458,17 @@ impl<K: Kernel> Evaluate<K> for CombineDef {
                     for (id, piece) in named {
                         changes.push(BodyChange::Set(id, piece));
                     }
+                } else {
+                    // A cut that removes no material leaves the target as
+                    // it was (the kernel's test of its volume, within its
+                    // tolerance; a tool touching a face only): said, the
+                    // result kept (mitcad#2810).
+                    let message = if self.keep_tools {
+                        CUT_UNCHANGED
+                    } else {
+                        CUT_UNCHANGED_TOOLS_GONE
+                    };
+                    ctx.remark(message, target_place(kernel, &target));
                 }
             }
         }
@@ -446,6 +514,146 @@ fn require_solid<K: Kernel>(
         Ok(0) => Err(message()),
         _ => Ok(()),
     }
+}
+
+// What a Combine that succeeds but leaves the solid geometry as it was
+// says (mitcad#2810): a remark, information shown in its panel and once
+// in the message area when it is applied, never on a recompute; the
+// result and Keep Tools stay as they are.
+
+/// A join of bodies that do not touch.
+pub const JOINED_APART: &str = "The bodies do not touch, so the join changes no geometry: the separate solids are now in one body.";
+/// A cut that removes no material, with Keep Tools on.
+pub const CUT_UNCHANGED: &str = "The tools remove no material, so the target body is unchanged.";
+/// The same with Keep Tools off.
+pub const CUT_UNCHANGED_TOOLS_GONE: &str = "The tools remove no material, so the target body is unchanged; the tool bodies are removed as Keep Tools is off.";
+/// An intersection whose target lies wholly inside the tools, with Keep
+/// Tools on.
+pub const INTERSECT_WHOLE: &str =
+    "The target body lies wholly inside the tools, so it is unchanged.";
+/// The same with Keep Tools off.
+pub const INTERSECT_WHOLE_TOOLS_GONE: &str = "The target body lies wholly inside the tools, so it is unchanged; the tool bodies are removed as Keep Tools is off.";
+
+/// The thickness of material (mm) under which a Combine's result counts
+/// as its bodies unchanged: a volume that differs by less than it times
+/// the surface area. The document's join tolerance (mitcad#298) where it
+/// is larger.
+pub const UNCHANGED_TOLERANCE: f64 = 1.0e-6;
+
+fn unchanged_tolerance(join_tolerance: Option<f64>) -> f64 {
+    join_tolerance.map_or(UNCHANGED_TOLERANCE, |t| t.max(UNCHANGED_TOLERANCE))
+}
+
+/// Whether a join only gathered its bodies into one (mitcad#2810): each
+/// holds solids and the union holds as many as they do together, so no
+/// two fused (the union fuses bodies within the join tolerance too), and,
+/// where the kernel measures, its volume is theirs together within the
+/// tolerance. An equal volume alone proves nothing (a tool inside the
+/// target); a kernel that cannot count solids says no.
+fn joined_apart<K: Kernel>(
+    kernel: &K,
+    bodies: &[&K::Shape],
+    joined: &K::Shape,
+    tolerance: f64,
+) -> bool {
+    let mut before = 0;
+    for body in bodies {
+        match kernel.solid_count(body) {
+            Ok(0) | Err(_) => return false,
+            Ok(n) => before += n,
+        }
+    }
+    if bodies.len() < 2 || kernel.solid_count(joined).ok() != Some(before) {
+        return false;
+    }
+    let parts: Result<Vec<_>, _> = bodies.iter().map(|b| kernel.mass_properties(b)).collect();
+    match (parts, kernel.mass_properties(joined)) {
+        (Ok(parts), Ok(whole)) => {
+            let volume: f64 = parts.iter().map(|p| p.volume).sum();
+            let area: f64 = parts.iter().map(|p| p.area).sum();
+            (whole.volume - volume).abs() <= tolerance * area
+        }
+        // Counted but not measured: the solids' count decides.
+        _ => true,
+    }
+}
+
+/// Whether an intersection's common volume is its whole target
+/// (mitcad#2810: a target lying wholly inside the tools): its box the
+/// target's, as many solids where the kernel counts them, and the same
+/// volume within the tolerance times the target's area (the common volume
+/// lies inside the target, so an equal one leaves none of it out). A
+/// kernel that cannot measure says no.
+fn kept_whole<K: Kernel>(kernel: &K, target: &K::Shape, common: &K::Shape, tolerance: f64) -> bool {
+    // The box first, the cheaper test: a smaller common volume mostly has
+    // a smaller box (only a necessary condition, so a loose bound).
+    let slack = tolerance.max(1.0e-3);
+    match (kernel.bounding_box(target), kernel.bounding_box(common)) {
+        (Ok(Some(a)), Ok(Some(b))) => {
+            if (0..3)
+                .any(|k| (a.min[k] - b.min[k]).abs() > slack || (a.max[k] - b.max[k]).abs() > slack)
+            {
+                return false;
+            }
+        }
+        (Ok(_), Ok(_)) => return false,
+        _ => {}
+    }
+    if let (Ok(a), Ok(b)) = (kernel.solid_count(target), kernel.solid_count(common))
+        && a != b
+    {
+        return false;
+    }
+    match (
+        kernel.mass_properties(target),
+        kernel.mass_properties(common),
+    ) {
+        (Ok(t), Ok(c)) => t.volume > 0.0 && (t.volume - c.volume).abs() <= tolerance * t.area,
+        _ => false,
+    }
+}
+
+/// Where an unchanged target is (mitcad#2810): its box, painted while the
+/// pointer is over the message; nothing when the kernel gives none.
+fn target_place<K: Kernel>(kernel: &K, target: &K::Shape) -> Vec<crate::notice::NoticePlace> {
+    match kernel.bounding_box(target) {
+        Ok(Some(b)) => vec![crate::notice::NoticePlace::Box {
+            min: b.min,
+            max: b.max,
+        }],
+        _ => Vec::new(),
+    }
+}
+
+// A cut's clearance (mitcad#2928).
+
+/// A clearance on a join or an intersection.
+pub const CLEARANCE_CUT_ONLY: &str = "a clearance applies only when the operation is Cut";
+/// A negative clearance.
+pub const CLEARANCE_NEGATIVE: &str = "the clearance must not be negative";
+/// A clearance with a tool that holds no solid.
+pub const CLEARANCE_NO_SOLID: &str =
+    "a clearance needs solid tool bodies: a surface body cannot be grown";
+
+/// Copies of the tools grown by the clearance on every side, in the
+/// combine's coordinates (each where it was picked). A tool without a solid
+/// and one the kernel cannot grow fail the combine, the model as it was.
+fn grown_tools<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    tools: &[K::Shape],
+    clearance: f64,
+) -> Result<Vec<K::Shape>, String> {
+    tools
+        .iter()
+        .map(|tool| {
+            if matches!(ctx.kernel.solid_count(tool), Ok(0)) {
+                return Err(CLEARANCE_NO_SOLID.to_owned());
+            }
+            ctx.kernel
+                .offset_solid(ctx.uid, tool, clearance)
+                .map_err(|e| format!("a tool body cannot be grown by the clearance: {e}"))
+        })
+        .collect()
 }
 
 /// A tool of another component, moved into the combine's coordinates.

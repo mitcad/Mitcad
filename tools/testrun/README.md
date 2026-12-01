@@ -71,7 +71,8 @@ tools\dev-env\msvc.cmd build\dev\mitcad-testrun.exe --build build\dev --schedule
 `status.txt` (a line per failure as it happens: kind, test, `priority
 lane`, log, note; then `finished`), `report.txt` (the end report),
 `results.tsv` (a row per test: result, start, wall, CPU, peak, limit,
-prediction, lane) and `failures.tsv` (below). The exit status is 0 when every test passed or was
+prediction, lane; with [cluster nodes](#cluster-nodes) the host) and
+`failures.tsv` (below). The exit status is 0 when every test passed or was
 skipped, 1 otherwise, 2 for a usage or listing error.
 
 ### Each test's whole output
@@ -313,6 +314,16 @@ Whenever a test ends, and every 0.5 s:
    end of the ctest step). The report names each claim that held tests
    back (`First claim on memory (the tests ranked below left it room):
    core.cargo_build from 0:05, started 0:40 (25.9 GiB predicted)`).
+   **Built beside** (`--built-beside NAME`, mitcad#2886): the check
+   script starts the crates' test build with its build step, the same
+   ctest (`core.cargo_build`, `core.cargo_build_release`) in the
+   background, and names it here. Such a test is predicted light (256 MiB,
+   0.1 cores, `profile::built_beside`) with its wall time kept, so it
+   keeps its rank, starts at once, waits on cargo's lock of the target
+   folder for the rest of that build and then finds it done, without
+   claiming the memory the build beside already takes (the free budget
+   counts that as used). Its run is not recorded in its profile: the
+   profile keeps the runs that did the build, for the runs without it.
 4. **Complementary pairing:** among the tests ranked within 60 % of the
    longest, the one whose memory and cores leave the remaining memory and
    CPU in the most even shares (a memory-heavy CPU-light test when much
@@ -646,6 +657,360 @@ every geometry test to run (its passes are kept as usual).
 the release they last passed in); the release scripts copy it into the
 platform's release report. The skipped tests are not in `results.tsv`.
 The time saved is read from the release timelines, not measured apart.
+
+## Cluster nodes
+
+Diskless build and test nodes can take tests beside the machine of the run
+(mitcad#2843, `src/cluster.rs`, `src/remote.rs`). Everything is behind one
+switch, off by default:
+
+- **The switch.** `--cluster DIR`, else the variable `MITCAD_CLUSTER`,
+  names the cluster's folder. Only while the file `DIR/enabled` exists and
+  `DIR/nodes.txt` lists nodes (a line each: `ip mac hostname seen`, as the
+  cluster's DHCP script keeps it) does a `--schedule` run use them.
+  Without the folder, with the switch off, with `--no-cluster`, in
+  `--measure` mode and in a dry run, the run is exactly as without nodes:
+  the same output and the same `results.tsv` (no host column). A dry run
+  with the switch on says so (`Cluster switched on: N nodes listed`) and
+  asks no node. Delete `enabled` to turn the cluster off at once; a run
+  that has started keeps its nodes.
+- **At the start** each listed node is asked: its agent
+  (`http://<ip>:9101/`, JSON with `mem.total`, `mem.available`, a load per
+  thread in `cores` and the load in `cpu`) must answer, and the node must
+  run a probe within 30 s: `ssh <ip> <this runner> --node-exec`, which runs
+  `ctest --version` in a systemd scope in the run's working folder (the
+  runner, the build tree and the test data are on the shared file system at
+  the same path; its output in `<out>/nodes/<host>.probe.log`). A node that
+  fails either is left out with the reason (`Cluster: 2 of 3 listed nodes
+  take tests: ...` and `node-c left out: ...` in the run's first lines and
+  the report). ssh runs with `BatchMode`, a 5 s connect timeout and
+  keep-alives that give up after 15 s of silence; `MITCAD_CLUSTER_USER`
+  names the user on the nodes (default: ssh's, the runner's own).
+- **A test on a node.** The runner starts `ssh <ip> <runner> --node-exec`
+  and writes the job to its standard input, one line of JSON: the working
+  folder, ctest's command line as for a test here, the runner's environment
+  (without its own session's variables: display, session bus, runtime
+  folder, home, ssh) with the test's variables on top (a corpus test's
+  children, its tables), its log and its memory limit. On the node the same
+  program starts the test as here (`sys::spawn`: a systemd scope with
+  `MemoryMax`, the working set sampled, `wait4`'s CPU time), its output into
+  the test's log on the shared file system, and answers with one result
+  line (exit, CPU time, peak, killed for memory), which ssh brings back
+  into `<log>.node`. The test's timeout is kept by the runner: it closes
+  ssh's input, the node's side sees its input end and kills the test. The
+  test's result, its profile run (with the node's load) and its quoted
+  failure lines are taken as for a test here.
+- **Placement: the nodes first** (the default since mitcad#2870). At each
+  decision the nodes are asked first: a node that admits a ready test takes
+  it, and only when no node takes any is the machine of the run asked. Of
+  the tests it admits then (by its usual rules: its memory budget, its CPU
+  gate, the first claim on memory), it starts first those that cannot go
+  to a node (`cluster::stays_here`, `cluster::here_first`: predicted larger
+  than any node can take, a fixture's setup or cleanup, RUN_SERIAL, a test
+  that lost its node twice); a test a node could run starts here only when
+  no node takes it now, so a run never waits on full nodes while this
+  machine has room (a rerun excepted: it waits for an idle node, below). Why the nodes first: with this machine first (the order of
+  mitcad#2843) it took every test it could start, the nodes got only what
+  it refused, and in the first bundle checks with nodes (bundle-dev-199
+  and -200, 30.11.2026) it took 182 to 194 tests, long ones among them,
+  while the tests only it can run waited: the cargo test build (a
+  fixture's setup with a peak of 21 GiB) started only at 8 and 13 minutes
+  and then ran 25 to 33 minutes with the nodes idle (each node busy 150 to
+  400 s of a 40 to 49 minute run). The machine of the run is also the one
+  that builds the next bundle meanwhile. `--local-first` (or
+  `MITCAD_CLUSTER_LOCAL_FIRST=1`, which the check's UI step reads too)
+  keeps the old order: this machine first, a node only when nothing more
+  starts here. The run's first lines and its report say which placement
+  it used (`Placement: ...`).
+- **Up to a node's threads.** In those checks the nodes did take tests up
+  to their threads when tests were ready (up to 20 at once on a node of 20
+  threads, in the first five minutes); later they ran one test or none
+  because the tests left were those of this machine or waited for the
+  cargo test build: the order, not the CPU gate, the agent's load reading
+  (the whole node's CPU share, 0 to 100) or the lane. A node takes tests
+  up to its threads (`max_parallel`), its CPU gate (0.9 of its threads by
+  the running tests' predicted cores, or its measured load where higher)
+  and its memory budget (`cluster::node_budget`).
+- **Which node.** The nodes are asked in the order of their room
+  (`cluster::room`: the share left of the scarcer of their memory budget
+  and their processors; of equal rooms the one with fewer tests running,
+  then the first listed). Each node takes the test `schedule::pick`
+  chooses among the ready tests it admits (`cluster::place`,
+  `schedule::admit_node`); a UI entry goes to the node with the fewest UI
+  entries running among those that take it, so the UI entries spread
+  evenly over the nodes. By the same predicted memory, cores and rank as
+  here, within the node's own limits: its budget (its running tests'
+  predictions plus its available memory less `--node-reserve`, 2G by
+  default, less the predictions of the tests started on it since the
+  agent's reading, at most 85 % of its memory and never into the reserve,
+  `cluster::node_budget`), its threads as cores and as its most tests at
+  once, its own load for the CPU gate and the timing-sensitive tests, and
+  its own UI entries at once (`--ui-max` or `MITCAD_UI_JOBS` per host, each
+  test's room among the UI entries on its host). An idle node takes only a
+  test that fits its budget. Tests that stay here: those predicted larger
+  than a node can take (the big imports, the cargo test builds), those that
+  set up or clean up a fixture, RUN_SERIAL tests and a test whose node was
+  lost twice. RUN_SERIAL and resource locks hold across the hosts (the
+  build tree is shared): nothing starts on a node beside a RUN_SERIAL test,
+  and a lock held here holds there.
+- **Reruns on idle nodes** (mitcad#2870). A rerun (after its memory limit,
+  after failing beside other UI entries, after its node was lost) runs
+  alone on its host, not alone across the hosts as before
+  (`Candidate::serial` tells RUN_SERIAL apart). With the nodes first it
+  goes to an idle node before anything else is placed (`cluster::place`),
+  as many at once as nodes are idle (the highest rank first), and never
+  starts here while a node could take it (`cluster::here_first`); when no
+  node is idle, the busy node with the fewest tests running takes nothing
+  more until it is (one node held for each rerun that waits), so a rerun
+  waits for one node only. A rerun that no node can take (larger than a
+  node) runs here, alone here.
+- **A node that stops answering.** When a test's ssh ends without a result
+  line (no connection, the connection lost, the node could not start
+  ctest), or the node's agent has not answered for 20 s, the node is left
+  out for the rest of the run: its running tests are given up and run again
+  as reruns, alone on an idle node (mitcad#2870; the note `ran again alone
+  on <node> after its node <host> was lost`), or here (`ran again here
+  ...`), and here after a second lost node; the node's attempt counts for
+  nothing. The run never fails because of a node.
+- **The report** names the nodes, each node's tests and any node left out
+  during the run (`node-b: 41 tests started; left out at 12:30 (...), 2 of
+  its tests ran again here`); its failures and longest tests name the node
+  they ran on (`(on node-a)`); `results.tsv` gets a last column `host`
+  (`local` for the machine of the run, else the node's name); `status.txt`
+  a `node` line for each node left out. Since mitcad#2870 it also says the
+  placement and, per host (`local` and each node), how many tests ran
+  there, their CPU time, the share of the run's wall time the host had a
+  test running and the most tests at once (`report::hosts_lines`), so that
+  an imbalance shows: `node-b: 0 tests, CPU 0 s, busy 0 %, at most 0 at
+  once`.
+- **UI tests of the Linux check.** `tools/check-all.sh` runs its UI tests
+  itself (`tools/ui-*-test.sh`). With nodes, `mitcad-testrun
+  --cluster-nodes` (with `--ctest xdotool`: the probe runs `xdotool
+  --version`, which the UI tests need) prints the nodes that take work
+  (`address<TAB>name`); the UI step then runs its tests `MITCAD_UI_JOBS`
+  at once on each host, the nodes first (mitcad#2870): each waiting test is
+  offered to the node with the fewest UI tests running first (of equal
+  counts the first listed), and to this machine only when no node takes
+  it; with `MITCAD_CLUSTER_LOCAL_FIRST=1` this machine first and the nodes
+  in their listed order, as before. (In bundle-dev-199 and -200 the old
+  order, each test to the first host in the list with room, gave one node
+  a single UI test beside 11 to 13 on the others.) The tests that failed
+  among the others ran again after them each alone on an idle node
+  (mitcad#2870); since mitcad#2886 a rerun counts as sensitive to load and
+  runs only on this machine, `MITCAD_UI_RETRY_JOBS` at once, as with
+  `MITCAD_CLUSTER_LOCAL_FIRST=1` (bundle-dev-205: `ui-orbit-screens`
+  failed on nodes in both its runs). A test on a node
+  through
+  `mitcad-testrun --on-node <address> --log <its log> -- <command>`, which
+  runs the command there in this folder with this environment, each UI
+  test on the node's own Xvfb display, and exits with its status, or 75
+  when the node was lost: the test then runs again here and the node takes
+  no more. Each test's room counts the UI tests beside it on its host.
+  With nodes the UI step runs beside the ctest step (mitcad#2886): its
+  tests start on half of the nodes when the build is done, and the runs of
+  the ctest and corpus steps leave those nodes out (`--no-node ADDRESS`,
+  repeatable: the node is left out of the run with that reason, by address
+  or name), so that a test with a time limit never shares a node's
+  processors with a dozen UI tests (bundle-dev-205: `geometry.port.0007`
+  got 8.5 s of CPU in 12.3 s on such a node and ran past its 8 s). The
+  machine of the run takes UI tests once the ctest step has ended, the
+  other nodes once the corpus step has too; a UI test sensitive to load
+  (its room below the cap, or a rerun) runs only on the machine of the run.
+  With the cluster's test queue answering, the check uses no such split:
+  its steps place their entries through the queue
+  ([below](#one-queue-for-the-cluster)).
+
+What a node needs: the same system as the machine of the run (glibc, Qt
+runtime, Mesa, fonts), `ctest` (cmake) and, for the UI tests, `Xvfb`,
+`xvfb-run` and `xdotool` on its `PATH`; the user's systemd (`systemd-run
+--user --scope`, which an ssh login starts through `pam_systemd`); sshd
+taking the runner's key; and its agent on port 9101.
+
+The test folders are in the build tree, which the hosts share, so a test
+makes its per-run state (locks, the web browser component's profile:
+`tools/ui_web_profile.py`) fresh in each run; what a run on another host
+left there must not stop it (mitcad#2876).
+
+A test script that runs on a node uses only what every node has (mitcad#2887):
+no `file` (a node has none; `ui_png_size` in `tools/ui-test-lib.sh` reads a
+PNG's size), awk that works in mawk (a node's `awk`; mawk 1.3.4 20260129 keeps
+the previous line's `NF` after a `split()` of a field, so `$(NF - 1)` reads the
+wrong word: take the words from `split($0, w, " ")`), and no sort whose result
+depends on the host's sort or locale (two plain matches instead of counting
+`sort -u` lines). Where distinct lines must be counted, `LC_ALL=C sort -u`
+compares them byte by byte: in en_US.UTF-8 a node's `sort -u` takes lines that
+differ only in a point or a minus as one (`8.6 mm` and `86 mm`, `(20.000` and
+`(-20.000`), so `ui-drag-proxy` counted a drag through 8.6 and 86 mm as one
+value fewer than the proxy drew (mitcad#2917).
+
+The tools a node has, which a UI test script must allow for (mitcad#2916):
+- **sort** is uutils coreutils sort 0.8.0, and the tests run in
+  en_US.UTF-8. Its collation takes lines that differ only in punctuation or
+  a sign as equal, so `sort -u` keeps one of `8.6 mm` and `86 mm`, of
+  `(20.000` and `(-20.000`, and `sort | uniq` may not bring equal lines
+  together. Every `sort -u` and `sort | uniq` in the UI test scripts
+  (`tools/ui-*.sh`, their libraries) therefore runs as `LC_ALL=C sort -u`
+  (`LC_ALL=C sort | LC_ALL=C uniq`): the lines are compared byte by byte, as on
+  any host. A sorted list that a test compares with another (`sorted` and
+  `curves_of` in `ui-sketch-click-adds`) uses the same `LC_ALL=C` on both sides.
+  Only that one command gets `LC_ALL=C`, never the whole script: the
+  application started by it would get the C locale as well.
+- **awk** is mawk 1.3.4 20260129. Once a program has read `$NF` on a line, a
+  later line's `NF` keeps the earlier line's value until a field of the new
+  line is read: `NR == 1 { x = $NF } NR == 2 { print NF, $(NF - 1) }` prints
+  line 1's count and the wrong word (what mitcad#2887 saw in
+  `ui-guide-toolbar`; the `split()` there was not the cause). `$NF` alone and
+  `NF` in a program without `$NF` read the right line. A program that needs
+  both takes the words from `n = split($0, w, " ")` and uses `w[n]`,
+  `w[n - 1]`. No UI test script mixes them now.
+- **No `file`**: `ui_png_size` in `tools/ui-test-lib.sh` reads a PNG's size.
+
+The placement is tested with fake nodes (`cluster.rs`, `schedule.rs`:
+the node with the most room first, the big tests, fixtures and RUN_SERIAL
+tests staying here, a node's own memory and UI entries, locks and tests
+alone across the hosts, a node filled up to its threads, the node with the
+most room in its scarcer resource first, UI entries spread evenly, the
+tests only this machine can run first here, reruns alone on idle nodes
+first and a busy node held for a rerun that waits; `schedule.rs`: a rerun
+alone on its host only), a run with the switch off
+against one without a cluster (`tests/runs/cluster_off.rs`), and runs with
+two fake nodes (`tests/runs/cluster_nodes.rs`: loopback addresses with fake
+agents on `MITCAD_CLUSTER_AGENT_PORT` and a fake `ssh` that runs the
+node's command here): the nodes first, everything here when the nodes'
+processors are full, the UI entries two on each node, and the old order
+by `MITCAD_CLUSTER_LOCAL_FIRST`.
+
+## One queue for the cluster
+
+Each check's runs scheduled their own tests, and the cluster's nodes still
+idled during checks (mitcad#2906): the check script handed the runner the
+ctests first and its UI tests only after that step; no Rust test started
+before the whole cargo test build had ended; and the two check slots ran a
+runner each, which saw the other only as load on the nodes, so the ready
+tests of one check never filled the nodes the other left idle. The queue
+(`src/queue.rs`) is one decision over all of them.
+
+- **The service.** `mitcad-testrun --serve` runs on the machine of the
+  runs as a user service, on a Unix socket (`--queue-socket`, else
+  `MITCAD_TEST_QUEUE`, else `~/.cache/mitcad/mitcad-testrun-queue.sock`).
+  It asks the nodes' agents itself (the cluster's folder: `--cluster`, else
+  `MITCAD_CLUSTER`, its switch and `nodes.txt` read again every 30 s) and
+  answers one request at a time, so that every decision sees the one
+  before it. A user unit, for example
+  `~/.config/systemd/user/mitcad-testrun-queue.service` with
+  `ExecStart=<a copy of the runner> --serve --cluster <the cluster's
+  folder>` and `Restart=always`, started with `systemctl --user enable
+  --now mitcad-testrun-queue`; a copy, so that a build does not replace the
+  running program. `--queue-ping` prints its line (`the test queue (format
+  1): 2 checks, 3 clients, 41 entries waiting, 57 running`), or exits 3
+  when it does not answer.
+- **Its clients.** A scheduled run with `--queue` (the check script's
+  ctest and corpus steps) and the check script's UI step
+  (`--queue-ui FILE`) ask it at each decision: their ready entries (each
+  with its prediction, rank, lane, UI room, locks and what keeps it from a
+  node) and those running with their host, the nodes their own probe found
+  and their rules (budget, reserve, CPU gate, UI entries at once, tests at
+  once). It answers which entries start now and where; the client starts
+  them itself, with its own logs, timeouts, memory limits, fixtures,
+  reruns and lost nodes, so a check writes the same files as without the
+  queue (`results.tsv`, `status.txt`, `report.txt`, the logs; the report
+  adds the line `Placement: through the cluster's test queue (...), as
+  ctest of the check ...`). A client belongs to a check
+  (`MITCAD_QUEUE_CHECK`, `MITCAD_QUEUE_SINCE` or `--queue-check`,
+  `--queue-since`; the check script sets them for its steps; a run without
+  them is a check of its own, by its build tree, from its start) and is
+  given up when its process has ended (`--queue-pid`, else the runner's
+  own) or it has not asked for 15 minutes; a run says `done` at its end.
+- **The decision.** The clients in the order of their checks' age, the
+  oldest first, each placed as its own run would place it
+  (`Runner::start_ready`): the nodes first (`cluster::place`, reruns alone
+  on idle nodes), then this machine (admission, the first claim on memory,
+  `here_first`, the pick), with every client's entries counted on each
+  host: a node's budget from its agent less what all the checks run
+  there, its threads, its UI entries at once (`MITCAD_UI_JOBS` per host)
+  and the rooms; this machine's free budget over all the checks' entries.
+  So the older check takes what it can and finishes and publishes first;
+  a newer one fills what is left. A place the older check gets is held for
+  it until it asks (each client asks at least every half second). An older
+  check's first claim on this machine's memory holds the newer checks to
+  what leaves it room. Within a check the rules of a run hold across its
+  clients (its resource locks, RUN_SERIAL across the hosts); another
+  check's entries count on a host by their memory, cores and UI entries,
+  and one that runs alone there keeps the host to itself. A check's tests
+  at once (`-j`) count only its own.
+- **The rules of #2886, as rules of the queue.** UI entries and
+  timing-sensitive tests never share a node: a node running UI entries
+  takes no timing-sensitive test, a node running one takes no UI entry
+  (`geometry.port.0007` got 8.5 s of CPU in 12.3 s beside a dozen UI tests
+  on a node, bundle-dev-205). A UI entry sensitive to load (its room below
+  the cap, or a rerun) runs only on the machine of the runs. The fixed
+  split of the nodes between the UI tests and the runner (`--no-node`) is
+  not used with the queue.
+- **Fallback.** Without the service, with `--no-queue`, a format the
+  service does not speak, or an answer that does not come within 5 s, a
+  run places its own tests exactly as before (`Placement: the cluster's
+  test queue does not answer (...); this run places its own tests`), also
+  from the middle of a run on; the check script's UI step goes on by its
+  own order. Windows and macOS have no queue.
+- **For the dashboard.** The service writes its state every second to
+  `--queue-state FILE`, else `state/queue.json` in the cluster's folder
+  (when it has one), else `queue.json` beside the socket: for each check by
+  age its clients, its entries waiting (ready, not placed yet) and
+  running, those per host, the first names waiting; for each node its
+  entries, threads, available memory and load (`Request::State` gives the
+  same). A minute with nodes idle while a check has entries waiting is a
+  gap of the queue; without any waiting, the checks had nothing to run.
+
+The decisions are tested as pure functions (`queue.rs`: the older check
+first and a newer one filling what is left, a place held for the older
+check until it asks, a client whose process ended holding nothing, UI
+entries and timing-sensitive tests apart, a UI entry sensitive to load only
+here, locks within a check but not between checks, a check's tests at once
+counting only its own, the older check's claim on memory) and by two runs
+of a build tree at once through a service of the test's own, with the UI
+entries' question and a run without an answer (`tests/runs/queue.rs`).
+
+## The crates' tests by crate
+
+The crates' tests (`core/cargo-tests.cmake run|parts <package>`) require
+the fixture the cargo test build sets up (`core.cargo_build` and
+`core.cargo_build_release`, `core/cargo-tests.cmake build`): one cargo run
+of every crate's test binaries, 25 to 33 minutes in a bundle check, and no
+Rust test started before all of it had ended (mitcad#2906). Now a crate's
+tests start as soon as that crate's test binaries are linked (`src/crates.rs`):
+
+- With `MITCAD_CARGO_MESSAGES` naming a folder, the build writes cargo's
+  JSON messages into `<folder>/<debug|release>.json` as cargo prints them.
+  The runner gives each such build test of its run a folder of its own
+  (`<out>/cargo/<test>/`, emptied before it starts), and `--cargo-messages
+  DIR` names the folder of a build beside the run (the check script's,
+  started with its build step).
+- At the start the runner reads the workspace's test targets once (`cargo
+  metadata --no-deps` with the build's cargo and manifest: the targets with
+  `test` set, without build scripts) and pairs each crate's test with its
+  build (the fixture's setup with the same list). While the build has not
+  ended it reads the messages files as they grow: once each test target of
+  a package has its test binary in a `compiler-artifact` message, it writes
+  the package's lines in the form of the build's list into
+  `<out>/cargo/<profile>/<package>.tsv` (`  mitcad-model: its test
+  binaries are linked; its 1 tests may start before core.cargo_build
+  ends`), and the package's tests are ready: their ctest gets the table as
+  `MITCAD_CARGO_BINARIES`, which `cargo-tests.cmake run|parts` reads
+  instead of the list the build writes at its end.
+- The fixture's rules stay: a package whose targets the metadata does not
+  name, or that is not complete, waits for the build's end; a test that has
+  not started when the build fails is not run; the documentation tests
+  (`core.doctests`) still wait for the whole build and share its lock;
+  each test is placed by its own prediction, as before. The run's first
+  lines say how many tests start so (`Crates' tests by crate: 120 tests of
+  60 crates start as soon as their crate's test binaries are linked`), or
+  why none does (the metadata could not be read).
+
+The parsing and the completion are tested in `crates.rs` (the scripts'
+commands, package ids, the metadata's test targets, a package complete with
+each of its test binaries, a file read as it grows), and a run with a fake
+build and a fake cargo checks that a crate's test starts before the build
+has ended, with its table (`tests/runs/crates_early.rs`).
 
 ## Known limits
 

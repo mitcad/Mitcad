@@ -876,6 +876,34 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
+    /// Whether a later Adjust pattern explicitly uses the item being translated.
+    pub(crate) fn used_by_adjust_pattern(&self) -> bool {
+        let Some(index) = self.translating.filter(|_| self.oracle.enabled) else {
+            return false;
+        };
+        self.dump
+            .timeline_items()
+            .iter()
+            .enumerate()
+            .any(|(position, item)| {
+                if item.index.unwrap_or(position as i64) <= index
+                    || item.is_rolled_back == Some(true)
+                    || item.file_state() != mitcad_dump::ItemState::Normal
+                {
+                    return false;
+                }
+                let (mode, inputs) = match &item.detail {
+                    Some(Detail::CircularPattern(p)) => (&p.pattern_compute_option, &p.input_entities),
+                    Some(Detail::RectangularPattern(p)) => (&p.pattern_compute_option, &p.input_entities),
+                    _ => return false,
+                };
+                mode.as_deref().is_some_and(|mode| mode.starts_with("Adjust"))
+                    && inputs.iter().flatten().any(|r| {
+                        matches!(r, Reference::Feature(f) if f.timeline_index.flatten() == Some(index))
+                    })
+            })
+    }
+
     /// Pattern and mirror objects as decoded: without the fillets and
     /// chamfers among the features (the copies of the other features carry
     /// them where those made the edges they round), and with them where
@@ -1056,8 +1084,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         out
     }
 
-    /// The elements of the patterns among a path pattern's objects whose
-    /// features its candidates copy once at each copy (mitcad#2710): 0,
+    /// The elements of the patterns among a path (or rectangular,
+    /// mitcad#2722) pattern's objects whose features its candidates copy
+    /// once at each copy (mitcad#2710): 0,
     /// the inner pattern's originals ([`Importer::seed_variants`]), and
     /// every other element an inner pattern holds and does not suppress,
     /// at most [`INNER_ELEMENTS`]. With `at`, the objects' centre the file
@@ -2126,6 +2155,27 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 if differs {
                     defs.push(by_vector);
                 }
+                // An `.ipt` pattern's compute option is not decoded
+                // (`_ipt_compute`, mitcad#2830): the authoring
+                // application's default, every copy the original's tool
+                // moved (`identical`), first, then each copy rebuilt in its
+                // place (`adjust`); the history tells. Rebuilt in place, the
+                // copies of a hole up to a face that only the original's
+                // axis meets do not end where the file's do.
+                if get("_ipt_compute").and_then(Value::as_str) == Some("undecoded") {
+                    let adjusted: Vec<Value> = defs
+                        .iter()
+                        .map(|def| {
+                            let mut def = def.clone();
+                            def["compute"] = json!("adjust");
+                            def
+                        })
+                        .collect();
+                    for def in &mut defs {
+                        def["compute"] = json!("identical");
+                    }
+                    defs.extend(adjusted);
+                }
                 // A pattern among the objects: its features once at each
                 // copy (mitcad#2529), after the read objects.
                 let seeds = self.seed_variants(&variants);
@@ -2141,7 +2191,35 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         .collect()
                 };
                 let mut out = candidates(&variants);
-                out.extend(candidates(&seeds).into_iter().map(seeded));
+                // Each element of the inner pattern as the path pattern's
+                // candidates take it (mitcad#2710, mitcad#2722): 0 its
+                // originals (the seeds above), another element's features
+                // as it placed them, once at each copy (a design that
+                // copies the inner pattern's second element at every copy
+                // of the rectangular pattern). There is no point along a
+                // path here to order them by: in the elements' order, the
+                // history picks the one the file made.
+                for element in self.inner_element_order(&variants, None) {
+                    if element == 0 {
+                        out.extend(candidates(&seeds).into_iter().map(seeded));
+                        continue;
+                    }
+                    for def in &defs {
+                        for (objects, dressed, _) in &variants {
+                            if self.inner_patterns(objects).is_empty() {
+                                continue;
+                            }
+                            let mut one = def.clone();
+                            one["objects"] = objects.clone();
+                            one["inner_elements"] = json!([element]);
+                            let mut c = dressed_note(one, *dressed, InputProvenance::Inferred);
+                            if !*dressed {
+                                c.note = Some(INNER_ELEMENT.to_owned());
+                            }
+                            out.push(c);
+                        }
+                    }
+                }
                 Ok(out)
             }
             "PathPatternFeature" => self.path_pattern(&other),
@@ -2201,16 +2279,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Ok(vec![candidate])
             }
             "OffsetFacesFeature" => {
-                let mut inputs = references(get("inputFaces"));
+                let mut key = "inputFaces";
+                let mut inputs = references(get(key));
                 if inputs.is_empty() {
-                    inputs = references(get("faces"));
+                    key = "faces";
+                    inputs = references(get(key));
                 }
+                let named = get(key).and_then(Value::as_array).map_or(0, Vec::len);
                 let distance = self
                     .value_of(get("distance"))
                     .ok_or("the distance was not decoded")?;
                 let mut by_body: Vec<(BodyUid, Vec<String>)> = Vec::new();
+                let mut found = 0;
                 for r in &inputs {
                     let Reference::Face(fp) = r else { continue };
+                    found += 1;
                     let (b, f) = self.face_input(fp).ok_or("a face was not found")?;
                     match by_body.iter_mut().find(|(x, _)| *x == b) {
                         Some((_, faces)) => faces.push(f.to_string()),
@@ -2227,12 +2310,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                              "faces": faces, "distance": distance})
                     })
                     .collect();
+                // Every face the file names and the distance are decoded
+                // fields, the faces found as Move Face finds its own
+                // (mitcad#2716): read. A reference that is not a face, or
+                // one not decoded, leaves the inputs not fully accounted for.
+                let input_provenance = if found == named {
+                    InputProvenance::Read
+                } else {
+                    InputProvenance::Unknown
+                };
                 Ok(vec![Candidate {
                     core: CandidateCore::of(defs),
                     note: None,
                     guess: false,
                     predicted: None,
-                    input_provenance: crate::InputProvenance::Unknown,
+                    input_provenance,
                     first: false,
                 }])
             }
@@ -2919,24 +3011,40 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             None
         };
         let inferred_face = named.is_none() && on_plane.is_none();
-        let (body, face) = match (named, &on_plane) {
-            (Some((b, f)), _) => (b.to_string(), f.to_string()),
-            (None, Some(_)) => (String::new(), String::new()),
-            (None, None) => refs::planar_faces(self.doc)
-                .into_iter()
-                .find(|(_, _, p)| geom::dot(geom::sub(at, p.origin), p.normal).abs() < 1e-4)
-                .map(|(b, f, _)| (b.to_string(), f.to_string()))
-                .ok_or("no planar face through its position")?,
-        };
-        let kind = get("holeType")
-            .and_then(Value::as_str)
-            .ok_or("its hole type was not decoded")?;
         // Every point of the hole (mitcad#67), else its position.
         let points: Vec<[f64; 3]> = get("_f3d_positions")
             .and_then(|p| serde_json::from_value::<Vec<[f64; 3]>>(p.clone()).ok())
             .filter(|p| !p.is_empty())
             .map(|p| p.into_iter().map(mm3).collect())
             .unwrap_or_else(|| vec![at]);
+        let (body, face) = match (named, &on_plane) {
+            (Some((b, f)), _) => (b.to_string(), f.to_string()),
+            (None, Some(_)) => (String::new(), String::new()),
+            (None, None) => {
+                // The face the hole starts from: with the hole's decoded
+                // direction (the outward normal of that face, `.ipt` holes,
+                // mitcad#2830), the planar face through all its points
+                // facing that way; else the first planar face through its
+                // position (a hole on a side wall at the height of a top
+                // face took the top face and went down).
+                let faces = refs::planar_faces(self.doc);
+                let through = |p: &Plane, q: &[f64; 3]| {
+                    geom::dot(geom::sub(*q, p.origin), p.normal).abs() < 1e-4
+                };
+                let facing = hole_direction(d).and_then(|v| {
+                    faces.iter().find(|(_, _, p)| {
+                        geom::dot(p.normal, v) > 1.0 - 1e-6 && points.iter().all(|q| through(p, q))
+                    })
+                });
+                facing
+                    .or_else(|| faces.iter().find(|(_, _, p)| through(p, &at)))
+                    .map(|(b, f, _)| (b.to_string(), f.to_string()))
+                    .ok_or("no planar face through its position")?
+            }
+        };
+        let kind = get("holeType")
+            .and_then(Value::as_str)
+            .ok_or("its hole type was not decoded")?;
         let mut def = self.hole_def(d, &body, &face, &points, kind)?;
         let on_face = !inferred_face && on_plane.is_none();
         if let Some(plane) = on_plane {
@@ -3249,6 +3357,30 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         Ok(out)
     }
 
+    /// The object a hole up to a face ends at (mitcad#2830): the replay's
+    /// face on the decoded face's surface (in its plane, one facing the
+    /// same way first; on its cylinder, the largest), else a plane fixed
+    /// where the file has it.
+    fn hole_end_face(&self, r: &Reference) -> Option<Value> {
+        let Reference::Face(fp) = r else {
+            return None;
+        };
+        if let Some((body, face)) = refs::resolve_face(self.doc, fp)
+            .or_else(|| refs::resolve_face_by_plane(self.doc, fp))
+            .or_else(|| refs::resolve_cylinder_surface(self.doc, fp))
+        {
+            return Some(
+                json!({"type": "face", "body": body.to_string(), "face": face.to_string()}),
+            );
+        }
+        let g = fp
+            .geometry
+            .as_ref()
+            .filter(|g| g.geometry_type.as_deref() == Some("Plane"))?;
+        Some(json!({"type": "plane",
+                    "plane": {"origin": mm3(g.origin?), "normal": geom::unit(g.normal?)?}}))
+    }
+
     /// A hole definition of the item's sizes at points of a face.
     fn hole_def(
         &self,
@@ -3293,6 +3425,28 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 "depth": self.value_of(extent.and_then(|e| e.get("distance"))).ok_or("no depth")?}),
             Some("ThroughAllExtentDefinition" | "AllExtentDefinition") => {
                 json!({"type": "through_all"})
+            }
+            // Up to a planar face (`.ipt` holes, mitcad#2830): the replay's
+            // face in its plane, else the plane where the file has it.
+            Some("ToEntityExtentDefinition") => {
+                let entity = extent.and_then(|e| e.get("entity")).and_then(reference);
+                let object = entity
+                    .as_ref()
+                    .and_then(|r| self.hole_end_face(r))
+                    .ok_or("the face it ends at was not found")?;
+                let mut v = json!({"type": "to_object", "object": object});
+                // A flat `.ipt` hole ends on its planar face, not where its
+                // axis meets it (mitcad#2834): the decoder marks it.
+                let on_face = extent
+                    .and_then(|e| e.get("_ipt_end_on_face"))
+                    .and_then(Value::as_bool)
+                    == Some(true);
+                let planar = matches!(&entity, Some(Reference::Face(fp))
+                    if fp.geometry.as_ref().and_then(|g| g.geometry_type.as_deref()) == Some("Plane"));
+                if on_face && planar && flat {
+                    v["follow"] = json!(true);
+                }
+                v
             }
             _ => return Err("its extent was not decoded".to_owned()),
         };
@@ -4812,7 +4966,7 @@ const DRESSED: &str = "its fillets and chamfers repeated on the copies";
 const SEEDS: &str =
     "the features of the pattern it copies, once at each copy (checked against the history)";
 
-/// The note of a path pattern that repeats the features of another
+/// The note of a path or rectangular pattern that repeats the features of another
 /// element of a pattern among its objects, as that element placed them
 /// (mitcad#2710, [`Importer::inner_element_order`]).
 const INNER_ELEMENT: &str = "the features of one element of the pattern it copies, as that element placed them, once at each copy (checked against the history)";
@@ -5395,6 +5549,13 @@ fn decoded_line(v: Option<&Value>) -> Option<Value> {
 /// is the depth the file keeps (`_f3d_through_all`, mitcad#96).
 fn through_all_lead(d: &Map<String, Value>) -> bool {
     d.get("_f3d_through_all").and_then(Value::as_bool) == Some(true)
+}
+
+/// A hole's decoded direction (`_ipt_direction`, mitcad#2830): the unit
+/// outward normal of the face it starts from, against which it is drilled.
+fn hole_direction(d: &Map<String, Value>) -> Option<Vec3> {
+    let v: Vec3 = serde_json::from_value(d.get("_ipt_direction")?.clone()).ok()?;
+    geom::unit(v)
 }
 
 /// A fixed axis from a construction axis' line geometry.

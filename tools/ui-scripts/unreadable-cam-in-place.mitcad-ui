@@ -31,9 +31,9 @@ expect-document-modified yes
 
 # An agent's save over it: refused, nothing asked, nothing written.
 mark
-mcp-tool document_save '{}' refused 'The CAM of part[.]mitcad could not be read'
+mcp-tool document_save '{}' refused 'Use Save Source in the application to save part[.]mitcad'
 expect-log '^MCP refused: '
-expect-log '^Save drops unknown fields: .*/part[.]mitcad: cam$'
+expect-no-log '^Save drops unknown fields:'
 expect-no-log '^Edit in Place: saved '
 expect-document-modified yes
 

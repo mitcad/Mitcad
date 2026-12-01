@@ -950,6 +950,7 @@ fn the_paths_through_an_occurrence_place_the_levels_inside_its_copy() {
         &crate::components::Components::default(),
         &sources,
         &HashMap::new(),
+        &[],
     );
     // (Without the design's occurrences no path starts.)
     assert!(positions.is_empty(), "{positions:?}");
@@ -1280,32 +1281,63 @@ fn two_pin_assembly(second: f64) -> Dump {
     dump(a)
 }
 
-/// mitcad#2597: the design's paths through a copy put levels grounded in
-/// their own document elsewhere (a wheel's hub, a planetary gear's sun
-/// gear). Placing them there was tried and taken back: the copied
-/// document's own joints on a grounded level carry the levels joined to it
-/// along (the wheel's bearings with its hub), and the joints of the
-/// assembly on those no longer held. A grounded level stays where its
-/// document has it, the position left out with its reason. Here the second
-/// pin is grounded in the part and the design's path puts it 9 cm up: it
-/// stays 6 cm up, still grounded; the first pin keeps its place.
-#[test]
-fn a_grounded_level_inside_a_copy_stays_where_its_document_has_it() {
-    let (part, part_report) = two_pin_part(true);
-    let assembly = two_pin_assembly(9.0);
-    let stored = HashMap::new();
-    let sources = HashMap::from([(
+/// The sources of a design that inserts the part `part` (its import's
+/// `report`).
+fn part_sources<'a>(
+    part: &'a Document<MockKernel>,
+    report: &'a DesignReport,
+    stored: &'a HashMap<String, BodyUid>,
+) -> HashMap<String, Referenced<'a, MockKernel>> {
+    HashMap::from([(
         PART_URN.to_owned(),
         Referenced {
-            document: &part,
-            occurrence_guids: &part_report.components.occurrence_guids,
-            occurrence_objects: &part_report.components.occurrence_objects,
+            document: part,
+            occurrence_guids: &report.components.occurrence_guids,
+            occurrence_objects: &report.components.occurrence_objects,
             name: "Part".to_owned(),
-            stored_bodies: &stored,
+            stored_bodies: stored,
             entity_bodies: &NO_ENTITIES,
             object_guids: None,
         },
-    )]);
+    )])
+}
+
+/// The occurrence of the part's copy that `guid` names in `doc` (the one
+/// not at the top), with whether it is grounded and its placement in its
+/// parent at the end of the timeline.
+fn copied_level(
+    doc: &Document<MockKernel>,
+    report: &DesignReport,
+    guid: &str,
+) -> (bool, mitcad_model::Transform) {
+    let text = report.text();
+    report.components.occurrence_guids[guid]
+        .iter()
+        .filter_map(|o| doc.assembly().occurrence(*o))
+        .find(|o| !o.parent.is_root())
+        .map(|o| {
+            let at = doc.placement(o.uid).unwrap_or(o.transform);
+            (o.grounded, at)
+        })
+        .unwrap_or_else(|| panic!("the copy's occurrence of {guid}\n{text}"))
+}
+
+/// mitcad#2731: the design's paths through a copy put levels grounded in
+/// their own document elsewhere (a wheel assembly's side parts, a wheel's
+/// hub, a planetary gear's sun gear, 2.8 to 19 mm from where their
+/// documents have them). The position the paths give at the end places a
+/// grounded level too: a Move feature after the timeline, in the level's
+/// parent, moves it there and keeps it grounded (its stored transform
+/// stays its document's). Here the second pin is grounded in the part and
+/// the design's path puts it 9 cm up: it is there at the end, still
+/// grounded; the first pin keeps its place. Before, the position was left
+/// out ("a position of a grounded occurrence") and the pin stayed 6 cm up.
+#[test]
+fn a_grounded_level_inside_a_copy_takes_the_placement_of_the_paths_through_it() {
+    let (part, part_report) = two_pin_part(true);
+    let assembly = two_pin_assembly(9.0);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
     let mut doc = Document::new(MockKernel::default());
     let report = crate::import_design_with(
         &mut doc,
@@ -1315,28 +1347,191 @@ fn a_grounded_level_inside_a_copy_stays_where_its_document_has_it() {
         Some(&sources),
     );
     let text = report.text();
-    let copy = |guid: &str| {
-        report.components.occurrence_guids[guid]
-            .iter()
-            .filter_map(|o| doc.assembly().occurrence(*o))
-            .find(|o| !o.parent.is_root())
-            .map(|o| (o.grounded, o.transform))
-            .unwrap_or_else(|| panic!("the copy's occurrence of {guid}\n{text}"))
-    };
-    let (grounded, t) = copy("c0ffee00-0000-4000-8000-0000000000b2");
+    let _stats = doc.recompute();
+    let (grounded, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b2");
     assert!(grounded, "{text}");
-    assert!((t.translation[2] - 60.0).abs() < 1e-6, "{t:?}\n{text}");
-    let (_, t) = copy("c0ffee00-0000-4000-8000-0000000000b1");
+    assert!((t.translation[2] - 90.0).abs() < 1e-6, "{t:?}\n{text}");
+    let (_, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b1");
     assert!((t.translation[2] - 30.0).abs() < 1e-6, "{t:?}\n{text}");
     let link = &report.components.link;
-    assert_eq!(
-        link.positions_left_out
-            .get("a position of a grounded occurrence")
-            .copied(),
-        Some(1),
+    assert!(
+        !link
+            .positions_left_out
+            .contains_key("a position of a grounded occurrence"),
         "{:?}\n{text}",
         link.positions_left_out
     );
+    assert_eq!(link.positions, 1, "{link:?}\n{text}");
+    // A Move of the pin in the part's copy, its stored transform the
+    // part's.
+    let pin = report.components.occurrence_guids["c0ffee00-0000-4000-8000-0000000000b2"]
+        .iter()
+        .filter_map(|o| doc.assembly().occurrence(*o))
+        .find(|o| !o.parent.is_root())
+        .expect("the copy's pin");
+    assert!((pin.transform.translation[2] - 60.0).abs() < 1e-6, "{text}");
+    let moves: Vec<_> = doc
+        .features()
+        .filter(
+            |f| matches!(&f.def, FeatureDef::MoveOccurrence(m) if m.occurrences == vec![pin.uid]),
+        )
+        .collect();
+    assert_eq!(moves.len(), 1, "{text}");
+    assert_eq!(moves[0].component, pin.parent);
+}
+
+/// The part of [`two_pin_part`] with its second pin grounded and a rigid
+/// as-built joint of its first pin to it, where they are (3 cm below it).
+fn joined_two_pin_part() -> (Document<MockKernel>, DesignReport) {
+    let (mut part, report) = two_pin_part(true);
+    let first = report.components.occurrence_objects[&80];
+    let second = report.components.occurrence_objects[&81];
+    let def: FeatureDef<mitcad_model::ValueInput> = serde_json::from_value(json!({
+        "type": "as_built_joint", "kind": "rigid",
+        "a": first.to_string(), "b": second.to_string(),
+        "relative": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, -30.0]]
+    }))
+    .expect("an as-built joint");
+    part.add_feature_to(&def, None, None)
+        .expect("the part's as-built joint");
+    let _stats = part.recompute();
+    let at = part.placement(first).expect("the first pin's placement");
+    assert!(
+        (at.translation[2] - 30.0).abs() < 1e-6,
+        "the joint holds where the pins are: {at:?}"
+    );
+    (part, report)
+}
+
+/// The copied part's as-built joint in `doc` and whether it is suppressed.
+fn copied_joint(doc: &Document<MockKernel>) -> (FeatureUid, bool) {
+    doc.features()
+        .find(|f| matches!(f.def, FeatureDef::AsBuiltJoint(_)))
+        .map(|f| (f.uid, f.suppressed))
+        .expect("the copy's as-built joint")
+}
+
+/// mitcad#2731: a grounded level the design's paths move, joined by its own
+/// document's joint to a level the design leaves where the document has
+/// it. Placed before the replay (mitcad#2597), the copied joint, solved
+/// with the grounded level where the design puts it, carried the joined
+/// level along (a wheel's hub took the wheel's bearings with it by the
+/// wheel's own as-built joints, and the assembly's joints on those
+/// bearings no longer held); leaving such joints out let a bearing fall
+/// back to a stored place 103 mm off, and the assembly's joint on it moved
+/// the whole wheel. The level now moves after the timeline: the copied
+/// joint is solved where its document has the level and stays as it is.
+/// Here the part's first pin is joined to its grounded second pin 3 cm
+/// below it; the design moves the second pin to 9 cm and leaves the first
+/// at 3 cm: the joint stays, the first pin stays at 3 cm (it went to 6 cm
+/// with the joint solved after the move), the second is at 9 cm.
+#[test]
+fn a_copied_joint_on_a_grounded_level_is_solved_before_the_level_moves() {
+    let (part, part_report) = joined_two_pin_part();
+    let assembly = two_pin_assembly(9.0);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    let _stats = doc.recompute();
+    let (joint, suppressed) = copied_joint(&doc);
+    assert!(!suppressed, "{text}");
+    assert!(
+        doc.status(joint).is_none_or(|s| s.is_ok()),
+        "{:?}",
+        doc.status(joint)
+    );
+    let (grounded, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b2");
+    assert!(grounded, "{text}");
+    assert!((t.translation[2] - 90.0).abs() < 1e-6, "{t:?}\n{text}");
+    let (_, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b1");
+    assert!((t.translation[2] - 30.0).abs() < 1e-6, "{t:?}\n{text}");
+}
+
+/// mitcad#2731: where the design's paths move a grounded level and the
+/// level its document joins to it together, they move the whole copy: the
+/// copy's occurrence takes the paths' common placement (`outer_placements`),
+/// the levels inside keep their document's placements, and the copied joint
+/// holds. Here the design's paths put the first pin at 6 cm and the
+/// grounded second at 9 cm (3 cm apart, as the joint has them, each 3 cm
+/// above the part's): the part's occurrence is 3 cm up, no position inside
+/// is made, both pins are where the paths put them in the design, and the
+/// joint stays and does not fail. (bundle-dev-197: the test first expected
+/// the pins moved inside the copy, as positions inside would do.)
+#[test]
+fn a_copied_joint_holds_where_the_paths_move_the_whole_copy() {
+    let (part, part_report) = joined_two_pin_part();
+    let mut a = serde_json::to_value(two_pin_assembly(9.0)).unwrap();
+    a["occurrences"][0]["_f3d"]["inside_placements"][0]["placements"][0]["transform"][2][3] =
+        json!(6.0);
+    let assembly = dump(a);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    let _stats = doc.recompute();
+    let (joint, suppressed) = copied_joint(&doc);
+    assert!(!suppressed, "{text}");
+    let features = feature_summary(&doc);
+    assert!(
+        doc.status(joint).is_none_or(|s| s.is_ok()),
+        "{:?}\n{features}",
+        doc.status(joint)
+    );
+    // No position inside: the part's occurrence takes the paths' placement.
+    assert_eq!(report.components.link.positions, 0, "{text}\n{features}");
+    let outer = report.components.occurrence_objects[&10];
+    let up = doc
+        .placement(outer)
+        .expect("the part's occurrence")
+        .translation[2];
+    assert!((up - 30.0).abs() < 1e-6, "{up}\n{text}\n{features}");
+    // Each pin where the paths put it in the design.
+    let world = |guid: &str| {
+        let pin = report.components.occurrence_guids[guid]
+            .iter()
+            .filter_map(|o| doc.assembly().occurrence(*o))
+            .find(|o| !o.parent.is_root())
+            .unwrap_or_else(|| panic!("the copy's occurrence of {guid}\n{text}"))
+            .uid;
+        doc.path_transform(&[outer, pin]).translation[2]
+    };
+    let z = world("c0ffee00-0000-4000-8000-0000000000b2");
+    assert!((z - 90.0).abs() < 1e-6, "{z}\n{text}\n{features}");
+    let z = world("c0ffee00-0000-4000-8000-0000000000b1");
+    assert!((z - 60.0).abs() < 1e-6, "{z}\n{text}\n{features}");
+}
+
+/// Each feature of `doc` in timeline order with its component, definition
+/// and status, for a failing assertion's message.
+fn feature_summary(doc: &Document<MockKernel>) -> String {
+    doc.features()
+        .map(|f| {
+            format!(
+                "{} {} in {:?}: {:?} -> {:?}",
+                f.uid,
+                f.name,
+                f.component,
+                f.def,
+                doc.status(f.uid)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// mitcad#2597: a wheel of another document moves its tyre and a bearing
@@ -1589,4 +1784,62 @@ fn a_joint_into_an_occurrence_given_a_copy_names_the_copy() {
         "{:?}",
         doc.status(joint.uid)
     );
+}
+
+/// mitcad#2731: a design's own captured position puts a level inside a copy
+/// elsewhere earlier in its timeline (a planetary assembly's captured
+/// position put its input gear 13 mm off the motor's axis), while the path
+/// the design stores through the copy, where the file leaves the level at
+/// its end, has it where the other document has it. The path was taken as
+/// "there" and made no position, so the captured position stayed the last
+/// word. It now makes the position after the timeline. Here the part has
+/// its second pin 6 cm up, the design's captured position puts it 7.5 cm
+/// up, and the path puts it 6 cm up: at the end it is 6 cm up.
+#[test]
+fn a_path_to_a_level_the_design_captured_elsewhere_places_it_at_the_end() {
+    let (part, part_report) = two_pin_part(false);
+    let mut a = serde_json::to_value(two_pin_assembly(6.0)).unwrap();
+    a["timeline"]["items"].as_array_mut().unwrap().push(json!({
+        "index": 1, "name": "Position1", "objectType": "Snapshot",
+        "detail": {"positions": [{
+            "occurrence": {"kind": "occurrence", "_f3d": {
+                "path": [10, null],
+                "path_guids": ["c0ffee00-0000-4000-8000-0000000000a1",
+                               "C0FFEE00-0000-4000-8000-0000000000B2"],
+                "context_component": 1}},
+            "transform": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 7.5],
+                          [0.0, 0.0, 0.0, 1.0]]
+        }]},
+        "_f3d": {"component": 1}
+    }));
+    let assembly = dump(a);
+    let stored = HashMap::new();
+    let sources = part_sources(&part, &part_report, &stored);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &assembly,
+        &mut NoGeometry,
+        &Options::default(),
+        Some(&sources),
+    );
+    let text = report.text();
+    // The captured position and, after it, the path's position.
+    let pin = "c0ffee00-0000-4000-8000-0000000000b2";
+    let of_pin: Vec<i64> = report
+        .components
+        .positions_inside
+        .iter()
+        .filter(|p| p.inner.iter().any(|g| g.eq_ignore_ascii_case(pin)))
+        .map(|p| p.index)
+        .collect();
+    assert!(
+        of_pin.contains(&crate::references::INSIDE_PLACEMENTS_INDEX) && of_pin.len() == 2,
+        "{of_pin:?}\n{text}"
+    );
+    let _stats = doc.recompute();
+    let (_, t) = copied_level(&doc, &report, pin);
+    assert!((t.translation[2] - 60.0).abs() < 1e-6, "{t:?}\n{text}");
+    let (_, t) = copied_level(&doc, &report, "c0ffee00-0000-4000-8000-0000000000b1");
+    assert!((t.translation[2] - 30.0).abs() < 1e-6, "{t:?}\n{text}");
 }

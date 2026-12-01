@@ -216,7 +216,7 @@ Entry points:
   <version> [<version>]`, with `--json` and `--geometry` (both
   recomputed, linked components not followed).
 
-Tests: `core/model-tests/files/src/diff_tests.rs` (the text for a person:
+Tests: `core/model-tests/files-designs/src/diff_tests.rs` (the text for a person:
 `the_plain_text_names_no_ids`), `core/vcs/src/tests.rs`
 (`versions_compare_their_designs`), ctest `cli.diff`
 (`tools/cli/diff-test.cmake`).
@@ -1335,6 +1335,23 @@ parts list and looks are those of the source:
   by a material binding (`set_body_material` with `expression`) stays.
   Appearances follow the same rule. A link shown by its envelope keeps
   its bodies' materials as they are.
+- **Painted faces** (mitcad#2926): a face with an appearance of its own
+  in the source design (`set_face_appearance`) shows it in the linked
+  body too, when the link is made and when it is read again, also in a
+  design linked with its components (mitcad#2209, mitcad#2429). The
+  source's face names are found on the body's shape there; each face
+  found is the linked face `<feature>:import(<n>)` at the same place
+  among the body's faces (`n`: the body's first face plus that place).
+  The appearance comes as a body's does, and the base body's entry
+  records it (`face_appearances`: appearance ids by `n`, written as text,
+  `{"2": "blue"}`). When the link
+  is read again, a face whose appearance is still the one its source
+  gave (or that has none where the source gave none) takes the new one,
+  or loses it when the source's face shows its body's look again; a
+  face painted on the linked body by hand (`set_face_appearance`) or
+  bound to an expression keeps its own. The other faces show the body's
+  appearance. A component linked with options (a derived part) does not
+  bring its faces' appearances.
 - **A copy** (`"link": false`) brings the materials and appearances with
   its bodies and components as every copy of a design does: a body's own
   material stays the body's, a component's default its copy's (the
@@ -2135,7 +2152,9 @@ application's worker:
   (`core/ffi/src/kernel/abandon.rs`): fillet, chamfer, shell,
   offset_face, thicken, offset_surface, sweep (solid, along guide
   surfaces, of a body face, and surface), pipe, coil, helix, loft (solid
-  and surface), delete_face (OCCT's defeaturing heals the body) and the
+  and surface), a modelled thread (thread, and a hole's modelled thread:
+  its grooves are OCCT's pipe shell, mitcad#2887), delete_face (OCCT's
+  defeaturing heals the body) and the
   bodies built from their boundaries (the IFC import's breps, healed by
   OCCT's ShapeFix). A cancel gives it up within 10 ms,
   however long OCCT would still compute; the command is rejected as
@@ -5268,7 +5287,7 @@ points*). Each is named `<part> on <target>` after the components it joins
 | Command | Fields | Result |
 |---|---|---|
 | `build_place` | `part` (`{"library", "url", "rev", "component", "config"}`, or `{"source": "S1", "config"}` to reuse a source), `at` (below), `rotate` (an angle: 0, 90, 180 or 270 deg on a part's side or end, any angle on a plane or a face, mitcad#2046; a number is radians), `flip` (true: the other end first), `length` (a value, or `{"bind": {"occurrence", "geometry"}, "mode": "face"/"centre"/"through", "add"}`, or to a picked face `{"mode": "to_face", "face": {"occurrence", "geometry"}, "offset"}`, *Length to a face*; left out: the source's default), `mitre` (`{"angle", "cut": "new"/"existing"/"shared"/"none"}`; left out: none, also on a square corner; `shared` on a corner at another angle at offset 0, mitcad#427; every cut keeps the lengths as long points and a shared one makes the outer corners meet, mitcad#443), `tilt` (on a side, mitcad#444: an angle from -80 to 80 deg, positive towards the target's end B; *Tilt*), `parameters` (other source parameters), `name`, `limits` (a part that slides on another, a carriage on its rail, mitcad#2088: `{"min", "max"}`, lengths from the target's end A to the part's frame, each left out or null for its default; refused for another part; *BUILD: drags and travel limits*) | `component`, `occurrence`, `name`, `features` (everything it added), `joint`, `bound`, `adds`, `warnings`, `place` (`side`, `end`, `frame`, `geometry` or `grounded`); undo step `Place <designation>` |
-| `build_edit` | `component`, and any of `at.offset`, `at.from` (on a side or a rail, mitcad#417: `a`, `b` or `middle`, on a side `gap`, mitcad#1401; an offset alone is from the part's reference, a `from` alone keeps the part where it is and recomputes its offset; on a plane or a face, mitcad#2046: `at.offset` is off it along its normal as `build_place` takes it, a bound length's ray moving with it, and a `from` is refused), `rotate` (quarter turns on a side or an end, any angle on a plane or a face), `flip` (true or false: which end meets), `length` (a value detaches, a `bind` binds), `ends` (`{"a": {"angle", "tilt"}, "b": ...}`; null squares an end; the length stays the long point, mitcad#443), `tilt` (a part on a side, mitcad#444: its tilt again, its ends recut; 0 squares it), `config`, `parameters`, `machining` (`[{"end": "a"/"b", "hole": {"diameter", "depth", "thread"}}]`: the part's own end machining, not a connector's; it replaces the whole list, an empty list takes it away), `shared_mitre` (`a` or `b`, on its own: the shared miter with the end this end meets, mitcad#1940, *Ends that meet*), `limits` (a part that slides on another, mitcad#2088: its travel limits again, as `build_place` takes them, each left out or null for its default; an offset outside the limits is refused), `joint` (`{"end", "condition", "through"}`, on its own: the condition of the joint an end of a profile along a sketch line is in, mitcad#2200, *Joint conditions*) | `changed` (`offset`, `from`, `rotate`, `flip`, `detached`, `length`, `bound`, `tilt`, `ends`, `config`, `parameters`, `machining`, `limits`; a shared miter: `ends`, `length`, `moved`; a joint's condition: `joint`, `along`, `ends`); undo step `Edit <name>`, a shared miter's `Shared miter of <name> and <name>`, a joint's `Joint of <name> and <name>: <condition>`; a part's automatic name follows its new designation in the same step (mitcad#2030, *BUILD: a part's automatic name*) |
+| `build_edit` | `component`, and any of `at.offset`, `at.from` (on a side or a rail, mitcad#417: `a`, `b` or `middle`, on a side `gap`, mitcad#1401; an offset alone is from the part's reference, a `from` alone keeps the part where it is and recomputes its offset; on a plane or a face, mitcad#2046: `at.offset` is off it along its normal as `build_place` takes it, a bound length's ray moving with it, and a `from` is refused), `rotate` (quarter turns on a side or an end, any angle on a plane or a face), `flip` (true or false: which end meets), `length` (a value detaches, a `bind` binds), `ends` (`{"a": {"angle", "tilt"}, "b": ...}`; null squares an end; the length stays the long point, mitcad#443), `tilt` (a part on a side, mitcad#444: its tilt again, its ends recut; 0 squares it), `config`, `parameters`, `machining` (`[{"end": "a"/"b", "hole": {"diameter", "depth", "thread"}}]`: the part's own end machining, not a connector's; it replaces the whole list, an empty list takes it away), `shared_mitre` (`a` or `b`, on its own: the shared miter with the end this end meets, mitcad#1940, *Ends that meet*), `limits` (a part that slides on another, mitcad#2088: its travel limits again, as `build_place` takes them, each left out or null for its default; an offset outside the limits is refused), `joint` (`{"end", "condition", "through"}`, on its own: the condition of the joint an end of a profile along a sketch line is in, mitcad#2200, *Joint conditions*), `grain` (a panel's: `width`, `height` or null, mitcad#2604, commands.md *Panels in the cut list and wood grain*) | `changed` (`offset`, `from`, `rotate`, `flip`, `detached`, `length`, `bound`, `tilt`, `ends`, `config`, `parameters`, `machining`, `limits`, `grain`; a shared miter: `ends`, `length`, `moved`; a joint's condition: `joint`, `along`, `ends`); undo step `Edit <name>`, a shared miter's `Shared miter of <name> and <name>`, a joint's `Joint of <name> and <name>: <condition>`; a part's automatic name follows its new designation in the same step (mitcad#2030, *BUILD: a part's automatic name*) |
 | `build_connect` | `junction` (an id from `build_junctions`), `part` (as `build_place`'s), `fasteners` (default true), `machining` (default true), `name` | `component`, `occurrence`, `adds`, `warnings` (a fastener that cannot be read is left out with a warning); undo step `Connect <designation>` |
 | `build_panel` | `at` (`{"occurrence", "geometry", "point"}`: a face or a slot frame of one of the frame's profiles), `part`, `thickness` (for a part whose thickness is a parameter), `parameters`, `name` | `component`, `occurrence`, `bound`, `fits` (false, with `reason`, when a fixed-width sheet is too narrow or too wide), `adds` (the clamps of a surface panel); undo step `Place <designation>` |
 | `build_remove` | `component` | `removed`: `components` (it and what it `adds`), `features` (its bound lengths, its holes in other parts, and what depends on them), `detached` (the bound lengths of other parts that end on it or start from it, detached first, so those parts keep their lengths) and `freed` (mitcad#1811: the parts placed on it, not grounded, that stay where they are, freed of it: their joint to it goes, they keep their pose as a part placed without a joint, their bound lengths to it become typed lengths as `detached` says); the joints of what goes, also those of a part joined to it from outside (a shaft through its hole), go, and what they placed stays where it is, a move of it on the timeline taken into account; `notices`: one information per freed part in words ("<part> stays where it was, no longer placed on <removed>.", its occurrence its place) and the cut-scope exclusions it dropped (mitcad#1236); the ends of profiles along sketch lines whose joints met a removed one's line are left square, one information each (mitcad#2234, *Joint conditions*); undo step `Remove <name>`, which brings all back |
@@ -7571,10 +7590,8 @@ at 24 triangles, 1.346 at 48, 1.384 at 128). Tests: `sheet/folded/triangulated_t
 (a hole and a face cut out of a cylinder, two fans, the transition's
 deviation stepped from 24 to 128 triangles), the CLI fixture
 `sheet_convert_triangulated` (a transition with a round hole through two
-faces). Fans are not in the CLI fixture (mitcad#2585): Thicken cannot yet
-make a solid of a surface lofted between two curves that start at one
-point, the kernel's offset of that face failing to either side and half
-way.
+faces; since mitcad#2600 also a fan thickened from a surface loft between
+an arc and a line that start at one point, below).
 
 #### Edges meeting midway, and planes with cones in the triangulation (mitcad#2574)
 
@@ -7591,7 +7608,8 @@ The same feature on two more kinds of strip:
   count in `edges` and `across`. Edges that run together over a stretch
   are refused ("the strip's edges meet along a stretch of it"). A meeting
   point inside one face is split there only where a line of the face's
-  grid across the strip runs through it.
+  grid across the strip runs through it; elsewhere inside a face it is
+  refused since mitcad#2600 (below).
 - **Planar faces among curved ones.** A plane's parameter lines run along
   its own axes, not along its edges, so a planar face (the triangles of a
   square-to-round built of planes and cones, the trapezoids of a tapered
@@ -7611,8 +7629,82 @@ square-to-round of four planes and four cones, the planes as the kernel
 gives them, laid flat in one strip; a strip of a face cut out of its
 surface and an ordinary face, its outline joined), the CLI fixture
 `sheet_convert_triangulated` (a duct tapered from a rectangle with one
-rounded corner, its four planes and a cone in one strip; the two fans are
-not in it, for the reason given above, mitcad#2585).
+rounded corner, its four planes and a cone in one strip; the two fans
+meeting midway since mitcad#2600, below).
+
+#### Fans in the CLI fixture, a square-to-round, and edges meeting inside a face (mitcad#2600)
+
+- **Fans thickened.** A surface loft between open sections that meet at a
+  point (curves within 1e-7 mm there) moves their meeting ends onto one
+  point and makes the loft's side there a degenerated edge (mitcad#2584,
+  at the sections' ends). Since mitcad#2600 the same is done where the
+  sections meet at an inner joint of each (two arcs through a point and
+  two lines through the same point: the loft's two faces are fans that
+  meet there): each face gets its own degenerated edge at the point, and
+  the two faces share only that vertex. The kernel's offset takes one
+  shell whose faces are joined through edges (it refused the two fans as
+  "not a connected shell" at every thickness and join), so Thicken now
+  thickens each part of a surface body whose faces are joined through
+  edges on its own and joins the parts' solids (a fuse, the faces keeping
+  their names; the two fans touch at the point and stay two solids, kept
+  in one new body: Thicken's `new_body` makes one body of each surface
+  body with all its solids, where the extrusion's operation made a body
+  of each solid, which put the second fan in a body of its own). Both fans are back in the CLI
+  fixture: the fan from one point and the two fans meeting midway,
+  thickened 2 mm, -2 mm and 2 mm symmetric, converted by triangulation,
+  `edges` under 0.5 mm.
+- **Edges meeting at the neutral surface.** The pattern is laid K t
+  behind the faces. Where the strip's edges meet on the faces, a straight
+  line across there is now one point behind them too: behind the point
+  where two fans meet, each fan's normals are its own and the two points
+  behind it lay apart (0.9 mm at 1 mm behind), so the strip was not split
+  there and `edges` came out above 1 mm. The faces' points behind them
+  are moved to that one point by a shift shared out along each face, so
+  the edges behind them stay smooth up to the point. The kernel's grid
+  now gives a fan's tip the surface's normal also where its side
+  collapses to the point only within a rounding: the derivative across it
+  is noise there, and a normal from it (straight up at the fixture's fan)
+  put the point behind the tip 1.92 mm off its edge, so `edges` came out
+  at 0.76 mm and 1.07 mm.
+- **Fans as pieces of the pattern.** A pattern whose strip is split
+  where its edges meet is two fans touching at that point. Its material is
+  a region of each fan (the outline's lobes, each through the point once,
+  with the holes inside it), and its Flat Pattern builds a blank of each
+  fan and shows them together: the kernel builds no one sheet of material
+  that touches itself at a point (one loop through a point twice is no
+  face's outline, and touching islands are refused as no manifold sheet),
+  so the Flat Pattern failed there. `area` and `volume` are both fans'.
+- **A square-to-round of triangles and cones.** The fixture now converts
+  the front faces of a die formed Lofted Flange between half a square's
+  outline and the half circle opposite it (a half triangle, a corner's
+  cone, a triangle, a cone, a half triangle; open profiles, so no seam
+  splits a face; the material outside, `flip`) by triangulation in one
+  strip. Its Flat Pattern is `invalid`: the kernel does not sew the blank
+  of the laid-flat outline into one closed solid ("the developed solid:
+  sheet charts do not close into manifold shells"; open in mitcad#2883).
+  Since mitcad#2883 a point where a rail is one point along a face is
+  placed exactly there (it lay up to 2 µm beside itself).
+  Ordinary modelling features cannot build that body: a surface loft of
+  curve sections takes no point section (a triangle is a line against a
+  point, a cone a point against an arc), and a ruled loft between the
+  whole square and the circle joins each side to a quarter of the circle
+  by a ruled band that is neither.
+- **Edges meeting inside a face.** Where the strip's two edges meet at a
+  point inside one face that no line across the strip of that face's grid
+  runs through (between two of its lines, or on a line that is not one of
+  the strip's straight lines across), the strip cannot be split there and
+  the feature is refused, the face shown: "the face's edges meet at a point
+  inside it that no line across the strip runs through: …; split the face
+  at that point (…)". A line across shorter than 0.01 mm passes through
+  the point; two lines across that point more than a right angle apart
+  pass on either side of it.
+
+Tests: `sheet/folded/triangulated_tests.rs`
+(`rails_meeting_inside_a_face_between_its_rungs_are_found`: one face whose
+edges cross between two lines across, on a line that is no rung, on a
+rung, seen either way along; the fans meeting at their ends not), the CLI
+fixture `sheet_convert_triangulated` (the fans and the square-to-round
+above).
 
 #### Mitred cuts and eccentric cones (mitcad#2491)
 
@@ -8153,10 +8245,16 @@ every body but the thickened ones (and mesh bodies). New faces:
 the face's free edges (`#k` several). Refused: a thickness of 0, a body
 twice, a thickened body among the participants; the kernel fails where the
 wall does not close up into a solid (a face curved more tightly than the
-thickness, faces meeting at an inside corner the wall crosses), and, for
-now, on a surface lofted between two curves that start at one point: the
-offset of that face fails to either side and half way (mitcad#2585).
-Symmetric offsets the faces by half the thickness first and thickens
+thickness, faces meeting at an inside corner the wall crosses). A
+surface lofted between two curves that start at one point has a
+degenerated edge there and thickens (mitcad#2584). A body whose faces
+make parts that touch only at points (two fans lofted from sections that
+meet at an inner joint of each) is thickened part by part, the kernel's
+offset taking one connected shell at a time, and the parts' solids are
+joined (mitcad#2600; parts touching at a point stay solids of their own).
+With `new_body` (or `new_component`) each surface body becomes one new
+body holding all its solids, so such a surface's parts stay one body, as
+the surface was. Symmetric offsets the faces by half the thickness first and thickens
 that; a face of the half-way offset whose surface is only C0 as a whole
 (the offset of a surface continuous in its first derivative only where
 faces meet, as a loft through two smooth sections makes it, mitcad#2143)
@@ -8572,7 +8670,7 @@ A solid is refused.
 The `.solidcraft` import maps SolidCraft's surface blend, boundary patch,
 network, match and fair to these ([core/import-solidcraft/docs/solidcraft.md](../../import-solidcraft/docs/solidcraft.md)).
 
-Tests (surface modelling): `core/model-tests/features-solid/src/surface_modelling_tests.rs`
+Tests (surface modelling): `core/model-tests/features-surface/src/surface_modelling_tests.rs`
 (mock kernel), `geometry/tests/test_surface_modelling.cpp`
 (`geometry.surface_modelling`, the input check on), the `.solidcraft`
 test designs `surface-*` (`cli.import_solidcraft`, areas and boxes
@@ -8946,7 +9044,7 @@ face's triangles hid short pieces of it, drawing the outer contour broken
 | `title` | `Untitled` | the design's name in the title block |
 | `date` | today (UTC) | the date in the title block |
 | `per_body` | false | a sheet per body: pages of one PDF, or SVG, DXF and DWG files `<name>-2.svg`, … |
-| `exact` | true | exact edges; false: from a triangulation (quicker on large bodies; also the fallback when the exact projection fails, and for mesh bodies). Views of bodies with free-form faces (not planes, cylinders, cones, spheres or tori), or with many edges on B-splines against many faces (mitcad#1033), come from a triangulation either way, their edges as lines and arcs where they follow them, polylines elsewhere (mitcad#962: exact edges took half a minute a view on modelled threads): within 0.02 mm of the edges on the sheet at the view's scale (0.1 mm in the model at 1:5), and never farther than 1.5 times a 2000th of the bodies' size (mitcad#1671). Only those bodies, and the bodies whose outline in the view overlaps theirs, take the triangulation: the others keep the exact edges when they are not slow on their own |
+| `exact` | true | exact edges; false: from a triangulation (quicker on large bodies; also the fallback when the exact projection fails, and for mesh bodies). Views of bodies with free-form faces (not planes, cylinders, cones, spheres or tori), or with many edges on B-splines against many faces (mitcad#1033), or with many pairs of edges on B-splines whose lines lie on each other in the view (mitcad#2871: a railing seen along its posts, the handrail's notch edges on the posts' circles), come from a triangulation either way, their edges as lines and arcs where they follow them, polylines elsewhere (mitcad#962: exact edges took half a minute a view on modelled threads): within 0.02 mm of the edges on the sheet at the view's scale (0.1 mm in the model at 1:5), and never farther than 1.5 times a 2000th of the bodies' size (mitcad#1671). Only those bodies, and the bodies whose outline in the view overlaps theirs, take the triangulation: the others keep the exact edges when they are not slow on their own |
 | `drawing` | none | a drawing kept in the design (`D1` or its name, *Drawings in the design*), written as it is: its sheets, views and title blocks; the fields above are then its own and refused, except `title` (where its sheets have none) and `units` (a DXF file's unit) |
 | `sheet` | all | with `drawing`: one sheet's index (0 the first) |
 
@@ -9105,8 +9203,13 @@ the solids, `api/gears.rs` the query and the command) makes a gear with
 involute or cycloidal teeth from parameters. The application's Gear panel makes them
 ([app/COMMANDS.md](../../../app/COMMANDS.md#notes-on-particular-commands)).
 Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference), `features::gear_profile::worm` (a worm and its wheel meshing without interference) and `features::gear_tests`,
-`features::seat_tests` (seated on shafts), `tools/cli/tests/gears.json`,
-`tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
+`features::seat_tests` (seated on shafts), `tools/cli/tests/gears.json`
+(spur gears) and a script per kind beside it, each in a small model
+(mitcad#2845): `gears_helical`, `gears_internal`, `gears_rack`,
+`gears_bevel`, `gears_bore` (bores, keyways, hubs, seats on shafts),
+`gears_cycloid`, `gears_cycloid_internal`, `gears_cycloid_helical`,
+`gears_worm` (a worm making its wheel), `gears_crown` and `gears_worm_mesh` (a wheel and the worm meshing
+it, apart for their memory, mitcad#2892); `tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
 
 ```json
 {"type": "gear", "kind": "helical", "plane": "xy", "center": [0, 0], "module": 2, "teeth": 20,
@@ -9117,7 +9220,7 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 
 | Field | Value |
 |---|---|
-| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel` (mitcad#2607) |
+| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel`, `crown` (mitcad#2607) |
 | `plane`, `center` | where the gear's axis meets its plane (the plane's normal), in the plane's coordinates; a rack's start. Not with `mesh_with` |
 | `angle` | turns the gear about its axis (tooth 1 centred on the plane's x axis without it; a rack about its start). Not with `mesh_with` |
 | `module`, `teeth` | the normal module (mm) and the number of teeth (a whole number, at least 5; a rack's at least 1) |
@@ -9125,12 +9228,12 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 | `face_width` | along the axis (a bevel gear's along its pitch cone, less than half its cone distance) |
 | `helix_angle`, `left_handed` | helical and herringbone gears (needed), helical rings and racks (optional): up to 45 degrees, right-handed unless `left_handed` |
 | `gap` | a herringbone gear's gap between its halves, a groove a quarter module below the roots |
-| `rim` | a ring gear's rim outside its roots (needed) |
+| `rim` | a ring gear's rim outside its roots, a crown gear's disc below its roots (needed) |
 | `height`, `length` | a rack's height from its back to its tips (needed), its length (at least, and without it, teeth times the pitch) |
-| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed) |
+| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed); a crown gear's `mate_teeth` are its pinion's (needed), its `pair` makes the pinion |
 | `backlash` | mm at the pitch circle: a tooth is thinner (a ring's space wider) by half of it, so two gears with the same value mesh with it (at most a quarter of the pitch) |
 | `profile_shift` | x in modules, away from the axis (-1 to 0.8; a ring's teeth outwards) |
-| `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone and bevel gears, through the gear and its hub |
+| `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone, bevel, worm and crown gears, through the gear and its hub |
 | `keyway` | a DIN 6885-1 (form A) keyway in a plain bore of 6 to 230 mm: the hub's width and depth for the bore's diameter, at the gear's `angle` |
 | `hub` | `diameter` (optional, mitcad#656: without it the bore plus a 2 mm wall all round, or half the root diameter without a bore, at least 4 mm), `length`: on the end face (a bevel gear's back) |
 | `mesh_with` | `{"gear": "F3", "angle": <angle>, "position": <length>}`: in the plane of an earlier gear feature of the same component, at their mesh's centre distance in the direction `angle` from its centre (from its plane's x axis), or `position` along a rack from the middle of its teeth, turned so that the teeth engage |
@@ -9139,9 +9242,9 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 | `tooth_form` | `involute` (without it) or `cycloid` (mitcad#2607): spur, helical, herringbone and ring gears and racks; not with `pressure_angle` or a `profile_shift` other than 0 |
 | `addendum_rolling_diameter`, `dedendum_rolling_diameter` | a cycloid gear's rolling circles (mm, in the transverse section): the circle whose cycloid makes the addendum flanks and the one that makes the dedendum flanks; 7.5 modules each without them (the pitch radius of 15 teeth). Only with `tooth_form: cycloid` |
 | `lead_angle` | a worm's and a worm wheel's lead angle (needed, 1 to 45 degrees; mitcad#2607). A worm's `module` is its axial module (its wheel's transverse module), its `teeth` its starts (1 to 8), its `face_width` its length along its axis; a wheel's helix angle is the lead angle, its hand (`left_handed`) its worm's |
-| `mate_face_width` | a worm pair's wheel's face width (half the worm's outside diameter without it) |
+| `mate_face_width` | a worm pair's wheel's face width (half the worm's outside diameter without it); a crown gear pair's pinion's (the crown's `face_width` and two modules without it) |
 | `operation`, `participants` | as an extrusion's |
-| `drive` | written by [Gear Drive](commands.md#gear-drive) on a drive's first gear (mitcad#2608): `def` (the drive's definition), `made` (the features it made), `contact_set` (its name or null). It changes nothing of the gear; `gear_drive` and `edit_gear_drive` read it |
+| `drive` | written by [Gear Drive](commands.md#gear-drive) on a drive's first gear (mitcad#2608): `def` (the drive's definition), `made` (the features it made), `roles` (each made feature's role, `Sun`, `Planet 2 Joint`, `Housing Bore 1`, …, by which `edit_gear_drive` keeps it, mitcad#2827), `contact_set` (its name or null). It changes nothing of the gear; `gear_drive` and `edit_gear_drive` read it |
 
 - **Worms** (`kind: worm`, `worm_wheel`, mitcad#2607,
   `gear_profile/worm.rs`): the worm is an involute helicoid worm (ZI), a
@@ -9164,6 +9267,37 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
   `wheel_start` and `wheel_end`). A throated (enveloping) wheel is not
   made: its teeth would be the worm's envelope in each plane of the wheel
   and need a lofted tooth surface the kernel does not make yet.
+- **Crown gears** (`kind: crown`, mitcad#2607, `gear_profile/crown.rs`):
+  a face gear of `teeth` z2 for a straight spur pinion of `mate_teeth` z1
+  (fewer than z2) of the same `module` and `pressure_angle`, its axis
+  crossing the crown's at 90 degrees in the crown's pitch plane. The
+  crown's teeth are what the pinion leaves as the two turn together: in
+  the pinion's transverse plane at c from the crown's axis they roll as a
+  rack on a gear of rolling radius c z1 / z2, the contact on the line
+  through that pitch point tangent to the pinion's base circle, and each
+  contact point turned back by the crown's turn is a point of the crown's
+  flank, an exact closed form (at the pitch radius m z2 / 2 the basic
+  rack's flank; inwards steeper and the tooth wider, outwards leaning and
+  narrowing to a point). Heights from the pitch plane: tips at 1 m, roots
+  at -1.25 m; below where the pinion's tips end their contact the flank
+  runs straight down. The teeth run `face_width` along the radius from the
+  inner radius where the crown's tips meet the pinion's flanks just above
+  its involute's start (its root fillet below), and must keep a top land
+  of 0.1 m at their outer end; refused in words: too long a face (with the
+  longest one), a pinion whose undercut reaches where the teeth come to a
+  point (about eight teeth or fewer at 20 degrees, whatever the ratio; a
+  12-tooth pinion leaves room), as many teeth as the pinion. The gear is a disc of the teeth's
+  outer radius, `rim` thick, its back on the plane, and on it each tooth
+  lofted through planar sections square to its middle (about two a module,
+  the flanks cubic B-splines within 1e-7 mm) and cut to its length by the
+  cylinders of the inner and outer radius. Faces: `tip(k)`, `flank_a(k)`
+  and `foot_a(k)` on the clockwise side of tooth k, `flank_b(k)`,
+  `foot_b(k)` on the other, `toe` and `heel` (the teeth's inner and outer
+  ends), `root`, `outside`, `back`. A bore and a hub (on the back) as a
+  spur gear's, within a module of the teeth's inner end. Its `pair` makes
+  the pinion over it along its plane's x axis (caps `pinion_start`,
+  `pinion_end`), 2 m wider than the teeth are long unless
+  `mate_face_width` is given.
 - **Cycloidal teeth** (`tooth_form: cycloid`, mitcad#2607,
   `gear_profile/cycloid.rs`): the flanks are what a point of a rolling
   circle traces rolling on the pitch circle. An external gear's addendum
@@ -9231,7 +9365,18 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
   turned so that the wheel's tooth lies in a space between the threads.
   They are placed by their mesh alone (not by `at`), and `link_gears`
   couples them by their teeth. Gear Pair does not make them (their axes
-  cross). A gear's result keeps its frame as
+  cross). A crown gear meshes only with a spur gear of its module,
+  pressure angle and pinion teeth, without profile shift and with involute
+  teeth (mitcad#2607): a pinion meshing a crown gear lies along the
+  crown's radius in the direction `mesh_with.angle`, its axis its pitch
+  radius above the crown's pitch plane, its face centred on the crown's
+  teeth, its frame's x axis towards the crown's back; a crown gear meshing
+  a pinion lies in the direction `mesh_with.angle` about the pinion's axis
+  (from its plane's x axis), its axis crossing the pinion's under the
+  middle of the pinion's face, its frame's x axis along the pinion's axis;
+  each turned so that the crown's tooth lies in the pinion's space. They
+  too are placed by their mesh alone, and Gear Pair does not make them. A
+  gear's result keeps its frame as
   the mount `gear` (x, y and the axis as columns).
 - **Joints and links:** gears made as components (`new_component`) turn
   on joints of their occurrences; `link_gears` couples two meshed gears'
@@ -9239,7 +9384,7 @@ Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal te
 
 | Query | Fields | Result |
 |---|---|---|
-| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance`, `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
+| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); a crown gear's `pitch_diameter`, `tooth_thickness`, `inside_diameter` and `outside_diameter` (the teeth's ends), `max_face_width` (the longest its pinion allows), `height` (its back to its tips), `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_axis_height` (the pinion's axis above its back), `ratio`, with its pair `mate_face_width` (in `computed` when worked out), without `transverse_module`; `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance` (a crown gear's mesh: `pitch_plane_distance`, the pinion's axis from the crown's pitch plane), `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
 | `gear_link` | `gear` | `command`: the `add_motion_link` `link_gears` would run, or `reason` why it cannot |
 
 | Command | Fields | Result |
@@ -10018,7 +10163,7 @@ the first time something refers to them:
 
 Code: `core/sketch/src/axes.rs`. Tests:
 `core/model-tests/sketch/src/sketch_axes_tests.rs`, Mirror about an axis
-`core/model-tests/sketch/src/sketch_mirror_876_tests.rs`.
+`core/model-tests/sketch-edit/src/sketch_mirror_876_tests.rs`.
 
 ## Reorient Design
 
@@ -10120,7 +10265,7 @@ One undo step, `Reorient Design`:
 
 Code: `core/model/src/reorient.rs` (the turn and the rewrite of
 definitions), `core/model/src/document/reorient.rs` (the command and its
-checks). Tests: `core/model-tests/files/src/reorient_tests.rs` (mock kernel),
+checks). Tests: `core/model-tests/files-designs/src/reorient_tests.rs` (mock kernel),
 `cli.reorient_design` (`tools/cli/tests/reorient_design.json`, OCCT),
 `cli.reorient_pieces` (a split face's pieces renumbered by turns, also of
 a turned design) and `iam.corpus_reorient`
@@ -10655,7 +10800,7 @@ bore, and a [printable bearing](#printable-bearings) (mitcad#577) take a
 `pulley_values` and `gear_values` resolve a definition's seat the same way
 (`bore_diameter`, `shaft_diameter`, `seat`). Tests: `features::seat`
 (the frame), `features::seat_tests` (pulleys and gears on the mock
-kernel), `tools/cli/tests/pulleys.json`, `tools/cli/tests/gears.json`,
+kernel), `tools/cli/tests/pulleys.json`, `tools/cli/tests/gears_bore.json`,
 `tools/ui-pulley-test.sh`, `tools/ui-windows-pulley-test.ps1`,
 `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
 
@@ -10738,7 +10883,7 @@ A print analysis is kept in the document as an [analysis](commands.md#analyses) 
 | Field | Value |
 |---|---|
 | `bodies` | body uids, at least one: solids and mesh bodies |
-| `bed_face` | a planar face of one of the bodies ([face reference](commands.md#references-to-geometry)) lying on the bed: its outward normal is the print direction (down). It follows the model by its topological name, as a section's plane does. `null` (the default): the design's −Z is down and each body lies on its lowest point |
+| `bed_face` | a planar face of one of the bodies ([face reference](commands.md#references-to-geometry)) lying on the bed: its outward normal is the print direction (down). It follows the model by its topological name, as a section's plane does. `null` (the default): the design's −Z is down (or the direction of the one analysed body whose [print orientation](commands.md#a-bodys-print-orientation) is a direction, mitcad#2910) and each body lies on its lowest point |
 | `overhang` | `enabled`, `angle` (degrees from the vertical, 0 to 90; 45 by default) |
 | `thin_wall` | `enabled`, `minimum` (mm, greater than zero; 0.8 by default, two line widths) |
 | `min_gap` | `enabled`, `gap` (mm, greater than zero; `null`, the default: the design's `print_in_place_gap`, else 0.3 mm): [Narrow gaps between bodies printed in place](commands.md#narrow-gaps-between-bodies-printed-in-place) (mitcad#1519) |
@@ -10764,7 +10909,7 @@ design coordinates.
 
 | Query | Fields | Result |
 |---|---|---|
-| `print_overhangs` | `bodies`, `down` ([x, y, z], any length) or `bed_face` (a face reference; not both; neither: [0, 0, −1]), `angle` (45), `deviation` (mm; the 3MF export's 0.03 when left out) | `down` (unit), `angle`, `bodies`: [{`body`, `name`, `area` (mm²), `overhang_area` (mm²), `share` (0 to 1), `triangles`: [[x, y, z, x, y, z, x, y, z], …]}], `overhang_area`, `area` and `share` of all of them |
+| `print_overhangs` | `bodies`, `down` ([x, y, z], any length) or `bed_face` (a face reference; not both; neither: the one body's print orientation when it is a direction, mitcad#2910, else [0, 0, −1]), `angle` (45), `deviation` (mm; the 3MF export's 0.03 when left out) | `down` (unit), `angle`, `bodies`: [{`body`, `name`, `area` (mm²), `overhang_area` (mm²), `share` (0 to 1), `triangles`: [[x, y, z, x, y, z, x, y, z], …]}], `overhang_area`, `area` and `share` of all of them |
 | `print_thickness` | `bodies`, `minimum` (0.8), `deviation`, `triangles` (true; false: the summary only, mitcad#689), `max_triangles` (at most this many pieces per body) | `minimum`, `bodies`: [{`body`, `name`, `thinnest` (mm, or `null` when no ray met the other side: an open mesh), `at` (the point of the thinnest wall on the surface, or `null`), `to` (the point on its other side), `regions` (connected groups of the thin pieces), `thin_triangles` (how many pieces), `triangles` (where the walls are under the minimum, as above: a thin triangle of the mesh whole, or the thin pieces of one thin only in part; left out with `"triangles": false`), `truncated` (true when `max_triangles` left some out)}], `thinnest`, `at`, `regions`, `thin_triangles` (and `truncated`) of all of them. Over MCP `triangles` is false unless the query gives it |
 | `print_estimate` | `bodies`, the `estimate` fields (`enabled` taken and ignored) | `volume`, `area` (mm³, mm²), `shell_volume`, `infill_volume`, `filament_volume` (mm³), `mass` (g), `length` (m of filament), `cost` (or `null` without a price), `material` (its name; the names of several, comma-separated), `material_id` (`null` for several), `density` (g/cm³; of several, the filament's mean), and `bodies`: the same per body with `body` and `name` |
 
@@ -14152,7 +14297,10 @@ A body keeps the face that lies on the print bed (mitcad#731,
 body's other attributes by its topological name as it was assigned, so
 that it follows the body's edits as a face appearance does ([Appearances
 of faces](commands.md#appearances-of-faces)) and applies to every occurrence of the
-body. A body has one; setting another replaces it.
+body. A body has one; setting another replaces it. It is one form of the
+body's [print orientation](commands.md#a-bodys-print-orientation)
+(mitcad#2910); the other is a direction, which it replaces and which
+replaces it, and which everything below takes as it takes a face.
 
 | Command | Fields | Result |
 |---|---|---|
@@ -14523,7 +14671,7 @@ mode, "Copy, Cut and Paste").
 
 Classes: the model's. Code: `core/sketch/src/clipboard.rs`,
 `core/model-api/src/sketch_clipboard.rs`. Tests:
-`core/model-tests/sketch/src/sketch_clipboard_tests.rs`,
+`core/model-tests/sketch-edit/src/sketch_clipboard_tests.rs`,
 `tools/ui-sketch-clipboard-test.sh` and
 `tools/ui-windows-sketch-clipboard-test.ps1`.
 
@@ -14837,7 +14985,7 @@ Classes: all of them are the model's own. Tests: `tables::tests` (the
 file form, refused tables), `tables_tests` in the model (recompute only
 what a changed value reaches, refused edits, renames, deletes, undo,
 copies, configurations), `api::tables_tests` in `core.model.api` (the
-commands and queries) and `files::tables_tests` in `core.model.files`
+commands and queries) and `tables_tests` in `core.model.files-designs`
 (saved and read back, the diff's rows).
 
 ## Tables as CSV
@@ -15190,7 +15338,7 @@ any other curve is refused.
 
 The application's 2-Point and Center Rounded Rectangle and Sketch
 Fillet's Curves or Corners send these (`app/COMMANDS.md`). Tests:
-`core/model-tests/sketch/src/sketch_rounded_rectangle_867_tests.rs` (a
+`core/model-tests/sketch-curves/src/sketch_rounded_rectangle_867_tests.rs` (a
 40 × 20 rounded rectangle of r 5 fully constrained by width, height,
 radius and position, all four arcs following the radius parameter; the
 centre variant; Sketch Fillet on a whole rectangle with length
@@ -15260,7 +15408,7 @@ corner selection with their exact offset intersections (mitcad#2255).
 The geometry is `core/sketch/src/fillet.rs` (with unit tests of the
 tangent circles), the edit `SketchEdit::fillet_curves` in
 `core/sketch/src/modify.rs`. Tests:
-`core/model-tests/sketch/src/sketch_fillet_arcs_1192_tests.rs` (a fully
+`core/model-tests/sketch-curves/src/sketch_fillet_arcs_1192_tests.rs` (a fully
 constrained quarter ring: its line–arc corners inside and outside the
 arcs' circles by the two curves, a corner by its point and all four
 corners at once by curves and by points, fully constrained after the
@@ -15396,7 +15544,7 @@ panel filled in as plain values, and names its size and fit in
 
 Tests: `features::hole_sizes::tests` and
 `features::hole::tests::clearance_holes_keep_their_size_and_fit`
-(`core.model`), `core/model-tests/features-profile/src/hole_size_tests.rs`
+(`core.model`), `core/model-tests/features-holes/src/hole_size_tests.rs`
 (the query for M2, M6 and M24, a tapped M6x1's `thread_size` and
 `thread_bore`; a clearance hole with a counterbore, a typed value kept,
 the refusals), `features::hole_sizes::tests::a_tapped_hole_takes_the_screw_size_of_its_thread`, `tools/cli/tests/f1_hole.json` (the
@@ -15404,4 +15552,4 @@ volumes of M6 clearance holes counterbored, Normal and Fine, and
 countersunk, through a 60 x 40 x 20 block); nut pockets and insert holes
 (mitcad#1518): `features::hole_sizes::tests::nut_pockets_are_iso_4032_nuts_with_the_clearance`,
 `features::hole_sizes::tests::insert_holes_come_from_the_series` and
-`core/model-tests/features-profile/src/nut_pocket_insert_tests.rs`.
+`core/model-tests/features-holes/src/nut_pocket_insert_tests.rs`.

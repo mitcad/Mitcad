@@ -220,12 +220,20 @@ private:
       }
       const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(order[i]);
       for (std::size_t j = 0; j < i; ++j) {
-        if (mystored.FindKey(order[j])->Selectable().get() != covered) {
+        const auto& bodyOwner = mystored.FindKey(order[j]);
+        if (bodyOwner->Selectable().get() != covered) {
           continue;
         }
         const SelectMgr_SortCriterion& bodyHit = mystored.FindFromIndex(order[j]);
+        const TopoDS_Shape* face = ownedShape(mystored.FindKey(order[i]));
+        const TopoDS_Shape* side = ownedShape(bodyOwner);
+        // A side seen edge-on can be hit within the pick width far in
+        // front of the actual ray hit on a narrow selected face.
+        const bool besideSide = face && face->ShapeType() == TopAbs_FACE && hit.Normal.Modulus() > 0.0f &&
+            !edgeOn(hit) && cursorOffset(hit) <= 1.0e-6 &&
+            side && side->ShapeType() == TopAbs_FACE && edgeOn(bodyHit);
         if (hit.ZLayerPosition >= bodyHit.ZLayerPosition &&
-            hit.Depth - bodyHit.Depth <= hit.Tolerance + bodyHit.Tolerance) {
+            (besideSide || hit.Depth - bodyHit.Depth <= hit.Tolerance + bodyHit.Tolerance)) {
           const auto from = order.begin() + static_cast<std::ptrdiff_t>(j);
           const auto at = order.begin() + static_cast<std::ptrdiff_t>(i);
           std::rotate(from, at, std::next(at));

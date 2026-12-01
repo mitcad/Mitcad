@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! The dressup failure dump (mitcad#107, mitcad#322): with
 //! `MITCAD_IMPORT_DRESSUPS` set to a directory, every fillet or chamfer
-//! definition that fails in the geometry kernel is written there, to study
-//! what the kernel does not build, and so is every offset, move or delete
+//! definition that fails in the geometry kernel or is cut short when its
+//! time is over (mitcad#2713) is written there, to study what the kernel
+//! does not build or not in time, and so is every offset, move or delete
 //! of faces (`offset_face`, `move_face`, `delete_face`) that the kernel
 //! fails (mitcad#2573: their failing inputs as geometry test cases). Per
 //! design, `<dir>/<design>.jsonl` gets
@@ -17,7 +18,28 @@
 //! chamfer as above with its result as the input, any other item as every
 //! body of the replay after it (`I<item>-replay-<k>.shape`) and of its
 //! state (`I<item>-stored-<k>.shape`), to find the first item whose result
-//! deviates from the file's. The files
+//! deviates from the file's.
+//!
+//! A fillet or chamfer that a pattern or mirror of features repeats on its
+//! copies runs inside the pattern's evaluation, on a body only the pattern
+//! has (mitcad#2722). While the dump is on, each candidate is evaluated
+//! under a recording of such failures
+//! (`mitcad_model::dressup_record`); when the candidate then fails, each
+//! one recorded is written as a line of its own, `"kernel": true`: the
+//! definition the kernel got (the copies' sets merged, the edge names as on
+//! its input, the sizes as numbers), its own error and the candidate's,
+//! the elements, the pattern and the feature, and `K<item>-<n>.shape` the
+//! body it was run on. `…-before.shape` is the stored body nearest to that
+//! input among the history's states of the item (from the state before it
+//! to the state after it: a pattern's states come one copied feature at a
+//! time), `nearest_state` its state, and `…-after.shape` the nearest body
+//! of the state after that one, the file's own result of the copy;
+//! `state_distances` gives the signature distance of every state searched,
+//! and with `MITCAD_IMPORT_DRESSUPS_ITEMS` naming the item each of those
+//! states' nearest body is written too (`…-state<q>.shape`), to compare the
+//! replay with the file copy by copy (`mitcad-rounding-specs --names-from`
+//! runs the dressup on such an unnamed state, its edges found by place).
+//! The files
 //! are derived from the designs: keep the directory outside the repository,
 //! like the corpora. `tools/f3d-rounding-specs.sh` writes it for every file
 //! of the corpora, the rounding specs (mitcad#1398,
@@ -30,6 +52,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mitcad_dump::TimelineItem;
+use mitcad_model::dressup_record::{DressupFailure, Recording};
 use serde_json::json;
 
 use crate::history::Sig;
@@ -45,6 +68,36 @@ fn directory() -> Option<&'static Path> {
     })
     .as_deref()
 }
+
+/// A recording of the fillets and chamfers of a pattern's copies that the
+/// kernel fails while a candidate is evaluated on this thread
+/// (mitcad#2722); none without the dump.
+pub(crate) fn recording() -> Option<Recording> {
+    directory().map(|_| Recording::start())
+}
+
+thread_local! {
+    /// What the recording of the candidate evaluated last kept (on the
+    /// importer's thread; a worker's comes with its result).
+    static EVALUATED: std::cell::RefCell<Vec<DressupFailure>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The candidate evaluated last recorded `failures` ([`recording`]).
+pub(crate) fn evaluated(failures: Vec<DressupFailure>) {
+    if directory().is_some() {
+        EVALUATED.with(|e| *e.borrow_mut() = failures);
+    }
+}
+
+/// [`evaluated`]'s failures, taken.
+fn take_evaluated() -> Vec<DressupFailure> {
+    EVALUATED.with(|e| std::mem::take(&mut *e.borrow_mut()))
+}
+
+/// The most history states searched for the stored body nearest to a
+/// pattern's dressup input.
+const STATES_SEARCHED: usize = 64;
 
 /// The first this many failures of one item are written.
 const PER_ITEM: usize = 4;
@@ -77,10 +130,15 @@ fn written(error: &str, defs: &[serde_json::Value]) -> bool {
     };
     if all(&DRESSUPS) {
         // ("the fillet would leave the body open: ...", mitcad#1336, is a
-        // failure of the kernel's result too.)
+        // failure of the kernel's result too.) A fillet or chamfer the
+        // kernel did not finish in its time is written too (mitcad#2713):
+        // its input is what the kernel spends the time on.
         let error_of =
             |kind: &str| error.starts_with(kind) || error.starts_with(&format!("the {kind}"));
-        return error_of("fillet") || error_of("chamfer");
+        return error_of("fillet")
+            || error_of("chamfer")
+            || error == crate::OUT_OF_TIME
+            || error == crate::CANDIDATE_OUT_OF_TIME;
     }
     all(&FACE_OPERATIONS) && face_operation_failure(error)
 }
@@ -116,6 +174,27 @@ fn file_name(label: &str) -> String {
     } else {
         name
     }
+}
+
+/// Whether a failure of item `index` of `design` with `error` is written:
+/// per item and `kind` of record, the first few, then each new error (a
+/// later candidate can fail otherwise, mitcad#323), up to a cap.
+fn admitted(design: &str, index: i64, kind: &str, error: &str) -> bool {
+    type Seen = HashMap<(String, i64, String), Vec<String>>;
+    static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+    let mut seen = SEEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let errors = seen
+        .get_or_insert_with(HashMap::new)
+        .entry((design.to_owned(), index, kind.to_owned()))
+        .or_default();
+    let new = !errors.iter().any(|e| e == error);
+    if errors.len() >= PER_ITEM_NEW || (errors.len() >= PER_ITEM && !new) {
+        return false;
+    }
+    errors.push(error.to_owned());
+    true
 }
 
 /// The items whose dressups are written when taken too
@@ -200,27 +279,19 @@ impl<K: ImportKernel> Importer<'_, K> {
         states: Option<geometric::States>,
     ) {
         let Some(dir) = directory() else { return };
-        if !written(error, &c.defs) {
-            return;
-        }
         let design = file_name(&self.report.label);
-        // The errors written per item: the first few, then each new error
-        // (a later candidate can fail otherwise, mitcad#323), up to a cap.
-        type Seen = HashMap<(String, i64), Vec<String>>;
-        static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
-        {
-            let mut seen = SEEN
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let errors = seen
-                .get_or_insert_with(HashMap::new)
-                .entry((design.clone(), index))
-                .or_default();
-            let new = !errors.iter().any(|e| e == error);
-            if errors.len() >= PER_ITEM_NEW || (errors.len() >= PER_ITEM && !new) {
-                return;
+        // The fillets and chamfers of a pattern's copies the kernel failed
+        // inside the candidate's evaluation (mitcad#2722).
+        let inner = take_evaluated();
+        if !inner.is_empty() && std::fs::create_dir_all(dir.join(&design)).is_ok() {
+            for failure in &inner {
+                if admitted(&design, index, "kernel", &failure.error) {
+                    self.dump_inner(dir, &design, (index, item, c), failure, error, states);
+                }
             }
-            errors.push(error.to_owned());
+        }
+        if !written(error, &c.defs) || !admitted(&design, index, "definition", error) {
+            return;
         }
         if std::fs::create_dir_all(dir.join(&design)).is_err() {
             return;
@@ -228,6 +299,134 @@ impl<K: ImportKernel> Importer<'_, K> {
         for def in &c.defs {
             self.dump_definition(dir, &design, index, item, c, def, error, states);
         }
+    }
+
+    /// Writes a fillet or chamfer of a pattern's copies that the kernel
+    /// failed inside candidate `c` of item `index` (mitcad#2722; `error`:
+    /// the candidate's).
+    fn dump_inner(
+        &mut self,
+        dir: &Path,
+        design: &str,
+        (index, item, c): (i64, &TimelineItem, &Candidate),
+        failure: &DressupFailure,
+        error: &str,
+        states: Option<geometric::States>,
+    ) {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let mut files = serde_json::Map::new();
+        let mut write = |suffix: &str, bytes: &[u8]| {
+            let relative = format!("{design}/K{index}-{n}{suffix}.shape");
+            if std::fs::write(dir.join(&relative), bytes).is_ok() {
+                let key = if suffix.is_empty() {
+                    "input"
+                } else {
+                    &suffix[1..]
+                };
+                files.insert(key.to_owned(), json!(relative));
+            }
+        };
+        if !failure.input.is_empty() {
+            write("", &failure.input);
+        }
+        let kernel = self.doc.kernel();
+        let sig = kernel
+            .shape_from_bytes(&failure.input)
+            .ok()
+            .and_then(|s| Sig::of(kernel, &s));
+        // The state whose stored body is nearest to the input, among the
+        // item's states, and the state after it.
+        let mut distances = serde_json::Map::new();
+        let mut state_distances = serde_json::Map::new();
+        let mut nearest_state = None;
+        if let (Some(states), Some(sig)) = (states, sig) {
+            let first = states.before.unwrap_or(states.after);
+            let last = states.after.min(first + STATES_SEARCHED);
+            let mut best: Option<(usize, f64)> = None;
+            for q in first..=last {
+                let Ok(bodies) = self.oracle.state(kernel, q) else {
+                    continue;
+                };
+                if let Some(d) = bodies
+                    .iter()
+                    .map(|(_, s)| sig.distance(s))
+                    .min_by(f64::total_cmp)
+                {
+                    state_distances.insert(q.to_string(), json!(d));
+                    if best.is_none_or(|(_, b)| d < b) {
+                        best = Some((q, d));
+                    }
+                }
+            }
+            if let Some((q, _)) = best {
+                nearest_state = Some(q);
+                for (suffix, state) in [("-before", q), ("-after", q + 1)] {
+                    if state > states.after {
+                        continue;
+                    }
+                    if let Some((bytes, d)) = self.nearest_stored(state, &sig) {
+                        distances.insert(suffix[1..].to_owned(), json!(d));
+                        write(suffix, &bytes);
+                    }
+                }
+            }
+            // Every state searched, where the item is named
+            // (`MITCAD_IMPORT_DRESSUPS_ITEMS`): an item of several states
+            // (a pattern's copies, one feature at a time) is compared with
+            // the file state by state.
+            if taken_items().contains(&index) {
+                for q in first..=last {
+                    if let Some((bytes, _)) = self.nearest_stored(q, &sig) {
+                        write(&format!("-state{q}"), &bytes);
+                    }
+                }
+            }
+        }
+        let line = json!({
+            "kernel": true,
+            "values": {},
+            "file": self.report.label,
+            "item": index,
+            "name": item.name(),
+            "type": failure.kind,
+            "inside": c.defs.iter().filter_map(|d| d["type"].as_str()).collect::<Vec<_>>(),
+            "pattern": failure.pattern.to_string(),
+            "feature": failure.feature.to_string(),
+            "elements": failure.elements,
+            "note": c.note,
+            "error": failure.error,
+            "candidate_error": error,
+            "states": states.map(|s| json!([s.before, s.after])),
+            "nearest_state": nearest_state,
+            "def": failure.def,
+            "files": files,
+            "sig_distance": distances,
+            "state_distances": state_distances,
+        });
+        let path = dir.join(format!("{design}.jsonl"));
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "{line}");
+        }
+    }
+
+    /// The stored body of history state `q` nearest to `sig`, as the
+    /// kernel stores it, with its distance.
+    fn nearest_stored(&mut self, q: usize, sig: &Sig) -> Option<(Vec<u8>, f64)> {
+        let kernel = self.doc.kernel();
+        let bodies = self.oracle.state(kernel, q).ok()?;
+        let (stored, s) = bodies
+            .iter()
+            .min_by(|a, b| sig.distance(&a.1).total_cmp(&sig.distance(&b.1)))?;
+        let d = sig.distance(s);
+        kernel
+            .shape_bytes(&stored.shape)
+            .ok()
+            .map(|bytes| (bytes, d))
     }
 
     /// Writes one fillet, chamfer or face-operation definition of a failed
@@ -338,8 +537,28 @@ impl<K: ImportKernel> Importer<'_, K> {
 
 #[cfg(test)]
 mod tests {
-    use super::written;
+    use super::{admitted, written};
     use serde_json::json;
+
+    /// The failures written per item: the first few of each kind of
+    /// record (a definition's, a pattern's copies' in the kernel,
+    /// mitcad#2722), then each new error, up to a cap.
+    #[test]
+    fn each_kind_of_failure_is_admitted_on_its_own() {
+        let design = "admitted-test";
+        for _ in 0..super::PER_ITEM {
+            assert!(admitted(design, 7, "kernel", "chamfer failed"));
+        }
+        assert!(!admitted(design, 7, "kernel", "chamfer failed"));
+        // Another error, another kind or another item still are.
+        assert!(admitted(design, 7, "kernel", "fillet failed"));
+        assert!(admitted(design, 7, "definition", "chamfer failed"));
+        assert!(admitted(design, 8, "kernel", "chamfer failed"));
+        for k in 0..super::PER_ITEM_NEW {
+            admitted(design, 7, "kernel", &format!("error {k}"));
+        }
+        assert!(!admitted(design, 7, "kernel", "a new error"));
+    }
 
     /// The fillets and chamfers the kernel failed are written as before,
     /// and the offsets, moves and deletes of faces it failed now too
@@ -391,6 +610,17 @@ mod tests {
             std::slice::from_ref(&offset)
         ));
         assert!(!written(crate::OUT_OF_TIME, std::slice::from_ref(&offset)));
+        // A fillet or chamfer cut short at the end of the item's time or of
+        // its own is written (mitcad#2713), not one that only gave way at
+        // its share (it goes on).
+        for error in [crate::OUT_OF_TIME, crate::CANDIDATE_OUT_OF_TIME] {
+            assert!(written(error, std::slice::from_ref(&fillet)), "{error}");
+            assert!(
+                written(error, &[fillet.clone(), chamfer.clone()]),
+                "{error}"
+            );
+        }
+        assert!(!written(crate::GAVE_WAY, std::slice::from_ref(&fillet)));
         // A face operation with a fillet's error, a fillet with a face
         // operation's, a mix of both, another type, a definition without
         // its body.

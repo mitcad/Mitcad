@@ -24,7 +24,13 @@
 //! - Extrusion of an object's edges (a wire, circle or polygon without
 //!   faces, mitcad#541) → a sketch of its edges as fixed geometry on a
 //!   fixed plane, extruded as a sketch is (`partial`: the object's own
-//!   definition is not carried over).
+//!   definition is not carried over). Edges in no one plane along
+//!   FreeCAD's direction: each plane's edges so, splines in no plane
+//!   (mitcad#2829) fixed splines of a 3D sketch and a surface `extrude`
+//!   of them along the direction where they lie (FreeCAD's prism of the
+//!   curve), a helix (mitcad#2856; a Part helix's from its sizes) a
+//!   `helix_curve` about a fixed axis that the 3D sketch takes in as a
+//!   reference curve, extruded with them.
 //! - Face of sketches (Part::Face) → `patch` of each sketch's regions.
 //! - Revolution of a sketch (solid) → `revolve` about its axis (a fixed
 //!   axis through its base point).
@@ -659,7 +665,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         // conical one its stored curves, mitcad#548).
         if base_object.type_name == "Part::Helix" {
             let helix = self.part_helix(&base_object, target)?;
-            return self.helix_extrusion(o, target, base, helix.path, helix.start, consumed);
+            let partial = format!(
+                "{base} is a helix of FreeCAD's sizes, not linked to them (FreeCAD's object \
+                 keeps no sketch of it)"
+            );
+            return self.helix_extrusion(o, target, base, &helix.curves, consumed, partial);
         }
         let shape = self
             .stored_in(base, &target.place.transform)
@@ -679,10 +689,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if curves.is_empty() {
             return Err(format!("{base} has neither faces nor edges to extrude"));
         }
-        // One helix (mitcad#547): swept along it.
-        if let [helix @ Curve3::Helix { .. }] = curves.as_slice() {
-            let (path, start) = helix_path(helix).ok_or("no helix")?;
-            return self.helix_extrusion(o, target, base, path, start, consumed);
+        // One helix (mitcad#547): FreeCAD's prism of it (mitcad#2856).
+        if let [Curve3::Helix { .. }] = curves.as_slice() {
+            let partial = edges_partial(base);
+            return self.helix_extrusion(o, target, base, &curves, consumed, partial);
         }
         // A helix among other edges (mitcad#548): its walls in pieces
         // (below: no one plane).
@@ -706,7 +716,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
             ));
         } else {
             // Walls of edges in several planes (mitcad#547).
-            return self.walls_of_pieces(o, base, &curves, dir, consumed);
+            let partial = edges_partial(base);
+            return self.walls_of_pieces(o, base, &curves, dir, consumed, partial);
         };
         // The sketch: the edges as fixed geometry.
         let projected = project(&curves, &frame);
@@ -766,19 +777,21 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// An extrusion of a helix (mitcad#547): FreeCAD's prism of the helix
     /// along its direction, walls without caps (Solid off: FreeCAD makes
-    /// no face of an open wire), as a surface `sweep` of a straight line
-    /// from the helix's start along the direction (the lengths: back and
-    /// forward) along the helix's `path` (a `helix` path, or a conical
-    /// helix's fixed curves: [`super::fixed_paths`]), `parallel` (the line
-    /// moved along the helix without turning sweeps the prism). No taper.
+    /// no face of an open wire), as edges in no one plane are extruded
+    /// ([`Self::walls_of_pieces`], mitcad#2856): the helix a `helix_curve`
+    /// taken into a 3D sketch, a conical helix's stored curves (splines,
+    /// [`super::fixed_paths`]) fixed splines of it, and a surface extrusion
+    /// of the sketch's curves along the direction where they lie. `curves`:
+    /// the helix as model curves; `partial`: what the report says is not
+    /// carried over. No taper.
     fn helix_extrusion(
         &mut self,
         o: &Object,
         target: &Target,
         base: &str,
-        path: Value,
-        start: [f64; 3],
+        curves: &[Curve3],
         consumed: Option<BodyUid>,
+        partial: String,
     ) -> Result<Vec<Candidate>, String> {
         if o.bool("Solid") == Some(true) {
             return Err(format!(
@@ -799,66 +812,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
             Some(FcValue::Vector(v)) => target.place.transform.apply_vector(*v),
             _ => [0.0; 3],
         };
-        let d = unit(dir).ok_or(
+        unit(dir).ok_or(
             "a helix along the base's normal: FreeCAD finds no normal of a helix (its own \
              extrusion fails)",
         )?;
-        let why = "a sweep of a line along a helix: the line's length is FreeCAD's value";
-        let mut forward = self.prop(o, "LengthFwd", Kind::Length, 0.0).value;
-        self.left_out(o, "LengthFwd", why);
-        let mut reverse = self.prop(o, "LengthRev", Kind::Length, 0.0).value;
-        self.left_out(o, "LengthRev", why);
-        if forward == 0.0 && reverse == 0.0 {
-            forward = norm(dir);
-        }
-        if o.bool("Symmetric") == Some(true) {
-            forward /= 2.0;
-            reverse = forward;
-        }
-        // The line's sketch: through the start, along the direction.
-        let other = if d[0].abs() < 0.9 {
-            [1.0, 0.0, 0.0]
-        } else {
-            [0.0, 1.0, 0.0]
-        };
-        let y = unit(cross(cross(d, other), d)).ok_or("no plane for the line")?;
-        let plane = json!({"type": "construction_plane", "definition": {"type": "fixed",
-            "origin": start, "x_axis": d, "y_axis": y}});
-        let reversed = o.bool("Reversed") == Some(true);
-        let mut out = Vec::new();
-        for sign in [1.0, -1.0] {
-            let s = if reversed { -sign } else { sign };
-            let (a, b) = (-s * reverse, s * forward);
-            let sketch = json!({"type": "sketch", "plane": "$0", "entities": [
-                {"id": "p1", "type": "point", "at": [a, 0.0], "fixed": true},
-                {"id": "p2", "type": "point", "at": [b, 0.0], "fixed": true},
-                {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]});
-            let sweep = json!({"type": "sweep", "surface": true,
-                "curves": {"sketch": "$1", "curves": ["c3"]}, "path": path,
-                "orientation": "parallel", "operation": "new_body"});
-            let mut defs = vec![
-                (plane.clone(), " (plane)"),
-                (sketch, " (line)"),
-                (sweep, ""),
-            ];
-            if let Some(b) = consumed {
-                defs.push((
-                    json!({"type": "base", "bodies": [], "replaces": [b.to_string()]}),
-                    " (base removed)",
-                ));
-            }
-            out.push(
-                Candidate::several(defs)
-                    .note("a line swept along the helix without turning: its prism")
-                    .partial(format!(
-                        "{base} is a fixed helix path and the lengths are a fixed line"
-                    )),
-            );
-            if o.bool("Symmetric") == Some(true) {
-                break;
-            }
-        }
-        Ok(out)
+        self.walls_of_pieces(o, base, curves, dir, consumed, partial)
     }
 
     /// Walls of edges that lie in no one plane (mitcad#547; Solid off,
@@ -866,7 +824,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// (a line in the plane through it facing the direction, a conic or a
     /// planar spline in its own), each group a sketch of fixed geometry on
     /// a fixed plane and a surface `extrude` of its curves along the
-    /// `direction`; together FreeCAD's prism of the wire.
+    /// `direction`; splines in no plane (mitcad#2829) fixed splines of one
+    /// 3D sketch, helices (mitcad#2856) `helix_curve`s about fixed axes
+    /// that sketch takes in as reference curves, and a surface `extrude`
+    /// of the sketch's curves along the `direction` where they lie.
+    /// Together FreeCAD's prism of the wire. `partial`: what the report
+    /// says is not carried over.
     fn walls_of_pieces(
         &mut self,
         o: &Object,
@@ -874,6 +837,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         curves: &[Curve3],
         dir: [f64; 3],
         consumed: Option<BodyUid>,
+        partial: String,
     ) -> Result<Vec<Candidate>, String> {
         let d = unit(dir).ok_or(
             "edges in no one plane along the base's normal: FreeCAD finds no normal of them (its \
@@ -890,18 +854,26 @@ impl<K: Kernel> Importer<'_, '_, K> {
             );
         }
         let mut groups: Vec<(SketchFrame, Vec<Curve3>)> = Vec::new();
-        // Curves in no plane (mitcad#548: a helix, a spline leaving every
-        // plane): their fixed paths (`{"helix": …}`, `{"spline": …}`) and
-        // start points, each swept by a line along the direction.
-        let mut swept: Vec<(Value, [f64; 3])> = Vec::new();
+        // Splines leaving every plane (mitcad#2829): curves of a 3D sketch,
+        // extruded where they lie, as FreeCAD extrudes them.
+        let mut spatial: Vec<Curve3> = Vec::new();
+        // Helices (mitcad#2856): Helix Curves about fixed axes, which that
+        // 3D sketch takes in, extruded where they lie with its splines.
+        let mut helices: Vec<Value> = Vec::new();
         for curve in curves {
+            if let Curve3::Helix { .. } = curve {
+                helices.push(helix_curve(curve)?);
+                continue;
+            }
             let one = std::slice::from_ref(curve);
             if let Some((_, members)) = groups.iter_mut().find(|(f, _)| lies_in(one, f)) {
                 members.push(curve.clone());
                 continue;
             }
-            if let Some(path) = fixed_path(curve) {
-                swept.push(path?);
+            if let Curve3::BSpline { poles, .. } = curve
+                && !plane_of(poles).is_some_and(|f| lies_in(one, &f))
+            {
+                spatial.push(curve.clone());
                 continue;
             }
             let frame = match curve {
@@ -947,7 +919,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     }
                     frame
                 }
-                // (`fixed_path` took it.)
+                // (Taken above.)
                 Curve3::Helix { .. } => continue,
             };
             if !lies_in(one, &frame) {
@@ -958,24 +930,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             groups.push((frame, vec![curve.clone()]));
         }
-        if groups.is_empty() && swept.is_empty() {
+        if groups.is_empty() && spatial.is_empty() && helices.is_empty() {
             return Err(format!("{base} has no edges that make walls"));
+        }
+        // The splines' refusals before any definition.
+        if !spatial.is_empty() {
+            spatial_splines(&spatial)?;
         }
         let (forward, reverse) = self.extrusion_lengths(o, dir);
         let symmetric = o.bool("Symmetric") == Some(true);
         let (extent, against) = part_extent(&forward, &reverse, symmetric, None);
         let reversed = o.bool("Reversed") == Some(true);
-        // The swept lines' lengths: FreeCAD's values (a fixed line).
-        let (line_forward, line_reverse) = if symmetric {
-            (forward.value / 2.0, forward.value / 2.0)
-        } else {
-            (forward.value, reverse.value)
-        };
-        if !swept.is_empty() {
-            let why = "a sweep of a line along a fixed curve: the line's length is FreeCAD's value";
-            self.left_out(o, "LengthFwd", why);
-            self.left_out(o, "LengthRev", why);
-        }
         let mut out = Vec::new();
         for turn in [false, true] {
             let mut defs: Vec<(Value, &'static str)> = Vec::new();
@@ -1013,20 +978,32 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     WALL_SUFFIXES.get(k).copied().unwrap_or(" (more walls)"),
                 ));
             }
-            // The curves in no plane (mitcad#548): a line from each one's
-            // start along the direction, swept along it without turning.
-            let s = if reversed ^ turn { -1.0 } else { 1.0 };
-            for (j, (path, start)) in swept.iter().enumerate() {
-                let first = defs.len();
-                let main = groups.is_empty() && j == 0;
-                defs.extend(line_sweep(
-                    *start,
-                    d,
-                    (-s * line_reverse, s * line_forward),
-                    path,
-                    first,
-                    main,
-                )?);
+            // The splines in no plane (mitcad#2829) and the helices
+            // (mitcad#2856): FreeCAD's prism of each, a surface extrusion
+            // of the 3D sketch's curves along the direction where they lie
+            // (a helix its Helix Curve's curve, which the sketch takes in).
+            if !spatial.is_empty() || !helices.is_empty() {
+                let mut sources = Vec::new();
+                for (k, helix) in helices.iter().enumerate() {
+                    sources.push(format!("${}", defs.len()));
+                    defs.push((
+                        helix.clone(),
+                        HELIX_SUFFIXES.get(k).copied().unwrap_or(" (more helices)"),
+                    ));
+                }
+                let (sketch, ids) = spatial_curves(&spatial, &sources)?;
+                let at = format!("${}", defs.len());
+                defs.push((sketch, " (curves)"));
+                defs.push((
+                    json!({"type": "extrude", "surface": true,
+                           "curves": {"sketch": at, "curves": ids},
+                           "extent": extent, "direction": d,
+                           "flip": reversed ^ against ^ turn, "operation": "new_body"}),
+                    WALL_SUFFIXES
+                        .get(groups.len())
+                        .copied()
+                        .unwrap_or(" (more walls)"),
+                ));
             }
             if let Some(b) = consumed {
                 defs.push((
@@ -1036,16 +1013,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             out.push(
                 Candidate::several(defs)
-                    .note(format!(
-                        "walls of edges in {} planes, each a surface extrusion along the \
-                         direction, and of {} curves in no plane, each a line swept along it",
-                        groups.len(),
-                        swept.len()
-                    ))
-                    .partial(format!(
-                        "{base}'s edges are fixed geometry of sketches (FreeCAD's object keeps \
-                         no sketch of them)"
-                    )),
+                    .note(walls_note(groups.len(), spatial.len(), helices.len()))
+                    .partial(partial.clone()),
             );
             if symmetric {
                 break;
@@ -1632,72 +1601,196 @@ const WALL_SUFFIXES: [&str; 9] = [
     " (wall 9)",
 ];
 
-/// The name suffix of the sweeps of curves in no plane (mitcad#548).
-const CURVE_SUFFIX: &str = " (curve)";
+/// The name suffixes of the Helix Curves of a Part extrusion's helices
+/// (mitcad#2856).
+const HELIX_SUFFIXES: [&str; 9] = [
+    " (helix)",
+    " (helix 2)",
+    " (helix 3)",
+    " (helix 4)",
+    " (helix 5)",
+    " (helix 6)",
+    " (helix 7)",
+    " (helix 8)",
+    " (helix 9)",
+];
+
+/// What the report says of walls of an object's edges (fixed geometry of
+/// sketches).
+fn edges_partial(base: &str) -> String {
+    format!(
+        "{base}'s edges are fixed geometry of sketches (FreeCAD's object keeps no sketch of \
+         them)"
+    )
+}
+
+/// The note of walls of edges in no one plane (mitcad#2856): how many
+/// planes' edges are each a surface extrusion along the direction, and how
+/// many splines in no plane and helices one surface extrusion of a 3D
+/// sketch's curves; a count of one reads as one, and a count of none is
+/// left out.
+pub(super) fn walls_note(planes: usize, splines: usize, helices: usize) -> String {
+    let planar = match planes {
+        0 => None,
+        1 => Some("edges in one plane, a surface extrusion along the direction".to_owned()),
+        n => Some(format!(
+            "edges in {n} planes, each a surface extrusion along the direction"
+        )),
+    };
+    let splines = match splines {
+        0 => None,
+        1 => Some("one spline in no plane".to_owned()),
+        n => Some(format!("{n} splines in no plane")),
+    };
+    let helices = match helices {
+        0 => None,
+        1 => Some("one helix".to_owned()),
+        n => Some(format!("{n} helices")),
+    };
+    let curves = match (splines, helices) {
+        (Some(s), Some(h)) => Some(format!("{s} and {h}")),
+        (s, h) => s.or(h),
+    }
+    .map(|c| format!("{c}, a surface extrusion of a 3D sketch's curves along the direction"));
+    match (planar, curves) {
+        (Some(p), Some(c)) => format!("walls of {p}, and of {c}"),
+        (Some(w), None) | (None, Some(w)) => format!("walls of {w}"),
+        (None, None) => "walls".to_owned(),
+    }
+}
 
 /// The name suffix of the faces of the simple face maker's nested wires
 /// after the first (mitcad#548).
 const WIRE_SUFFIX: &str = " (wire)";
 
-/// A curve that lies in no plane (mitcad#548) as a fixed path, with its
-/// start point: a helix as its `helix` path, a spline whose poles leave
-/// every plane as a `fixed_curves` path of it (shared with Part sweeps,
-/// [`super::fixed_paths::fixed_curves`]); None for a curve in a plane.
-fn fixed_path(c: &Curve3) -> Option<Result<(Value, [f64; 3]), String>> {
-    match c {
-        Curve3::Helix { .. } => {
-            Some(helix_path(c).ok_or_else(|| "a helix without its axes".to_owned()))
-        }
-        Curve3::BSpline { poles, .. } => {
-            if plane_of(poles).is_some_and(|f| lies_in(std::slice::from_ref(c), &f)) {
-                return None;
-            }
-            let Some(start) = super::fixed_paths::spline_start(c) else {
-                return Some(Err(
-                    "a spline in no plane that does not start at its first pole is not \
-                     translated (the line swept along it starts there)"
-                        .to_owned(),
-                ));
-            };
-            Some(super::fixed_paths::fixed_curves(std::slice::from_ref(c)).map(|p| (p, start)))
-        }
-        _ => None,
+/// A helix (mitcad#2856) as a `helix_curve` about a fixed axis: the
+/// helix's own curve exactly (its axis through where it starts, the way it
+/// rises, right- or left-handed, its radius, pitch, turns and the angle it
+/// starts at from the default x axis about the way it rises). Err for
+/// another curve and for a helix without a size.
+pub(super) fn helix_curve(c: &Curve3) -> Result<Value, String> {
+    let Curve3::Helix {
+        center,
+        axis,
+        x_axis,
+        radius,
+        pitch,
+        start,
+        end,
+    } = c
+    else {
+        return Err("only a helix is a helix curve".to_owned());
+    };
+    let a = unit(*axis).ok_or("a helix without an axis")?;
+    let x = unit(*x_axis).ok_or("a helix without an x axis")?;
+    let turn = end - start;
+    if !(*radius > 0.0 && pitch.abs() > 0.0 && turn > 0.0) {
+        return Err("a helix without a radius, a pitch or a turn".to_owned());
     }
+    let tau = std::f64::consts::TAU;
+    // Where it starts: its axis' point there and the way to the curve.
+    let origin: [f64; 3] = std::array::from_fn(|i| center[i] + pitch * start / tau * a[i]);
+    let y = cross(a, x);
+    let out: [f64; 3] = std::array::from_fn(|i| start.cos() * x[i] + start.sin() * y[i]);
+    // Rising along the axis it turns counter-clockwise about: right-handed;
+    // a negative pitch rises the other way, turning clockwise about it.
+    let (rises, left) = if *pitch > 0.0 {
+        (a, false)
+    } else {
+        (scale(a, -1.0), true)
+    };
+    let zero = mitcad_model::datum::default_x_axis(rises);
+    let angle = dot(out, cross(rises, zero)).atan2(dot(out, zero));
+    let mut def = json!({"type": "helix_curve",
+        "axis": {"origin": origin, "direction": rises},
+        "radius": radius, "pitch": pitch.abs(), "revolutions": turn / tau});
+    // A number in an angle slot is in radians (the canonical unit).
+    if angle != 0.0 {
+        def["start_angle"] = json!(angle);
+    }
+    if left {
+        def["left_handed"] = json!(true);
+    }
+    Ok(def)
 }
 
-/// A straight line from `start` along `d` (from `ends.0` to `ends.1`
-/// along it) in a fixed sketch, swept along a fixed `path` without turning
-/// (mitcad#548): the prism of the path's curve along `d`. The plane and
-/// the sketch are the candidate's definitions `first` and `first + 1`;
-/// `main`: the sweep is the candidate's main definition.
-fn line_sweep(
-    start: [f64; 3],
-    d: [f64; 3],
-    ends: (f64, f64),
-    path: &Value,
-    first: usize,
-    main: bool,
-) -> Result<Vec<(Value, &'static str)>, String> {
-    let other = if d[0].abs() < 0.9 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
+/// Splines in no plane (mitcad#2829) as one 3D sketch on its component's
+/// XY plane (its frame the component's coordinates): each a spline
+/// through control points fixed at the curve's poles, with its degree,
+/// weights and full knot vector, so it is the stored curve exactly. The
+/// sketch's definition and its curves' ids. Err for another curve, or a
+/// spline whose knots are not clamped (a 3D sketch's spline starts and
+/// ends at its end control points).
+pub(super) fn spatial_splines(splines: &[Curve3]) -> Result<(Value, Vec<String>), String> {
+    spatial_curves(splines, &[])
+}
+
+/// [`spatial_splines`], and after the splines a reference curve of the
+/// curve of each feature of `sources` (mitcad#2856: a Helix Curve, its
+/// `$k` of the candidate): taken in where it lies (not projected).
+pub(super) fn spatial_curves(
+    splines: &[Curve3],
+    sources: &[String],
+) -> Result<(Value, Vec<String>), String> {
+    let mut next = 0u32;
+    let mut id = |prefix: char| {
+        next += 1;
+        format!("{prefix}{next}")
     };
-    let y = unit(cross(cross(d, other), d)).ok_or("no plane for the line")?;
-    let plane = json!({"type": "construction_plane", "definition": {"type": "fixed",
-        "origin": start, "x_axis": d, "y_axis": y}});
-    let sketch = json!({"type": "sketch", "plane": format!("${first}"), "entities": [
-        {"id": "p1", "type": "point", "at": [ends.0, 0.0], "fixed": true},
-        {"id": "p2", "type": "point", "at": [ends.1, 0.0], "fixed": true},
-        {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]});
-    let sweep = json!({"type": "sweep", "surface": true,
-        "curves": {"sketch": format!("${}", first + 1), "curves": ["c3"]}, "path": path,
-        "orientation": "parallel", "operation": "new_body"});
-    Ok(vec![
-        (plane, " (plane)"),
-        (sketch, " (line)"),
-        (sweep, if main { "" } else { CURVE_SUFFIX }),
-    ])
+    let (mut points, mut curves, mut fixes, mut ids) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for spline in splines {
+        let Curve3::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } = spline
+        else {
+            return Err("only splines are fixed curves of a 3D sketch here".to_owned());
+        };
+        let d = *degree as usize;
+        let clamped = |k: &[f64]| k.iter().all(|x| *x == k[0]);
+        if knots.len() != poles.len() + d + 1
+            || poles.len() <= d
+            || !clamped(&knots[..=d])
+            || !clamped(&knots[poles.len()..])
+        {
+            return Err(
+                "a spline in no plane whose ends are not its end poles is not translated (a 3D \
+                 sketch's spline starts and ends at its end control points)"
+                    .to_owned(),
+            );
+        }
+        let mut control = Vec::new();
+        for pole in poles {
+            let p = id('p');
+            points.push(json!({"id": p, "at": pole}));
+            fixes.push(json!({"type": "fix", "point": p, "at": pole}));
+            control.push(p);
+        }
+        let c = id('c');
+        let mut curve = json!({"id": c, "type": "spline", "degree": degree,
+                               "control": control, "knots": knots});
+        if weights.iter().any(|w| (w - 1.0).abs() > 1e-15) {
+            curve["weights"] = json!(weights);
+        }
+        curves.push(curve);
+        ids.push(c);
+    }
+    for source in sources {
+        let c = id('c');
+        curves.push(json!({"id": c, "type": "reference", "source": {"feature": source}}));
+        ids.push(c);
+    }
+    for (k, fix) in fixes.iter_mut().enumerate() {
+        fix["id"] = json!(format!("k{}", k + 1));
+    }
+    Ok((
+        json!({"type": "spatial_sketch", "support": "xy", "points": points,
+               "curves": curves, "constraints": fixes}),
+        ids,
+    ))
 }
 
 /// A plane through points (a spline's poles): through the first, the
@@ -1724,33 +1817,6 @@ fn plane_of(points: &[[f64; 3]]) -> Option<SketchFrame> {
         x_axis: x,
         y_axis: cross(n, x),
     })
-}
-
-/// A model helix as a fixed `helix` path, and its start point.
-fn helix_path(c: &Curve3) -> Option<(Value, [f64; 3])> {
-    let Curve3::Helix {
-        center,
-        axis,
-        x_axis,
-        radius,
-        pitch,
-        start,
-        end,
-    } = c
-    else {
-        return None;
-    };
-    let z = unit(*axis)?;
-    let x = unit(*x_axis)?;
-    let y = cross(z, x);
-    let at: [f64; 3] = std::array::from_fn(|i| {
-        center[i]
-            + radius * (start.cos() * x[i] + start.sin() * y[i])
-            + pitch * start / std::f64::consts::TAU * z[i]
-    });
-    let path = json!({"helix": {"center": center, "axis": z, "x_axis": x, "radius": radius,
-                      "pitch": pitch, "start_angle": start, "end_angle": end}});
-    Some((path, at))
 }
 
 /// The plane through the curves' first straight edge and a direction (a

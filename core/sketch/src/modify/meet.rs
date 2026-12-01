@@ -371,8 +371,31 @@ impl SketchEdit<'_> {
         // patterns' from their patterns (mitcad#2007).
         self.free_offsets_of(&[a, b])?;
         self.free_patterns_of(&[a, b]);
-        self.shape_editable(a)?;
-        self.shape_editable(b)?;
+        // A projected pick is named by its order in words (mitcad#2840,
+        // GitHub mitcad/Mitcad#906): an ordinary curve drawn over a
+        // projected one looks the same, so the person sees which pick to
+        // convert.
+        let picks = [
+            (
+                a,
+                "the first picked curve is projected and keeps the shape of its source; convert \
+                 it with Convert to Unlinked Sketch Geometry first",
+            ),
+            (
+                b,
+                "the second picked curve is projected and keeps the shape of its source; convert \
+                 it with Convert to Unlinked Sketch Geometry first",
+            ),
+        ];
+        for (id, said) in picks {
+            self.shape_editable(id).map_err(|why| {
+                if self.projected(id) {
+                    crate::said(said, why)
+                } else {
+                    why
+                }
+            })?;
+        }
         let solved = self.solved()?;
         let curve_of = |id: EntityUid| {
             solved

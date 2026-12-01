@@ -30,6 +30,7 @@
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp_Face.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -54,6 +55,7 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_XYZ.hxx>
@@ -576,6 +578,136 @@ bool touches(const Shape& a, const Shape& b) {
     }
   }
   return false;
+}
+
+// Points overlaps tries on the faces of a shape: a grid of kOverlapGrid by
+// kOverlapGrid over each face's parameters, of at most kOverlapPoints
+// points that lie on faces in the other shape's box (each is classified
+// against that shape, which on a large body is the costly part).
+constexpr int kOverlapGrid = 5;
+constexpr int kOverlapPoints = 256;
+
+// Points inside the other shape that overlaps measures (two distances to
+// a shape's faces each) before it gives up on one direction.
+constexpr int kOverlapProbes = 8;
+
+// The volume of a ball of radius 1 (4 pi / 3).
+constexpr double kBallVolume = 4.18879020478639098462;
+
+// The faces of a shape as a compound: what a point's distance to the
+// shape's boundary is measured to (to a solid, OCCT's distance of a point
+// inside it is 0).
+TopoDS_Compound faces_of(const TopoDS_Shape& shape) {
+  BRep_Builder builder;
+  TopoDS_Compound faces;
+  builder.MakeCompound(faces);
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    builder.Add(faces, it.Current());
+  }
+  return faces;
+}
+
+// The distance of a point to `faces`; 0 when it cannot be measured.
+double distance_to(const gp_Pnt& point, const TopoDS_Shape& faces) {
+  detail::Interrupt interrupt;
+  BRepExtrema_DistShapeShape measure(BRepBuilderAPI_MakeVertex(point).Vertex(), faces, Extrema_ExtFlag_MIN,
+                                     Extrema_ExtAlgo_Grad, interrupt.range());
+  throw_if_cancelled();
+  return measure.IsDone() && measure.NbSolution() > 0 ? measure.Value() : 0.0;
+}
+
+// Whether `from` and `into` hold more than `least` (mm3) of material in
+// common, shown by a ball inside both: a point p of a face of `from` lies
+// inside `into` (`into_inside`), d from its faces; q, d/2 inside `from`
+// along the face's inward normal, lies inside `from` (`from_inside`), t
+// from its faces. The ball about q of radius min(d/2, t) lies inside both
+// (q is at least d/2 from the faces of `into`), and its volume is a lower
+// bound of what they have in common. The points are taken on a grid over
+// each face's parameters, those inside the face's boundary; at most
+// kOverlapProbes of those inside `into` are measured. A tool dipping a
+// micrometre into a face, whose cut removes less than the billionth of
+// the body that counts as a change (volume_changed), shows no such ball.
+bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Shape& into,
+                 const Bnd_Box& into_box, Inside& into_inside, double least) {
+  int tried = 0;
+  int probes = 0;
+  std::optional<TopoDS_Compound> from_faces;
+  std::optional<TopoDS_Compound> into_faces;
+  for (TopExp_Explorer it(from, TopAbs_FACE); it.More() && tried < kOverlapPoints && probes < kOverlapProbes;
+       it.Next()) {
+    const TopoDS_Face face = TopoDS::Face(it.Current());
+    Bnd_Box face_box;
+    BRepBndLib::Add(face, face_box, false);
+    if (face_box.IsOut(into_box)) {
+      continue;
+    }
+    double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+    BRepTools::UVBounds(face, u1, u2, v1, v2);
+    BRepGProp_Face normals(face);
+    for (int i = 0; i < kOverlapGrid && tried < kOverlapPoints && probes < kOverlapProbes; ++i) {
+      for (int j = 0; j < kOverlapGrid && tried < kOverlapPoints && probes < kOverlapProbes; ++j) {
+        const double u = u1 + (u2 - u1) * (i + 0.5) / kOverlapGrid;
+        const double v = v1 + (v2 - v1) * (j + 0.5) / kOverlapGrid;
+        gp_Pnt point;
+        gp_Vec outward;
+        normals.Normal(u, v, point, outward);
+        if (into_box.IsOut(point)) {
+          continue;
+        }
+        const BRepClass_FaceClassifier on_face(face, gp_Pnt2d(u, v), Precision::PConfusion());
+        if (on_face.State() != TopAbs_IN) {
+          continue;
+        }
+        ++tried;
+        const double length = outward.Magnitude();
+        if (length <= 1.0e-12 || into_inside.state(point) != TopAbs_IN) {
+          continue; // (a pole of the face has no normal)
+        }
+        ++probes;
+        if (!into_faces) {
+          into_faces = faces_of(into);
+        }
+        const double half = 0.5 * distance_to(point, *into_faces);
+        const gp_Pnt centre = point.Translated(outward * (-half / length));
+        if (half <= 0.0 || from_inside.state(centre) != TopAbs_IN) {
+          continue;
+        }
+        if (!from_faces) {
+          from_faces = faces_of(from);
+        }
+        const double radius = std::min(half, distance_to(centre, *from_faces));
+        if (kBallVolume * radius * radius * radius > least) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// Whether the shape has a solid (not a sheet or a set of faces only).
+bool has_solid(const Shape& shape) { return TopExp_Explorer(shape.occt(), TopAbs_SOLID).More(); }
+
+// (mitcad#2860) Whether the target and the tool hold material in common,
+// more than the billionth of the target's box that a cut must remove to
+// change it (volume_changed): a ball inside both (common_ball), from a
+// point of the tool's faces inside the target or of the target's inside
+// the tool. True proves it; false says only that no point tried showed it.
+// Shapes that only touch (a face on a face, an edge on a face), or overlap
+// by less than that, do not.
+bool overlaps(const Shape& target, const Shape& tool) {
+  const Bnd_Box target_box = box_of(target);
+  const Bnd_Box tool_box = box_of(tool);
+  if (target_box.IsVoid() || tool_box.IsVoid() || target_box.IsOut(tool_box)) {
+    return false;
+  }
+  double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
+  target_box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+  const double least = 1.0e-9 * std::max(1.0, (xmax - xmin) * (ymax - ymin) * (zmax - zmin));
+  Inside inside_target(target.occt());
+  Inside inside_tool(tool.occt());
+  return common_ball(tool.occt(), inside_tool, target.occt(), target_box, inside_target, least) ||
+         common_ball(target.occt(), inside_target, tool.occt(), tool_box, inside_tool, least);
 }
 
 // Whether the one piece a cut or an intersection left of a target is the
@@ -1895,8 +2027,15 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         solids = cut_within(*targets[i], static_cast<int>(i), tool, tool_tag, within, seen, trace);
       } else {
         bool unused = false;
+        // (mitcad#2756) A cut also tells whether it lost the section of a
+        // face pair (run_operation's `lost`: faces its solids could not be
+        // built with, faces or edges left inside the result that its
+        // operands did not have), as the importer's cut within a tolerance
+        // does (cut_within, mitcad#2094).
+        bool lost = false;
+        bool* const lost_out = op == BooleanOp::Cut ? &lost : nullptr;
         solids = run_operation(op, {{targets[i], static_cast<int>(i)}}, tool, tool_tag, true, &seen, true, nullptr,
-                               0.0, nullptr, &unused)
+                               0.0, lost_out, &unused)
                      .pieces();
         // (mitcad#1278) An operation OCCT left pieces of unused is wrong
         // whatever the tolerance, as a join is (pattern.cpp's union): two
@@ -1905,21 +2044,29 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
         // empty. It is made again with the smallest fuzzy value from
         // kUnusedStart up to kUnusedReach (or the caller's tolerance) that
         // leaves nothing unused; where none does, the exact one stands.
-        if (unused) {
+        // So is a cut that lost a section (mitcad#2756): a Circular Pattern
+        // of two crossing triangular coil cuts on one diameter, whose groove
+        // bottoms touch tangentially where they cross, kept a diagonal
+        // segment of a groove in the body without a word; the fuzzy cut
+        // taken is the first that neither leaves pieces unused nor loses a
+        // section.
+        if (unused || lost) {
           for (const double step : fuzzy_steps_from(detail::kUnusedStart, std::max(within, detail::kUnusedReach))) {
             std::vector<TopoDS_Shape> fuzzy_seen;
             std::vector<detail::FaceNamer::Piece> fuzzy_solids;
             bool fuzzy_unused = false;
+            bool fuzzy_lost = false;
             try {
               fuzzy_solids = run_operation(op, {{targets[i], static_cast<int>(i)}}, tool, tool_tag, true,
-                                           &fuzzy_seen, false, nullptr, step, nullptr, &fuzzy_unused)
+                                           &fuzzy_seen, false, nullptr, step, lost_out ? &fuzzy_lost : nullptr,
+                                           &fuzzy_unused)
                                  .pieces();
             } catch (const Cancelled&) {
               throw;
             } catch (...) {
               continue;
             }
-            if (!fuzzy_unused) {
+            if (!fuzzy_unused && !fuzzy_lost) {
               trace.note("unused pieces fuzzy=" + std::to_string(step));
               solids = std::move(fuzzy_solids);
               seen = std::move(fuzzy_seen);
@@ -1960,6 +2107,62 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             solids = std::move(straight_solids);
             changed = true;
           }
+        }
+      }
+      // (mitcad#2860) A cut that removes nothing, or an intersection that
+      // keeps nothing, of solids that hold material in common (overlaps: a
+      // point of one's faces lies inside the other) lost the section of
+      // their faces: the kernel did not find where they cross, left the
+      // faces whole and classified each one inside or outside the other
+      // as a whole. Two bowls revolved from one spline profile about
+      // perpendicular axes, their apexes (each face's pole) at one point,
+      // their walls crossing on a loop through it: the cut left the target
+      // as it was (and Combine took the tool away), the intersection was
+      // empty ("do not intersect"). Such an operation is made again with
+      // the smallest fuzzy value from kUnusedStart up to kUnusedReach (or
+      // the caller's tolerance) that changes the target, leaves nothing
+      // unused and loses no section, as an operation that left pieces
+      // unused is (above); where none does, it fails in words rather than
+      // give a result without the common material. A cut within a
+      // tolerance (the importer's, cut_within) keeps its own retries.
+      const bool missed = op == BooleanOp::Cut ? !changed : solids.empty();
+      if (missed && within <= 0.0 && has_solid(*targets[i]) && has_solid(tool) && overlaps(*targets[i], tool)) {
+        trace.note("overlapping bodies left as they were");
+        bool found = false;
+        for (const double step : fuzzy_steps_from(detail::kUnusedStart, detail::kUnusedReach)) {
+          std::vector<TopoDS_Shape> fuzzy_seen;
+          std::vector<detail::FaceNamer::Piece> fuzzy_solids;
+          bool fuzzy_unused = false;
+          bool fuzzy_lost = false;
+          try {
+            fuzzy_solids = run_operation(op, {{targets[i], static_cast<int>(i)}}, tool, tool_tag, true,
+                                         &fuzzy_seen, false, nullptr, step, &fuzzy_lost, &fuzzy_unused)
+                               .pieces();
+          } catch (const Cancelled&) {
+            throw;
+          } catch (...) {
+            continue;
+          }
+          const bool took =
+              op == BooleanOp::Cut
+                  ? fuzzy_solids.size() != 1 ||
+                        volume_changed(*targets[i], fuzzy_seen.front(), *fuzzy_solids.front().shape)
+                  : !fuzzy_solids.empty();
+          if (took && !fuzzy_unused && !fuzzy_lost) {
+            trace.note("overlap fuzzy=" + std::to_string(step));
+            solids = std::move(fuzzy_solids);
+            changed = true;
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          throw std::runtime_error(
+              op == BooleanOp::Cut
+                  ? "the cut removes nothing though the bodies overlap: the geometry kernel did not find where "
+                    "their faces cross"
+                  : "the intersection is empty though the bodies overlap: the geometry kernel did not find where "
+                    "their faces cross");
         }
       }
       if (!changed) {

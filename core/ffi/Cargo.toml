@@ -65,3 +65,5 @@ mitcad-dwg = { path = "../dwg", features = ["solids"] }
 mitcad-3dm = { path = "../3dm" }
 # The .serp import's test file with B-reps OCCT wrote (mitcad#1870).
 mitcad-serp = { path = "../serp" }
+# The view's display normals of mesh bodies (mitcad#2795).
+mitcad-preview = { path = "../preview" }

@@ -46,6 +46,16 @@ pub mod ffi {
             scale: f64,
             blank: &Loop,
         ) -> Result<SharedPtr<Shape>>;
+
+        /// geometry::gear_loft (mitcad#2607): a crown gear's tooth lofted
+        /// through its sections, each region's outer loop in its frame.
+        fn gear_loft(
+            feature: &str,
+            frames: &[Frame],
+            regions: &[Region],
+            start_name: &str,
+            end_name: &str,
+        ) -> Result<SharedPtr<Shape>>;
     }
 }
 

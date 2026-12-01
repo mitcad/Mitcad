@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# A lathe setup's points profiles deleted from the Browser (mitcad#2817,
+# app/COMMANDS.md "Points profiles deleted from the Browser"), the input
+# script of tools/ui-cam-points-profile-delete-test.sh (Linux), on
+# tools/ui-scripts/cam-turning.json (a 40 x 30 block 10 high turned about
+# the design's Z, a lathe on the Fanuc turning dialect):
+#
+#   1. A setup with the block of manual G-code Alpha and the points
+#      profiles Pin, Spare and Stub (hidden); a Turn Facing from the model,
+#      a Turn Roughing and a Turn Finishing that follow Pin; generated;
+#   2. Pin and the Delete key, then Pin's Delete in its menu: refused, the
+#      message naming Pin and both operations; nothing changes;
+#   3. Spare and the Delete key: out of the setup and the view, one undo
+#      step, the toolpaths up to date; Undo brings it back, drawn;
+#   4. Stub's Delete in its menu: out; Undo brings it back hidden;
+#   5. Spare and Alpha in one selection, the Delete key: both out, one
+#      undo step; Undo brings both back;
+#   6. Pin with both operations that follow it, the Delete key: all three
+#      out, one undo step; Undo brings them back.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The setup, its operations, generated.
+mark
+model-command '{"cmd":"cam_setup_add","setup":{"machine":"lathe","stock":{"kind":"around_bodies","side":2,"top":1,"bottom":5},"lathe":{"program_number":2001,"manual_code":[{"name":"Alpha","text":"G4 X0.1"}],"profiles":[{"id":1,"name":"Pin","points":[{"x":36,"z":0},{"x":36,"z":-6},{"x":40,"z":-6},{"x":40,"z":-10}]},{"id":2,"name":"Spare","points":[{"x":32,"z":0},{"x":32,"z":-6},{"x":40,"z":-6},{"x":40,"z":-10}]},{"id":3,"name":"Stub","points":[{"x":34,"z":0},{"x":34,"z":-6},{"x":40,"z":-6},{"x":40,"z":-10}],"visible":false}]}}}'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare, Stub hidden\]$'
+wait-log '^CAM points profiles drawn: 2$'
+wait-idle
+mark
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_face"},"tool":1}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_rough","side":"outside"},"tool":1,"stock_to_leave":0.2,"turning":{"profile":1}}}'
+model-command '{"cmd":"cam_operation_add","setup":1,"operation":{"kind":{"type":"turn_finish","side":"outside"},"tool":1,"turning":{"profile":1}}}'
+wait-log '^Browser CAM: Setup 1 \[Alpha manual, Turn Facing 1 [^,]*, Turn Roughing 1 [^,]*, Turn Finishing 1 [^]]*\]$'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Facing 1 up_to_date, Turn Roughing 1 up_to_date, Turn Finishing 1 up_to_date$' 60
+wait-idle
+capture-undo-depth start
+
+# 2. Pin, which both operations follow: the Delete key and the menu's
+# Delete refused, naming it and them; nothing changes.
+mark
+click-logged '^Browser Root/CAM/Setup 1/Pin at '
+focus-main
+focus-widget modelBrowserTree
+key Delete
+wait-log '^Status error: Turn Roughing 1 and Turn Finishing 1 follow the points profile Pin: change their Geometry first\.$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-no-log '^Browser CAM points profiles: '
+expect-no-log '^Deleted '
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Pin at ' 'Delete'
+wait-log '^Status error: Turn Roughing 1 and Turn Finishing 1 follow the points profile Pin: change their Geometry first\.$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-no-log '^Browser CAM points profiles: '
+expect-no-log '^CAM states: .*out_of_date'
+
+# 3. Spare and the Delete key: out of the setup and the view, one undo
+# step, the toolpaths up to date; Undo: back, drawn.
+mark
+click-logged '^Browser Root/CAM/Setup 1/Spare at '
+focus-main
+focus-widget modelBrowserTree
+key Delete
+wait-log '^Deleted points profile Spare$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Stub hidden\]$'
+wait-log '^CAM points profiles drawn: 1$'
+wait-idle
+expect-undo-depth ${start} 1
+expect-no-log '^CAM states: .*out_of_date'
+mark
+command edit.undo
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare, Stub hidden\]$'
+wait-log '^CAM points profiles drawn: 2$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-no-log '^CAM states: .*out_of_date'
+
+# 4. Stub (hidden), the menu's Delete: out; Undo: back, still hidden.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Stub at ' 'Delete'
+wait-log '^Deleted points profile Stub$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare\]$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare, Stub hidden\]$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-no-log '^CAM states: .*out_of_date'
+
+# 5. Spare and Alpha in one selection, the Delete key: both out by one
+# edit of the setup, one undo step; Undo brings both back.
+mark
+click-logged '^Browser Root/CAM/Setup 1/Spare at '
+click-logged '^Browser Root/CAM/Setup 1/Alpha at ' left ctrl
+focus-main
+focus-widget modelBrowserTree
+key Delete
+wait-log '^Deleted .*manual G-code Alpha'
+wait-log '^Browser CAM: Setup 1 \[Turn Facing 1 [^,]*, Turn Roughing 1 [^,]*, Turn Finishing 1 [^]]*\]$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Stub hidden\]$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Browser CAM: Setup 1 \[Alpha manual, Turn Facing 1 [^,]*, Turn Roughing 1 [^,]*, Turn Finishing 1 [^]]*\]$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare, Stub hidden\]$'
+wait-idle
+expect-undo-depth ${start} 0
+
+# 6. Pin with both operations that follow it: the operations go first,
+# then Pin; one undo step; Undo brings all three back.
+mark
+click-logged '^Browser Root/CAM/Setup 1/Pin at '
+click-logged '^Browser Root/CAM/Setup 1/Turn Roughing 1 at ' left ctrl
+click-logged '^Browser Root/CAM/Setup 1/Turn Finishing 1 at ' left ctrl
+focus-main
+focus-widget modelBrowserTree
+key Delete
+wait-log '^Deleted .*points profile Pin'
+wait-log '^Browser CAM: Setup 1 \[Alpha manual, Turn Facing 1 [^]]*\]$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Spare, Stub hidden\]$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Browser CAM: Setup 1 \[Alpha manual, Turn Facing 1 [^,]*, Turn Roughing 1 [^,]*, Turn Finishing 1 [^]]*\]$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Spare, Stub hidden\]$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|Cannot delete'

@@ -19,6 +19,9 @@
 #include "include/cef_v8.h"
 #if defined(__APPLE__)
 #include "include/wrapper/cef_library_loader.h"
+#if defined(MITCAD_BROWSER_SANDBOXED_HELPERS)
+#include "include/cef_sandbox_mac.h"
+#endif
 #endif
 
 namespace {
@@ -94,6 +97,16 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
 #else
 int main(int argc, char* argv[]) {
 #if defined(__APPLE__)
+#if defined(MITCAD_BROWSER_SANDBOXED_HELPERS)
+  // Chromium's sandbox first (mitcad#2679, BrowserSandbox.hpp), before the
+  // framework is loaded, as CEF requires on macOS: the profile the browser
+  // process sends, applied by CEF's sandbox library. A helper that cannot
+  // apply it ends instead of running without it.
+  CefScopedSandboxContext sandbox;
+  if (!sandbox.Initialize(argc, argv)) {
+    return 1;
+  }
+#endif
   CefScopedLibraryLoader library;
   if (!library.LoadInHelper()) {
     return 1;

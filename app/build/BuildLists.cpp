@@ -355,11 +355,24 @@ QVector<ListTable> cutListTables(const QJsonObject& answer) {
                    QObject::tr("Part Number")},
                   {}};
   other.nameColumn = 1;
-  for (const QJsonValue& value : answer.value(QStringLiteral("other")).toArray()) {
+  // The gear drive a part belongs to (mitcad#2827): the last column, only
+  // when the design has gear drives.
+  const QJsonArray others = answer.value(QStringLiteral("other")).toArray();
+  const bool drives = std::any_of(others.begin(), others.end(), [](const QJsonValue& value) {
+    return value.toObject().value(QStringLiteral("gear_drive")).isObject();
+  });
+  if (drives) {
+    other.columns << QObject::tr("Gear Drive");
+  }
+  for (const QJsonValue& value : others) {
     const QJsonObject row = value.toObject();
-    other.rows.append({countText(row.value(QStringLiteral("quantity"))),
-                       text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation"),
-                       text(row, "supplier"), text(row, "part_number")});
+    QStringList cells{countText(row.value(QStringLiteral("quantity"))),
+                      text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation"),
+                      text(row, "supplier"), text(row, "part_number")};
+    if (drives) {
+      cells << text(row.value(QStringLiteral("gear_drive")).toObject(), "name");
+    }
+    other.rows.append(cells);
   }
   QVector<ListTable> tables{rows, stock, other};
   // End caps' plates (mitcad#2243): a fourth table, only when the design
@@ -382,6 +395,46 @@ QVector<ListTable> cutListTables(const QJsonObject& answer) {
                          massText(row.value(QStringLiteral("mass")))});
     }
     tables.append(plate);
+  }
+  // The panels as cut (mitcad#2604): a table of their own, only when the
+  // design has them; their sizes include the parts in their joints.
+  const QJsonArray sheets = answer.value(QStringLiteral("sheets")).toArray();
+  if (!sheets.isEmpty()) {
+    ListTable sheet{QObject::tr("Panels"),
+                    {QObject::tr("Quantity"), QObject::tr("Panel"), QObject::tr("Width (mm)"),
+                     QObject::tr("Height (mm)"), QObject::tr("Thickness (mm)"), QObject::tr("Grain"),
+                     QObject::tr("Material"), QObject::tr("Joinery"), QObject::tr("Area (m²)"),
+                     QObject::tr("Volume (m³)"), QObject::tr("Board Feet"), QObject::tr("Mass Each (kg)")},
+                    {}};
+    sheet.nameColumn = 1;
+    for (const QJsonValue& value : sheets) {
+      const QJsonObject row = value.toObject();
+      const QJsonObject material = row.value(QStringLiteral("material")).toObject();
+      const QString species = text(material, "species");
+      QStringList joinery;
+      for (const QJsonValue& cut : row.value(QStringLiteral("machining")).toArray()) {
+        const QJsonObject item = cut.toObject();
+        QStringList size;
+        for (const QJsonValue& v : item.value(QStringLiteral("size")).toArray()) {
+          size << millimetresText(v.toDouble());
+        }
+        joinery << QStringLiteral("%1 %2").arg(text(item, "kind").replace(QLatin1Char('_'), QLatin1Char(' ')),
+                                               size.join(QStringLiteral(" x ")));
+      }
+      const QString grain = text(row, "grain") == QStringLiteral("height") ? QObject::tr("Along height")
+                                                                           : QObject::tr("Along width");
+      sheet.rows.append({countText(row.value(QStringLiteral("quantity"))), text(row, "designation"),
+                         millimetresText(lengthOf(row.value(QStringLiteral("width")))),
+                         millimetresText(lengthOf(row.value(QStringLiteral("height")))),
+                         millimetresText(lengthOf(row.value(QStringLiteral("thickness")))), grain,
+                         species.isEmpty() ? text(material, "product") : species,
+                         joinery.join(QStringLiteral(", ")),
+                         QString::number(row.value(QStringLiteral("area")).toDouble(), 'f', 3),
+                         QString::number(row.value(QStringLiteral("volume")).toDouble(), 'f', 4),
+                         QString::number(row.value(QStringLiteral("board_feet")).toDouble(), 'f', 2),
+                         massText(row.value(QStringLiteral("mass")))});
+    }
+    tables.append(sheet);
   }
   return tables;
 }
@@ -436,6 +489,14 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
     parts.columns.insert(2, QObject::tr("Mass (kg)"));
     parts.columns.prepend(QObject::tr("Item"));
   }
+  // The gear drive a part belongs to (mitcad#2827), before the property
+  // columns, only when the design has gear drives.
+  const bool drives = std::any_of(listed.cbegin(), listed.cend(), [](const QJsonValue& row) {
+    return row.toObject().value(QStringLiteral("gear_drive")).isObject();
+  });
+  if (drives) {
+    parts.columns << QObject::tr("Gear Drive");
+  }
   parts.columns << keys;
   parts.nameColumn = numbered ? 2 : 1;
   for (const QJsonValue& value : listed) {
@@ -466,6 +527,9 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
       }
       cells.insert(2, massText(row.value(QStringLiteral("mass"))));
       cells.prepend(text(row, "item"));
+    }
+    if (drives) {
+      cells << text(row.value(QStringLiteral("gear_drive")).toObject(), "name");
     }
     // The chosen property keys (mitcad#496): empty where the part has none.
     const QJsonObject properties = row.value(QStringLiteral("properties")).toObject();
@@ -606,6 +670,16 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   platesLayout->addWidget(platesTable);
   cut->addWidget(m_platesBox, 1);
   m_platesBox->setVisible(false);
+  // The panels as cut (mitcad#2604), shown when the design has them.
+  m_panelsBox = new QWidget;
+  auto* panelsLayout = new QVBoxLayout(m_panelsBox);
+  panelsLayout->setContentsMargins(0, 0, 0, 0);
+  panelsLayout->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Panels"))));
+  QTableWidget* panelsTable = newTable(QStringLiteral("cutListPanels"));
+  m_cutTables.append(panelsTable);
+  panelsLayout->addWidget(panelsTable);
+  cut->addWidget(m_panelsBox, 1);
+  m_panelsBox->setVisible(false);
   m_tabs->addTab(cutPage, tr("Cut List"));
 
   auto* partsPage = new QWidget;
@@ -852,20 +926,41 @@ void BuildListsDialog::load() {
     }
   }
   qInfo().noquote() << QStringLiteral("Welds list: %1 weld(s)").arg(welds.size());
-  for (int i = 0; i < m_cut.size() && i < m_cutTables.size(); ++i) {
+  for (int i = 0; i < 3 && i < m_cut.size() && i < m_cutTables.size(); ++i) {
     fill(m_cutTables[i], m_cut[i]);
   }
-  // End caps' plates (mitcad#2243): the fourth table, when there are any.
-  const bool plates = m_cut.size() > 3;
-  if (!plates && m_cutTables.size() > 3) {
-    fill(m_cutTables[3], ListTable{});
+  // End caps' plates (mitcad#2243) and the panels (mitcad#2604): the tables
+  // after the first three, each when there are any, found by their titles.
+  const auto extra = [this](const QString& title) -> const ListTable* {
+    for (int i = 3; i < m_cut.size(); ++i) {
+      if (m_cut[i].heading == title) {
+        return &m_cut[i];
+      }
+    }
+    return nullptr;
+  };
+  const ListTable* plates = extra(QObject::tr("End Cap Plates"));
+  const ListTable* panels = extra(QObject::tr("Panels"));
+  if (m_cutTables.size() > 4) {
+    fill(m_cutTables[3], plates != nullptr ? *plates : ListTable{});
+    fill(m_cutTables[4], panels != nullptr ? *panels : ListTable{});
   }
   if (m_platesBox != nullptr) {
-    m_platesBox->setVisible(plates);
+    m_platesBox->setVisible(plates != nullptr);
   }
-  if (plates) {
-    for (const QStringList& row : std::as_const(m_cut[3].rows)) {
+  if (m_panelsBox != nullptr) {
+    m_panelsBox->setVisible(panels != nullptr);
+  }
+  if (plates != nullptr) {
+    for (const QStringList& row : plates->rows) {
       qInfo().noquote() << QStringLiteral("Cut list plates: %1 x %2, %3 mm, %4").arg(row[0], row[1], row[4], row[6]);
+    }
+  }
+  if (panels != nullptr) {
+    for (const QStringList& row : panels->rows) {
+      qInfo().noquote() << QStringLiteral("Cut list panel: %1 x %2, %3 x %4 x %5 mm, grain %6, joinery %7")
+                               .arg(row[0], row[1], row[2], row[3], row[4], row[5],
+                                    row[7].isEmpty() ? QStringLiteral("none") : row[7]);
     }
   }
   fill(m_partsTable, m_parts.first());

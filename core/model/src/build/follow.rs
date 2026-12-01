@@ -203,6 +203,39 @@ fn changed(v: f64, was: f64) -> bool {
     (v - was).abs() > 1e-9 * (1.0 + was.abs())
 }
 
+/// Keep solver roundoff at a travel limit out of the stored parameter:
+/// the joint checks its persisted position strictly on recompute.
+fn travel_offset(value: f64, min: Option<f64>, max: Option<f64>) -> Option<f64> {
+    if let Some(lo) = min
+        && value < lo
+    {
+        return (value >= lo - 1e-9 * (1.0 + lo.abs())).then_some(lo);
+    }
+    if let Some(hi) = max
+        && value > hi
+    {
+        return (value <= hi + 1e-9 * (1.0 + hi.abs())).then_some(hi);
+    }
+    Some(value)
+}
+
+fn solved_offset(
+    joints: &JointsState,
+    joint: FeatureUid,
+    motion: Motion,
+    value: f64,
+) -> Option<f64> {
+    let spec = joints
+        .active
+        .iter()
+        .find(|a| a.uid == joint && a.row.is_none() && a.under.is_empty())
+        .and_then(|a| a.motions.iter().find(|s| s.motion == motion));
+    match spec {
+        Some(spec) => travel_offset(value, spec.min, spec.max),
+        None => Some(value),
+    }
+}
+
 /// Whether a carriage's stored offset, the parameter `id` of its joint
 /// `joint`'s position, can take where the carriage moves to (mitcad#2317):
 /// the joint's own parameter when it is a number, or a user parameter the
@@ -411,10 +444,12 @@ impl DocState {
                 continue;
             };
             for (motion, id) in positions(self, f.joint) {
-                let (Some(v), Some(was)) = (values.get(&motion), self.parameters.value(id)) else {
+                let (Some(&v), Some(was)) = (values.get(&motion), self.parameters.value(id)) else {
                     continue;
                 };
-                if !changed(*v, was) {
+                // An actual travel violation is still checked by the recompute.
+                let v = solved_offset(&result.joints, f.joint, motion, v).unwrap_or(v);
+                if !changed(v, was) {
                     continue;
                 }
                 if let Err(reason) = writable_offset(self, f.joint, id) {
@@ -423,13 +458,13 @@ impl DocState {
                         .get(&f.joint)
                         .and_then(|r| r.values.as_ref())
                         .and_then(|b| b.get(&motion))
-                        .is_none_or(|b| changed(*v, *b));
+                        .is_none_or(|b| changed(v, *b));
                     if moved {
                         return Err(cannot_follow(self, f.follower, f.leader, &reason));
                     }
                     continue;
                 }
-                self.write_offset(f.joint, id, *v, f.follower, f.leader)?;
+                self.write_offset(f.joint, id, v, f.follower, f.leader)?;
                 any = true;
             }
         }
@@ -520,29 +555,17 @@ impl DocState {
                 let Some(solved) = values.get(j) else {
                     continue;
                 };
-                let spec = |m: Motion| {
-                    result
-                        .joints
-                        .active
-                        .iter()
-                        .find(|a| a.uid == *j && a.row.is_none() && a.under.is_empty())
-                        .and_then(|a| a.motions.iter().find(|s| s.motion == m).copied())
-                };
                 for (m, id) in positions(self, *j) {
                     let Some(v) = solved.get(&m).copied() else {
                         continue;
                     };
-                    let beyond = spec(m).is_some_and(|s| {
-                        s.min.is_some_and(|lo| v < lo - 1e-9 * (1.0 + lo.abs()))
-                            || s.max.is_some_and(|hi| v > hi + 1e-9 * (1.0 + hi.abs()))
-                    });
-                    if beyond {
+                    let Some(v) = solved_offset(&result.joints, *j, m, v) else {
                         return Err(ModelError::Invalid(format!(
                             "the offset puts {} beyond its travel: it moves with {}",
                             name(*o),
                             name(moved)
                         )));
-                    }
+                    };
                     if self.parameters.value(id).is_none_or(|was| changed(v, was)) {
                         writes.insert(id, (v, *j, *o));
                     }
@@ -555,5 +578,21 @@ impl DocState {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::travel_offset;
+
+    #[test]
+    fn a_follower_stores_the_limit_instead_of_roundoff_past_it() {
+        let min = Some(0.0);
+        let max = Some(100.0);
+        assert_eq!(travel_offset(-1e-10, min, max), min);
+        assert_eq!(travel_offset(100.0 + 1e-10, min, max), max);
+        assert_eq!(travel_offset(32.5, min, max), Some(32.5));
+        assert_eq!(travel_offset(-1e-5, min, max), None);
+        assert_eq!(travel_offset(100.0 + 1e-5, min, max), None);
     }
 }

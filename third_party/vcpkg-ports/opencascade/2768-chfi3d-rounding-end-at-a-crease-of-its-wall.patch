@@ -1,0 +1,332 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a concave rounding whose contour would stop at a turn where the
+face beyond a slight crease of its wall falls back away from the ball runs
+on into the next edge, and its ball passes over such a concave crease onto
+the face beyond instead of turning about the crease's edge (mitcad#2768,
+GitHub mitcad/Mitcad#845).
+
+The case: a thin curved fin (a profile in the yz plane, 1.575 wide at its
+foot, extruded 97.79 along x) joined onto a concave revolved hub (a disc of
+101.6 by 3.175 rising along a torus of 90.63 to a post of 12.7 at 76.2).
+The fin's outer wall is an arc of 201.6 that meets the arc of 14.27 of the
+fin's tip at a concave crease of 1.76 degrees (a line along x). The root
+edge of that wall on the torus is rounded with 1.5875 (0.0625 in), its
+tangent chain asked for, contours stopped at turns (StopChainsAtTurns, as
+MitCad rounds). At the root's inner end, where the crease meets the torus,
+the root runs on into the tip's root edge, turning by 2 degrees, and the
+contour stopped there. The rounding then has to end at that vertex, cut by
+the tip's face (0180), but the tip's arc of 14.27 comes back inside the
+wall's surface 0.94 from the crease (it rises above it by 7 micrometres at
+most): it does not cross the rounding, and the corner failed at every
+radius (0.02, 0.3, 1.5875: "IntersectionAtEnd : Trying to intersect with
+NULL face", "Failed to find face"). With the contour run on (OCCT's own
+chain, without the stop), the walk reached the crease, took the tip's face
+for a concave crease the ball turns about (0980) and failed ("PerformSurf :
+Failed processing!").
+
+- ChFi3d_Builder::PerformElement: a contour of a concave rounding does not
+  stop at a turn (StopsAtTurn) where a face of its edge meets a face of the
+  next edge across a crease taken for tangent (within 0.1 rad) and part of
+  the face beyond lies inside the material beside the edge's face (under
+  that face's surface, against its outward normal: points of a grid over
+  the face's parameters, inside it, projected on the surface). That face
+  does not cross the rounding at the turn, so a rounding stopped there has
+  nothing to end on; the contour runs on into the next edge as it does
+  without StopChainsAtTurns. Where the face beyond stays outside (a wall
+  drafted outwards above a vertical one, mitcad#241), the contour stops and
+  that face cuts the rounding as before; convex roundings are unchanged.
+- ChFi3d_Builder::StartSol: the ball turns about a concave crease's edge
+  into a face taken for tangent (0980) only for a convex rounding, whose
+  ball lies inside the material, where the crease turns away from it. The
+  ball of a concave rounding lies outside the material; a concave crease
+  folds towards it, and its contact passes onto the face beyond as onto a
+  tangent one.
+- DRAW: mitcadblend result object rad1 ed1 [rad2 ed2 ...], a rounding of
+  constant radius as MitCad builds it (StopChainsAtTurns through the given
+  edges, CarryChainsAcrossNotches), printing each contour's edges and, on a
+  failure, the first faulty vertex, its corner kind and the computation's
+  message.
+
+On the case (the lab's case 2768-fin-root-rounding): before, every radius
+failed; now 1.5875 rounds the root and the tip's root up to the tip's end
+face (one contour of 3 edges, the tip's root split by the torus's seam):
+one valid solid of 14 faces, no face under 0.001 mm2, 37.5619 added to
+482942.5541 (0.3: 1.3814, 3: 130.0544, the added volume going with the
+square of the radius), the fin's front face and the tip's end face grown
+over the rounding's ends. OCCT's blend and chamfer groups (754 cases) and
+offset group: no case fixed, broken or changed.
+
+Known limit: where the ball passes from the wall onto the tip's face the
+two pieces are joined end to end, the gap between them (the radius times
+the crease's angle) closed by the edges' tolerance, 0.053 at 1.5875.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2768.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+index 1668b3a1..fe462ae1 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+@@ -20,6 +20,7 @@
+ #include <Draw_Interpretor.hxx>
+ #include <Draw_Appli.hxx>
+ #include <BRepFilletAPI_MakeFillet.hxx>
++#include <BRep_Tool.hxx>
+ #include <BiTgte_Blend.hxx>
+ #include <TopOpeBRepBuild_HBuilder.hxx>
+ #include <TopAbs_ShapeEnum.hxx>
+@@ -214,6 +215,73 @@ static int BLEND(Draw_Interpretor& di, int narg, const char** a)
+   return 0;
+ }
+ 
++//=======================================================================
++// mitcadblend: a rounding of constant radius as MitCad builds it (mitcad#2768):
++// the contours stop where their edges turn (StopChainsAtTurns, the given edges
++// passed through), carried across notches, and on a failure the first faulty
++// vertex, its corner kind and the computation's message are printed.
++//=======================================================================
++static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
++{
++  if (narg < 5 || narg % 2 == 0)
++  {
++    di << "usage: mitcadblend result object rad1 ed1 rad2 ed2 ...\n";
++    return 1;
++  }
++  const TopoDS_Shape V = DBRep::Get(a[2]);
++  if (V.IsNull())
++  {
++    return 1;
++  }
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aGiven;
++  NCollection_List<TopoDS_Shape>                         aEdges;
++  NCollection_List<double>                               aRadii;
++  for (int ii = 3; ii + 1 < narg; ii += 2)
++  {
++    const TopoDS_Shape aE = DBRep::Get(a[ii + 1], TopAbs_EDGE);
++    if (aE.IsNull())
++    {
++      di << "no edge " << a[ii + 1] << "\n";
++      return 1;
++    }
++    aGiven.Add(aE);
++    aEdges.Append(aE);
++    aRadii.Append(Draw::Atof(a[ii]));
++  }
++  BRepFilletAPI_MakeFillet aMaker(V, ChFi3d_Rational);
++  aMaker.SetParams(ta, tesp, t2d, t3d, t2d, fl);
++  aMaker.StopChainsAtTurns(aGiven);
++  NCollection_List<double>::Iterator aR(aRadii);
++  for (NCollection_List<TopoDS_Shape>::Iterator aE(aEdges); aE.More(); aE.Next(), aR.Next())
++  {
++    if (aMaker.Contour(TopoDS::Edge(aE.Value())) == 0)
++    {
++      aMaker.Add(aR.Value(), TopoDS::Edge(aE.Value()));
++    }
++  }
++  aMaker.CarryChainsAcrossNotches();
++  for (int ic = 1; ic <= aMaker.NbContours(); ic++)
++  {
++    di << "contour " << ic << ": " << aMaker.NbEdges(ic) << " edges\n";
++  }
++  aMaker.Build();
++  if (!aMaker.IsDone())
++  {
++    di << "failed: " << aMaker.NbFaultyVertices() << " faulty vertices";
++    if (aMaker.NbFaultyVertices() > 0)
++    {
++      const gp_Pnt aP = BRep_Tool::Pnt(aMaker.FaultyVertex(1));
++      di << "; the first at " << aP.X() << " " << aP.Y() << " " << aP.Z() << ", corner kind "
++         << static_cast<int>(aMaker.FailedCorner(1)) << ", message '"
++         << aMaker.FailedCornerMessage(1).ToCString() << "'";
++    }
++    di << "; " << aMaker.NbFaultyContours() << " faulty contours\n";
++    return 1;
++  }
++  DBRep::Set(a[1], aMaker.Shape());
++  return 0;
++}
++
+ static void PrintHist(const TopoDS_Shape&                       S,
+                       NCollection_List<TopoDS_Shape>::Iterator& It,
+                       int&                                      nbgen)
+@@ -834,6 +902,12 @@ void BRepTest::FilletCommands(Draw_Interpretor& theCommands)
+ 
+   theCommands.Add("blend", "blend result object rad1 ed1 rad2 ed2 ... [R/Q/P]", __FILE__, BLEND, g);
+ 
++  theCommands.Add("mitcadblend",
++                  "mitcadblend result object rad1 ed1 rad2 ed2 ...: contours stopped at turns",
++                  __FILE__,
++                  mitcadblend,
++                  g);
++
+   theCommands.Add("checkhist", "checkhist", __FILE__, CheckHist, g);
+ 
+   theCommands.Add("mkevol",
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index cb980316..29e15e32 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -66,6 +66,9 @@
+ #include <BRepLib_MakeEdge.hxx>
+ #include <BRepAdaptor_Surface.hxx>
+ #include <BRep_Tool.hxx>
++#include <BRepClass_FaceClassifier.hxx>
++#include <BRepTools.hxx>
++#include <GeomAPI_ProjectPointOnSurf.hxx>
+ 
+ static void ReorderFaces(TopoDS_Face&         theF1,
+                          TopoDS_Face&         theF2,
+@@ -1095,6 +1098,113 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+     }
+     return false;
+   };
++  // Whether, at vertex V where the contour of a concave rounding would stop
++  // at a turn from its edge E into the next edge N, the face beyond the
++  // crease there falls back away from the ball (mitcad#2768): a face of E,
++  // Fs, meets a face of N, Fk, across a crease that OCCT takes for tangent
++  // (within 0.1 rad), and part of Fk lies on the material's side of Fs's
++  // surface. Stopped at V, the rounding ends where Fk cuts it (0180), but
++  // such an Fk does not cross it there: it rises above Fs's surface only in
++  // a sliver beside the crease, if at all (a wall's arc of 201.6 running at
++  // a concave crease of 1.76 degrees into its tip's arc of 14.27, which
++  // comes back inside the wall's surface 0.94 from the crease), and the
++  // corner fails at every radius. The contour runs on into N instead, as it
++  // does without StopChainsAtTurns (the ball passes onto Fk, StartSol).
++  const auto CreaseFallsAway = [&](const TopoDS_Edge& E, const TopoDS_Edge& N, const TopoDS_Vertex& V) {
++    if (!myStopAtTurns || Spine->GetTypeOfConcavity() != ChFiDS_Concave || V.IsNull() || !myVEMap.Contains(V)
++        || !myEFMap.Contains(E) || !myEFMap.Contains(N))
++    {
++      return false;
++    }
++    const auto onEdge = [&](const TopoDS_Shape& F, const TopoDS_Edge& Ex) {
++      for (const TopoDS_Shape& aF : myEFMap.FindFromKey(Ex))
++      {
++        if (aF.IsSame(F))
++        {
++          return true;
++        }
++      }
++      return false;
++    };
++    // Whether a point of Fk (a grid over its parameters, the points inside
++    // it) lies inside the material beside Fs: under Fs's surface, against
++    // the normal of Fs as its orientation takes it, by more than a hair.
++    const auto partInside = [&](const TopoDS_Face& Fs, const TopoDS_Face& Fk) {
++      const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(Fs);
++      if (aS.IsNull())
++      {
++        return false;
++      }
++      double aU1 = 0., aU2 = 0., aV1 = 0., aV2 = 0.;
++      BRepTools::UVBounds(Fk, aU1, aU2, aV1, aV2);
++      BRepAdaptor_Surface        aK(Fk, false);
++      const double               aTol = 10. * Precision::Confusion();
++      const int                  aNb  = 12;
++      GeomAPI_ProjectPointOnSurf aProj;
++      for (int i = 1; i < aNb; i++)
++      {
++        for (int j = 1; j < aNb; j++)
++        {
++          const gp_Pnt2d          aUV(aU1 + (aU2 - aU1) * i / aNb, aV1 + (aV2 - aV1) * j / aNb);
++          BRepClass_FaceClassifier aCl(Fk, aUV, Precision::Confusion());
++          if (aCl.State() != TopAbs_IN)
++          {
++            continue;
++          }
++          const gp_Pnt aP = aK.Value(aUV.X(), aUV.Y());
++          aProj.Init(aP, aS);
++          if (aProj.NbPoints() == 0)
++          {
++            continue;
++          }
++          double u = 0., v = 0.;
++          aProj.LowerDistanceParameters(u, v);
++          gp_Pnt aQ;
++          gp_Vec aDU, aDV;
++          aS->D1(u, v, aQ, aDU, aDV);
++          gp_Vec aN = aDU.Crossed(aDV);
++          if (aN.SquareMagnitude() < 1.e-24)
++          {
++            continue;
++          }
++          if (Fs.Orientation() == TopAbs_REVERSED)
++          {
++            aN.Reverse();
++          }
++          if (gp_Vec(aQ, aP).Dot(aN.Normalized()) < -aTol)
++          {
++            return true;
++          }
++        }
++      }
++      return false;
++    };
++    for (const TopoDS_Shape& anEdge : myVEMap.FindFromKey(V))
++    {
++      const TopoDS_Edge& X = TopoDS::Edge(anEdge);
++      if (X.IsSame(E) || X.IsSame(N) || BRep_Tool::Degenerated(X) || !myEFMap.Contains(X))
++      {
++        continue;
++      }
++      TopoDS_Face aFs, aFk;
++      for (const TopoDS_Shape& aF : myEFMap.FindFromKey(X))
++      {
++        if (onEdge(aF, E) && !onEdge(aF, N))
++        {
++          aFs = TopoDS::Face(aF);
++        }
++        else if (onEdge(aF, N) && !onEdge(aF, E))
++        {
++          aFk = TopoDS::Face(aF);
++        }
++      }
++      if (!aFs.IsNull() && !aFk.IsNull() && ChFi3d::IsTangentFaces(X, aFs, aFk) && partInside(aFs, aFk))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
+   NCollection_List<TopoDS_Shape>::Iterator It;
+   int                                      Nbface;
+   NCollection_List<TopoDS_Shape>::Iterator Jt;
+@@ -1257,7 +1367,8 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+             {
+               OnAjoute = false;
+             }
+-            if (OnAjoute && StopsAtTurn(av1v2, rev, Ev) && !BridgesToSelected(Ev, LVEv))
++            if (OnAjoute && StopsAtTurn(av1v2, rev, Ev) && !BridgesToSelected(Ev, LVEv)
++                && !CreaseFallsAway(Ec, Ev, LVEc))
+             {
+               OnAjoute = false;
+               myTurnStops.Add(LVEc);
+@@ -1381,7 +1492,8 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+               {
+                 OnAjoute = false;
+               }
+-              if (OnAjoute && StopsAtTurn(av1v2, rev, Ev) && !BridgesToSelected(Ev, FVEv))
++              if (OnAjoute && StopsAtTurn(av1v2, rev, Ev) && !BridgesToSelected(Ev, FVEv)
++                  && !CreaseFallsAway(Ec, Ev, FVEc))
+               {
+                 OnAjoute = false;
+                 myTurnStops.Add(FVEc);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 5b9b53a4..132f2ef4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -3917,8 +3917,13 @@ bool ChFi3d_Builder::StartSol(
+       return false;
+     }
+     bool aCreaseTurn  = false;
++    // (Only for a convex rounding, whose ball lies inside the material, where
++    // a concave crease turns away from it. The ball of a concave rounding
++    // lies outside: a concave crease folds towards it, and its contact passes
++    // onto the face beyond as onto a tangent one, mitcad#2768.)
+     if (aTangentNext && !aCommonPoint.IsVertex() && !Fv.IsNull() && !Fv.IsSame(F)
+         && occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull()
++        && Spine->GetTypeOfConcavity() != ChFiDS_Concave
+         && ChFi3d_ConcaveCreaseBeyond(anArcEdge, F, Fv, angular))
+     {
+       aTangentNext = false;

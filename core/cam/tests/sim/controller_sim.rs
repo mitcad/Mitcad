@@ -19,7 +19,11 @@
 //! - `grblhal_sim`: grblHAL's simulator (`MITCAD_GRBLHAL_SIM`), streamed
 //!   over its telnet port as a sender would, the operator's cycle start
 //!   sent when a tool change or a pause holds the program; the path is its
-//!   planner's blocks in steps, the final position its own status report.
+//!   planner's blocks in steps, the final position its own status report
+//!   once the machine is idle, its planner empty and its stepper at the
+//!   planner's last target (a stepper that ran dry on a loaded host and
+//!   left the last segments in its buffer is started with a jog of one
+//!   step and back, mitcad#2931; see `Sim::finish`).
 //!   A run fails when the simulator makes no progress for a minute (no
 //!   answer, no message, no new state, position or planner in its status
 //!   reports), however long the whole run takes on a loaded machine.
@@ -1045,6 +1049,13 @@ mod grblhal_sim {
     /// whole run has no limit of its own: on a loaded machine a long
     /// program takes minutes and keeps progressing (mitcad#2773).
     const STALL: Duration = Duration::from_secs(60);
+    /// The jog there and back that starts the stepper's last segments when
+    /// it stopped short of the planner's last target (see `Sim::finish`):
+    /// one step (1 / `STEPS_PER_MM` mm) along X and back.
+    const NUDGE: [&str; 2] = ["$J=G91 G21 X0.001 F100", "$J=G91 G21 X-0.001 F100"];
+    /// How many times the end may need it before its position is checked
+    /// as it stands.
+    const NUDGES: usize = 3;
 
     /// When the controller last made progress: an answer or a message,
     /// or a status report whose state, machine position or free planner
@@ -1306,6 +1317,71 @@ mod grblhal_sim {
                 self.send(b"~");
             }
         }
+
+        /// Lets the stepper run the program's last segments when the
+        /// machine is idle with an empty planner but short of the planner's
+        /// last target (mitcad#2931), and returns how many times it did.
+        ///
+        /// The thread that prepares the stepper's segments takes a planner
+        /// block's last segments and drops the block from the planner when
+        /// it has prepared them. On a loaded host, with the simulated clock
+        /// running as fast as it can, the stepper can empty its segment
+        /// buffer while that thread is still preparing the last block: the
+        /// stepper stops and reports the cycle complete, the last segments
+        /// (the end of the deceleration, a few hundredths of a millimetre)
+        /// go into the buffer after it and the block leaves the planner. The
+        /// machine then reports `Idle` with an empty planner and its
+        /// position short of the program's end, and grblHAL's cycle start
+        /// (`~`) starts the stepper only when the planner holds a block, so
+        /// nothing would run them. Waiting longer changes nothing.
+        ///
+        /// A new block runs the buffer's segments first: a jog of one step
+        /// and back gives the planner one, the stepper runs the program's
+        /// last segments and then the jog, and the machine ends where the
+        /// program does. Its position is still the controller's own report
+        /// after its own motion, checked exactly; the jog's blocks are not
+        /// part of the path (the path is read before it). A position the
+        /// stepper really lost stays short and fails the check.
+        fn finish(&mut self, last: &mut String, planned: &[P3], others: &mut Vec<String>) -> usize {
+            let mut n = 0;
+            while n < NUDGES && last.starts_with("<Idle") && short_of_plan(last, planned) {
+                n += 1;
+                for jog in NUDGE {
+                    let a = self.command(jog, others, &mut 0);
+                    if a != "ok" {
+                        others.push(format!("{jog}: {a}"));
+                        return n;
+                    }
+                    *last = self.settle(others);
+                }
+            }
+            n
+        }
+    }
+
+    /// The planner's targets in steps from the simulator's block file: a
+    /// line per block, `x, y, z, entry speed²`, the axes' steps from where
+    /// the simulator started.
+    fn block_steps(text: &str) -> Vec<P3> {
+        text.lines()
+            .filter_map(|l| {
+                let v: Vec<f64> = l
+                    .split(',')
+                    .take(3)
+                    .filter_map(|x| x.trim().parse().ok())
+                    .collect();
+                (v.len() == 3).then(|| [v[0], v[1], v[2]])
+            })
+            .collect()
+    }
+
+    /// Whether a status report's machine position is not the planner's
+    /// last target (`planned`, steps); false without either.
+    fn short_of_plan(status: &str, planned: &[P3]) -> bool {
+        let (Some(at), Some(end)) = (mpos(status), planned.last()) else {
+            return false;
+        };
+        (0..3).any(|k| (at[k] * STEPS_PER_MM - end[k]).abs() >= 0.5)
     }
 
     /// The free planner blocks of a status report (`Bf:blocks,bytes`).
@@ -1384,13 +1460,23 @@ mod grblhal_sim {
             let a = s.command(&clean, &mut others, &mut holds);
             run.answers.push(Some(a));
         }
-        // Wait for the motion to end; the final position is the
-        // controller's own report.
-        let last = s.settle(&mut others);
+        // Wait for the motion to end: the machine idle, the planner empty
+        // and the stepper at the planner's last target; the final position
+        // is the controller's own report.
+        let mut last = s.settle(&mut others);
+        // The program's blocks, before the jog of `finish`.
+        let planned = block_steps(&std::fs::read_to_string(&blocks).unwrap_or_default());
+        let nudges = s.finish(&mut last, &planned, &mut others);
         if s.restarts > 0 {
             println!(
                 "{name}: the simulator's stepper was started again {} times",
                 s.restarts
+            );
+        }
+        if nudges > 0 {
+            println!(
+                "{name}: the simulator's stepper stopped short of the planner's end; \
+                 its last segments were started with a jog of one step and back {nudges} times"
             );
         }
         let end = if last.starts_with("<Idle") {
@@ -1419,23 +1505,15 @@ mod grblhal_sim {
             .collect();
         run.holds = holds;
         run.end = end;
-        // The planner's blocks: steps of each axis and the block's speed.
-        let text = std::fs::read_to_string(&blocks).unwrap_or_default();
-        run.path = text
-            .lines()
-            .filter_map(|l| {
-                let v: Vec<f64> = l
-                    .split(',')
-                    .take(3)
-                    .filter_map(|x| x.trim().parse().ok())
-                    .collect();
-                (v.len() == 3).then(|| {
-                    [
-                        v[0] / STEPS_PER_MM,
-                        v[1] / STEPS_PER_MM,
-                        v[2] / STEPS_PER_MM,
-                    ]
-                })
+        // The path: the program's planner blocks in millimetres.
+        run.path = planned
+            .iter()
+            .map(|q| {
+                [
+                    q[0] / STEPS_PER_MM,
+                    q[1] / STEPS_PER_MM,
+                    q[2] / STEPS_PER_MM,
+                ]
             })
             .collect();
         run
@@ -1504,6 +1582,40 @@ mod grblhal_sim {
             (0..3).all(|k| (end[k] - e[k]).abs() <= tol),
             "ends at {end:?}, expected {e:?}"
         );
+    }
+
+    // The end of the motion, without the simulator (mitcad#2931).
+
+    #[test]
+    fn a_stepper_short_of_the_planner_s_last_target_is_not_at_the_end() {
+        let planned = block_steps("0, 0, 15000, 0.000000\n5000, 790000, -2000, 12.500000\n");
+        assert_eq!(
+            planned,
+            vec![[0.0, 0.0, 15000.0], [5000.0, 790000.0, -2000.0]]
+        );
+        // Idle with an empty planner, some hundredths short on one axis:
+        // the last segments were never run.
+        let short = "<Idle|MPos:5.000,789.956,-2.000|Bf:35,1024|FS:0,0>";
+        assert!(short_of_plan(short, &planned));
+        assert!(short_of_plan(
+            "<Idle|MPos:5.000,790.000,-1.999|Bf:35,1024|FS:0,0>",
+            &planned
+        ));
+        // At the target, to the step.
+        assert!(!short_of_plan(
+            "<Idle|MPos:5.000,790.000,-2.000|Bf:35,1024|FS:0,0|WCO:0.000,0.000,0.000>",
+            &planned
+        ));
+        // Nothing planned or no position: nothing to start.
+        assert!(!short_of_plan(short, &[]));
+        assert!(!short_of_plan("<Idle|Bf:35,1024|FS:0,0>", &planned));
+        // The jog that starts the last segments ends where it began.
+        let step = |jog: &str| -> f64 {
+            let x = jog.split_whitespace().find_map(|w| w.strip_prefix('X'));
+            x.and_then(|x| x.parse().ok()).expect("an X distance")
+        };
+        assert_eq!(step(NUDGE[0]) * STEPS_PER_MM, 1.0);
+        assert_eq!(step(NUDGE[0]) + step(NUDGE[1]), 0.0);
     }
 
     // The time limit, without the simulator (mitcad#2773).

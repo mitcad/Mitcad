@@ -1,0 +1,22 @@
+[
+  {"comment": "Gears (mitcad#472): cycloidal teeth (mitcad#2607) on spur gears and a rack, one of the gear scripts by kind (mitcad#2845; gears.json the involute spur gears). Gear1 F1: 20 teeth of module 2 with the default rolling circles (7.5 modules across): epicycloid addenda, hypocycloid dedenda; outside diameter 44, tooth 1 on the x axis. Gear2 F2: 30 teeth meshing it, both with 0.1 backlash: 50 mm apart, no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "tooth_form": "cycloid", "plane": "xy", "center": [0, 400],
+    "module": 2, "teeth": 20, "face_width": 10, "backlash": 0.1, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0", "has_face": "F1:dedendum_a(1)"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:flank_b(20)"}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [-22, 378, 0], "max": [22, 422, 10]}, "tolerance": 1e-3}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"},
+    "result": {"tooth_form": "cycloid", "outside_diameter": 44, "pitch_diameter": 40, "root_diameter": 35,
+               "tooth_thickness": 3.091592653589793, "addendum_rolling_diameter": 15, "dedendum_rolling_diameter": 15}}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "tooth_form": "cycloid", "module": 2, "teeth": 30,
+    "face_width": 10, "backlash": 0.1, "mesh_with": {"gear": "F1", "angle": "30 deg"}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b0"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F2"}, "result": {"centre_distance": 50, "ratio": 0.6666666666666666}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F2.b0"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "A cycloidal rack (Gear3 F3) of 10 teeth under Gear1, with 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "rack", "tooth_form": "cycloid", "module": 2, "teeth": 10,
+    "height": 15, "face_width": 10, "backlash": 0.1, "mesh_with": {"gear": "F1", "angle": "-90 deg"}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear3", "status": "ok", "body": "F3.b0", "has_face": "F3:dedendum_b(10)"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F3.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

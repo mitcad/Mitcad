@@ -31,3 +31,7 @@ roxmltree = "0.20.0"
 svgtypes = "0.16.1"
 # QR codes in sketches (mitcad#473).
 qrcode = { version = "0.14.1", default-features = false }
+
+[dev-dependencies]
+# Synthetic images traced in Trace Image's fitting tests (mitcad#2674).
+mitcad-image-trace = { path = "../image-trace" }

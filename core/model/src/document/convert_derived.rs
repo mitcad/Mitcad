@@ -911,6 +911,7 @@ impl<K: Kernel> Document<K> {
                     cage: None,
                     material: None,
                     appearance: None,
+                    face_appearances: BTreeMap::new(),
                 });
             }
             let base_def = FeatureDef::Base(BaseDef {

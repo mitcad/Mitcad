@@ -151,10 +151,17 @@ if(BUILD_TESTING)
   # Plastic part features and plastic rules (mitcad#459): analytic volumes,
   # the rules' defaults and warnings, refused rims and hooks.
   add_test(NAME cli.plastic COMMAND mitcad-cli run "${scripts}/plastic.json")
-  # Gears (mitcad#472).
-  foreach(script gears gears_link)
+  # Gears (mitcad#472), a script per kind of gear, each in a small model
+  # (mitcad#2845: the one script of every kind needed over 8 GB); gears is
+  # the spur gears.
+  foreach(script gears gears_helical gears_internal gears_rack gears_bevel gears_bore gears_cycloid
+                 gears_cycloid_internal gears_cycloid_helical gears_worm gears_crown gears_link)
     add_test(NAME cli.${script} COMMAND mitcad-cli run "${scripts}/${script}.json")
   endforeach()
+  # The second worm pair (mitcad#2892): a wheel and the worm meshing it, apart
+  # from gears_worm's worm making its wheel, each pair's check of
+  # interference in a process of its own.
+  add_test(NAME cli.gears_worm_mesh COMMAND mitcad-cli run "${scripts}/gears_worm_mesh.json")
   # Timing belt pulleys (mitcad#562).
   add_test(NAME cli.pulleys COMMAND mitcad-cli run "${scripts}/pulleys.json")
   # Printable bearings (mitcad#577): the bodies solids that do not touch and
@@ -2578,45 +2585,9 @@ if(BUILD_TESTING)
       "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 endif()
-# A large reported .f3d design imported whole (mitcad#1802), from the
-# archive of github-329/ under MITCAD_MITCAD_REPORTED with the private
-# expectations beside it (unpacked into the build folder): every stored
-# body placed, named, in its body folder and shown as the file has it,
-# nothing suppressed in the file unsuppressed, every sketch hidden from its
-# light bulb, its inch unit kept and the Y-up design stood on Z up
-# (mitcad#1937) (skipped without the report's folder).
-if(BUILD_TESTING)
-  find_package(Python3 COMPONENTS Interpreter QUIET)
-  if(Python3_Interpreter_FOUND)
-    add_test(NAME cli.f3d_reported_house
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-house-test.py"
-              --cli "$<TARGET_FILE:mitcad-cli>"
-              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-house")
-    set_tests_properties(cli.f3d_reported_house PROPERTIES TIMEOUT 3000
-      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" SKIP_REGULAR_EXPRESSION "f3d reported house: skipped")
-    if(WIN32)
-      set_property(TEST cli.f3d_reported_house APPEND PROPERTY ENVIRONMENT_MODIFICATION
-        "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
-    endif()
-    # The same design imported by the application's import worker, the
-    # process the Import command starts (mitcad#2085: it stopped there in
-    # the application while the CLI imported it), with the same checks.
-    if(TARGET mitcad)
-      add_test(NAME cli.f3d_reported_house_worker
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-house-test.py"
-                --cli "$<TARGET_FILE:mitcad-cli>" --worker "$<TARGET_FILE:mitcad>"
-                --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-house-worker")
-      set_tests_properties(cli.f3d_reported_house_worker PROPERTIES TIMEOUT 3000
-        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" SKIP_REGULAR_EXPRESSION "f3d reported house: skipped")
-      # (On Windows the application in the build folder loads Qt from
-      # Qt's own bin folder, as the Windows UI tests' -QtBin gives it.)
-      if(WIN32)
-        set_property(TEST cli.f3d_reported_house_worker APPEND PROPERTY ENVIRONMENT_MODIFICATION
-          "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
-      endif()
-    endif()
-  endif()
-endif()
+# (A large reported .f3d design imported whole, mitcad#1802, is no ctest
+# since mitcad#2845: f3d-reported-house-test.py is a diagnosis script, and
+# the facts it checks have narrow tests, listed in its docstring.)
 
 # Fill Cavity (mitcad#1818) on the geometry kernel: a block with a blind V
 # slit along a wall's foot and a pocket, filled up to a construction plane
@@ -2695,7 +2666,9 @@ endif()
 # and an edge of such a body rounded or bevelled past the flat faces at its
 # ends (GitHub #566, mitcad#2229), and a handle's hole corner rounded past a
 # narrow stretch onto the hole's round end (GitHub #667, mitcad#2419;
-# geometry.fillet_narrow_face_hole_wall): the reported designs' dressups are built
+# geometry.fillet_narrow_face_hole_wall), and a fin's root rounded over a
+# slight crease of its wall onto the tip's root (GitHub #845, mitcad#2768;
+# geometry.port.2768): the reported designs' dressups are built
 # at their size, with no warning or
 # information, the side faces taken away, or refused in words (skipped
 # without the report's archives under MITCAD_MITCAD_REPORTED; the synthetic
@@ -2923,8 +2896,10 @@ endif()
 # GitHub #466's Shell (mitcad#2050): the reporter's plate with a cylinder on
 # a rounded corner, its foot rounded, shelled 2 mm inside with the
 # cylinder's top and the plate's bottom open, builds into one solid with
-# 2 mm walls (skipped without the report's archive under
-# MITCAD_MITCAD_REPORTED; the synthetic shells are geometry.shell_*).
+# 2 mm walls; GitHub #829's two equal pipes joined (mitcad#2850), the three
+# ends open, 2 mm inside Sharp and Rounded, one body each (skipped without
+# the report's archive under MITCAD_MITCAD_REPORTED; the synthetic shells
+# are geometry.shell_*).
 if(BUILD_TESTING)
   add_test(NAME cli.shell_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -3362,7 +3337,9 @@ endif()
 # (mitcad#2443); #645's loft with its top open at 3 mm, Sharp, and with its
 # top rounding suppressed, 1 to 3 mm, Sharp and Rounded (patch 2494);
 # GitHub #720's disk with ball-ended grooves on its flat sides, its round
-# ends open, 2 and 3 mm, Sharp (patch 2542); skipped without the designs.
+# ends open, 2 and 3 mm, Sharp (patch 2542); GitHub #800's flange top at a
+# wall of its own of 7.99 and exactly 8 mm, the flange's height, its bottom
+# open (patch 2698); skipped without the designs.
 if(BUILD_TESTING)
   add_test(NAME cli.shell_sharp_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -4129,6 +4106,126 @@ if(BUILD_TESTING)
     set_tests_properties(cli.cam_auto_bottom PROPERTIES TIMEOUT 600
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
   endif()
+endif()
+
+# The one-face offset of a document of the reported .f3z package (mitcad#2716;
+# the package of cli.f3d_reported_package, found by its content id): the
+# document imported alone, its offset parametric, checked against the file's
+# own state after it, its inputs read, and no item of the document falling
+# back (skipped without the package).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.f3d_reported_offset_face
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-offset-face-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-offset-face")
+    set_tests_properties(cli.f3d_reported_offset_face PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" SKIP_REGULAR_EXPRESSION "f3d reported offset face: skipped")
+  endif()
+endif()
+
+# A knurl of two crossing coil cuts repeated by a Circular Pattern (GitHub
+# mitcad/Mitcad#848, mitcad#2756): Adjust, Identical and Optimized each
+# remove what the same cutters applied one by one as coil cuts remove.
+if(BUILD_TESTING)
+  add_test(NAME cli.circular_pattern_crossing_coils
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/circular_pattern_crossing_coils.json")
+  set_tests_properties(cli.circular_pattern_crossing_coils PROPERTIES TIMEOUT 600)
+endif()
+
+# Two pipes of 25.4 mm joined, the second ending on the first's path, shelled
+# 2 mm inside, Sharp, with the three ends open (GitHub #829, mitcad#2770; OCCT
+# port patch 2770): previewed and committed, the outside as it was, the wall
+# 2 mm thick and the volume of the pipes less the bore; and with the branch
+# 25.146 mm, the reporter's control.
+if(BUILD_TESTING)
+  add_test(NAME cli.shell_equal_pipes_joined
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/shell_equal_pipes_joined.json")
+  set_tests_properties(cli.shell_equal_pipes_joined PROPERTIES TIMEOUT 300)
+endif()
+
+# The hollow rounded part of GitHub #849 (mitcad#2780, follow-up of
+# mitcad#2772), recreated from the report's picture by
+# tests/drawing_hollow_hidden_runs.json: its front view on A3 at 1:1 with
+# Hidden Edges, Tangent Edges and the section A-A, written as SVG and PDF
+# with the stroke trace, exactly, triangulated and with Hidden Edges off: the
+# void's front and back edges, one over the other, drawn as one hidden line
+# each, no hidden line on another or on a seen one, the outline continuous,
+# the hidden and chain pens kept in SVG and PDF, no hidden line with Hidden
+# Edges off.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.drawing_hollow_hidden_runs
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-hollow-hidden-runs-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing-hollow-hidden-runs")
+    set_tests_properties(cli.drawing_hollow_hidden_runs PROPERTIES TIMEOUT 600
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  endif()
+endif()
+
+# Square pipes round a closed 3D spline (GitHub #911, mitcad#2863) on the
+# reporter's design, found by its content ids in github-911/ under
+# MITCAD_MITCAD_REPORTED and opened in a copy: a 2 mm and a 3 mm square, the
+# 3 mm one hollow, and the circular control each close into one solid round
+# the loop (skipped without the design; the synthetic case is in
+# tests/sketch3d_pipe.json).
+if(BUILD_TESTING)
+  add_test(NAME cli.pipe_closed_square_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/pipe-closed-square-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/pipe-closed-square-reported-test.cmake")
+  set_tests_properties(cli.pipe_closed_square_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "pipe closed square reported: skipped" TIMEOUT 600)
+endif()
+
+# GitHub #923's railing (mitcad#2871): its Front view, along the posts,
+# where the handrail's notch edges lie on each other on the posts' circles,
+# on the quick path within the kernel's 300 s limit (the TIMEOUT), drawn
+# with lines and arcs. Skipped without the reporter's file.
+if(BUILD_TESTING)
+  add_test(NAME cli.drawing_railing_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/drawing/railing-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/drawing-railing-reported-test.cmake")
+  set_tests_properties(cli.drawing_railing_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "drawing railing reported: skipped" TIMEOUT 300)
+endif()
+
+# Gear Drive's worm drive (mitcad#2827): a worm and a wheel of 30 teeth in a
+# housing, changed in place to 40 teeth keeping their ids, the worm driven a
+# quarter turn turning the wheel by the ratio of its teeth to the starts.
+if(BUILD_TESTING)
+  add_test(NAME cli.worm_drive
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/worm_drive.json")
+  set_tests_properties(cli.worm_drive PROPERTIES TIMEOUT 600)
+endif()
+
+# A start-face chamfer of 1 with its tangent chain on the extrusion of two
+# adjoining regions, a disc and the area beside it (GitHub mitcad/Mitcad#912,
+# mitcad#2858): valid, and the same volume as on the one-region extrusion of
+# that outline.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_two_region_extrude
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_two_region_extrude.json")
+  set_tests_properties(cli.chamfer_two_region_extrude PROPERTIES TIMEOUT 120)
+endif()
+
+# Combine of two spline revolves on perpendicular axes (GitHub #914,
+# mitcad#2860): the reported design's two bowls before Combine1 are those
+# geometry.perpendicular_revolve_combine builds and combines alone (skipped
+# without `github-914/` under MITCAD_MITCAD_REPORTED).
+if(BUILD_TESTING)
+  add_test(NAME cli.perpendicular_revolve_combine_reported
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+            "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/perpendicular-revolve-combine-reported"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/perpendicular-revolve-combine-reported-test.cmake")
+  set_tests_properties(cli.perpendicular_revolve_combine_reported PROPERTIES
+    SKIP_REGULAR_EXPRESSION "perpendicular revolve combine reported: skipped" TIMEOUT 600)
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

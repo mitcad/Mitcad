@@ -534,6 +534,7 @@ impl FeatureInfo for SweepDef {
                 &self.profiles,
                 self.curves.as_ref(),
                 "sweep",
+                false,
             )?;
         }
         if self.curves.is_some()
@@ -770,11 +771,13 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
         };
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
         let mut path = match &self.path {
-            CurvePath::Path(PathRef::Edges { body, edges })
-                if self.body_links.contains_key(body) =>
-            {
+            CurvePath::Path(PathRef::Edges {
+                body,
+                edges,
+                openings,
+            }) if self.body_links.contains_key(body) => {
                 let shape = self.input_body(ctx, *body)?;
-                path::resolve_edges_on(ctx, *body, &shape, edges)
+                path::resolve_edges_on(ctx, *body, &shape, edges, openings)
             }
             path => path.resolve(ctx),
         }

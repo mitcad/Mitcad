@@ -881,6 +881,18 @@ pub fn light_bulbs_design(major: u8, used_shown: bool) -> Vec<([u8; 16], Vec<u8>
 /// pair of neighbouring sides, and the distance `d0` = 2.5 mm between the
 /// first side and its offset. The sketch is the only item.
 pub fn offset_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
+    offset_design_as(major, [0, 1, 2, 3], 0)
+}
+
+/// [`offset_design`] with the offset records in the order of `records`
+/// (the record `k` joins the pairs of sides `k` and `k + 1`) and the
+/// offset sides flagged `result_flags` (0x40000, as the files flag the
+/// curves an offset made, mitcad#2831).
+pub fn offset_design_as(
+    major: u8,
+    records: [usize; 4],
+    result_flags: u32,
+) -> Vec<([u8; 16], Vec<u8>)> {
     let mut w = DesignWriter::new(major);
     let length = w.unit(LENGTH, 1.0);
     let mm = w.unit(METRE, 1e-3);
@@ -895,19 +907,19 @@ pub fn offset_design(major: u8) -> Vec<([u8; 16], Vec<u8>)> {
     ];
     let transform = w.transform(identity);
     let normal = w.direction([0.0, 0.0, 1.0]);
-    let square = |w: &mut DesignWriter, a: f64, b: f64| -> (Vec<usize>, Vec<usize>) {
+    let square = |w: &mut DesignWriter, a: f64, b: f64, flags: u32| -> (Vec<usize>, Vec<usize>) {
         let corners = [[a, a], [b, a], [b, b], [a, b]];
         let points: Vec<usize> = corners.iter().map(|&c| w.sketch_point(sketch, c)).collect();
         let sides = (0..4)
-            .map(|i| w.sketch_line(sketch, points[i], points[(i + 1) % 4], 0))
+            .map(|i| w.sketch_line(sketch, points[i], points[(i + 1) % 4], flags))
             .collect();
         (points, sides)
     };
-    let (outer_points, outer) = square(&mut w, 0.0, 2.0);
-    let (inner_points, inner) = square(&mut w, 0.25, 1.75);
+    let (outer_points, outer) = square(&mut w, 0.0, 2.0, 0);
+    let (inner_points, inner) = square(&mut w, 0.25, 1.75, result_flags);
     let mut entities: Vec<usize> = outer_points.iter().chain(&inner_points).copied().collect();
     entities.extend(outer.iter().chain(&inner));
-    for k in 0..4 {
+    for k in records {
         let next = (k + 1) % 4;
         entities.push(w.sketch_constraint(
             crate::groups::OFFSET,
@@ -2127,5 +2139,100 @@ pub fn feature_pattern_design(
     w.label(pattern, "Rectangular Pattern1", &[], RECTANGULAR_PATTERN);
     w.top.push(pattern);
     w.states(&[(node, 2, 1), (pattern_node, 3, 2)]);
+    w.finish()
+}
+
+/// An ASM file with a wire body of id 4: an open polyline through `points`
+/// (cm), one straight edge per segment, as a sweep's path selection keeps
+/// it (records: header, body, lump, shell, wire 4, then the coedges, edges,
+/// vertices, points and curves).
+pub fn open_wire(points: &[[f64; 3]]) -> Vec<u8> {
+    use mitcad_asm::asm::writer::Writer;
+    let n = i32::try_from(points.len().saturating_sub(1)).expect("a short wire");
+    let (coedge, edge) = (5, 5 + n);
+    let (vertex, point) = (edge + n, edge + 2 * n + 1);
+    let curve = point + n + 1;
+    let mut w = Writer::new(2, 2);
+    w.record("asmheader")
+        .ptr(-1)
+        .int(-1)
+        .str("225.5.0.65535")
+        .end();
+    w.record("body")
+        .ptr(-1)
+        .int(4)
+        .ptr(-1)
+        .ptr(2)
+        .ptr(-1)
+        .ptr(-1)
+        .end();
+    w.record("lump").head().ptr(-1).ptr(3).ptr(1).end();
+    w.record("shell")
+        .head()
+        .ptr(-1)
+        .ptr(-1)
+        .ptr(-1)
+        .ptr(4)
+        .ptr(2)
+        .end();
+    w.record("wire")
+        .head()
+        .ptr(-1)
+        .ptr(coedge)
+        .ptr(3)
+        .ptr(-1)
+        .end();
+    for k in 0..n {
+        w.record("coedge")
+            .head()
+            .ptr(if k + 1 < n { coedge + k + 1 } else { -1 })
+            .ptr(if k > 0 { coedge + k - 1 } else { -1 })
+            .ptr(-1)
+            .ptr(edge + k)
+            .bool(false)
+            .ptr(4)
+            .int(0)
+            .ptr(-1)
+            .end();
+    }
+    // Each line from its start along its unit direction, its parameter the
+    // distance.
+    let length =
+        |a: [f64; 3], b: [f64; 3]| (0..3).map(|i| (b[i] - a[i]).powi(2)).sum::<f64>().sqrt();
+    for (k, pair) in (0..n).zip(points.windows(2)) {
+        w.record("edge")
+            .head()
+            .ptr(vertex + k)
+            .dbl(0.0)
+            .ptr(vertex + k + 1)
+            .dbl(length(pair[0], pair[1]))
+            .ptr(coedge + k)
+            .ptr(curve + k)
+            .bool(false)
+            .str("unknown")
+            .end();
+    }
+    for k in 0..=n {
+        w.record("vertex")
+            .head()
+            .ptr(edge + k.min(n - 1))
+            .int(0)
+            .ptr(point + k)
+            .end();
+    }
+    for &p in points {
+        w.record("point").head().pos(p).end();
+    }
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let l = length(a, b);
+        w.record("straight-curve")
+            .head()
+            .pos(a)
+            .vec([0, 1, 2].map(|i| (b[i] - a[i]) / l))
+            .bool(false)
+            .bool(false)
+            .end();
+    }
     w.finish()
 }

@@ -22,6 +22,12 @@
 //! become the panel's choice, and a chosen one is set with
 //! `session/set_config_option` before the first prompt.
 //!
+//! A session that cannot be loaded (the agent cannot load sessions, or
+//! refuses `session/load`) is replaced by a new one (`resume_failed`); the
+//! earlier conversation the application gave with `start` (`handoff`,
+//! mitcad#2927) then goes as the first block of its first prompt, before
+//! the waiting message, once.
+//!
 //! The stream is driven from both sides as Codex's ([`AcpStream::control`]
 //! and [`AcpStream::feed`]), with the same `write` and `end` events. The
 //! handshake alone (`acp_handshake`, `acp_handshake_answer`) is the setup
@@ -73,6 +79,9 @@ pub struct AcpStream {
     model: String,
     resume: Option<String>,
     resume_failed: bool,
+    // The earlier conversation (mitcad#2927): before the first prompt of a
+    // new session that replaces one that could not be loaded, then gone.
+    handoff: String,
     // What the agent said it can (initialize).
     load_session: bool,
     images: bool,
@@ -394,8 +403,9 @@ impl AcpStream {
     }
 
     /// A control of the application: `start` (`session` to resume or
-    /// empty, `resume`, `bridge`, `instance`, `chat`, `model`, `cwd`),
-    /// `message` (`text`, `context`, `images`) or `interrupt`.
+    /// empty, `resume`, `bridge`, `instance`, `chat`, `model`, `cwd`,
+    /// `handoff`: the earlier conversation for a new session should the
+    /// load fail), `message` (`text`, `context`, `images`) or `interrupt`.
     pub fn control(&mut self, request: &Value) -> Result<Vec<Value>, String> {
         match text_field(request, "op") {
             "start" => self.start(request),
@@ -444,6 +454,11 @@ impl AcpStream {
             cwd: cwd.to_owned(),
             model: model.to_owned(),
             resume: resume.then(|| session.to_owned()),
+            handoff: if resume {
+                cut(text_field(request, "handoff").trim(), MAX_TEXT_CHARS)
+            } else {
+                String::new()
+            },
             ..AcpStream::default()
         };
         Ok(vec![self.request(
@@ -481,7 +496,8 @@ impl AcpStream {
 
     /// The next waiting message as a prompt, once the session is there, its
     /// model set and no prompt runs. Pictures go only to an agent that
-    /// takes them.
+    /// takes them. The first one of a session that replaces one that could
+    /// not be loaded carries the earlier conversation before the message.
     fn next_prompt(&mut self) -> Vec<Value> {
         let Some(session) = self.session.clone() else {
             return Vec::new();
@@ -490,6 +506,10 @@ impl AcpStream {
             return Vec::new();
         }
         let mut prompt = self.waiting.remove(0);
+        let handoff = std::mem::take(&mut self.handoff);
+        if self.resume_failed && !handoff.is_empty() {
+            prompt.insert(0, json!({"type": "text", "text": handoff}));
+        }
         let mut events = Vec::new();
         if !self.images {
             let before = prompt.len();
@@ -647,6 +667,7 @@ impl AcpStream {
             "bridge": "pending",
             "bridge_error": null,
             "resume_failed": self.resume_failed,
+            "handoff": self.resume_failed && !self.handoff.is_empty(),
         })];
         events.extend(models);
         events.extend(self.choose_model());

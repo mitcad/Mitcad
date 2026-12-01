@@ -34,6 +34,11 @@ struct Paint {
   double opacity;
 };
 
+// The source of the sketch accent's solid points (mitcad#2908): a fill in
+// the full accent, where a fill of the accent's first source is the faint
+// sheet.
+constexpr QRgb kSketchAccentPoint = 0xb050e0;
+
 // The colours of the icons' sources and their roles. The first colour of a
 // role is the one to draw new icons with; the others are shades of it that
 // some icons use.
@@ -76,6 +81,7 @@ constexpr SourceColour kSourceColours[] = {
     {0xf2c14e, IconRole::Pencil},
     {0x9aa3ad, IconRole::Muted},
     {0xa040d0, IconRole::SketchAccent},
+    {kSketchAccentPoint, IconRole::SketchAccent},
     // Status: errors and removal (the error's red), done and adding (the
     // success's green), a warning (the warning's yellow): the role table's,
     // mitcad#1041; a projection's blue
@@ -172,9 +178,15 @@ Paint rolePaint(IconRole role, bool dark, bool stroke, QRgb source) {
     // The sketches' own hue (mitcad#2785): a violet apart from the solids'
     // and the action's blue, the construction amber, the status hues and the
     // search's teal, at least 3:1 on the theme's surfaces; a sheet is a
-    // tint of it.
-    const QRgb violet = dark ? 0xd08cff : 0x922fc0;
-    return {violet, stroke ? 1.0 : (dark ? 0.24 : 0.14)};
+    // faint tint of it, so that the line work carries the hue and the icon
+    // sits calmly beside the others (mitcad#2869: the dark theme's violet a
+    // clear one, of the light theme's hue, over hardly any fill). Only the
+    // sketch features' own icons use it, never a command's. The contour's
+    // end points are filled in the full accent from a source of their own
+    // (mitcad#2908): drawn as a sheet, they all but vanished.
+    const QRgb violet = dark ? 0xdc80ff : 0x922fc0;
+    const bool solid = stroke || source == kSketchAccentPoint;
+    return {violet, solid ? 1.0 : (dark ? 0.08 : 0.06)};
   }
   case IconRole::Status:
     break;

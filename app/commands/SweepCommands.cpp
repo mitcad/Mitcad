@@ -16,6 +16,7 @@
 
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+#include "LoftEnds.hpp"
 #include "PlaceInputs.hpp"
 #include "RibDraft.hpp"
 #include "SpatialPaths.hpp"
@@ -582,6 +583,10 @@ void addLoftEnds(QJsonObject& def, const CommandState& state) {
       end.insert(QStringLiteral("face"),
                  QJsonObject{{QStringLiteral("body"), face.first().owner}, {QStringLiteral("face"), face.first().name}});
     }
+    // An edited end's keys the panel does not show, such as a Direction
+    // end's fit to the imported surface, while it keeps its condition
+    // (mitcad#2885).
+    addKeptLoftEnd(end, state, endKey(last, "condition"));
     def.insert(endKey(last, "condition"), end);
   }
 }
@@ -589,6 +594,9 @@ void addLoftEnds(QJsonObject& def, const CommandState& state) {
 void loadLoftEnds(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
   for (const bool last : {false, true}) {
     const QJsonObject end = feature.value(endKey(last, "condition")).toObject();
+    // The whole end, for `addLoftEnds` to keep what the panel does not show
+    // (mitcad#2885).
+    keepLoftEnd(state, endKey(last, "condition"), end);
     const QString type = str(end, "type");
     if (type.isEmpty()) {
       continue;

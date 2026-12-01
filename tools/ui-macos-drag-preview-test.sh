@@ -8,7 +8,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ui_init "$1" "$3"
 cli=$2
 frontend=${4:-qt}
-UI_TIMEOUT=240
+# Allow the default Retina viewport to draw the held gesture on software
+# OpenGL. Each fixture still exercises all 180 one-pixel moves.
+UI_TIMEOUT=660
 # One-pixel held positions also exercise motion within a snap band. The
 # geometry-aware handle step can be finer than the old zoom-only step, so
 # 48 positions over 180 pixels may change the snapped value on every move.

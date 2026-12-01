@@ -51,6 +51,7 @@ for scale in 1 2; do
   [ "$UI_FAILURES" -eq 0 ] || exit 1
   QT_SCALE_FACTOR=$factor MITCAD_TEST_INPUT=$here/ui-scripts/pick-narrow-face.mitcad-ui \
     ui_run_app "narrow-$scale" --ui=qt --no-recovery --no-mcp --open "$UI_OUT/files/narrow.mitcad"
+  ui_expect_log "framebuffer .*scale $scale;" "narrow face's actual device pixel ratio $scale"
   ui_expect_log 'TestDriver: done' "narrow face remains selectable at $scale x"
   if grep -Eq '^TestDriver: FAIL|^OCCT view event failed' "$UI_LOG_FILE"; then
     ui_fail 'narrow-face assertion or viewport failure'

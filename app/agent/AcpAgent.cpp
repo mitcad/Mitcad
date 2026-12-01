@@ -384,6 +384,7 @@ bool AcpAgent::start(const Start& start, QString* error) {
                                 {QStringLiteral("instance"), start.instance},
                                 {QStringLiteral("chat"), start.chat},
                                 {QStringLiteral("model"), start.model},
+                                {QStringLiteral("handoff"), start.handoff},
                                 {QStringLiteral("cwd"), QDir::toNativeSeparators(folder)}},
                                error);
   if (!started) {

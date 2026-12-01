@@ -35,6 +35,10 @@ use crate::geom::{Contour, Region};
 use crate::tool::{Cutting, Tool};
 use crate::toolpath::{PathBuilder, Toolpath};
 
+/// The distance between passes when none is set, as a share of the tool's
+/// diameter (the operation panels show it, mitcad#2813).
+pub const DEFAULT_STEPOVER_SHARE: f64 = 0.1;
+
 /// A raster finishing operation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RasterOp {
@@ -68,7 +72,8 @@ pub struct RasterOp {
 
 impl RasterOp {
     pub fn stepover_for(&self, tool: &Tool) -> f64 {
-        self.stepover.unwrap_or(tool.diameter * 0.1)
+        self.stepover
+            .unwrap_or(tool.diameter * DEFAULT_STEPOVER_SHARE)
     }
 }
 

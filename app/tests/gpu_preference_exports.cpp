@@ -2,9 +2,11 @@
 //
 // app.windows-gpu-preference-exports (mitcad#2743): the Windows executable
 // given as the argument exports NvOptimusEnablement and
-// AmdPowerXpressRequestHighPerformance, each with the value 1
-// (platform/windows/HighPerformanceGpu.cpp), so that the graphics drivers
-// of a computer with two graphics cards start it on the dedicated one.
+// AmdPowerXpressRequestHighPerformance (platform/windows/
+// HighPerformanceGpu.cpp), which the graphics drivers of a computer with two
+// graphics cards read to start it on the dedicated one. Each holds 0 in the
+// file (mitcad#2874): the start sets them to 1 only where the decision in
+// platform/GpuPreference.hpp asks for the dedicated GPU.
 //
 // The file's PE export table is read directly (no loader, no dumpbin): the
 // export directory, its names and their addresses, and the 32-bit values
@@ -192,11 +194,12 @@ int main(int argc, char** argv) {
     if (found == values.end()) {
       std::fprintf(stderr, "FAIL: %s is not exported\n", wanted);
       ++failures;
-    } else if (found->second != 1) {
-      std::fprintf(stderr, "FAIL: %s is %lu, expected 1\n", wanted, static_cast<unsigned long>(found->second));
+    } else if (found->second != 0) {
+      std::fprintf(stderr, "FAIL: %s is %lu in the file, expected 0\n", wanted,
+                   static_cast<unsigned long>(found->second));
       ++failures;
     } else {
-      std::printf("ok: %s = 1\n", wanted);
+      std::printf("ok: %s = 0\n", wanted);
     }
   }
   return failures == 0 ? 0 : 1;

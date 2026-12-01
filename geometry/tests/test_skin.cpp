@@ -5,10 +5,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -644,6 +646,90 @@ void test_loft_conditions() {
   wrong.centerline.front().curve.kind = ModelCurveKind::Line;
   wrong.centerline.front().curve.end = gp_Pnt(0, 0, 30);
   CHECK(throws_with([&] { loft(wrong); }, "unsupported: end conditions of a loft along a centre line"));
+}
+
+// The least and the largest distance from the Z axis of the side face's
+// points halfway along the loft (sampled finely round it).
+std::pair<double, double> radii_halfway(const Shape& shape, const std::string& name) {
+  const FaceSurface f = face_surface(shape, name);
+  const double v = (f.v0 + f.v1) / 2;
+  double least = 1.0e300;
+  double most = 0.0;
+  for (int i = 0; i < 4096; ++i) {
+    const gp_Pnt p = f.surface->Value(f.u0 + (f.u1 - f.u0) * i / 4096, v);
+    const double r = std::hypot(p.X(), p.Y());
+    least = std::min(least, r);
+    most = std::max(most, r);
+  }
+  return {least, most};
+}
+
+// (mitcad#2794) Direction ends by quarters round whole circles, as the
+// `.f3d` files' lofts store them: the takeoff and the free far end's
+// derivative cubic in the angle between the circles' quarter points, the
+// chord's part of the far end's derivative with its own derivative there,
+// the rest with its derivative by the angle as over the quarter. The stored
+// bodies of the reference models have these volumes (to 1e-8): a 20 mm
+// circle on XY up to a 10 mm one 30 mm above, the condition at the large
+// one (loft_direction_0, _20, _w05, _w15) or at the small one
+// (diff_loft_condition_end).
+void test_loft_conditions_by_quarters() {
+  LoftSpec cone;
+  cone.feature = "F5";
+  cone.sections = {region_at(0, circle(1, 0, 0, 20)), region_at(30, circle(2, 0, 0, 10))};
+  cone.start = condition(LoftEnd::Kind::Direction);
+  cone.start.quarters = true;
+  const ShapePtr bulged = loft(cone);
+  CHECK_NEAR_TOL(volume(*bulged), 26843.821903, 1e-6);
+  CHECK(faces_named(*bulged, "F5:side(c1)") == 1 && edge_names_unique(*bulged));
+  // Not round between the sections: halfway up 20 - 10 / 4 at the quarter
+  // points, pulled in between them; the far end's derivative there 20 (1 +
+  // pi / 2) / 2 per quarter by the angle instead of 20 pi / 2, so its middle
+  // row is (4 + 3 k) / 8 sqrt(2) of the way out at 45 degrees, k = (1 + pi /
+  // 2) / 6.
+  const double k = (1 + kPi / 2) / 6;
+  const double middle_row = 10 + 20 * (4 + 3 * k) / 8 * std::sqrt(2.0) / 3;
+  const auto [least, most] = radii_halfway(*bulged, "F5:side(c1)");
+  CHECK_NEAR_TOL(most, 17.5, 1e-6);
+  CHECK_NEAR_TOL(least, (20 + 3 * 20 + 3 * middle_row + 10) / 8.0, 1e-6);
+  // Tilted 20 degrees out of the large circle; weights 0.5 and 1.5.
+  cone.start.angle = 20 * kPi / 180;
+  CHECK_NEAR_TOL(volume(*loft(cone)), 31037.250363, 1e-6);
+  // With Tangent Edges: Merge, as the `.f3d` dumps ask for: each circle one
+  // B-spline edge by arc length, measured as a circle all the same.
+  cone.merge_tangent = true;
+  CHECK_NEAR_TOL(volume(*loft(cone)), 31037.250363, 1e-6);
+  cone.start.angle = 0;
+  CHECK_NEAR_TOL(volume(*loft(cone)), 26843.821903, 1e-6);
+  cone.merge_tangent = false;
+  cone.start.angle = 0;
+  cone.start.weight = 0.5;
+  CHECK_NEAR_TOL(volume(*loft(cone)), 25750.378314, 1e-6);
+  cone.start.weight = 1.5;
+  CHECK_NEAR_TOL(volume(*loft(cone)), 28363.045748, 1e-6);
+  // At the small circle, 20 degrees: arriving there moving outward.
+  cone.start = condition(LoftEnd::Kind::Free);
+  cone.end = condition(LoftEnd::Kind::Direction, 1.0, 20 * kPi / 180);
+  cone.end.quarters = true;
+  CHECK_NEAR_TOL(volume(*loft(cone)), 15059.345200, 1e-6);
+  // Without quarters the fields themselves: a round loft (V = 8600 pi at
+  // weight 1 from the large circle).
+  cone.end = condition(LoftEnd::Kind::Free);
+  cone.start = condition(LoftEnd::Kind::Direction);
+  const ShapePtr even = loft(cone);
+  CHECK_NEAR_TOL(volume(*even), 8600 * kPi, 1e-6);
+  const auto [even_least, even_most] = radii_halfway(*even, "F5:side(c1)");
+  CHECK_NEAR_TOL(even_least, 17.5, 1e-6);
+  CHECK_NEAR_TOL(even_most, 17.5, 1e-6);
+  // Sections that are not whole circles take the fields themselves: a
+  // square to a square by quarters is the square loft without them.
+  LoftSpec squares;
+  squares.feature = "F5";
+  squares.sections = {region_at(0, rectangle(1, -20, -20, 40, 40)), region_at(30, rectangle(5, -10, -10, 20, 20))};
+  squares.start = condition(LoftEnd::Kind::Direction, 1.0, 10 * kPi / 180);
+  const double plain = volume(*loft(squares));
+  squares.start.quarters = true;
+  CHECK_NEAR_TOL(volume(*loft(squares)), plain, 1e-9);
 }
 
 Path line_rail(const gp_Pnt& a, const gp_Pnt& b) {
@@ -1396,6 +1482,7 @@ void skin_tests() {
   guarded("fields along curves", test_fields);
   guarded("gordon surfaces", test_gordon);
   guarded("lofts with end conditions", test_loft_conditions);
+  guarded("lofts with direction ends by quarters round circles", test_loft_conditions_by_quarters);
   guarded("lofts with rails", test_loft_rails);
   guarded("lofts with rails on unmatched sections", test_loft_rails_unmatched);
   guarded("lofts from faces with holes", test_loft_face_holes);

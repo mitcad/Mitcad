@@ -324,3 +324,123 @@ fn which_items_to_keep_reads_from_text() {
     assert!(!AcceptDeviations::None.accepts(5));
     assert!(AcceptDeviations::Items(BTreeSet::from([5])).accepts(5));
 }
+
+/// A block, Fillet1 taking a third of it and Fillet2 another third in the
+/// replay, Fillet2 taking `second` thirds in the file; the replay's Fillet1
+/// leaves about 1/2000 of the block more than the file's (mitcad#2879): 7.5e-4
+/// of its result, within the bodies' tolerance, but 1.5e-3 of Fillet2's,
+/// where the same difference is carried on. Returns the report, the
+/// document and that difference (mm³).
+fn carried_rounding(second: f64) -> (DesignReport, Document<TestKernel>, f64) {
+    let mut items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let plain = || TestKernel {
+        edge_points: true,
+        ..TestKernel::default()
+    };
+    let mut reference = Document::new(plain());
+    import_design(
+        &mut reference,
+        &timeline_dump(items.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference);
+    let whole = plain().mass_properties(&block[0]).unwrap().volume;
+    // Whole numbers and a difference of 1/1024 steps, so that a body that
+    // carries the difference measures it exactly.
+    let first_left = (2.0 * whole / 3.0).round();
+    let takes = whole - first_left;
+    let off = (whole / 2000.0 * 1024.0).round() / 1024.0;
+    let exact = |takes: f64| TestKernel {
+        edge_points: true,
+        fillet_takes: Some(takes),
+        ..TestKernel::default()
+    };
+    fn set_of(edge: &EdgeName) -> FilletSet<'_> {
+        FilletSet {
+            edges: std::slice::from_ref(edge),
+            faces: &[],
+            size: FilletSize::Constant { radius: 2.0 },
+            tangent_chain: true,
+            curvature: false,
+            weight: 0.0,
+        }
+    }
+    let (a, b) = block[0].edges[0].clone();
+    let (c, d) = block[0].edges[1].clone();
+    let first = EdgeName::new(a.clone(), b.clone());
+    let second_edge = EdgeName::new(c.clone(), d.clone());
+    let stored1 = exact(takes)
+        .fillet(FeatureUid(3), &block[0], &[set_of(&first)], true)
+        .unwrap();
+    let stored2 = exact(takes * second)
+        .fillet(FeatureUid(4), &stored1, &[set_of(&second_edge)], true)
+        .unwrap();
+    items.push(fillet_on(2, "Fillet1", &a, &b));
+    items.push(fillet_on(3, "Fillet2", &c, &d));
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), block, vec![stored1], vec![stored2]],
+        items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(TestKernel {
+        lists_new_faces: true,
+        face_listing: true,
+        fillet_off: off,
+        ..exact(takes)
+    });
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items),
+        &mut geometry,
+        &Options::default(),
+    );
+    (report, doc, off)
+}
+
+#[test]
+fn an_item_after_a_difference_within_the_tolerance_is_checked_by_its_own_change() {
+    // Fillet1's result is within the tolerance of its state; Fillet2 takes
+    // the file's volume and its faces are the file's, but the body it
+    // leaves is smaller, so that Fillet1's difference is 1.5e-3 of it. Its
+    // body lies on the file's within the geometric tolerance (the mock's
+    // faces are the stored ones): parametric, and the body carries the
+    // difference on to the end, where no base feature brings the file's
+    // bodies back (mitcad#2879).
+    let (report, doc, off) = carried_rounding(1.0);
+    let text = report.text();
+    assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(report.items[2].verified, Some(true), "{text}");
+    assert_eq!(report.items[3].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(report.items[3].verified, Some(true), "{text}");
+    assert!(report.items[3].deviation.is_none(), "{text}");
+    assert!(report.items[3].accepted_deviation.is_none(), "{text}");
+    assert!(
+        !doc.features().any(|f| f.def.type_name() == "base"),
+        "{text}"
+    );
+    let volume: f64 = doc
+        .bodies()
+        .iter()
+        .map(|b| doc.kernel().mass_properties(b.shape).unwrap().volume)
+        .sum();
+    let stored: f64 = report.bodies.iter().map(|b| b.file_volume).sum();
+    assert!(
+        (volume - stored - off).abs() < 1e-6,
+        "{volume} {stored} {off}: {text}"
+    );
+}
+
+#[test]
+fn a_difference_carried_on_does_not_let_another_change_pass() {
+    // The file's Fillet2 takes half as much again as the replay's: its
+    // own change is not the file's, whatever its faces, and it takes the
+    // file's bodies.
+    let (report, _, _) = carried_rounding(1.5);
+    let text = report.text();
+    assert_eq!(report.items[2].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(report.items[3].outcome, Outcome::Fallback, "{text}");
+}

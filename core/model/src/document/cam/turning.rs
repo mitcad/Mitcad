@@ -24,7 +24,7 @@ use std::f64::consts::{PI, TAU};
 use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
-use super::{NO_MACHINE, hex, state};
+use super::{CamFailures, NO_MACHINE, hex, state};
 use crate::cam::engine::turning::TurnLimits;
 use crate::cam::engine::turning::{
     self as turn, FaceOp, FinishOp, GrooveOp, PartOp, RoughOp, ThreadOp, TurnMove, TurnPart,
@@ -603,6 +603,22 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
+        // A bore profile ends where the boring ends; behind it, to the
+        // part's back, the tube's own bore is the part's (mitcad#2816):
+        // compared with nothing there, the bore would read as cut into.
+        let back = part.back_z();
+        let bore = part.stock_inner_radius;
+        if bore > 0.0
+            && let Some(last) = part.inside.last_mut()
+            && last.z > back + 1e-9
+        {
+            last.bulge = 0.0;
+            let last = *last;
+            if (last.x - bore).abs() > 1e-9 {
+                part.inside.push(turn::PV::new(bore, last.z));
+            }
+            part.inside.push(turn::PV::new(bore, back));
+        }
         part
     }
 
@@ -969,12 +985,23 @@ impl<K: Kernel> Document<K> {
         };
         // The part's face at the work zero, or at the stock's face when
         // that is behind it.
+        // What is wrong says what to change (mitcad#2816): the work zero,
+        // the bar's length against its top margin, or the stock body's
+        // place.
         let face = stock_face.min(0.0);
         if stock_back >= face - 1e-9 {
-            return Err(
-                "The bar does not reach from its face past the work zero towards the chuck."
-                    .to_owned(),
-            );
+            return Err(match (&setup.wcs.origin, &setup.stock) {
+                (WcsOrigin::PartBack, _) => {
+                    "With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock."
+                }
+                (_, Stock::AroundBodies { .. }) => {
+                    "The bar must be longer than the stock in front of its face: make Bar Length longer than Top Margin."
+                }
+                (_, Stock::Body { .. }) => {
+                    "The stock body does not reach from the work zero towards the chuck: put the work zero at the front of the stock or on the stock body."
+                }
+            }
+            .to_owned());
         }
         let bore = match &lathe.stock_bore {
             Some(v) => length(v)? / 2.0,
@@ -1041,6 +1068,33 @@ impl<K: Kernel> Document<K> {
             );
         }
         Ok(placement.apply_point(plane.origin))
+    }
+
+    /// The `cam_turn_face` query (mitcad#2782): a face picked for Turn
+    /// Threading in the setup's work coordinates (the sub-spindle's when
+    /// `sub_spindle`), as its panel fills Z Start, Z End and X1 from it:
+    /// the face's Z range (`z_start` towards the face, `z_end` towards the
+    /// chuck) and its crest diameter (the largest outside, the smallest in
+    /// a bore), measured as the generation measures a face for the values
+    /// left out.
+    pub fn cam_turn_face_json(
+        &self,
+        setup: &crate::cam::SetupRef,
+        input: &CamInput,
+        inside: bool,
+        sub_spindle: bool,
+    ) -> Result<Value, ModelError> {
+        let index = self.cam_setup_index(setup)?;
+        let setup = &self.state.cam.setups[index];
+        if !self.cam_on_lathe(setup) {
+            return Err(invalid("The setup is not on a lathe."));
+        }
+        let mut tf = self.turn_frame(setup).map_err(invalid)?;
+        if sub_spindle {
+            tf = self.turn_sub_frame(setup, &tf).map_err(invalid)?;
+        }
+        let (z, x) = self.turn_face_extent(&tf, input, inside).map_err(invalid)?;
+        Ok(json!({"z_start": z[1], "z_end": z[0], "diameter": 2.0 * x}))
     }
 
     /// The Z range and the radius (the largest, or the smallest when
@@ -1380,19 +1434,36 @@ impl<K: Kernel> Document<K> {
                 side,
                 pitch,
                 diameter,
+                diameter_end,
                 z_start,
                 z_end,
                 depth: thread_depth,
+                thread,
             } => {
+                use crate::cam::threading::{ThreadCut, auto_depth};
                 let pitch = pitch.evaluate(self.parameters(), Length)?;
                 let inside = *side == TurnSide::Inside;
+                // The standard thread the values were filled from
+                // (mitcad#2782): its form sets the depth left out, its
+                // taper an X2 left out; a size the table does not have,
+                // or a multi-start one, is refused in words.
+                let cut = thread
+                    .as_ref()
+                    .map(|t| ThreadCut::lookup(t.standard, &t.designation, inside, None))
+                    .transpose()?;
                 let given = (
                     self.cam_value(diameter, Length)?,
                     self.cam_value(z_start, Length)?,
                     self.cam_value(z_end, Length)?,
                 );
-                let (crest, start, end) = match given {
-                    (Some(d), Some(a), Some(b)) => (d / 2.0, a, b),
+                let standard_length = cut.as_ref().and_then(|c| c.length);
+                let (crest, start, end) = match (given, standard_length) {
+                    ((Some(d), Some(a), Some(b)), _) => (d / 2.0, a, b),
+                    // A taper pipe thread with no end and no face: its
+                    // standard length from its start.
+                    ((Some(d), Some(a), None), Some(length)) if op.inputs.is_empty() => {
+                        (d / 2.0, a, a - length)
+                    }
                     _ => {
                         let input = op.inputs.first().ok_or_else(|| {
                             "Pick the threaded face, or give the thread's diameter, start and end."
@@ -1406,10 +1477,36 @@ impl<K: Kernel> Document<K> {
                         )
                     }
                 };
+                // X2: as given, a taper when it is not X1; left out, a
+                // taper pipe thread's 1:16 from the X1 in use over the Z
+                // span in use, else straight.
+                let crest_end = match self.cam_value(diameter_end, Length)? {
+                    Some(d) => Some(d / 2.0),
+                    None => cut
+                        .as_ref()
+                        .filter(|c| c.taper > 0.0)
+                        .map(|c| c.end_diameter(2.0 * crest, start - end, inside) / 2.0),
+                };
+                // The depth: given, else the standard thread's form at this
+                // pitch with a partial-profile insert's tip correction;
+                // without a standard, from the pitch as before.
                 let height = match self.cam_value(thread_depth, Length)? {
                     Some(h) => h,
-                    None if inside => turn::ops::internal_thread_height(pitch),
-                    None => turn::ops::external_thread_height(pitch),
+                    None => {
+                        let crate::cam::ToolKind::Threading {
+                            angle, tip_radius, ..
+                        } = tool.shape
+                        else {
+                            return Err("Threading needs a threading tool.".to_owned());
+                        };
+                        auto_depth(
+                            cut.as_ref().map(|c| c.form),
+                            pitch,
+                            inside,
+                            angle,
+                            tip_radius,
+                        )?
+                    }
                 };
                 let first = self
                     .cam_value(&t.depth_of_cut, Length)?
@@ -1429,6 +1526,7 @@ impl<K: Kernel> Document<K> {
                             spring_passes: 1,
                             run_in: 3.0,
                             clearance,
+                            crest_end,
                         },
                         &engine_tool,
                     ),
@@ -1805,9 +1903,18 @@ impl<K: Kernel> Document<K> {
         let run = self.compute_turning(index, None)?;
         let setup = &self.state.cam.setups[index];
         let rapid = run.machine.machine.rapid_feed;
+        // A work frame that is not found fails every operation: it is
+        // reported as the setup's, not as theirs (mitcad#2841).
+        let failures = self.side_cache::<CamFailures>();
+        let setup_failed = run.frame.is_err();
         let mut operations = Vec::new();
         for computed in &run.operations {
             let mut entry = json!({"id": computed.id, "name": computed.name});
+            let failure = match &computed.result {
+                Some(Err(e)) if !setup_failed => Some((computed.fingerprint, e.clone())),
+                _ => None,
+            };
+            failures.record(computed.id, failure);
             match &computed.result {
                 None => entry["state"] = json!("suppressed"),
                 Some(Ok(op)) => {
@@ -1957,24 +2064,60 @@ impl<K: Kernel> Document<K> {
             .map(str::to_owned)
             .or_else(|| setup.dialect.clone())
             .unwrap_or_else(|| run.machine.machine.controller.clone());
-        let post = engine::turning_dialect(&id)
-            .ok_or_else(|| invalid("MitCad does not write lathe G-code for that controller."))?;
+        // A post of the user's own the design keeps (mitcad#2838), refused
+        // in words before anything is written when it is missing or does
+        // not fit.
+        let mine = self.cam_my_post(&id, true)?;
+        let builtin = match &mine {
+            Some(_) => None,
+            None => Some(engine::turning_dialect(&id).ok_or_else(|| {
+                invalid("MitCad does not write lathe G-code for that controller.")
+            })?),
+        };
         let program = Self::turn_program(setup, &run).map_err(invalid)?;
         let mut settings = setup.post.clone();
         if let Some(units) = units {
             settings.units = units;
         }
-        let text = engine::turning_post(&program, post.as_ref(), &settings)
-            .map_err(|e| invalid(e.message))?;
+        let (text, control, extension, label) = match (&mine, &builtin) {
+            (Some((post, _)), _) => {
+                let template = post
+                    .turning
+                    .as_ref()
+                    .ok_or_else(|| invalid("This post of your own is no turning post."))?;
+                let text = engine::my_post::post_turning(&program, template, &settings)
+                    .map_err(|e| invalid(e.message))?;
+                (
+                    text,
+                    template.control,
+                    post.extension().to_owned(),
+                    post.name.clone(),
+                )
+            }
+            (None, Some(post)) => {
+                let text = engine::turning_post(&program, post.as_ref(), &settings)
+                    .map_err(|e| invalid(e.message))?;
+                (
+                    text,
+                    post.control(),
+                    post.extension().to_owned(),
+                    post.label().to_owned(),
+                )
+            }
+            (None, None) => {
+                return Err(invalid(
+                    "MitCad does not write lathe G-code for that controller.",
+                ));
+            }
+        };
         // Read back with the lathe's own codes (the sub-spindle's stop,
         // mitcad#2375) as the dialect's control reads it (mitcad#2425).
-        let check =
-            turn::check_program_as(&text, &program.mill_turn, post.control()).map_err(|e| {
-                invalid(format!(
-                    "The written program does not read back as meant: {}",
-                    e.message
-                ))
-            })?;
+        let check = turn::check_program_as(&text, &program.mill_turn, control).map_err(|e| {
+            invalid(format!(
+                "The written program does not read back as meant: {}",
+                e.message
+            ))
+        })?;
         // The manual G-code's lines (mitcad#2506): not simulated, not read
         // back; from the comment that opens each to the one that closes it.
         let manual: Vec<Value> = program
@@ -1983,16 +2126,38 @@ impl<K: Kernel> Document<K> {
             .zip(&check.manual)
             .map(|(block, [from, to])| json!({"name": block.name, "from": from, "to": to}))
             .collect();
+        // The repeat post against the program last posted (mitcad#2838).
+        let fields = super::PostRecordFields {
+            dialect: id.clone(),
+            units: settings.units,
+            program: super::my_post::fingerprint("mitcad-cam-posted-program", &program),
+            choices: super::my_post::fingerprint(
+                "mitcad-cam-posting-choices",
+                &(
+                    &id,
+                    &settings,
+                    &run.machine.machine,
+                    mine.as_ref().map(|(_, d)| &d.post),
+                ),
+            ),
+        };
+        let (compare, record) = self.cam_post_compare(setup.id, &text, fields);
         let mut value = json!({
             "text": text,
-            "extension": post.extension(),
-            "dialect": post.id(),
-            "label": post.label(),
+            "extension": extension,
+            "dialect": id,
+            "label": label,
             "units": settings.units,
             "cycles": check.cycles,
+            "compare": compare,
+            "record": record,
         });
         if !manual.is_empty() {
             value["manual"] = json!(manual);
+        }
+        if let Some((post, _)) = &mine {
+            value["my_post"] = json!({"name": post.name, "version": post.version,
+                                      "base": post.base});
         }
         Ok(value)
     }

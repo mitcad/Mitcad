@@ -24,6 +24,13 @@ cmake_minimum_required(VERSION 3.24)
 # groove ending in a quarter sphere whose pole lies on the side's edge, both
 # round ends removed, 2 and 3 mm inside, Sharp; it failed with an invalid
 # shape (OCCT port patch 2542).
+# GitHub #800 (triage card 710, its folder github-710; mitcad#2698): a cone
+# on a flange 8 high with five pockets cut up from the flange's top, shelled
+# 2 mm inside, Sharp, the top and the bottom removed, the flange's top at a
+# wall of its own: saved at 7.99 mm, then previewed, set and rebuilt at
+# exactly 8 mm, where it failed with an invalid shape (OCCT port patch
+# 2698); at 8.01 refused in words, the wall 0.01 mm deeper than the
+# flange beside the open bottom (mitcad#2914).
 # Each report's archive is found in its folder under MITCAD_MITCAD_REPORTED
 # by its content id (the first 8 hex digits of the SHA-256), the design in it
 # by its own, unpacked into WORK so that nothing is written beside the
@@ -47,7 +54,8 @@ set(cases
   "github-645:4b355bd0:18e67ffd:shell_sharp_reported645.json"   # closed 2 mm; top open 2 and 1 mm, Sharp and Rounded; 3 mm Sharp and Rounded
   "github-642:40910cf1:980e559a:shell_own_thickness_reported642.json"  # the step's top at 3 mm (mitcad#2443)
   "github-645:4b355bd0:18e67ffd:shell_sharp_reported645_unfilleted.json"  # top rounding suppressed, top open, 1 to 3 mm (mitcad#2494)
-  "github-591:f3dcbe88:3652c89c:shell_sharp_reported591.json")  # GitHub #720: ball-ended grooves, round ends open, 2 and 3 mm (mitcad#2542)
+  "github-591:f3dcbe88:3652c89c:shell_sharp_reported591.json"  # GitHub #720: ball-ended grooves, round ends open, 2 and 3 mm (mitcad#2542)
+  "github-710:cdb939f6:418f2c13:shell_own_thickness_reported710.json")  # GitHub #800: the flange top's wall at 7.99 and exactly 8 mm (mitcad#2698)
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")

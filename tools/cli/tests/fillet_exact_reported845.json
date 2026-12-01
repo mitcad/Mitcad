@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #845's design (mitcad#2768; opened with --open, never committed; tools/cli/fillet-exact-reported-test.cmake), in inches: a hub revolved about z (Revolve1, F4: a disc of 4 in by 0.125 in rising along a concave arc to a post of 0.5 in at 3 in) and a thin curved fin joined onto it (Extrude1, F2, 3.85 in along x: a profile 0.062 in wide at its foot whose outer wall, an arc of 7.937 in, meets the arc of 0.562 in of its tip at a concave crease of 1.76 degrees). Component1 (C1) placed once (O1). The design has no fillet; Fillet1 (F5, the next uid) rounds the outer wall's root on the hub, E{F2:side(c14[c23,c20])|F4:side(c12[c6,c4])} of Body2 (F4.b0), with 0.0625 in (1.5875 mm), Tangent (G1), Tangent Chain on and rolling ball corners, previewed and then added. The root turns by 2 degrees into the tip's root where the crease meets the hub: the rounding cannot end there (the tip's arc comes back inside the wall's surface 0.94 mm from the crease and crosses no rounding there), so the kernel's chain runs on along the tip's root, the ball passing over the crease, to the tip's end face (OCCT port patch 2768). Before, it failed at every radius: the fillet is wider than the face beside its edge and would take that face away, but cannot meet the faces beyond it. Volumes from the same body built with OCCT alone (the lab case 2768-fin-root-rounding): 482942.554 before, 482980.116 after (37.562 added)."},
+  {"expect": {"body": "F4.b0", "volume": 482942.554, "tolerance": 1e-5}},
+  {"preview": {"cmd": "add_feature", "component": "C1", "def": {"type": "fillet", "body": "F4.b0", "rolling_ball_corners": true,
+    "sets": [{"edges": ["E{F2:side(c14[c23,c20])|F4:side(c12[c6,c4])}"], "size": {"type": "constant", "radius": 1.5875},
+      "continuity": "tangent", "tangent_chain": true}]}}},
+  {"cmd": "add_feature", "component": "C1", "def": {"type": "fillet", "body": "F4.b0", "rolling_ball_corners": true,
+    "sets": [{"edges": ["E{F2:side(c14[c23,c20])|F4:side(c12[c6,c4])}"], "size": {"type": "constant", "radius": 1.5875},
+      "continuity": "tangent", "tangent_chain": true}]}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F5"}, "result": {"status": "ok", "level": null}}},
+  {"expect": {"body": "F4.b0", "volume": 482980.116, "tolerance": 1e-5}},
+  {"expect": {"body": "F4.b0", "min_face_area": 0.001}},
+  {"expect": {"body": "F4.b0", "no_edge": "E{F2:side(c14[c23,c20])|F4:side(c12[c6,c4])}"}}
+]

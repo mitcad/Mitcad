@@ -275,6 +275,7 @@ pub(crate) fn row_spec(
             max,
             target: rest,
             start: None,
+            release: None,
         })
     };
     let amount = if limited {

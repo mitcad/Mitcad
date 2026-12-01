@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# A Chosen Operation rest without areas of its own (mitcad#2915, follow-up
+# of mitcad#2821; app/COMMANDS.md "The CNC group"), the input script of
+# tools/ui-cam-rest-chosen-auto-bottom-test.sh, on the plate of
+# tools/cli/tests/cam_auto_bottom.json (60 x 40 x 10, a pocket 4 mm deep,
+# Setup 1 on a router, work Z 0 at the plate's top) with Roughing, a
+# pocket of the floor stopped at -2 mm, and Floor rest, a rest machining
+# that follows Roughing with no areas and no Bottom of its own
+# (tools/ui-scripts/cam-rest-chosen-auto-bottom.json):
+#
+#   1. Floor rest edited: Bottom shows Auto (-4 mm), the floor of the
+#      chosen operation's areas, with that as its tooltip; cancelled;
+#   2. Generate: Roughing and Floor rest up to date, the rest cutting.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The chosen operation's floor as the rest's Auto Bottom.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Floor rest at '
+wait-log '^Editing CAM operation Floor rest with Rest Machining$'
+expect-choice-text rest_source '^Chosen Operation$'
+wait-log '^Panel Rest Machining placeholder bottom: Auto [(]-4 mm[)]$' 30
+wait-log '^Panel Rest Machining auto source bottom: Auto: the depth of the chosen operation.s areas$' 30
+key Escape
+wait-idle
+
+# 2. Generate cuts the rest down to that floor.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Roughing up_to_date, [1-9][0-9]* moves, .*; Floor rest up_to_date, [1-9][0-9]* moves, ' 120
+expect-never 'CAM generate Setup 1: .*failed'
+expect-never 'TestDriver: FAIL|CAM operation refused'

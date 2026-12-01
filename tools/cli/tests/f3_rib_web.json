@@ -38,5 +38,14 @@
     "extent": {"type": "depth", "depth": 10}, "participants": ["F2.b0"]}},
   {"expect": {"feature": "Web1", "status": "ok", "body": "F2.b0", "volume": 22840, "tolerance": 1e-9,
     "has_face": "F10:wall1(c1)"}},
-  {"expect": {"body": "F2.b0", "has_face": "F10:end(c4)", "max": [60, 40, 45]}}
+  {"expect": {"body": "F2.b0", "has_face": "F10:end(c4)", "max": [60, 40, 45]}},
+
+  {"comment": "A rib along a spline (mitcad#2730): on the plane y = 8 (Plane3 F11 from XZ; Sketch5 F12) the arch by its control points (5, 35), (15, 15), (35, 5) in X and Z (c1, degree 2, from the plate's inner face to the base's top, bowing towards the corner between them), a rib 4 thick both ways to the bracket's inner faces (Rib2, F13): the triangle of the corner, 450, less the area between the arch and its chord, 2/3 of the control triangle's 150, times 4: 1400 more."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xz", "distance": 8}}},
+  {"cmd": "sketch.create", "plane": "F11"},
+  {"cmd": "sketch.spline", "sketch": "F12", "points": [[5, -35], [15, -15], [35, -5]], "degree": 2},
+  {"cmd": "add_feature", "def": {"type": "rib", "curves": {"sketch": "F12", "curves": ["c1"]}, "thickness": 4,
+    "extent": {"type": "to_next"}}},
+  {"expect": {"feature": "Rib2", "status": "ok", "body": "F2.b0", "volume": 24240, "tolerance": 1e-6,
+    "has_face": "F13:side(c1)"}}
 ]

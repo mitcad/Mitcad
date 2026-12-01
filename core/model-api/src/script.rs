@@ -706,7 +706,18 @@ fn contains(actual: &Value, expected: &Value, tolerance: f64, path: &str) -> Res
         }
         (Value::Array(a), Value::Array(e)) => {
             if a.len() != e.len() {
-                return Err(format!("{here} with {} items, got {}", e.len(), a.len()));
+                // What it holds, so that a failing run says why (an
+                // answer's diagnostics, mitcad#2883), its start only.
+                let mut got = actual.to_string();
+                if let Some((cut, _)) = got.char_indices().nth(600) {
+                    got.truncate(cut);
+                    got.push('…');
+                }
+                return Err(format!(
+                    "{here} with {} items, got {}: {got}",
+                    e.len(),
+                    a.len()
+                ));
             }
             for (i, (found, value)) in a.iter().zip(e).enumerate() {
                 contains(found, value, tolerance, &format!("{path}[{i}]"))?;

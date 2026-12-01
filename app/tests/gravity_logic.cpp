@@ -164,6 +164,14 @@ void stepTests() {
   CHECK(approx(stepSeconds(0.5), 1.0 / 30.0) && approx(stepSeconds(0.04), kStepMostSeconds));
   CHECK(approx(stepSeconds(std::nan("")), 1.0 / 60.0));
 
+  // A slow view may have simulated less than one second by the usual
+  // deadline. It can keep settling, within a fixed wall time budget.
+  CHECK(!settlingTimedOut(19999, 2.0));
+  CHECK(!settlingTimedOut(20000, 25 * kStepMostSeconds));
+  CHECK(settlingTimedOut(20000, 2.0));
+  CHECK(!settlingTimedOut(59999, 0.0));
+  CHECK(settlingTimedOut(60000, 0.0));
+
   // One step in flight: a tick meanwhile is skipped, not queued.
   StepGate gate;
   CHECK(!gate.busy() && gate.begin() && gate.busy());

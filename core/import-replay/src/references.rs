@@ -373,6 +373,13 @@ struct ItemPositions {
     /// Their occurrences, by the component they are placed in, with their
     /// placements there.
     placed: BTreeMap<ComponentUid, Vec<(OccurrenceUid, Transform)>>,
+    /// Grounded occurrences the paths the design stores through the copies
+    /// place otherwise than the other document (positions at
+    /// [`INSIDE_PLACEMENTS_INDEX`] only), with their placements in their
+    /// parents: a `move_occurrence` feature after the timeline moves each
+    /// there, as a `capture_position` cannot move a grounded occurrence
+    /// (mitcad#2731).
+    grounded: Vec<(OccurrenceUid, Transform)>,
     /// Why others are left out.
     left_out: Vec<String>,
 }
@@ -479,12 +486,20 @@ fn plan_inside<K: Kernel>(
             continue;
         }
         let (&last, parents) = path.split_last().expect("a path");
-        // A grounded level stays where the copy has it, also where the
-        // design's paths put it elsewhere at the end (mitcad#2597: placing a
-        // wheel's grounded hub there made the wheel's own as-built joints
-        // carry its bearings along, and the joints of the assembly on them
-        // no longer held).
-        if a.occurrence(last).is_some_and(|o| o.grounded) {
+        // A grounded level takes where the design's paths through the copy
+        // leave it at the end (mitcad#2731: the side parts of a wheel
+        // assembly, grounded in their own document, a wheel's hub and a
+        // planetary gear's sun gear stayed where their documents have them,
+        // 2.8 to 19 mm from where the file places them), moved there after
+        // the timeline ([`move_grounded`]), so that the copied document's
+        // joints on it are solved where its document has it: placed before
+        // the replay, a wheel's hub took the wheel's bearings along by the
+        // wheel's own as-built joints (mitcad#2597), and with those joints
+        // left out the wheel's second bearing stayed 103 mm off and the
+        // assembly's joint on it moved the whole wheel (mitcad#2731's first
+        // round). A captured position of the timeline does not move it.
+        let grounded = a.occurrence(last).is_some_and(|o| o.grounded);
+        if grounded && p.index != INSIDE_PLACEMENTS_INDEX {
             skip("a position of a grounded occurrence");
             continue;
         }
@@ -502,8 +517,9 @@ fn plan_inside<K: Kernel>(
         let local = inverse(&parent).after(&p.placement);
         if crate::tracing() && p.index == INSIDE_PLACEMENTS_INDEX {
             eprintln!(
-                "import: a position inside puts {} at {:?} in its parent (path {:?})",
+                "import: a position inside puts {}{} at {:?} in its parent (path {:?})",
                 a.occurrence_name(last),
+                if grounded { " (grounded)" } else { "" },
                 local.translation,
                 path.iter()
                     .map(|o| a.occurrence_name(*o))
@@ -547,12 +563,17 @@ fn plan_inside<K: Kernel>(
             Some(entry) => {
                 *entry = (p.index, Some(local), path.clone());
                 planned.insert(last, local);
-                trail.push((p.index, last, local));
+                // (A grounded one is there all along: its stored transform.)
+                if !grounded {
+                    trail.push((p.index, last, local));
+                }
             }
             None => {
                 placed.insert(last, (p.index, Some(local), path.clone()));
                 planned.insert(last, local);
-                trail.push((p.index, last, local));
+                if !grounded {
+                    trail.push((p.index, last, local));
+                }
             }
         }
     }
@@ -565,9 +586,14 @@ fn plan_inside<K: Kernel>(
             );
             continue;
         };
-        let Some(parent) = doc.assembly().occurrence(occurrence).map(|o| o.parent) else {
+        let Some(o) = doc.assembly().occurrence(occurrence) else {
             continue;
         };
+        if o.grounded {
+            item.grounded.push((occurrence, at));
+            continue;
+        }
+        let parent = o.parent;
         item.placed
             .entry(parent)
             .or_default()
@@ -613,6 +639,11 @@ fn add_inside<K: Kernel>(
                 Err(e) => left_out.extend(list.iter().map(|_| e.clone())),
             }
         }
+        // The grounded levels, each moved by a feature of its own.
+        let (moved, not_placed) = move_grounded(doc, &positions.grounded, name.as_deref());
+        out.positions += positions.grounded.len() - not_placed.len();
+        added.extend(moved);
+        left_out.extend(not_placed);
         for why in &left_out {
             *out.positions_left_out.entry(why.clone()).or_default() += 1;
         }
@@ -620,6 +651,61 @@ fn add_inside<K: Kernel>(
             renote(doc, &mut report.items[at], &added, &left_out);
         }
     }
+}
+
+/// Moves grounded occurrences inside the filled components to the given
+/// placements in their parents after the timeline (mitcad#2731): a
+/// `move_occurrence` feature each, in the occurrence's parent, by the
+/// motion from where the timeline leaves it (a Move that lists a grounded
+/// occurrence moves it and keeps it grounded, mitcad#1196; a captured
+/// position cannot). The joints of the copied documents come before it in
+/// the timeline, so they are solved where their documents have the level,
+/// and the levels joined to it stay where the design puts them. One already
+/// there gets none. Returns the features made, and why for each one that
+/// could not be moved.
+fn move_grounded<K: Kernel>(
+    doc: &mut Document<K>,
+    list: &[(OccurrenceUid, Transform)],
+    name: Option<&str>,
+) -> (Vec<FeatureUid>, Vec<String>) {
+    let mut added = Vec::new();
+    let mut left_out = Vec::new();
+    for (occurrence, at) in list {
+        let Some(o) = doc.assembly().occurrence(*occurrence) else {
+            continue;
+        };
+        let parent = o.parent;
+        let current = doc.placement(*occurrence).unwrap_or(o.transform);
+        if same(&current, at) {
+            continue;
+        }
+        let by = at.after(&inverse(&current));
+        let def = json!({"type": "move_occurrence", "occurrences": [occurrence.to_string()],
+            "transform": {"type": "free", "matrix": matrix_rows(&by)}});
+        let result = serde_json::from_value::<FeatureDef<ValueInput>>(def)
+            .map_err(|e| e.to_string())
+            .and_then(|def| {
+                doc.add_feature_to(&def, name, Some(parent))
+                    .or_else(|_| doc.add_feature_to(&def, None, Some(parent)))
+                    .map_err(|e| e.to_string())
+            });
+        match result {
+            Ok(feature) => added.push(feature.uid),
+            Err(e) => {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: {} could not be moved where the paths inside put it: {e}",
+                        doc.assembly().occurrence_name(*occurrence)
+                    );
+                }
+                left_out.push(
+                    "a grounded occurrence that could not be moved where the design's paths place it"
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    (added, left_out)
 }
 
 /// A captured position's report entry once the positions inside
@@ -794,6 +880,14 @@ pub(crate) fn split_variants<K: Kernel>(
                 None => groups.push(vec![i]),
             }
         }
+        if crate::tracing() {
+            eprintln!(
+                "import: the {} occurrences of {} are arranged {} ways inside by the positions",
+                occurrences.len(),
+                doc.assembly().name(inserted.component),
+                groups.len()
+            );
+        }
         for group in groups.iter().skip(1) {
             let name = doc.assembly().name(inserted.component);
             let Ok(component) =
@@ -945,6 +1039,7 @@ pub fn inside_positions<K: Kernel>(
     components: &crate::components::Components,
     sources: &HashMap<String, Referenced<'_, K>>,
     outer: &HashMap<u64, Steps>,
+    captured: &[crate::captures::InsidePosition],
 ) -> Vec<crate::captures::InsidePosition> {
     let mut out = Vec::new();
     // (node, the design's occurrences down to it).
@@ -1008,7 +1103,10 @@ pub fn inside_positions<K: Kernel>(
         let mut paths: Vec<(bool, crate::captures::InsidePosition)> = Vec::new();
         if crate::tracing() {
             eprintln!(
-                "import: paths inside occurrence object {id}: own {:?}, stored {:?}, end placements {at_end}",
+                "import: paths inside occurrence object {id} ({:?}, of {}, {} paths): own {:?}, stored {:?}, end placements {at_end}",
+                node.name,
+                source.name,
+                inside.len(),
                 own.map(|t| t.translation),
                 node.transform
                     .as_ref()
@@ -1021,7 +1119,13 @@ pub fn inside_positions<K: Kernel>(
             let Some(guids) = inner_guids(source, inner) else {
                 if crate::tracing() {
                     eprintln!(
-                        "import: path inside occurrence object {id} to {inner:?}: its levels are not the other document's occurrences"
+                        "import: path inside occurrence object {id} to {inner:?}: its levels are not the other document's occurrences (of {}: levels known by object id {:?}, deeper documents' ids {})",
+                        source.name,
+                        inner
+                            .iter()
+                            .map(|i| source.occurrence_objects.contains_key(i))
+                            .collect::<Vec<_>>(),
+                        source.object_guids.is_some()
                     );
                 }
                 continue;
@@ -1042,10 +1146,26 @@ pub fn inside_positions<K: Kernel>(
             // compared (`at_end`, mitcad#2597).
             let default = inner_placement(source, inner, at_end)
                 .or_else(|| guid_placement(source, &guids, at_end));
-            let there = matches!((own, default), (Some(own), Some(d)) if same_within(&own.after(&d), &last));
+            let as_other = matches!((own, default), (Some(own), Some(d)) if same_within(&own.after(&d), &last));
+            // A level the design's own captured positions put elsewhere
+            // earlier in its timeline is not there at the end, though the
+            // other document has it where the path does: the path is where
+            // the file leaves it, after those positions (mitcad#2731: a
+            // planetary assembly's captured position put its input gear
+            // 13 mm off the motor's axis, where the path through the gear's
+            // document, as that document has it, puts it on the axis).
+            let captured_elsewhere =
+                as_other && captured_elsewhere(source, captured, &path, &guids, &last);
+            let there = as_other && !captured_elsewhere;
             if crate::tracing() {
                 eprintln!(
-                    "import: path inside occurrence object {id} to {inner:?} {guids:?}: there {there}, last {:?}, the other document's {:?}",
+                    "import: path inside occurrence object {id} to {inner:?} {:?} {guids:?}: there {there}{}, last {:?}, the other document's {:?}",
+                    level_names(source, &guids),
+                    if captured_elsewhere {
+                        " (a captured position of the design put it elsewhere)"
+                    } else {
+                        ""
+                    },
                     last.translation,
                     own.zip(default).map(|(o, d)| o.after(&d).translation)
                 );
@@ -1106,6 +1226,56 @@ fn guid_placement<K: Kernel>(
         parent = o.component;
     }
     Some(placement)
+}
+
+/// Whether the design's own captured positions inside the copy (`captured`,
+/// the file's captured positions of levels inside components of other
+/// documents) last put the level of the path `outer`/`guids` elsewhere than
+/// `last` (both in the root component's coordinates; a captured position
+/// of a component other than the root names a path that does not start at
+/// the root, and is not compared). The levels are the same where their
+/// GUIDs are, or name a common occurrence of the other document (an
+/// occurrence carries several).
+fn captured_elsewhere<K: Kernel>(
+    source: &Referenced<'_, K>,
+    captured: &[crate::captures::InsidePosition],
+    outer: &[OccurrenceUid],
+    guids: &[String],
+    last: &Transform,
+) -> bool {
+    let same_level = |a: &String, b: &String| {
+        let (a, b) = (a.to_lowercase(), b.to_lowercase());
+        a == b
+            || matches!(
+                (source.occurrence_guids.get(&a), source.occurrence_guids.get(&b)),
+                (Some(x), Some(y)) if x.iter().any(|o| y.contains(o))
+            )
+    };
+    captured
+        .iter()
+        .filter(|c| {
+            c.outer == outer
+                && c.inner.len() == guids.len()
+                && c.inner.iter().zip(guids).all(|(a, b)| same_level(a, b))
+        })
+        .max_by_key(|c| c.index)
+        .is_some_and(|c| !same_within(&c.placement, last))
+}
+
+/// The names of the other document's occurrences along the path its GUIDs
+/// `guids` name (from its root down; `?` from a level not found), for the
+/// import trace.
+fn level_names<K: Kernel>(source: &Referenced<'_, K>, guids: &[String]) -> Vec<String> {
+    let assembly = source.document.assembly();
+    let mut parent = Some(ComponentUid::ROOT);
+    guids
+        .iter()
+        .map(|g| {
+            let o = parent.and_then(|p| inside_occurrence(assembly, source.occurrence_guids, g, p));
+            parent = o.map(|o| o.component);
+            o.map_or_else(|| "?".to_owned(), |o| assembly.occurrence_name(o.uid))
+        })
+        .collect()
 }
 
 /// Where the other document's import leaves an occurrence in its parent at

@@ -169,7 +169,11 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Surface quality analyses: curvature and iso curves of faces (mitcad#2517).
   kernel/surface_quality.rs
   # Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
-  kernel/midsurface.rs)
+  kernel/midsurface.rs
+  # The view's display normals of mesh bodies (mitcad#2795; Rust only).
+  mesh_shading.rs
+  # Solid offsets: a Combine cut's clearance grows its tools (mitcad#2928).
+  kernel/solid_offset.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -414,6 +418,10 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/midsurface.cpp
   cpp/bridge/midsurface.hpp)
+# Solid offsets: a Combine cut's clearance grows its tools (mitcad#2928).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/solid_offset.cpp
+  cpp/bridge/solid_offset.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -513,6 +521,67 @@ if(BUILD_TESTING)
   if(Rust_TOOLCHAIN)
     list(APPEND cargo_test_environment "RUSTUP_TOOLCHAIN=${Rust_TOOLCHAIN}")
   endif()
+  # The linker of the crates' test builds on Linux (mitcad#2844): about 40
+  # test binaries of a few hundred MB each, every one linked with all its
+  # dependencies. mold (tools/dev-env/install-mold.sh puts the pinned one in
+  # ~/.local/opt/mold), else the system's lld, else the toolchain's default
+  # (rust-lld on x86-64 since Rust 1.90, GNU ld on aarch64). The C compiler
+  # rustc links through takes -fuse-ld=<kind>, the last one given winning
+  # over rustc's own, and -B<folder> where ld.<kind> is not on PATH. Only
+  # the test builds and doctests below get it (RUSTFLAGS, RUSTDOCFLAGS in
+  # their environment, after a RUSTFLAGS of the configure's environment);
+  # Corrosion's library builds, and so the packages, are unchanged: they
+  # build static libraries that the C++ linker links.
+  set(MITCAD_RUST_TEST_LINKER "auto" CACHE STRING
+    "Linker of the crates' test builds on Linux: auto (mold, else lld, else the toolchain's default), mold, lld or default")
+  set_property(CACHE MITCAD_RUST_TEST_LINKER PROPERTY STRINGS auto mold lld default)
+  set(cargo_test_link_flags "")
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT MITCAD_RUST_TEST_LINKER STREQUAL "default")
+    if(MITCAD_RUST_TEST_LINKER STREQUAL "auto")
+      set(kinds mold lld)
+    else()
+      set(kinds ${MITCAD_RUST_TEST_LINKER})
+    endif()
+    foreach(kind IN LISTS kinds)
+      find_program(MITCAD_LD_${kind} NAMES ld.${kind} HINTS "$ENV{HOME}/.local/opt/${kind}/bin"
+                   DOC "ld.${kind} for the crates' test builds")
+      if(NOT MITCAD_LD_${kind})
+        continue()
+      endif()
+      # A system folder is on PATH, where the compiler looks too. Elsewhere
+      # the folder of the program itself when it has ld.<kind> too (mold's
+      # bin/), rather than a folder of links to many tools (~/.local/bin),
+      # whose other programs -B would put ahead of the system's.
+      get_filename_component(folder "${MITCAD_LD_${kind}}" DIRECTORY)
+      set(search "")
+      if(NOT folder MATCHES "^(/usr/local/bin|/usr/bin|/bin)$")
+        get_filename_component(real "${MITCAD_LD_${kind}}" REALPATH)
+        get_filename_component(real "${real}" DIRECTORY)
+        if(EXISTS "${real}/ld.${kind}")
+          set(folder "${real}")
+        endif()
+        set(search " -C link-arg=-B${folder}/")
+      endif()
+      if(folder MATCHES " ")
+        message(STATUS "Rust test builds: ${MITCAD_LD_${kind}} is not used, its folder's path has a space")
+        continue()
+      endif()
+      set(cargo_test_link_flags "-C link-arg=-fuse-ld=${kind}${search}")
+      message(STATUS "Rust test builds link with ${MITCAD_LD_${kind}}")
+      break()
+    endforeach()
+    if(NOT cargo_test_link_flags AND MITCAD_RUST_TEST_LINKER STREQUAL "auto")
+      message(STATUS "Rust test builds link with the toolchain's default linker (no ld.mold or ld.lld found)")
+    elseif(NOT cargo_test_link_flags)
+      message(WARNING "MITCAD_RUST_TEST_LINKER=${MITCAD_RUST_TEST_LINKER}: no usable ld.${MITCAD_RUST_TEST_LINKER} found; "
+                      "the Rust test builds link with the toolchain's default linker")
+    endif()
+  endif()
+  if(cargo_test_link_flags)
+    string(STRIP "$ENV{RUSTFLAGS} ${cargo_test_link_flags}" flags)
+    string(STRIP "$ENV{RUSTDOCFLAGS} ${cargo_test_link_flags}" doc_flags)
+    list(APPEND cargo_test_environment "RUSTFLAGS=${flags}" "RUSTDOCFLAGS=${doc_flags}")
+  endif()
   # Incremental compilation of the debug test builds (below).
   option(MITCAD_CARGO_TEST_INCREMENTAL "Compile the crates' debug test builds incrementally" ON)
   # cargo's folder of each profile's test builds: cargo-test in the build
@@ -588,7 +657,7 @@ if(BUILD_TESTING)
   # BUILD planning (core/model-build) and the comparison of two designs
   # (core/model-diff) have no tests of their own and no test binary
   # (`test = false`, mitcad#831): their tests are core.model.build-* and
-  # core.model.files.
+  # core.model.files-designs.
   # The model's tests through the JSON api, a small crate per area
   # (mitcad#777, core/model-tests/README.md).
   mitcad_cargo_test(core.model.api mitcad-model-tests-api)
@@ -611,6 +680,26 @@ if(BUILD_TESTING)
   mitcad_cargo_test(core.model.build-timber mitcad-model-tests-build-timber)
   # The imports' tests that need the whole model and its api (mitcad#831).
   mitcad_cargo_test(core.model.imports mitcad-model-tests-imports)
+  # The slowest crates above split by topic, so that cargo compiles them in
+  # parallel (mitcad#2867, core/model-tests/README.md).
+  mitcad_cargo_test(core.model.features-patterns mitcad-model-tests-features-patterns)
+  mitcad_cargo_test(core.model.features-construction mitcad-model-tests-features-construction)
+  mitcad_cargo_test(core.model.features-flex mitcad-model-tests-features-flex)
+  mitcad_cargo_test(core.model.features-surface mitcad-model-tests-features-surface)
+  mitcad_cargo_test(core.model.features-extrude mitcad-model-tests-features-extrude)
+  mitcad_cargo_test(core.model.features-sweep mitcad-model-tests-features-sweep)
+  mitcad_cargo_test(core.model.features-curves mitcad-model-tests-features-curves)
+  mitcad_cargo_test(core.model.features-holes mitcad-model-tests-features-holes)
+  mitcad_cargo_test(core.model.files-exchange mitcad-model-tests-files-exchange)
+  mitcad_cargo_test(core.model.files-formats mitcad-model-tests-files-formats)
+  mitcad_cargo_test(core.model.files-designs mitcad-model-tests-files-designs)
+  mitcad_cargo_test(core.model.sketch-offset mitcad-model-tests-sketch-offset)
+  mitcad_cargo_test(core.model.sketch-edit mitcad-model-tests-sketch-edit)
+  mitcad_cargo_test(core.model.sketch-constraints mitcad-model-tests-sketch-constraints)
+  mitcad_cargo_test(core.model.sketch-curves mitcad-model-tests-sketch-curves)
+  mitcad_cargo_test(core.model.sketch-patterns mitcad-model-tests-sketch-patterns)
+  mitcad_cargo_test(core.model.sketch-points mitcad-model-tests-sketch-points)
+  mitcad_cargo_test(core.model.sketch-text mitcad-model-tests-sketch-text)
   # The model's tests of designs with several components again with
   # recompute workers (mitcad#842): MITCAD_RECOMPUTE_WORKERS makes every
   # document's recomputes evaluate independent components' features
@@ -759,6 +848,9 @@ if(BUILD_TESTING)
   # Form: control cages, their edits, Catmull-Clark subdivision and the
   # limit surface's patches (mitcad#1757; no OCCT).
   mitcad_cargo_test(core.subdiv mitcad-subdiv)
+  # Trace Image: image files decoded, edges, outlines, middle lines, the
+  # live wire and corridors on synthetic images (mitcad#2674; no OCCT).
+  mitcad_cargo_test(core.image-trace mitcad-image-trace)
   # The test runner's scheduling, profiles and parsers (tools/testrun,
   # mitcad#790); its `runs` tests run the runner on a build tree of their
   # own through this build's ctest and cmake (mitcad#2614).
@@ -805,6 +897,11 @@ if(BUILD_TESTING)
   # The time scale of a slower machine for the tests that check their own
   # speed (mitcad#2683; MITCAD_TEST_TIME_SCALE, set and unset).
   mitcad_cargo_test(core.test_time mitcad-test-time)
+
+  # The .kicad_pcb reader (mitcad#2648; no OCCT): the sample board's
+  # outline, holes, footprints, copper and silkscreen, the older format,
+  # the 3D models' paths.
+  mitcad_cargo_test(core.pcb mitcad-pcb)
 
   # The fixtures that build the test binaries, and the documentation tests
   # (cargo with the fixture's packages, so that it builds nothing again).

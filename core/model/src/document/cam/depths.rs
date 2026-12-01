@@ -41,6 +41,11 @@ impl ResolvedBottom {
         Self { z, source }
     }
 
+    /// Where its depth comes from.
+    pub fn source(self) -> BottomSource {
+        self.source
+    }
+
     pub fn write_json(self, entry: &mut Value) {
         entry["resolved_bottom"] = json!(self.z);
         entry["bottom_source"] = json!(self.source);

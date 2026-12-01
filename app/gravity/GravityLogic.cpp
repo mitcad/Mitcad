@@ -330,6 +330,14 @@ double stepSeconds(double elapsed) {
   return std::clamp(elapsed, 1.0 / 240.0, kStepMostSeconds);
 }
 
+bool settlingTimedOut(qint64 elapsedMs, double simulatedSeconds) {
+  constexpr qint64 usualLimitMs = 20000;
+  constexpr qint64 absoluteLimitMs = 60000;
+  constexpr double minimumSimulatedSeconds = 2.0;
+  return elapsedMs >= absoluteLimitMs ||
+         (elapsedMs >= usualLimitMs && simulatedSeconds >= minimumSimulatedSeconds);
+}
+
 void StepTimes::add(double milliseconds) {
   ++m_count;
   m_total += milliseconds;

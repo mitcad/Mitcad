@@ -1484,7 +1484,10 @@ QString curveSizes(const sketch::SketchModel& model, const QStringList& ids) {
 // found, the sketch origin when none is picked. The factor is read once
 // (an expression gives its value now). Dimensions: Scale with Geometry
 // multiplies the driving lengths among the objects, Keep Values keeps them
-// and the model solves the scaled geometry with them. Create Copy scales
+// and the model solves the scaled geometry with them. The Angle (mitcad#2811,
+// 0 deg by default) also turns them about the same Base Point in the same
+// edit and preview, their horizontal and vertical constraints turned by
+// Move/Copy's rotation rules. Create Copy scales (and turns)
 // copies and leaves the objects. The model's `sketch.scale` with
 // `entities`; what tied the objects to the rest and no longer holds is
 // removed, which the preview's notes say.
@@ -1512,6 +1515,9 @@ void addScale(CommandRegistry& registry, SketchController& c) {
       basePoint,
       valueInput(QStringLiteral("factor"), QObject::tr("Scale Factor"), ValueKind::Unitless, QStringLiteral("1"))
           .withTooltip(QObject::tr("Greater than 1 enlarges, less than 1 shrinks; an expression is read once")),
+      // Turned about the same Base Point in the same edit (mitcad#2811).
+      valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(QObject::tr("Also turns the objects about the Base Point; positive turns counter-clockwise")),
       choiceInput(QStringLiteral("dimensions"), QObject::tr("Dimensions"), dimensionChoices, QStringLiteral("scale")),
       checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false),
   };
@@ -1527,8 +1533,16 @@ void addScale(CommandRegistry& registry, SketchController& c) {
     if (!std::isfinite(factor) || factor <= 0.0) {
       return Built::failure(QObject::tr("The scale factor must be greater than zero."), QStringLiteral("factor"));
     }
+    // The turn (mitcad#2811), in radians; 0 is left out, the scale alone.
+    const double angle = s.value(QStringLiteral("angle"));
+    if (!std::isfinite(angle)) {
+      return Built::failure(QObject::tr("The angle must be a number."), QStringLiteral("angle"));
+    }
     cmd.insert(QStringLiteral("entities"), QJsonArray::fromStringList(*objects));
     cmd.insert(QStringLiteral("factor"), factor);
+    if (angle != 0.0) {
+      cmd.insert(QStringLiteral("angle"), angle);
+    }
     const Selection& center = s.items(QStringLiteral("center"));
     if (!center.isEmpty()) {
       cmd.insert(QStringLiteral("center"), snapPickInput(center.first()));

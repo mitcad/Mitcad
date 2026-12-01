@@ -2020,9 +2020,8 @@ void test_thin_along_splines() {
   }
   // A line on from the arch's end along its end tangent: the chain's walls
   // on each side, one valid solid, its volume the arch's and the line's
-  // (20 sqrt 2 long, straight). (A spline and a line meeting at a corner,
-  // whose open offset OCCT gives in more than one wire, is still open on
-  // mitcad#2594.)
+  // (20 sqrt 2 long, straight). (A spline and a line meeting at a corner:
+  // test_thin_spline_corners.)
   const PathCurve arch = curves.front().second;
   const PathCurve line = chain_line("c5", 40, 0, 60, -20);
   const auto [arch_length, arch_turn] = length_and_turn(arch.curve);
@@ -2044,6 +2043,95 @@ void test_thin_along_splines() {
     } catch (const std::exception& e) {
       std::fprintf(stderr, "arch and line, location %d: %s\n", static_cast<int>(location), e.what());
       CHECK(false);
+    }
+  }
+}
+
+// Thin walls where a spline meets a line at a sharp corner (mitcad#2730):
+// OCCT's intersection join leaves the offsets apart outside such a corner,
+// so the wall is offset with round joins whose corner arcs are made sharp
+// again (sweep.cpp, sharp_corners). The arch by its control points (0, 0),
+// (20, 20), (40, 0) (the parabola y = x (40 - x) / 40, 20 (sqrt 2 + asinh 1)
+// long, turning clockwise by pi / 2) and a line straight down from its end
+// to (40, -20) (a corner turning clockwise by pi / 4), and the arch closed
+// by its chord (two corners of 3 pi / 4), 2 thick and 10 high. Outside a
+// corner the offsets run on along their tangents to where they meet: the
+// band there is the curves' length times the thickness t, t^2 / 2 times
+// the arch's turn and t^2 tan(corner / 2) for each corner more. Inside the
+// band ends where the arch's offset crosses the line's: integrated
+// numerically (Gauss-Legendre over the arch's exact offset, Green's
+// theorem), as is the closed loop's inner outline. Each wall is one valid
+// solid of that volume. Also the chains whose offset fell apart in
+// mitcad#2594 (a spline through points and a line at a small corner) and an
+// arc meeting a spline at a corner, as valid solids.
+void test_thin_spline_corners() {
+  const PathCurve arch =
+      chain_spline("c1", 2, {gp_Pnt(0, 0, 0), gp_Pnt(20, 20, 0), gp_Pnt(40, 0, 0)}, {0, 0, 0, 1, 1, 1});
+  const double length = 20.0 * (std::sqrt(2.0) + std::asinh(1.0)) + 20.0;
+  // Side 1 is on the right: inside the clockwise bend of the open chain,
+  // outside the closed loop (away from its area).
+  const double outside_open = 10.0 * (2.0 * length + kPi + 4.0 * std::tan(kPi / 8.0));
+  const double perimeter = 20.0 * (std::sqrt(2.0) + std::asinh(1.0)) + 40.0;
+  const double outside_closed = 10.0 * (2.0 * perimeter + kPi + 8.0 * std::tan(3.0 * kPi / 8.0));
+  struct Case {
+    const char* label;
+    Path chain;
+    std::vector<std::pair<WallLocation, double>> volumes;
+  };
+  const std::vector<Case> cases{
+      {"arch and a line at a corner",
+       {arch, chain_line("c5", 40, 0, 40, -20)},
+       {{WallLocation::Side1, 1270.233018624},
+        {WallLocation::Side2, outside_open},
+        {WallLocation::Center, 1318.232728006}}},
+      {"arch closed by its chord",
+       {arch, chain_line("c5", 40, 0, 0, 0)},
+       {{WallLocation::Side1, outside_closed},
+        {WallLocation::Side2, 1485.660956158},
+        {WallLocation::Center, 1717.329846949}}},
+  };
+  for (const Case& c : cases) {
+    for (const auto& [location, expected] : c.volumes) {
+      try {
+        const ShapePtr wall = extrude_feature(along({c.chain}, location, 2));
+        const bool valid = BRepCheck_Analyzer(wall->occt()).IsValid() && solids(*wall).size() == 1;
+        const bool exact = near(volume(*wall), expected, 1e-5);
+        if (!valid || !exact) {
+          std::fprintf(stderr, "%s, location %d: valid %d, volume %.9f, expected %.9f\n", c.label,
+                       static_cast<int>(location), valid ? 1 : 0, volume(*wall), expected);
+        }
+        CHECK(valid && exact);
+        CHECK(!wall->find_faces("F2:outer(c1)").empty() && !wall->find_faces("F2:outer(c5)").empty());
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "%s, location %d: %s\n", c.label, static_cast<int>(location), e.what());
+        CHECK(false);
+      }
+    }
+  }
+  const PathCurve five = through_points("c1", {gp_Pnt(0, 50, 0), gp_Pnt(15, 58, 0), gp_Pnt(30, 60, 0),
+                                               gp_Pnt(45, 58, 0), gp_Pnt(60, 50, 0)});
+  const PathCurve three = through_points("c1", {gp_Pnt(0, 0, 0), gp_Pnt(20, 10, 0), gp_Pnt(40, 0, 0)});
+  const PathCurve bow =
+      chain_spline("c2", 2, {gp_Pnt(0, 20, 0), gp_Pnt(-10, 30, 0), gp_Pnt(-20, 20, 0)}, {0, 0, 0, 1, 1, 1});
+  const std::vector<std::pair<const char*, Path>> valid_only{
+      {"five points and a line at a small corner", {five, chain_line("c7", 60, 50, 80, 40)}},
+      {"three points and a line at a corner", {three, chain_line("c5", 40, 0, 60, -10)}},
+      {"an arc and a spline at a corner", {chain_arc("c1", 20, 0, kPi / 2), bow}},
+  };
+  for (const auto& [label, chain] : valid_only) {
+    for (const WallLocation location : {WallLocation::Side1, WallLocation::Side2, WallLocation::Center}) {
+      try {
+        const ShapePtr wall = extrude_feature(along({chain}, location, 2));
+        const bool valid = BRepCheck_Analyzer(wall->occt()).IsValid() && solids(*wall).size() == 1;
+        if (!valid) {
+          std::fprintf(stderr, "%s, location %d: valid 0, %zu solids\n", label, static_cast<int>(location),
+                       solids(*wall).size());
+        }
+        CHECK(valid);
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "%s, location %d: %s\n", label, static_cast<int>(location), e.what());
+        CHECK(false);
+      }
     }
   }
 }
@@ -2092,6 +2180,8 @@ void extrude_feature_tests() {
   traced("test_to_adjacent_faces_unreached", test_to_adjacent_faces_unreached);
   // Thin walls along splines whose offsets OCCT approximates (mitcad#2594).
   traced("test_thin_along_splines", test_thin_along_splines);
+  // Thin walls where a spline meets a line at a sharp corner (mitcad#2730).
+  traced("test_thin_spline_corners", test_thin_spline_corners);
 }
 
 } // namespace test

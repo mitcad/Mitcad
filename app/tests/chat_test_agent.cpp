@@ -28,9 +28,13 @@
 //   otherwise  a plain answer naming what came with the message
 //
 // It records each start's arguments (chat-starts.jsonl) and each message's
-// text, context and pictures (chat-messages.jsonl) in the work folder; a
-// session it was given once (--session-id) can be resumed (--resume), an
-// unknown one cannot. Never installed or linked into the application.
+// text, context and pictures (chat-messages.jsonl) in the work folder, and
+// apart from them the earlier conversation MitCad gives a session that
+// replaces one it could not resume (`handoff`, mitcad#2927); a session it
+// was given once (--session-id) can be resumed (--resume), an unknown one
+// cannot, and none can while the work folder has a file sessions-gone (as
+// when the agent's own data of its sessions was removed). Never installed
+// or linked into the application.
 //
 // Copied as `codex` it stands in for Codex the same way: `--version`,
 // `login status` and `login` (the file codex-signed-in), and `app-server`,
@@ -112,6 +116,25 @@ void onInterrupt(int) { interrupted = true; }
 #endif
 
 QString work() { return qEnvironmentVariable("MITCAD_ASSISTANT_TEST_WORK"); }
+
+// The earlier conversation's text block (core/mcp/src/chat/history.rs'
+// preface, mitcad#2927), told apart from the message's own text.
+bool isHandoff(const QString& text) { return text.startsWith(QStringLiteral("MitCad: your earlier session")); }
+
+// A message's text blocks: the earlier conversation, the message's text
+// (the first other block) and its context (the last other block).
+void readTexts(const QString& block, QString* handoff, QString* text, QString* context) {
+  if (isHandoff(block)) {
+    *handoff = block;
+  } else if (text->isEmpty()) {
+    *text = block;
+  } else {
+    *context = block;
+  }
+}
+
+// The agent's data of its sessions is gone (a test's marker file).
+bool sessionsGone() { return QFileInfo::exists(QDir(work()).filePath(QStringLiteral("sessions-gone"))); }
 
 QString accountFailure() {
   return QStringLiteral("Your organization has disabled Claude subscription access for Claude Code · "
@@ -419,7 +442,7 @@ int printMode(const QStringList& args) {
   const QDir sessions(QDir(work()).filePath(QStringLiteral("sessions")));
   QDir().mkpath(sessions.path());
   if (!resumed.isEmpty()) {
-    if (!QFileInfo::exists(sessions.filePath(resumed))) {
+    if (!QFileInfo::exists(sessions.filePath(resumed)) || sessionsGone()) {
       std::fputs("No conversation found with session ID\n", stderr);
       return 1;
     }
@@ -453,6 +476,7 @@ int printMode(const QStringList& args) {
     if (!known.exists() && known.open(QIODevice::WriteOnly)) {
       known.close();
     }
+    QString handoff;
     QString text;
     QString context;
     QJsonArray pictures;
@@ -460,7 +484,7 @@ int printMode(const QStringList& args) {
     for (const QJsonValue& block : blocks) {
       const QJsonObject part = block.toObject();
       if (part.value(QStringLiteral("type")).toString() == QStringLiteral("text")) {
-        (text.isEmpty() ? text : context) = part.value(QStringLiteral("text")).toString();
+        readTexts(part.value(QStringLiteral("text")).toString(), &handoff, &text, &context);
       } else if (part.value(QStringLiteral("type")).toString() == QStringLiteral("image")) {
         pictures.append(part.value(QStringLiteral("source")).toObject().value(QStringLiteral("media_type")));
       }
@@ -468,6 +492,7 @@ int printMode(const QStringList& args) {
     appendLine(QStringLiteral("chat-messages.jsonl"), {{QStringLiteral("session"), session},
                                                        {QStringLiteral("text"), text},
                                                        {QStringLiteral("context"), context},
+                                                       {QStringLiteral("handoff"), handoff},
                                                        {QStringLiteral("pictures"), pictures}});
     if (!connected) {
       conversation.answer(QStringLiteral("MitCad's tools are not connected."));
@@ -906,7 +931,7 @@ int appServer(const QStringList& args) {
                            .toString() == QStringLiteral("approve");
       if (method == QStringLiteral("thread/resume")) {
         const QString wanted = params.value(QStringLiteral("threadId")).toString();
-        if (wanted.isEmpty() || !QFileInfo::exists(threads.filePath(wanted))) {
+        if (wanted.isEmpty() || !QFileInfo::exists(threads.filePath(wanted)) || sessionsGone()) {
           replyError(id, QStringLiteral("no rollout found for thread id %1").arg(wanted));
           continue;
         }
@@ -937,6 +962,7 @@ int appServer(const QStringList& args) {
       if (!known.exists() && known.open(QIODevice::WriteOnly)) {
         known.close();
       }
+      QString handoff;
       QString text;
       QString context;
       QJsonArray pictures;
@@ -944,7 +970,7 @@ int appServer(const QStringList& args) {
         const QJsonObject part = value.toObject();
         const QString type = part.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("text")) {
-          (text.isEmpty() ? text : context) = part.value(QStringLiteral("text")).toString();
+          readTexts(part.value(QStringLiteral("text")).toString(), &handoff, &text, &context);
         } else if (type == QStringLiteral("image")) {
           // data:image/png;base64,... : its media type.
           const QString url = part.value(QStringLiteral("url")).toString();
@@ -955,6 +981,7 @@ int appServer(const QStringList& args) {
                                                          {QStringLiteral("session"), thread},
                                                          {QStringLiteral("text"), text},
                                                          {QStringLiteral("context"), context},
+                                                         {QStringLiteral("handoff"), handoff},
                                                          {QStringLiteral("pictures"), pictures},
                                                          {QStringLiteral("model"), params.value(QStringLiteral("model"))}});
       CodexTurn turn(thread, turnId, bridge, bridgeApproves);
@@ -1253,7 +1280,7 @@ int acpAgent(const QStringList& args) {
       }
       if (method == QStringLiteral("session/load")) {
         const QString wanted = params.value(QStringLiteral("sessionId")).toString();
-        if (wanted.isEmpty() || !QFileInfo::exists(sessions.filePath(wanted))) {
+        if (wanted.isEmpty() || !QFileInfo::exists(sessions.filePath(wanted)) || sessionsGone()) {
           acpError(id, -32002, QStringLiteral("Resource not found: session %1").arg(wanted));
           continue;
         }
@@ -1295,6 +1322,7 @@ int acpAgent(const QStringList& args) {
       if (!known.exists() && known.open(QIODevice::WriteOnly)) {
         known.close();
       }
+      QString handoff;
       QString text;
       QString context;
       QJsonArray pictures;
@@ -1302,7 +1330,7 @@ int acpAgent(const QStringList& args) {
         const QJsonObject part = value.toObject();
         const QString type = part.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("text")) {
-          (text.isEmpty() ? text : context) = part.value(QStringLiteral("text")).toString();
+          readTexts(part.value(QStringLiteral("text")).toString(), &handoff, &text, &context);
         } else if (type == QStringLiteral("image")) {
           pictures.append(part.value(QStringLiteral("mimeType")));
         }
@@ -1311,6 +1339,7 @@ int acpAgent(const QStringList& args) {
                                                          {QStringLiteral("session"), session},
                                                          {QStringLiteral("text"), text},
                                                          {QStringLiteral("context"), context},
+                                                         {QStringLiteral("handoff"), handoff},
                                                          {QStringLiteral("pictures"), pictures},
                                                          {QStringLiteral("model"), model}});
       AcpTurn turn(session, bridge, inbox, next);

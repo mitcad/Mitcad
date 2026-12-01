@@ -20,8 +20,9 @@ under `analysis/fillet-specs/`, as written by the generator:
 | Path | What it holds |
 |---|---|
 | `files.tsv` | each file run, once per content: content id (the first 8 hex digits of the file's SHA-256), the corpus variable, its path in that corpus |
-| `specs/<content id>/<design>.jsonl` | the import's dressup dump: one line per failed definition (item, feature name, definition, error, the history's states, the files); since mitcad#2573 also the offsets, moves and deletes of faces the kernel failed, which the index leaves out |
+| `specs/<content id>/<design>.jsonl` | the import's dressup dump: one line per failed definition (item, feature name, definition, error, the history's states, the files); since mitcad#2573 also the offsets, moves and deletes of faces the kernel failed, which the index leaves out; since mitcad#2713 also the fillets and chamfers cut short when their time was over (class `out of time`) |
 | `specs/<content id>/<design>/T<item>-<n>.shape` | the input body (`-before`, `-after`: the stored bodies of the history's states before and after the item nearest to it), in the kernel's stored-result bytes with the face names the definition refers to |
+| `specs/<content id>/<design>/K<item>-<n>.shape` | since mitcad#2722: a fillet or chamfer that a pattern or mirror of features repeats on its copies and the kernel failed inside the pattern's evaluation (its line has `"kernel": true`, the definition as the kernel got it with the sizes as numbers, the elements, its own error and the candidate's): the body it was run on; `-before` the stored body nearest to it among the item's history states (`nearest_state`), `-after` the nearest body of the state after that one. The index takes them as specs of their own (`<content id>/<design>/K<item>-<n>`) |
 | `reports/<content id>*.json` | the import's report of each design (the items' outcomes) |
 | `index.tsv` | one row per spec (a fillet or chamfer): id, corpus, content id, item, feature name, type, sizes, edges and faces selected, the error's class, the item's outcome in the import, the files, the signature distances, the states, the error |
 | `summary.txt` | the specs counted by class and outcome |
@@ -70,6 +71,19 @@ before and after (the `states` column), the file stores no body between,
 so the comparison is not the rounding's alone. Constant and chord-length
 fillets and the three chamfer sizes run; variable, asymmetric and
 curvature continuous sets are skipped.
+
+`--names-from SHAPE` (mitcad#2722) takes the edge names on SHAPE (the
+replay's input of the spec) and selects on the input body the edge at the
+same place: the nearest by its box's centre and size and its length, each
+printed as a `placed:` line with how far off it is (mm). An input whose
+faces have no names, a history state the file stores, gets the names
+`F99:import(<face>)` for the run, so that a spec of the replay can be run
+on the file's own state before it (the dump's `…-state<q>.shape` files);
+`--locate` prints only the `placed:` lines, to see where the replay put
+each edge against the file. `--new-faces SHAPE` runs nothing either: it
+prints the faces of the input that SHAPE has not at the same place (the
+same kind of surface, both box corners within 0.01 mm) and the box around
+them, which tells where a history state differs from the one before it.
 
 `--describe` prints the selected edges, their faces and the other faces at
 their vertices first (each surface's kind and radii, `concave` where it

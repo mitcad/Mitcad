@@ -46,6 +46,16 @@
 //! `end`, `models`); its `init` adds `resume_failed`, and its turns end with
 //! the protocol's stop reasons as subtypes (`end_turn`, `cancelled`,
 //! `max_tokens`, `max_turn_requests`, `refusal`).
+//!
+//! The earlier conversation for a replacement session (mitcad#2927): the
+//! op `history_handoff` (`content`: the design's history file, `budget`:
+//! characters, default [`history::HANDOFF_CHARS`]) gives the newest entries
+//! of its current conversation that fit, as one text marked as history.
+//! Codex's and the custom command's `start` take it as `handoff` and put it
+//! before the first prompt only when the session could not be resumed
+//! (their `init` then says `handoff: true`); Claude Code's message takes it
+//! as `handoff` (`claude_message`), given by the application when it
+//! retries the message on a new session.
 
 mod account;
 mod acp;
@@ -267,6 +277,13 @@ pub fn request(request: &Value) -> Result<Value, String> {
                 .get("limit")
                 .and_then(Value::as_u64)
                 .map_or(history::DEFAULT_LIMIT, |limit| limit as usize),
+        )),
+        "history_handoff" => Ok(history::handoff(
+            text_field(request, "content"),
+            request
+                .get("budget")
+                .and_then(Value::as_u64)
+                .map_or(history::HANDOFF_CHARS, |budget| budget as usize),
         )),
         "tool_groups" => Ok(groups::groups(request)),
         "api_presets" => Ok(api::presets()),

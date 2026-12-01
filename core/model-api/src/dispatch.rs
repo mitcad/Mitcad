@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 45];
+    fn command_families() -> [CommandFamily<K>; 48];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 45] {
+    fn command_families() -> [CommandFamily<K>; 48] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -502,6 +502,33 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     super::gear_drives::run(doc, parse(value, "command")?)
                 },
             },
+            // Circuit boards linked from their .kicad_pcb files
+            // (mitcad#2648, `boards.rs`).
+            CommandFamily {
+                names: super::boards::BoardCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::boards::run(doc, parse(value, "command")?)
+                },
+            },
+            // A planar sketch pasted as a sketch of its own (mitcad#2904,
+            // `sketch_paste.rs`).
+            CommandFamily {
+                names: super::sketch_paste::SketchPasteCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::sketch_paste::run(doc, parse(value, "command")?)
+                },
+            },
+            // Purchased items of a design (mitcad#2913,
+            // `purchased_items.rs`).
+            CommandFamily {
+                names: super::purchased_items::PurchasedItemCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::purchased_items::run(doc, parse(value, "command")?)
+                },
+            },
         ]
     }
 }
@@ -642,7 +669,10 @@ mod tests {
             ),
             "{error}"
         );
-        assert!(error.ends_with("`keep_fields_not_read`"), "{error}");
+        assert!(
+            error.ends_with("`keep_fields_not_read`, `set_print_orientation`"),
+            "{error}"
+        );
         let error = doc
             .command(r#"{"cmd": "sketch.fly"}"#)
             .unwrap_err()

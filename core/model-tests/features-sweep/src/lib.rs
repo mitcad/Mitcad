@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): sweeps,
+//! lofts, pipes, coils, ribs and webs (F3), pipes' corners, tight bends and
+//! helix turns, lofts' tangent edges and end conditions, ribs normal to
+//! their curves and thin walls along splines.
+//!
+//! Split from `features-profile` so that cargo compiles the two in
+//! parallel (mitcad#2867, core/model-tests/README.md).
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+mod f3_tests;
+// A pipe's Corners, mitered or rounded (mitcad#1448).
+mod pipe_corners_tests;
+// A pipe whose path bends tighter than its section warns (mitcad#1497).
+mod pipe_tight_bends_tests;
+// A pipe along a helix whose turns lie closer than its section is refused
+// at once (mitcad#1788).
+mod pipe_helix_turns_tests;
+// A loft's Tangent Edges, merged or kept (mitcad#2162).
+mod loft_tangent_edges_tests;
+// A loft's Perpendicular to Face end condition and a surface loft of
+// curves with end conditions (mitcad#2345).
+mod loft_perpendicular_tests;
+// A rib's Direction Normal to Curves: the far side the chain offset by
+// the depth (mitcad#2398).
+mod rib_normal_tests;
+// Thin walls along open and closed splines and chains with splines
+// (mitcad#2594).
+mod thin_spline_tests;

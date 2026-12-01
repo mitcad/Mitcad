@@ -824,10 +824,13 @@ const ModelCheck kLoftModels[] = {
     {"loft_two_squares", 1e-4, "LoftFeature"},
     {"loft_three_circles", 1e-3, "LoftFeature"},
     {"loft_centerline", 1e-3, "LoftFeature"},
-    {"loft_direction_0", 7e-3, "LoftFeature"},     // +0.65 %: the stored lofts of circles are not round
-    {"loft_direction_20", 1.3e-2, "LoftFeature"},  // +1.18 %
-    {"loft_direction_w05", 8e-3, "LoftFeature"},   // +0.74 %
-    {"loft_direction_w2", 5e-3, "LoftFeature"},    // +0.48 % (+0.52 % to the file's own body)
+    // Direction ends by quarters round the circles (mitcad#2794): the
+    // stored lofts of circles are not round, their fields cubic between the
+    // circles' quarter points; the rule gives their volumes within 1e-8.
+    {"loft_direction_0", 1e-5, "LoftFeature"},
+    {"loft_direction_20", 1e-5, "LoftFeature"},
+    {"loft_direction_w05", 1e-5, "LoftFeature"},
+    {"loft_direction_w2", 1e-5, "LoftFeature"},
     {"loft_point_tangent", 1e-4, "LoftFeature"},
     {"loft_rail_circle_one", 1e-3, "LoftFeature"},  // its bent faces integrate to about 1e-4
     // +0.24 % (mitcad#2374): the rails kept the side's outermost lines, each
@@ -839,8 +842,8 @@ const ModelCheck kLoftModels[] = {
     {"loft_tangent_face", 1e-6, "LoftFeature"},
     {"loft_smooth_face", 1e-6, "LoftFeature"},
     {"loft_rail_tangent", 6e-2, "LoftFeature"},    // +5.6 %: the stored fit of a rail with a condition
-    {"loft_direction_w15", 7e-3, "LoftFeature"},   // +0.56 %
-    {"loft_direction_w3", 5e-3, "LoftFeature"},    // +0.34 %
+    {"loft_direction_w15", 1e-5, "LoftFeature"},
+    {"loft_direction_w3", 1e-5, "LoftFeature"},
     {"loft_direction_squares_w2", 1e-6, "LoftFeature"},
     // M10x1.5 6g over a 10 mm rod: the stored flanks are fitted splines
     // (Mitcad's exact profile has 3e-5 more volume).

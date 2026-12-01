@@ -10,7 +10,11 @@
 #      again the same way;
 #   3. Customize Toolbar… of SOLID: Sweep's check box ticked gives it a
 #      button in Create;
-#   4. Reset Toolbar from Loft's row menu in Create: Sweep's button goes.
+#   4. Reset Toolbar from Loft's row menu in Create: Sweep's button goes;
+#      4b. the Assemble group on Solid (mitcad#2859) on by default, used
+#      with the Assembly tab hidden, turned off in Customize Toolbar… and
+#      back by Reset Toolbar of SOLID; the Assembly tab's wider group and
+#      its Insert group;
 #   5. Sketch: an empty Insert group still opens its menu. Hiding Insert
 #      leaves its commands in search, and showing it brings its chosen
 #      button back in place. Reset Toolbar restores the default group.
@@ -91,6 +95,62 @@ focus-main
 wait-log '^Toolbar reset: SOLID$'
 wait-log '^Ribbon group SOLID/CREATE buttons: sketch.create, solid.extrude, solid.revolve, solid.hole$'
 wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+
+# 4b. The Assemble group on Solid (mitcad#2859, GitHub #910): on by
+# default after Modify, New Component, Joint and Constraint its buttons;
+# the Assembly tab's group wider, then its Insert group. With the Assembly
+# tab hidden, New Component starts from Solid's group. Customize Toolbar…
+# of SOLID turns the group off; Reset Toolbar of SOLID brings it back and
+# leaves the Assembly tab hidden as it was.
+expect-ever '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, INSERT, SELECT$' 30
+expect-ever '^Ribbon group SOLID/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.constraint_one$' 30
+expect-ever '^Ribbon groups of ASSEMBLY: ASSEMBLE, INSERT, SELECT$' 30
+expect-ever '^Ribbon group ASSEMBLY/ASSEMBLE buttons: solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin, assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode$' 30
+expect-ever '^Ribbon group ASSEMBLY/INSERT buttons: insert.library_component, insert.component$' 30
+sleep 300
+mark
+click-logged '^Ribbon tabs button at '
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+popup Assembly
+wait-log '^Ribbon tab ASSEMBLY hidden$'
+wait-log '^Ribbon tabs: START, SOLID, SURFACE, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE [(]shown SOLID[)]$'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon SOLID/ASSEMBLE at '
+wait-log '^Ribbon menu SOLID/ASSEMBLE: New Component .*Joint.*Explode'
+popup 'New Component'
+wait-log '^Command New Component started' 20
+wait-idle
+key Escape
+wait-log '^Command New Component cancelled' 20
+focus-main
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Ribbon tab SOLID at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeGroup_SOLID/ASSEMBLE' checked true
+focus-widget 'customizeGroup_SOLID/ASSEMBLE'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SOLID: group SOLID/ASSEMBLE off$'
+wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, CONSTRUCT, INSPECT, INSERT, SELECT$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+mark
+context-menu-logged '^Ribbon tab SOLID at ' 'Reset Toolbar'
+wait-log '^Toolbar reset: SOLID$'
+wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, INSERT, SELECT$'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon tabs button at '
+wait-log '^Ribbon tabs menu shown: SOLID, SURFACE, SHEET PARTS, BUILD, MAKE_PRINT, MAKE_LASER, MAKE_CNC, MANAGE$'
+popup Assembly
+wait-log '^Ribbon tab ASSEMBLY shown$'
 wait-idle
 
 # 5. An explicit change to the Insert group's visibility.

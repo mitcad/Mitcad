@@ -169,7 +169,12 @@ none_before() {
 
 # stopped_soon label: the job named label stopped within a second of its
 # cancel request (both logged since the mark: the progress dialog's Cancel
-# or, for a job without one such as a preview, the cancel itself).
+# or, for a job without one such as a preview, the cancel itself). Not
+# scaled for a slower host: the kernel calls whose OCCT algorithms do not
+# look at their progress range are given up within 10 ms of the cancel
+# (core/ffi/src/kernel/abandon.rs). The modelled thread's call (OCCT's pipe
+# shell) was not among them and held the cancel for the rest of the call
+# on the loaded cluster nodes (mitcad#2887).
 stopped_soon() {
   local requested stopped
   ui_expect_new "Computing $1 cancelled after" "$1 cancelled" 30

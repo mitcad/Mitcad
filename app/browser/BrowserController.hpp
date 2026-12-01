@@ -615,6 +615,11 @@ private:
   void moveOccurrence(const BrowserNode& node);
   void moveHistory(const QString& uid);
   void paste(bool asNew);
+  // Copy and Paste of a planar sketch as a sketch of its own (mitcad#2904):
+  // Copy keeps the sketch, Paste adds its copy at the marker.
+  void copySketch(const QString& uid);
+  bool sketchToPaste() const;
+  void pasteSketch();
   // `say`: its error or warning on the status line too.
   bool reveal(const QString& uid, bool say = true);
   void updateFailures();
@@ -657,6 +662,8 @@ private:
   bool m_originShown = false; // as the browser shows it
   QString m_clipboard;        // a copied occurrence's path
   QString m_clipboardName;
+  QString m_sketchClipboard; // a copied sketch's uid (mitcad#2904)
+  QString m_sketchClipboardName;
   int m_markerDepth = -1; // undo depth when a marker drag began
   int m_markerStart = 0;
   // While a pick of features runs: the features whose browser rows show it.

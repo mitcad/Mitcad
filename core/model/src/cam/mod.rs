@@ -28,6 +28,11 @@ pub mod simulate;
 // Turn Finishing into undercuts: the Plunge choice (mitcad#2503).
 pub mod plunge;
 pub use plunge::{PLUNGE_CLEARANCE, Plunge};
+// Turn Threading from the thread table: depths by form, partial-profile
+// inserts, tapers (mitcad#2782).
+pub mod threading;
+// Tools placed on machines, read from and written to files (mitcad#2839).
+pub mod tool_files;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -176,12 +181,17 @@ pub enum ToolKind {
     },
     /// A parting blade.
     Parting { width: f64 },
-    /// A threading insert with its included angle, outside or in a bore.
+    /// A threading insert with its included angle, outside or in a bore;
+    /// a partial-profile insert has its tip radius (`tip_radius`), which
+    /// sets how deep a standard thread is cut; none: a full-profile insert,
+    /// ground to the thread's own root.
     Threading {
         #[serde(default = "sixty")]
         angle: f64,
         #[serde(default)]
         inside: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tip_radius: Option<f64>,
     },
 }
 
@@ -296,6 +306,11 @@ pub struct CamTool {
     /// radius is known (tools kept before it have none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub insert: Option<engine::turning::InsertGeometry>,
+    /// A lathe tool's offset number on the controller (mitcad#2828), 1 to
+    /// 99: the geometry and wear offsets it is written with (`T0313` for
+    /// station 3 with offset 13); none: its station's number (`T0303`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u32>,
 }
 
 /// How a live tool sits on a lathe's turret (mitcad#2067).
@@ -461,11 +476,16 @@ impl CamTool {
                     return Err(format!("Tool {n}'s blade needs a width above zero."));
                 }
             }
-            ToolKind::Threading { angle, .. } => {
+            ToolKind::Threading {
+                angle, tip_radius, ..
+            } => {
                 if !(angle > 0.0 && angle < 120.0) {
                     return Err(format!(
                         "Tool {n}'s thread angle must be between 0 and 120 degrees."
                     ));
+                }
+                if tip_radius.is_some_and(|r| !(r.is_finite() && r >= 0.0)) {
+                    return Err(format!("Tool {n}'s tip radius must be zero or more."));
                 }
             }
         }
@@ -479,6 +499,7 @@ impl CamTool {
                 "Tool {n} is a lathe tool: only milling tools and drills sit in a live tool's holder."
             ));
         }
+        self.check_offset()?;
         if let Some(cutting) = &self.cutting {
             cutting.validate().map_err(|e| format!("Tool {n}: {e}"))?;
         }
@@ -525,6 +546,25 @@ impl CamTool {
 }
 
 impl CamTool {
+    /// A lathe tool's own offset number (mitcad#2828): on lathe tools only,
+    /// 1 to 99 (what a remapped T word's two digits and Fanuc's `T0313`
+    /// hold).
+    fn check_offset(&self) -> Result<(), String> {
+        let Some(offset) = self.offset else {
+            return Ok(());
+        };
+        let n = self.number;
+        if !self.shape.is_turning() {
+            return Err(format!(
+                "Tool {n} is not a lathe tool: only lathe tools take an offset number."
+            ));
+        }
+        if !(1..=99).contains(&offset) {
+            return Err(format!("Tool {n}'s offset number must be from 1 to 99."));
+        }
+        Ok(())
+    }
+
     /// A lathe tool as the engine's turning computes with it.
     pub fn turning_engine(&self) -> Result<engine::TurningTool, String> {
         use engine::turning::TurningToolKind as K;
@@ -535,7 +575,7 @@ impl CamTool {
             },
             ToolKind::Grooving { width, inside, .. } => K::Grooving { width, inside },
             ToolKind::Parting { width } => K::Parting { width },
-            ToolKind::Threading { angle, inside } => K::Threading { angle, inside },
+            ToolKind::Threading { angle, inside, .. } => K::Threading { angle, inside },
             _ => {
                 return Err(format!(
                     "Tool {} is a milling tool, not a lathe tool.",
@@ -554,9 +594,13 @@ impl CamTool {
         } else {
             self.name.clone()
         };
+        // Checked when the tool is put and when the design opens; again here
+        // so that no tool reaches the post with an offset it cannot write.
+        self.check_offset()?;
         let tool = engine::TurningTool {
             number: self.number,
-            offset: 0,
+            // Its own offset number, or its station's (mitcad#2828).
+            offset: self.offset.unwrap_or(0),
             name,
             kind,
             nose_radius,
@@ -681,7 +725,10 @@ impl CamMachine {
             return Err("A machine needs a name of at most 120 characters.".to_owned());
         }
         let lathe = m.lathe.is_some();
+        // A post of the user's own (mitcad#2838): whether the design keeps
+        // it and of which kind is told when posting, in words.
         let known = !controller
+            || engine::my_post::post_id(&m.controller).is_some_and(engine::my_post::valid_id)
             || if lathe {
                 engine::turning_dialect(&m.controller).is_some()
             } else {
@@ -1371,12 +1418,23 @@ pub enum OperationKind {
         #[serde(default = "allowed")]
         canned_cycle: bool,
     },
-    /// Constant-engagement clearing of a region.
-    Adaptive,
-    /// What a bigger tool left in a region (`from_tool`, its number).
+    /// Constant-engagement clearing of a region: the tool's arc in the
+    /// material at most `max_engagement` (degrees, more than 0 and less
+    /// than 180; 45 when left out, mitcad#2824). It has no stepover: a
+    /// `stepover` an older design saved with it is kept and not used.
+    Adaptive {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_engagement: Option<CamValue>,
+    },
+    /// What earlier cutting left in a region: by `source`, what the bigger
+    /// tool `from_tool` (its number) could not reach (the default, what
+    /// older files have), or the stock as earlier operations of the setup
+    /// cut it (mitcad#2821).
     Rest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from_tool: Option<u32>,
+        #[serde(default, skip_serializing_if = "RestSource::is_bigger_tool")]
+        source: RestSource,
     },
     // 3-axis machining of the bodies' surfaces (phase 3): their inputs
     // are bodies (the setup's when none) and, as a boundary, faces or
@@ -1445,13 +1503,24 @@ pub enum OperationKind {
     /// A thread of `pitch` from `z_start` to `z_end` on `diameter` (the
     /// major diameter outside, the minor in a bore), `depth` deep
     /// (radius); the diameter and the Z from the threaded face input, the
-    /// depth from the pitch, when left out.
+    /// depth from the pitch, when left out. Filled from a standard thread
+    /// (`thread`, mitcad#2782) the depth left out is its form's, an X2
+    /// left out a taper pipe thread's 1:16 from the X1 in use over the Z
+    /// span in use; a Z End left out with no face its standard length.
     TurnThread {
         #[serde(default)]
         side: TurnSide,
         pitch: CamValue,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         diameter: Option<CamValue>,
+        /// The crest diameter at `z_end` (X2): a tapered thread when it is
+        /// not `diameter` (X1, at `z_start`); straight when left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        diameter_end: Option<CamValue>,
+        /// The standard thread its values were filled from (the thread
+        /// table's): its form sets the depth when none is given.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread: Option<StandardThread>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         z_start: Option<CamValue>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1461,7 +1530,42 @@ pub enum OperationKind {
     },
 }
 
+/// A thread of the thread table a Turn Threading was filled from: its
+/// standard and designation (`M20x1.5`, `1/2-14 NPT`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StandardThread {
+    pub standard: crate::features::thread_table::ThreadStandard,
+    pub designation: String,
+}
+
 pub use engine::turning::TurnSide;
+
+/// What a rest machining works from (mitcad#2821; docs/cam.md, "Rest
+/// clean-up"). Not written for a bigger tool, so that older files read
+/// and write as they were.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RestSource {
+    /// The bigger tool `from_tool` cleared the areas wherever it could
+    /// reach, leaving the stock to leave of the last operation before
+    /// that cut with it.
+    #[default]
+    BiggerTool,
+    /// The stock as every earlier operation of the setup that is not
+    /// suppressed cut it, in their order.
+    PreviousOperations,
+    /// The stock as one earlier operation of the setup (its id) cut it.
+    Operation {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        operation: Option<u32>,
+    },
+}
+
+impl RestSource {
+    pub fn is_bigger_tool(&self) -> bool {
+        *self == RestSource::BiggerTool
+    }
+}
 
 fn outside() -> Side {
     Side::Outside
@@ -1479,7 +1583,7 @@ impl OperationKind {
             OperationKind::Contour { .. } => "contour",
             OperationKind::Pocket => "pocket",
             OperationKind::Drill { .. } => "drill",
-            OperationKind::Adaptive => "adaptive",
+            OperationKind::Adaptive { .. } => "adaptive",
             OperationKind::Rest { .. } => "rest",
             OperationKind::Roughing3d { .. } => "roughing_3d",
             OperationKind::RasterFinish { .. } => "raster_finish",
@@ -1525,7 +1629,7 @@ impl OperationKind {
             OperationKind::Facing
                 | OperationKind::Contour { .. }
                 | OperationKind::Pocket
-                | OperationKind::Adaptive
+                | OperationKind::Adaptive { .. }
                 | OperationKind::Drill { .. }
         )
     }
@@ -1537,7 +1641,7 @@ impl OperationKind {
             OperationKind::Contour { .. } => "Contour",
             OperationKind::Pocket => "Pocket",
             OperationKind::Drill { .. } => "Drill",
-            OperationKind::Adaptive => "Adaptive",
+            OperationKind::Adaptive { .. } => "Adaptive",
             OperationKind::Rest { .. } => "Rest",
             OperationKind::Roughing3d { .. } => "3D Roughing",
             OperationKind::RasterFinish { .. } => "Raster Finishing",
@@ -1802,6 +1906,10 @@ impl CamOperation {
                 out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
             }
             OperationKind::WaterlineFinish { slope: Some(slope) } => out.push((slope, Angle)),
+            // Adaptive clearing's maximum engagement (mitcad#2824).
+            OperationKind::Adaptive {
+                max_engagement: Some(engagement),
+            } => out.push((engagement, Angle)),
             _ => {}
         }
         // Turning (mitcad#1869).
@@ -1813,6 +1921,7 @@ impl CamOperation {
             OperationKind::TurnThread {
                 pitch,
                 diameter,
+                diameter_end,
                 z_start,
                 z_end,
                 depth,
@@ -1820,7 +1929,7 @@ impl CamOperation {
             } => {
                 out.push((pitch, Length));
                 out.extend(
-                    [diameter, z_start, z_end, depth]
+                    [diameter, diameter_end, z_start, z_end, depth]
                         .into_iter()
                         .flatten()
                         .map(|v| (v, Length)),
@@ -1901,6 +2010,10 @@ impl CamOperation {
                 out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
             }
             OperationKind::WaterlineFinish { slope: Some(slope) } => out.push((slope, Angle)),
+            // Adaptive clearing's maximum engagement (mitcad#2824).
+            OperationKind::Adaptive {
+                max_engagement: Some(engagement),
+            } => out.push((engagement, Angle)),
             // Turning (mitcad#1869).
             OperationKind::TurnGroove { z_from, z_to, .. } => {
                 out.extend([z_from, z_to].into_iter().flatten().map(|v| (v, Length)));
@@ -1909,6 +2022,7 @@ impl CamOperation {
             OperationKind::TurnThread {
                 pitch,
                 diameter,
+                diameter_end,
                 z_start,
                 z_end,
                 depth,
@@ -1916,7 +2030,7 @@ impl CamOperation {
             } => {
                 out.push((pitch, Length));
                 out.extend(
-                    [diameter, z_start, z_end, depth]
+                    [diameter, diameter_end, z_start, z_end, depth]
                         .into_iter()
                         .flatten()
                         .map(|v| (v, Length)),
@@ -2037,6 +2151,16 @@ pub struct CamState {
     /// The id the next setup or operation takes.
     #[serde(default = "one_u32")]
     pub next_id: u32,
+    /// The posts of the user's own the design keeps (mitcad#2838), as
+    /// their files hold them: a machine's controller `my:<id>` names one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub posts: Vec<DesignPost>,
+    /// The program Post Process last wrote to a file for each setup, to
+    /// compare a repeat post with (mitcad#2838); kept apart from the
+    /// setups, so that it is no part of their fingerprints or of
+    /// `cam_setups`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub posted: Vec<PostBaseline>,
 }
 
 impl Default for CamState {
@@ -2046,6 +2170,8 @@ impl Default for CamState {
             machines: Vec::new(),
             setups: Vec::new(),
             next_id: 1,
+            posts: Vec::new(),
+            posted: Vec::new(),
         }
     }
 }
@@ -2053,7 +2179,12 @@ impl Default for CamState {
 impl CamState {
     /// Nothing to save: the file leaves the section out.
     pub fn is_empty(&self) -> bool {
-        self.machines.is_empty() && self.setups.is_empty()
+        self.machines.is_empty() && self.setups.is_empty() && self.posts.is_empty()
+    }
+
+    /// A post of the user's own the design keeps, by its id.
+    pub fn post(&self, id: &str) -> Option<&DesignPost> {
+        self.posts.iter().find(|p| p.id == id)
     }
 
     pub fn machine(&self, id: &str) -> Option<&CamMachine> {
@@ -2206,6 +2337,7 @@ pub fn check_dialect(dialect: Option<&str>) -> Result<(), String> {
     if let Some(dialect) = dialect
         && engine::dialect(dialect).is_none()
         && engine::turning_dialect(dialect).is_none()
+        && !engine::my_post::post_id(dialect).is_some_and(engine::my_post::valid_id)
     {
         return Err("MitCad does not write G-code for that controller.".to_owned());
     }
@@ -2303,6 +2435,38 @@ pub fn check_profile_reference(setup: &CamSetup, op: &CamOperation) -> Result<()
             "{} follows a points profile the setup does not have: choose another geometry for it first.",
             op.name
         ));
+    }
+    Ok(())
+}
+
+/// A points profile taken out of a lathe setup while operations of the
+/// setup follow it (mitcad#2817: the Browser's Delete, or any edit of
+/// the setup's lathe values), refused before the edit: the message names
+/// the profile and every operation of the setup that follows it, so that
+/// their Geometry is changed first. `before` is the setup as it is,
+/// `after` as the edit would leave it; a profile kept (under its id) or
+/// followed by none passes.
+pub fn check_profiles_kept(before: &CamSetup, after: &CamSetup) -> Result<(), String> {
+    let kept = |id: u32| after.lathe.as_ref().and_then(|l| l.profile(id)).is_some();
+    for profile in before.lathe.iter().flat_map(|l| &l.profiles) {
+        if kept(profile.id) {
+            continue;
+        }
+        let users: Vec<&str> = after
+            .operations
+            .iter()
+            .filter(|op| op.turning.as_ref().and_then(|t| t.profile) == Some(profile.id))
+            .map(|op| op.name.as_str())
+            .collect();
+        let name = &profile.name;
+        return Err(match users.as_slice() {
+            [] => continue,
+            [one] => format!("{one} follows the points profile {name}: change its Geometry first."),
+            [rest @ .., last] => format!(
+                "{} and {last} follow the points profile {name}: change their Geometry first.",
+                rest.join(", ")
+            ),
+        });
     }
     Ok(())
 }
@@ -2714,6 +2878,10 @@ pub struct CamToolInput {
     /// A turning tool's or boring bar's insert and holder (mitcad#2502).
     #[serde(default)]
     pub insert: Option<InsertInput>,
+    /// A lathe tool's offset number, 1 to 99; its station's when left out
+    /// (mitcad#2828).
+    #[serde(default)]
+    pub offset: Option<u32>,
 }
 
 /// A turning tool's insert and holder as `cam_tool_put` takes them
@@ -2797,6 +2965,8 @@ pub enum ToolShapeInput {
         angle: Option<CamValue>,
         #[serde(default)]
         inside: bool,
+        #[serde(default)]
+        tip_radius: Option<CamValue>,
     },
 }
 
@@ -2860,9 +3030,14 @@ impl CamToolInput {
             ToolShapeInput::Parting { width } => ToolKind::Parting {
                 width: length(width)?,
             },
-            ToolShapeInput::Threading { angle: a, inside } => ToolKind::Threading {
+            ToolShapeInput::Threading {
+                angle: a,
+                inside,
+                tip_radius,
+            } => ToolKind::Threading {
                 angle: angle(a, sixty())?,
                 inside: *inside,
+                tip_radius: opt_length(tip_radius)?,
             },
         };
         let (shape, insert) = self.resolve_insert(params, shape)?;
@@ -2907,6 +3082,7 @@ impl CamToolInput {
             cutting,
             mount: self.mount,
             insert,
+            offset: self.offset,
         };
         if tool.name.is_empty() {
             tool.name = tool.default_name();
@@ -2973,6 +3149,78 @@ impl CamToolInput {
         };
         Ok((shape, Some(read.geometry)))
     }
+}
+
+// Posts of the user's own and the program last posted (mitcad#2838).
+
+/// A post of the user's own the design keeps: its id and the post as its
+/// file holds it ([`engine::my_post::MyPost`]). Kept as it was read, so
+/// that a design with a post a newer MitCad wrote still opens; the post is
+/// read when it writes, and refused in words when it cannot be.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DesignPost {
+    pub id: String,
+    pub post: serde_json::Value,
+}
+
+impl DesignPost {
+    /// The post, read and checked.
+    pub fn read(&self) -> Result<engine::MyPost, String> {
+        engine::MyPost::parse(&self.post)
+    }
+}
+
+/// The program a setup was last posted to a file as, and what it was
+/// posted from: Post Process compares a repeat post with it before
+/// writing (mitcad#2838).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PostBaseline {
+    /// The setup's id.
+    pub setup: u32,
+    /// The day it was written (`2026-12-01`), as the application gives it.
+    #[serde(default)]
+    pub date: String,
+    /// The MitCad that wrote it.
+    #[serde(default)]
+    pub mitcad: String,
+    /// The dialect or the post of the user's own (`my:<id>`) it was written
+    /// in, and the units.
+    pub dialect: String,
+    pub units: engine::Units,
+    /// The fingerprint of the computed program it was written from: the
+    /// toolpaths with their tools, speeds and the setup's program data.
+    pub program: String,
+    /// The fingerprint of the posting choices: the dialect, the units, the
+    /// setup's post settings and a post of the user's own with its
+    /// version.
+    pub choices: String,
+    /// Its text; none when it was too long to keep ([`MAX_BASELINE`]),
+    /// `text_hash` then tells a change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    pub text_hash: String,
+    pub lines: usize,
+}
+
+/// The longest program text a design keeps to compare with (bytes); a
+/// longer one is kept by its fingerprint only.
+pub const MAX_BASELINE: usize = 2 << 20;
+
+/// What `cam_post` gives to record when its program is written to a file
+/// (`cam_post_record`), with the text written and the day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PostRecord {
+    pub dialect: String,
+    pub units: engine::Units,
+    pub program: String,
+    pub choices: String,
+    #[serde(default)]
+    pub mitcad: String,
+    pub text: String,
+    /// The day it was written (`2026-12-01`).
+    #[serde(default)]
+    pub date: String,
 }
 
 #[cfg(test)]

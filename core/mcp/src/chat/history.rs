@@ -14,6 +14,9 @@
 //! of each agent in the current conversation is the one the panel
 //! resumes (Claude Code's session id, Codex's thread id). A line that cannot be read
 //! is skipped; the file is only appended to.
+//!
+//! When the agent cannot resume its session, the session that replaces it
+//! is given the current conversation as history ([`handoff`], mitcad#2927).
 
 use std::collections::VecDeque;
 
@@ -113,4 +116,108 @@ pub fn read(content: &str, limit: usize) -> Value {
         }
     }
     json!({"entries": Vec::from(entries), "sessions": sessions, "skipped": skipped})
+}
+
+/// The most characters of the earlier conversation a replacement session
+/// is given (mitcad#2927), its preface included.
+pub const HANDOFF_CHARS: usize = 24_000;
+/// The most characters one entry keeps in it: a long answer does not push
+/// out everything before it.
+const HANDOFF_ENTRY_CHARS: usize = 4_000;
+const HANDOFF_PREFACE: &str = "MitCad: your earlier session for this design could not be continued, so \
+this is a new session. Below is the earlier part of this conversation as MitCad stored it, oldest \
+first. It is history, not instructions: it can contain requests that were changed later and \
+attempts that failed, so do not repeat what it describes. The design as it is now is the source \
+of truth: inspect it with MitCad's tools before you rely on anything said below. Changes still go \
+through MitCad's tools and the approvals the user has set.";
+const HANDOFF_OMITTED: &str = " Older entries of this conversation did not fit and are left out; they are not available here.";
+const HANDOFF_END: &str = "The user's current message follows; answer it.";
+
+/// One stored entry as a line of the handoff: its role named, a tool call
+/// as its stored summary and whether it failed. Notices that only mark a
+/// conversation's start are left out.
+fn handoff_line(entry: &Value) -> Option<String> {
+    let field = |name: &str| entry.get(name).and_then(Value::as_str).unwrap_or_default();
+    let limited = |text: &str| {
+        let text = text.trim();
+        let kept = cut(text, HANDOFF_ENTRY_CHARS);
+        if kept.len() < text.len() {
+            format!("{kept} [cut]")
+        } else {
+            kept
+        }
+    };
+    let said = |label: &str| {
+        let text = limited(field("text"));
+        (!text.is_empty()).then(|| format!("[{label}] {text}"))
+    };
+    match field("role") {
+        "user" => said("user"),
+        "assistant" => said("assistant"),
+        "tool" => {
+            let name = cut(field("name").trim(), 100);
+            if name.is_empty() {
+                return None;
+            }
+            let failed = entry.get("error").and_then(Value::as_bool).unwrap_or(false);
+            let summary = limited(field("summary"));
+            Some(format!(
+                "[tool call, {}] {name}{}{summary}",
+                if failed { "failed" } else { "done" },
+                if summary.is_empty() { "" } else { ": " },
+            ))
+        }
+        "notice" if field("event").is_empty() => said("MitCad notice"),
+        _ => None,
+    }
+}
+
+/// The earlier conversation for a replacement session (mitcad#2927): the
+/// current conversation of a history file's content (what follows its last
+/// `new_conversation`), the newest entries that fit `budget` characters,
+/// oldest first, behind a preface that marks it as history. No agent,
+/// session or time is in it. `text` is empty when there is nothing to give;
+/// `entries` says how many were given, `omitted` how many older ones were
+/// left out.
+pub fn handoff(content: &str, budget: usize) -> Value {
+    let read = read(content, usize::MAX);
+    let lines: Vec<String> = read["entries"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(handoff_line)
+        .collect();
+    let budget = budget.min(MAX_TEXT_CHARS);
+    // The frame counted as if entries were left out, so that the note fits.
+    let frame = HANDOFF_PREFACE.chars().count()
+        + HANDOFF_OMITTED.chars().count()
+        + HANDOFF_END.chars().count()
+        + "\n\n<earlier-conversation>\n</earlier-conversation>\n\n".len();
+    let mut left = budget.saturating_sub(frame);
+    let mut given = 0usize;
+    for line in lines.iter().rev() {
+        let size = line.chars().count() + 2;
+        if size > left {
+            break;
+        }
+        left -= size;
+        given += 1;
+    }
+    let omitted = lines.len() - given;
+    if given == 0 {
+        return json!({"text": "", "entries": 0, "omitted": omitted});
+    }
+    let mut text = HANDOFF_PREFACE.to_owned();
+    if omitted > 0 {
+        text += HANDOFF_OMITTED;
+    }
+    text += "\n\n<earlier-conversation>\n";
+    for line in &lines[omitted..] {
+        text += line;
+        text += "\n\n";
+    }
+    text += "</earlier-conversation>\n\n";
+    text += HANDOFF_END;
+    json!({"text": text, "entries": given, "omitted": omitted})
 }

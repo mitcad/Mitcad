@@ -182,19 +182,19 @@ MainWindow* WindowManager::newWindow(MainWindow* source) {
   return window;
 }
 
-MainWindow* WindowManager::newDocument(MainWindow* source) {
+MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset) {
   // A window with no design open (mitcad#2142) is reusable: its empty
   // untitled design waits under the Start page.
   const bool current = QSettings().value(QStringLiteral("documents/openInCurrentWindow"), false).toBool();
   if (source != nullptr && (reusable(source) || current)) {
-    if (source->deferForNativeCommand([this, source] { newDocument(source); })) return nullptr;
+    if (source->deferForNativeCommand([this, source, preset] { newDocument(source, preset); })) return nullptr;
     if (source->modelBusy()) {
       QPointer<MainWindow> waiting = source;
-      source->whenIdle(this, [this, waiting] { if (waiting) newDocument(waiting); });
+      source->whenIdle(this, [this, waiting, preset] { if (waiting) newDocument(waiting, preset); });
       return nullptr;
     }
     QPointer<MainWindow> guarded = source;
-    if (!source->maybeSave() || !guarded || !guarded->installEmptyDocument(QString()) || !guarded) return nullptr;
+    if (!source->maybeSave() || !guarded || !guarded->installEmptyDocument(QString(), nullptr, preset) || !guarded) return nullptr;
     present(guarded);
     qInfo() << "New document";
     // The new design's own hint, as New gave it before several documents
@@ -203,6 +203,10 @@ MainWindow* WindowManager::newDocument(MainWindow* source) {
     return source;
   }
   MainWindow* window = createWindow(false, source, false);
+  if (preset != QStringLiteral("hybrid") && !window->installEmptyDocument(QString(), nullptr, preset)) {
+    window->deleteLater();
+    return nullptr;
+  }
   // The new window's untitled design is in the default units for new
   // designs (mitcad#1036), as a reused window's (installEmptyDocument).
   qInfo().noquote() << QStringLiteral("New design in %1").arg(GeneralSettings::load().newDesignUnits);

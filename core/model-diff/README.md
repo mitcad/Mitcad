@@ -15,5 +15,5 @@ design file's loader; the model items it needs are public and hidden from
 the model's docs.
 
 The crate has no tests of its own: the comparison is tested in
-`core/model-tests/files` (`diff_tests.rs`) and in the areas whose items it
+`core/model-tests/files-designs` (`diff_tests.rs`) and in the areas whose items it
 compares ([README](../model-tests/README.md)).

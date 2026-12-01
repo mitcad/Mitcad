@@ -95,6 +95,30 @@
           ]
         },
         {
+          "group": "ASSEMBLE",
+          "entries": [
+            {"command": "solid.new_component", "button": true, "repeat": true},
+            {"command": "assemble.replace_component", "repeat": true},
+            "-",
+            {"command": "assemble.joint", "button": true, "repeat": true},
+            {"command": "assemble.as_built_joint", "repeat": true},
+            {"command": "assemble.joint_origin", "repeat": true},
+            {"command": "assemble.rigid_group", "repeat": true},
+            {"command": "assemble.constraint_one", "button": true, "repeat": true},
+            {"command": "assemble.constraint", "repeat": true},
+            "-",
+            {"command": "assemble.drive_joint", "repeat": true},
+            {"command": "assemble.motion_link", "repeat": true},
+            {"command": "assemble.contact_set", "repeat": true},
+            "-",
+            {"command": "assemble.flex_hang", "repeat": true},
+            "-",
+            {"command": "assemble.animate_joint", "repeat": true},
+            {"command": "assemble.motion_study", "repeat": true},
+            {"command": "assemble.explode", "repeat": true}
+          ]
+        },
+        {
           "group": "CONSTRUCT",
           "entries": [
             {"command": "construct.offset_plane", "button": true},
@@ -161,6 +185,7 @@
             {"command": "insert.dxf", "button": true},
             "insert.svg",
             "insert.points",
+            "insert.board",
             "insert.open_design",
             "insert.component_web",
             "file.import",
@@ -372,21 +397,34 @@
             "assemble.replace_component",
             "-",
             {"command": "assemble.joint", "button": true},
-            "assemble.as_built_joint",
-            "assemble.joint_origin",
-            "assemble.rigid_group",
+            {"command": "assemble.as_built_joint", "button": true},
+            {"command": "assemble.joint_origin", "button": true},
+            {"command": "assemble.rigid_group", "button": true},
             {"command": "assemble.constraint_one", "button": true},
             "assemble.constraint",
             "-",
-            "assemble.drive_joint",
+            {"command": "assemble.drive_joint", "button": true},
             "assemble.motion_link",
             "assemble.contact_set",
             "-",
             "assemble.flex_hang",
             "-",
-            "assemble.animate_joint",
+            {"command": "assemble.animate_joint", "button": true},
             "assemble.motion_study",
-            "assemble.explode"
+            {"command": "assemble.explode", "button": true}
+          ]
+        },
+        {
+          "group": "INSERT",
+          "entries": [
+            {"command": "insert.library_component", "button": true, "repeat": true},
+            {"command": "insert.component", "button": true, "repeat": true},
+            "insert.mount_part",
+            "-",
+            {"command": "insert.open_design", "repeat": true},
+            {"command": "insert.component_web", "repeat": true},
+            "-",
+            {"command": "tools.library_parts", "repeat": true}
           ]
         },
         {
@@ -994,7 +1032,7 @@
     {
       "menu": "FILE",
       "entries": [
-        "file.new_design",
+        "file.new_with_preset",
         "file.open",
         "file.open_from_project",
         {"extra": "recent"},
@@ -1127,7 +1165,8 @@
         {
           "submenu": "PANELS",
           "entries": [{"extra": "panels"}, "-", "view.comments"]
-        }
+        },
+        "view.message_history"
       ]
     },
     {
@@ -1146,6 +1185,7 @@
             "tools.material_library",
             "tools.printer_library",
             "tools.process_library",
+            "tools.cam_machine_library",
             "-",
             "tools.libraries"
           ]
@@ -1200,7 +1240,6 @@
     "solid.form_fill_hole",
     "solid.form_bridge",
     "assemble.derived_component",
-    "insert.mount_part",
     "insert.calibrate_image_reference",
     "insert.move_point_cloud",
     "inspect.remove_section",
@@ -1254,7 +1293,8 @@
     "view.unisolate",
     "insert.align_point_cloud",
     "insert.filter_point_cloud",
-    "insert.reconstruct_point_cloud"
+    "insert.reconstruct_point_cloud",
+    "file.new_design"
   ],
   "optional": [
     "file.render_image",

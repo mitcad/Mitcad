@@ -2,6 +2,7 @@
 #include "CamToolFit.hpp"
 
 #include <QJsonValue>
+#include <QtNumeric>
 
 namespace mitcad::cam {
 
@@ -103,6 +104,28 @@ QString defaultTool(const QJsonArray& tools, const QString& type, const QString&
     }
   }
   return QString();
+}
+
+bool cutsBefore(const QJsonObject& bigger, const QJsonObject& cutter) {
+  if (bigger.isEmpty() || cutter.isEmpty()) {
+    return false;
+  }
+  const double big = bigger.value(QStringLiteral("diameter")).toDouble(qQNaN());
+  const double own = cutter.value(QStringLiteral("diameter")).toDouble(qQNaN());
+  // As the engine: `previous_diameter > tool.diameter + 1e-9`.
+  return qIsFinite(big) && qIsFinite(own) && big > own + 1e-9;
+}
+
+QJsonArray biggerTools(const QJsonArray& tools, int cutter, int current) {
+  const QJsonObject cut = toolOf(tools, cutter);
+  QJsonArray offered;
+  for (const QJsonValue& value : tools) {
+    const QJsonObject tool = value.toObject();
+    if (cutsBefore(tool, cut) || numberOf(tool) == current) {
+      offered.append(tool);
+    }
+  }
+  return offered;
 }
 
 } // namespace mitcad::cam

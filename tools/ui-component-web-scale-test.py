@@ -65,6 +65,8 @@ def load(name, file):
 
 web = load("component_web_test", "ui-component-web-test.py")
 xwd = load("xwd2png", "xwd2png.py")
+# The browsing profile fresh in each run (tools/ui_web_profile.py, mitcad#2876).
+profile = load("ui_web_profile", "ui_web_profile.py")
 
 
 def page(next_page):
@@ -295,6 +297,11 @@ def run(app, directory, component, qt_bin=None, device_scale=False):
         (site / name).write_text(page(following), encoding="utf-8")
     for name in ("phase1.done", "phase2.done", "phase3.done", "server.log"):
         (directory / name).unlink(missing_ok=True)
+    # The test folder is in the build tree, shared by the test cluster's
+    # hosts: an earlier run's profile, elsewhere, left Chromium's lock that
+    # named its host, and this run's browser was refused the profile
+    # (mitcad#2876).
+    profile.fresh(directory / "profile")
     server = web.start_server(directory)
     port = server.server_address[1]
     failure = []

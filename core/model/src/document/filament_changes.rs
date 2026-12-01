@@ -850,11 +850,12 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A body's print direction in the design at a placement: away from its
-    /// print bed face, the design's +Z without one.
+    /// print bed face, or against its print orientation's direction
+    /// (mitcad#2910), the design's +Z without one.
     pub(crate) fn print_up(&self, body: BodyUid, transform: &Transform) -> [f64; 3] {
-        self.print_bed_face(body)
-            .and_then(|face| face.plane.ok())
-            .and_then(|plane| mitcad_vec3::unit(transform.apply_vector(plane.normal())))
+        self.print_bed_down(body)
+            .and_then(Result::ok)
+            .and_then(|bed| mitcad_vec3::unit(transform.apply_vector(bed.down)))
             .map_or([0.0, 0.0, 1.0], |down| down.map(|c| -c))
     }
 

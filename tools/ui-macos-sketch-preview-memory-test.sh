@@ -12,7 +12,9 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
   exit 2
 fi
 ui_init "$1" "${2:-ui-macos-sketch-preview-memory}"
-UI_TIMEOUT=300
+# The VM's software OpenGL can take more than five minutes to redraw all
+# pointer moves. The script still checks the full sequence and footprint.
+UI_TIMEOUT=420
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 MITCAD_TEST_INPUT=$here/ui-scripts/sketch-preview-memory.mitcad-ui \

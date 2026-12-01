@@ -76,6 +76,8 @@ named_enum! {
         "build_upgrade" => BuildUpgrade {},
         // End caps of profiles (mitcad#2243).
         "build_end_cap" => BuildEndCap(Box<mitcad_model_build::EndCapInput>),
+        // Panel joints: a panel's edge in a dado, rabbet or groove (mitcad#2604).
+        "build_panel_joint" => BuildPanelJoint(Box<mitcad_model_build::PanelJointInput>),
     }
 }
 
@@ -387,6 +389,36 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     })
                     .collect();
                 json!({"caps": caps, "count": caps.len()})
+            }
+            // Panel joints (mitcad#2604).
+            BuildCommand::BuildPanelJoint(input) => {
+                let plan = self.build_panel_joint(&input)?;
+                let cut = |c: &PartCut<ValueInput>| {
+                    let size: Vec<f64> = c
+                        .size
+                        .iter()
+                        .map(|v| value_in(self, v, Unit::MM).unwrap_or(f64::NAN))
+                        .collect();
+                    json!({"kind": c.kind, "size": size, "depth": c.depth})
+                };
+                json!({
+                    "kind": plan.kind.as_str(),
+                    "panel": plan.panel,
+                    "into": plan.into,
+                    "parameter": plan.parameter,
+                    "size": plan.size,
+                    "depth": plan.depth,
+                    "cut": cut(&plan.cut),
+                    "shoulders": plan
+                        .panel_cuts
+                        .iter()
+                        .rev()
+                        .take(plan.shoulders)
+                        .rev()
+                        .map(cut)
+                        .collect::<Vec<_>>(),
+                    "features": [plan.into_part, plan.panel_part],
+                })
             }
         })
     }
@@ -955,6 +987,20 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 });
                 // Centred between these profiles (mitcad#1401).
                 part["gap"] = json!(info.record.gap);
+                // A panel's grain (mitcad#2604): its own, else along its
+                // longer side; null for other parts.
+                if info.meta.role == BuildRole::Panel
+                    && let Some(b) = self.part_bounds(info.component)
+                {
+                    let (grain, own) = mitcad_model_build::grain_of(
+                        info.record.grain.as_deref(),
+                        b.max[0] - b.min[0],
+                        b.max[1] - b.min[1],
+                    );
+                    part["grain"] = json!({"along": grain.as_str(), "set": own});
+                } else {
+                    part["grain"] = Value::Null;
+                }
                 // End caps (mitcad#2243): a cap's member, end and values,
                 // its plate as its designation; a member's caps by end
                 // and how far each end is cut back for an inward one.
@@ -1292,6 +1338,40 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             .collect();
         let mut answer = json!({"rows": rows, "stock": stock, "kerf": kerf, "other": other,
                                 "plates": plates});
+        // The panels by their size as cut (mitcad#2604), with their totals.
+        let sheets: Vec<Value> = list
+            .sheets
+            .iter()
+            .map(|s| {
+                json!({
+                    "source": s.source,
+                    "designation": s.designation,
+                    "supplier": s.supplier,
+                    "part_number": s.part_number,
+                    "config": s.config,
+                    "width": s.width,
+                    "height": s.height,
+                    "thickness": s.thickness,
+                    "grain": s.grain.as_str(),
+                    "grain_set": s.grain_set,
+                    "material": {"species": s.material.species, "product": s.material.product},
+                    "machining": s.machining,
+                    "quantity": s.quantity,
+                    "components": s.components,
+                    "area": s.area,
+                    "volume": s.volume,
+                    "board_feet": s.board_feet,
+                    "mass": s.mass,
+                })
+            })
+            .collect();
+        answer["sheets"] = json!(sheets);
+        answer["sheet_totals"] = json!({
+            "area": list.sheets.iter().map(|s| s.area).sum::<f64>(),
+            "volume": list.sheets.iter().map(|s| s.volume).sum::<f64>(),
+            "board_feet": list.sheets.iter().map(|s| s.board_feet).sum::<f64>(),
+            "mass": list.sheets.iter().map(|s| s.mass.unwrap_or(0.0) * s.quantity as f64).sum::<f64>(),
+        });
         if let Some(t) = &list.timber {
             answer["timber"] = json!(true);
             answer["totals"] = json!({

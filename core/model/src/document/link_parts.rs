@@ -481,11 +481,19 @@ impl<K: Kernel> Document<K> {
                  as it is links chosen parts"
             )));
         }
-        def.link.clone().ok_or_else(|| {
+        let link = def.link.clone().ok_or_else(|| {
             invalid(format!(
                 "{name} is not a linked component; only a linked design links chosen parts"
             ))
-        })
+        })?;
+        // A board is linked whole (mitcad#2648).
+        if link.board.is_some() {
+            return Err(invalid(format!(
+                "{name} is a linked circuit board, which is linked whole; choose which holes, \
+                 copper and silkscreen it shows with its board options"
+            )));
+        }
+        Ok(link)
     }
 
     /// Changes the parts of its design a linked component holds (Choose

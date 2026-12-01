@@ -4,7 +4,8 @@
 // its opening patched and the lid stitched on into a solid, a loop of a
 // solid's named edges patched, a fill through a point, faces sewn only
 // within the tolerance, and surfaces thickened to one side, the other and
-// both, with the names of every face; the opening also as its free edges.
+// both, with the names of every face; the opening also as its free edges;
+// a surface of two parts no edge joins thickened part by part (mitcad#2600).
 // Every operation leaves its inputs as they are (the input check is on).
 
 #include <cmath>
@@ -269,6 +270,28 @@ void test_surfaces_are_thickened() {
   CHECK(throws_with([&] { g::thicken("F3", *plate, 0.0, false); }, "must not be zero"));
 }
 
+void test_a_surface_of_unjoined_parts_is_thickened_part_by_part() {
+  // Two plates 10 x 10, 5 apart, in one surface body: no edge joins them,
+  // which the kernel's offset refuses as a whole (mitcad#2600).
+  const g::ShapePtr a = patch("a", g::Frame{}, 10, 10);
+  const g::ShapePtr b = patch("b", frame(gp_Pnt(15, 0, 0), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0)), 10, 10);
+  const g::ShapePtr sheet = g::stitch({a.get(), b.get()}, 0.0);
+  CHECK(g::open_boundaries(*sheet).size() == 2);
+  for (const auto& [thickness, symmetric] : {std::pair<double, bool>{2, false}, {-2, false}, {3, true}}) {
+    const g::ShapePtr thick = g::thicken("F3", *sheet, thickness, symmetric);
+    CHECK(solid(*thick));
+    CHECK_NEAR(shape_volume(*thick), 2 * 100.0 * std::abs(thickness));
+    for (const std::string face : {"F2:patch(a)", "F2:patch(b)"}) {
+      CHECK(named(*thick, "F3:front(" + face + ")") == 1);
+      CHECK(named(*thick, "F3:back(" + face + ")") == 1);
+      CHECK(named(*thick, "F3:wall(" + face + ")") == 4);
+    }
+    if (named(*thick, "F3:wall(F2:patch(a))") != 4 || named(*thick, "F3:wall(F2:patch(b))") != 4) {
+      print_names(*thick);
+    }
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -280,6 +303,8 @@ MITCAD_BUNDLED_TEST(surfaces) {
   test::guarded("test_a_fill_passes_through_its_points", test::test_a_fill_passes_through_its_points);
   test::guarded("test_faces_are_sewn_within_the_tolerance", test::test_faces_are_sewn_within_the_tolerance);
   test::guarded("test_surfaces_are_thickened", test::test_surfaces_are_thickened);
+  test::guarded("test_a_surface_of_unjoined_parts_is_thickened_part_by_part",
+                test::test_a_surface_of_unjoined_parts_is_thickened_part_by_part);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

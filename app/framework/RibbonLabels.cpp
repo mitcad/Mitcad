@@ -80,6 +80,19 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     // Manage's Libraries (mitcad#2774).
     {"tools.library_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Components")},
     {"tools.publish_library", QT_TRANSLATE_NOOP("RibbonLabel", "Publish")},
+    // The Manage and Laser tabs' long names, elided under their icons
+    // (mitcad#2791).
+    {"solid.materials", QT_TRANSLATE_NOOP("RibbonLabel", "Materials")},
+    {"file.design_properties", QT_TRANSLATE_NOOP("RibbonLabel", "Properties")},
+    {"sheet.export_bend_table", QT_TRANSLATE_NOOP("RibbonLabel", "Bend Table")},
+    // The Assembly tab's wide Assemble group and its Insert group
+    // (mitcad#2859): names too long under an icon in some languages.
+    {"assemble.as_built_joint", QT_TRANSLATE_NOOP("RibbonLabel", "As-Built")},
+    {"assemble.joint_origin", QT_TRANSLATE_NOOP("RibbonLabel", "Origin")},
+    {"assemble.rigid_group", QT_TRANSLATE_NOOP("RibbonLabel", "Rigid")},
+    {"assemble.drive_joint", QT_TRANSLATE_NOOP("RibbonLabel", "Drive")},
+    {"assemble.animate_joint", QT_TRANSLATE_NOOP("RibbonLabel", "Animate")},
+    {"insert.library_component", QT_TRANSLATE_NOOP("RibbonLabel", "Library")},
 };
 
 } // namespace

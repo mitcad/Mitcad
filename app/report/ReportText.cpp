@@ -658,4 +658,20 @@ QString feedbackTitle(const QString& kind, const QString& summary) {
   return summary;
 }
 
+QString windowDiagnosticsLine(const QString& layout, int width, int height, double devicePixelRatio) {
+  // Three decimals at most, trailing zeros dropped: 1.35, 1.5, 2, 1.333.
+  QString ratio = QString::number(devicePixelRatio, 'f', 3);
+  while (ratio.endsWith(QLatin1Char('0'))) {
+    ratio.chop(1);
+  }
+  if (ratio.endsWith(QLatin1Char('.'))) {
+    ratio.chop(1);
+  }
+  return QStringLiteral("Window: %1 layout, %2 x %3, device pixel ratio %4")
+      .arg(layout)
+      .arg(width)
+      .arg(height)
+      .arg(ratio);
+}
+
 } // namespace mitcad::report

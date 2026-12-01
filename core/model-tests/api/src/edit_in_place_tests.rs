@@ -23,9 +23,7 @@ use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FileFormat, InsertOptions};
-use mitcad_model_api::{
-    DocumentApi, begin_edit_in_place, finish_edit_in_place, linked_saved_in_place,
-};
+use mitcad_model_api::{DocumentApi, begin_edit_in_place, finish_edit_in_place};
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
@@ -187,11 +185,20 @@ fn an_edit_in_place_changes_the_linked_design_and_the_holders_bodies() {
     assert_eq!(linked.component_bodies(ComponentUid::ROOT).len(), 2);
     assert!(linked.is_modified());
 
-    // Finish: the holder takes the part's bodies, one undo step; the part's
-    // file is not written, and the assembly is gone from the part.
+    let request = json!({"component": pair.component.to_string(), "base": pair.base()});
+    let refused = finish_edit_in_place(&mut holder, &mut linked, &request.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("Save or discard"), "{refused}");
+    assert!(linked.in_place_mode().is_some());
+    assert_eq!(holder.component_bodies(pair.component).len(), 1);
+    assert_eq!(std::fs::read_to_string(&pair.part).unwrap(), saved);
+
+    linked.save_file(&pair.part, FileFormat::Single).unwrap();
+    linked.mark_saved();
     let done = pair.finish(&mut holder, &mut linked);
     assert_eq!(done["changed"], json!(true), "{done}");
-    assert_eq!(done["saved"], json!(false), "{done}");
+    assert_eq!(done["saved"], json!(true), "{done}");
     assert_eq!(done["label"], json!("Edit in Place part"), "{done}");
     assert_eq!(
         done["messages"],
@@ -204,8 +211,7 @@ fn an_edit_in_place_changes_the_linked_design_and_the_holders_bodies() {
     assert!(linked.in_place_mode().is_none());
     assert!(linked.assembly().components.is_empty());
     assert!(linked.assembly().occurrences.is_empty());
-    assert_eq!(std::fs::read_to_string(&pair.part).unwrap(), saved);
-    // The file was not saved: the link keeps its digest, not changed.
+    assert_ne!(std::fs::read_to_string(&pair.part).unwrap(), saved);
     assert!(!pair.link_changed(&holder));
 
     // Nothing changed in the mode: no undo step in the holder.
@@ -376,26 +382,49 @@ fn undoing_the_holders_step_after_save_marks_the_link_changed() {
 }
 
 #[test]
-fn the_holders_save_records_the_part_it_wrote() {
-    let pair = pair("2321-holder-save");
+fn discarding_source_edits_keeps_both_holders_and_the_source_file() {
+    let pair = pair("2781-discard-source");
+    let mut holder = open(&pair.holder);
+    let second_holder = open(&pair.holder);
+    let mut linked = open(&pair.part);
+    let saved = std::fs::read(&pair.part).unwrap();
+    pair.begin(&mut linked, &holder);
+    block(&mut linked, 30.0);
+    let request =
+        json!({"component": pair.component.to_string(), "base": pair.base(), "discard": true});
+    let answer: Value = serde_json::from_str(
+        &finish_edit_in_place(&mut holder, &mut linked, &request.to_string()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(answer["changed"], false);
+    assert_eq!(linked.component_bodies(ComponentUid::ROOT).len(), 1);
+    assert_eq!(holder.component_bodies(pair.component).len(), 1);
+    assert_eq!(second_holder.component_bodies(pair.component).len(), 1);
+    holder.save_file(&pair.holder, FileFormat::Single).unwrap();
+    assert_eq!(std::fs::read(&pair.part).unwrap(), saved);
+    assert_eq!(holder.undo_depth(), 0);
+    let _ = std::fs::remove_dir_all(&pair.dir);
+}
+
+#[test]
+fn discarding_after_an_explicit_save_keeps_the_saved_edits() {
+    let pair = pair("2781-discard-after-save");
     let mut holder = open(&pair.holder);
     let mut linked = open(&pair.part);
     pair.begin(&mut linked, &holder);
     block(&mut linked, 30.0);
-    // Finished unsaved; the holder's Save then writes the part first.
-    let done = pair.finish(&mut holder, &mut linked);
-    assert_eq!(done["saved"], json!(false), "{done}");
     linked.save_file(&pair.part, FileFormat::Single).unwrap();
     linked.mark_saved();
-    assert!(pair.link_changed(&holder));
-    let request = json!({"component": pair.component.to_string(), "base": pair.base()});
-    let answer: Value =
-        serde_json::from_str(&linked_saved_in_place(&mut holder, &request.to_string()).unwrap())
-            .unwrap();
-    assert_eq!(answer["changed"], json!(true), "{answer}");
-    assert!(!pair.link_changed(&holder));
-    // No undo step of its own: the holder's step is still the edit.
-    assert_eq!(holder.undo_depth(), 1);
+    block(&mut linked, 60.0);
+    let request =
+        json!({"component": pair.component.to_string(), "base": pair.base(), "discard": true});
+    finish_edit_in_place(&mut holder, &mut linked, &request.to_string()).unwrap();
+    assert_eq!(linked.component_bodies(ComponentUid::ROOT).len(), 2);
+    assert_eq!(holder.component_bodies(pair.component).len(), 2);
+    assert_eq!(
+        open(&pair.part).component_bodies(ComponentUid::ROOT).len(),
+        2
+    );
     let _ = std::fs::remove_dir_all(&pair.dir);
 }
 

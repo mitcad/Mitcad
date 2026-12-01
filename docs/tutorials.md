@@ -151,8 +151,8 @@ else's (mitcad#2615):
   under its title (*From github.com/mitcad/tutorials*).
 - **Other sources only in the sandbox** (mitcad#2679). The browser runs
   its pages in Chromium's sandbox where the platform and the system allow
-  it (on Linux: user namespaces, or the setuid helper; not yet on Windows
-  and macOS; [The web browser component](development.md#the-web-browser-component)).
+  it (on Linux: user namespaces, or the setuid helper; on macOS always;
+  not yet on Windows; [The web browser component](development.md#the-web-browser-component)).
   A tutorial from another source than MitCad's public repository opens
   only there, and not in a run whose browser was started for Component
   from Web (which may draw 3D previews in software, SwiftShader); it is
@@ -161,9 +161,13 @@ else's (mitcad#2615):
   rest of the run. MitCad's own tutorials open everywhere.
 
 The web browser component keeps these rules from the version that has
-them; a MitCad with an older component shows no tutorials until the
-component has updated itself (and, with a component from before the
-sandbox, only MitCad's own).
+them; a MitCad with an older component shows no tutorials (and, with a
+component from before the sandbox, only MitCad's own). Opening a
+tutorial with such a component starts the component's verified update
+at once (mitcad#2842): the newer package, asked for with its size, is
+installed for the next start and a restart offered; when none is
+published, or the check or download fails, the message says so
+([app/COMMANDS.md](../app/COMMANDS.md), the tutorial pane).
 
 ## The bridge
 

@@ -596,6 +596,12 @@ MakeBodyCard* MainWindow::createMakeCard() {
   // Send to Slicer (mitcad#1377), greyed where the command is.
   connect(card, &MakeBodyCard::sendRequested, this,
           [this] { QTimer::singleShot(0, this, [this] { sendMakeCardToSlicer(); }); });
+  // On the bed and Lay Flat (mitcad#2910).
+  connect(card, &MakeBodyCard::orientationChosen, this, [this](const QString& side) {
+    QTimer::singleShot(0, this, [this, side] { setMakeCardOrientation(side); });
+  });
+  connect(card, &MakeBodyCard::layFlatRequested, this,
+          [this] { QTimer::singleShot(0, this, [this] { layMakeCardFlat(); }); });
   if (QAction* send = m_registry->action(QStringLiteral("make.print3d"))) {
     card->setSendEnabled(send->isEnabled());
     connect(send, &QAction::changed, card, [card, send] { card->setSendEnabled(send->isEnabled()); });
@@ -623,6 +629,63 @@ void MainWindow::sendMakeCardToSlicer() {
   // card's body alone, in its occurrence.
   setSelection({SelectionItem{SelectKind::Body, body, QString(), QString(), occurrence}});
   trigger(id);
+}
+
+void MainWindow::setMakeCardOrientation(const QString& side) {
+  QString body;
+  QString occurrence;
+  if (m_mode != Mode::Idle || !selectedBody(m_selection, &body, &occurrence)) {
+    return;
+  }
+  if (modelBusy()) {
+    whenIdle(this, [this, side] { setMakeCardOrientation(side); });
+    return;
+  }
+  // A side down in the body's own coordinates, or none (Automatic): one
+  // undo step.
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_print_orientation")},
+                      {QStringLiteral("uid"), body}};
+  const QVector<double> down = makeCardSideDown(side);
+  if (down.size() == 3) {
+    command.insert(QStringLiteral("down"), QJsonArray{down.at(0), down.at(1), down.at(2)});
+  }
+  const QString shown = down.size() == 3 ? side : QStringLiteral("automatic");
+  if (runModelCommand(command)) {
+    qInfo().noquote() << QStringLiteral("Make card on the bed: %1 (%2)").arg(shown, bodyName(body));
+  } else {
+    showError(tr("On the bed: %1").arg(mitcad::modelMessage(lastError())));
+    qInfo().noquote() << QStringLiteral("Make card on the bed: %1 refused: %2").arg(shown, lastError());
+  }
+  updateMakeCard();
+}
+
+void MainWindow::layMakeCardFlat() {
+  QString body;
+  QString occurrence;
+  if (m_mode != Mode::Idle || !selectedBody(m_selection, &body, &occurrence)) {
+    return;
+  }
+  // A copy: the command below replaces the selection (its items rebuilt
+  // from the new snapshot), and a reference into it would dangle.
+  const SelectionItem face = m_selection.first();
+  if (face.kind != SelectKind::Face || face.geometry != QLatin1String("plane")) {
+    return; // the button is greyed then
+  }
+  if (modelBusy()) {
+    whenIdle(this, [this] { layMakeCardFlat(); });
+    return;
+  }
+  // The face as the body's print orientation (its print bed face): one
+  // undo step; the export, the plates and Print Analysis lay it so.
+  if (runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_print_orientation")},
+                       {QStringLiteral("uid"), body},
+                       {QStringLiteral("face"), face.name}})) {
+    qInfo().noquote() << QStringLiteral("Make card lay flat: %1 (%2)").arg(face.name, bodyName(body));
+  } else {
+    showError(tr("Lay Flat: %1").arg(mitcad::modelMessage(lastError())));
+    qInfo().noquote() << QStringLiteral("Make card lay flat: %1 refused: %2").arg(face.name, lastError());
+  }
+  updateMakeCard();
 }
 
 void MainWindow::setMakeCardMaterial(const QString& key) {
@@ -895,6 +958,22 @@ void MainWindow::updateMakeCard() {
   }
   MakeCardData card;
   card.body = bodyName(body);
+  // How it lies on the bed (mitcad#2910): its print orientation, and the
+  // planar face of it selected, which Lay Flat lays it on.
+  {
+    const DocumentSnapshot::Body shownBody = m_snapshot.bodies.value(body);
+    if (!shownBody.printBedFace.isEmpty()) {
+      card.orientation = QStringLiteral("face");
+    } else if (shownBody.printDown.size() == 3) {
+      card.orientation = QStringLiteral("down");
+      card.down = shownBody.printDown;
+    }
+    card.orientationError = card.orientation.isEmpty() ? QString() : shownBody.printBedError;
+    const SelectionItem& item = m_selection.first();
+    if (item.kind == SelectKind::Face && item.geometry == QLatin1String("plane")) {
+      card.selectedFace = item.name;
+    }
+  }
   try {
     QJsonObject target{{QStringLiteral("body"), body}};
     if (!occurrence.isEmpty()) {
@@ -981,8 +1060,12 @@ void MainWindow::updateMakeCard() {
     m_makeCard->setVisible(true);
   }
   const QString logged = makeCardSummary(card);
-  if (logged != m_loggedMakeCard) {
-    m_loggedMakeCard = logged;
+  // The face selected too (mitcad#2910): Lay Flat is greyed without one,
+  // so its place is logged again when the selection goes from the body to
+  // a face of it.
+  const QString loggedKey = logged + QLatin1Char('\n') + card.selectedFace;
+  if (loggedKey != m_loggedMakeCard) {
+    m_loggedMakeCard = loggedKey;
     qDebug().noquote() << QStringLiteral("Make card: %1").arg(logged);
     // Its pickers' rows under their headings (mitcad#1216, mitcad#1239).
     qDebug().noquote() << QStringLiteral("Make card printers: %1").arg(makeCardChoiceList(card.printers));

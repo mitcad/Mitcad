@@ -39,6 +39,7 @@ impl DocState {
         count("comments", self.comments.len());
         count("selection sets", self.selection_sets.len());
         count("construction sets", self.construction_sets.len());
+        count("purchased items", self.purchased_items.len());
         count("flat patterns", self.flat_patterns.len());
         count("print profiles", self.print_profiles.len());
         count("print plates", self.print_plates.len());

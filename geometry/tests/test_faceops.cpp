@@ -213,6 +213,48 @@ void test_draft() {
   CHECK(throws_with([&] { draft("F5", *block(), spec); }, "draft"));
 }
 
+// Faces each about its own fixed edge (mitcad#2834), pulled up along +z by
+// 5 degrees: the front face about its top edge grows by the wedge, as the
+// draft about the top's plane makes it; the back face about its bottom
+// edge loses it, in the same draft.
+void test_draft_fixed_edges() {
+  const std::string front = side("F2", 1, 0);
+  const std::string back = side("F2", 1, 2);
+  const std::string front_top = edge(front, end_cap("F2", 1));
+  const std::string back_bottom = edge(back, start_cap("F2", 1));
+  DraftSpec spec;
+  spec.faces = {front};
+  spec.plane = Tool::of_plane(plane(0, 0, 0, 0, 0, 1));
+  spec.angle = 5.0 * kPi / 180.0;
+  spec.fixed_edges = {front_top};
+  const ShapePtr grown = draft("F5", *block(), spec);
+  CHECK_NEAR(volume(*grown), kBlock + kDraftWedge);
+  DraftSpec about_top = spec;
+  about_top.fixed_edges.clear();
+  about_top.plane = Tool::of_plane(plane(0, 0, 20, 0, 0, 1));
+  CHECK_NEAR(volume(*draft("F5", *block(), about_top)), volume(*grown));
+
+  spec.faces = {front, back};
+  spec.fixed_edges = {front_top, back_bottom};
+  const ShapePtr both = draft("F5", *block(), spec);
+  CHECK_NEAR(volume(*both), kBlock);
+  CHECK(faces_named(*both, front) == 1 && faces_named(*both, back) == 1);
+  CHECK(edge_names_unique(*both));
+  // The fixed edges keep their names.
+  CHECK(both->find_edges(front_top).size() == 1 && both->find_edges(back_bottom).size() == 1);
+
+  // One edge per face, on its face, straight; one angle.
+  DraftSpec wrong = spec;
+  wrong.fixed_edges = {front_top};
+  CHECK(throws_with([&] { draft("F5", *block(), wrong); }, "one fixed edge for each drafted face"));
+  wrong = spec;
+  wrong.fixed_edges = {back_bottom, front_top};
+  CHECK(throws_with([&] { draft("F5", *block(), wrong); }, "does not lie on its drafted face"));
+  wrong = spec;
+  wrong.angle2 = 0.1;
+  CHECK(throws_with([&] { draft("F5", *block(), wrong); }, "has one angle"));
+}
+
 bool every_face_named(const Shape& shape) {
   for (int i = 0; i < shape.face_count(); ++i) {
     if (shape.face_names(i).empty()) {
@@ -1372,6 +1414,7 @@ void test_replace_by_own_spline_face() {
 void faceops_tests() {
   guarded("test_shell", test_shell);
   guarded("test_draft", test_draft);
+  guarded("test_draft_fixed_edges", test_draft_fixed_edges);
   guarded("test_offset_faces", test_offset_faces);
   guarded("test_offset_split_faces", test_offset_split_faces);
   guarded("test_offset_split_corners", test_offset_split_corners);

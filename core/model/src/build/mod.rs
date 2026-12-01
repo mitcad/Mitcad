@@ -197,6 +197,11 @@ pub struct BuildRecord {
     /// the target's side; its joint's slide is bound to `from`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub parallel: bool,
+    // Wood grain (mitcad#2604).
+    /// Which way a panel's grain runs: `width` (along its design's x) or
+    /// `height` (y); None: along its longer side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grain: Option<String>,
 }
 
 /// What a placement's offset along a profile is measured from

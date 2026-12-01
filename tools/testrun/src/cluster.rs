@@ -1,0 +1,1259 @@
+// SPDX-License-Identifier: MIT
+//! Cluster nodes (mitcad#2843, README.md "Cluster nodes"): with the
+//! cluster's folder named (`--cluster DIR`, else `MITCAD_CLUSTER`), its
+//! switch on (the file `DIR/enabled`) and nodes listed (`DIR/nodes.txt`,
+//! lines `ip mac hostname seen`), `--schedule` runs tests on the nodes
+//! beside the machine of the run: over ssh (`remote`), in the same working
+//! folder (the build tree is on the shared file system at the same path),
+//! each placed by its predicted memory and cores within the node's budget
+//! (its available memory from the node's agent, `http://<ip>:9101/`, less a
+//! reserve) and its threads. Without the folder, with the switch off or
+//! without a node that answers, the run is as without this module.
+//!
+//! The decisions are pure functions here (`may_leave`, `node_budget`,
+//! `place`); the runner keeps the nodes' state (`Cluster`).
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use crate::options::FREE_CAP;
+use crate::profile::Prediction;
+use crate::remote;
+use crate::schedule::{self, Candidate, Limits, Now, Running};
+
+/// The switch: the cluster is used only while this file is in its folder.
+pub const SWITCH: &str = "enabled";
+/// The nodes, a line each: `ip mac hostname seen`.
+pub const NODES: &str = "nodes.txt";
+/// The variable naming the cluster's folder when `--cluster` is not given.
+pub const VARIABLE: &str = "MITCAD_CLUSTER";
+/// The port of a node's agent (its memory, threads and load as JSON).
+pub const AGENT_PORT: u16 = 9101;
+/// The variable naming another port of the nodes' agents (the runs with
+/// fake nodes of `tests/runs/cluster_nodes.rs`).
+pub const AGENT_PORT_VARIABLE: &str = "MITCAD_CLUSTER_AGENT_PORT";
+/// The variable that keeps the old placement, as `--local-first`
+/// (mitcad#2870); `tools/check-all.sh`'s UI step reads it too.
+pub const LOCAL_FIRST_VARIABLE: &str = "MITCAD_CLUSTER_LOCAL_FIRST";
+/// How often a node's agent is asked.
+const AGENT_EVERY: Duration = Duration::from_secs(1);
+/// How long a node's agent may take to answer.
+const AGENT_TIMEOUT: Duration = Duration::from_millis(800);
+/// A node whose agent has not answered for this long has stopped
+/// answering: it is left out, its running tests run again here.
+pub const SILENT: Duration = Duration::from_secs(20);
+/// The agent samples every 2 s: a test started less than this before a
+/// reading is not yet in its available memory.
+pub const AGENT_LAG: Duration = Duration::from_secs(3);
+/// How long the nodes get to run the probe at the start.
+pub const PROBE_WAIT: Duration = Duration::from_secs(30);
+/// The memory a node keeps for itself when `--node-reserve` is not given.
+pub const DEFAULT_RESERVE: u64 = 2 << 30;
+
+/// A node as `nodes.txt` lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub ip: String,
+    pub mac: String,
+    pub host: String,
+    pub seen: String,
+}
+
+/// The lines of `nodes.txt`: `ip mac hostname seen`; a line without a
+/// hostname is named by its address. Empty lines and `#` comments are
+/// left out, and a second line of the same address.
+pub fn parse_nodes(text: &str) -> Vec<Listed> {
+    let mut nodes: Vec<Listed> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let ip = fields[0].to_owned();
+        if nodes.iter().any(|n| n.ip == ip) {
+            continue;
+        }
+        let field = |i: usize| fields.get(i).map_or("", |f| f).to_owned();
+        let host = fields
+            .get(2)
+            .map_or_else(|| ip.clone(), |h| (*h).to_owned());
+        nodes.push(Listed {
+            mac: field(1),
+            seen: field(3),
+            host,
+            ip,
+        });
+    }
+    nodes
+}
+
+/// The cluster's folder: `--cluster`, else `MITCAD_CLUSTER`; None without
+/// either.
+pub fn folder(option: Option<&Path>) -> Option<PathBuf> {
+    option.map(Path::to_owned).or_else(|| {
+        std::env::var_os(VARIABLE)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    })
+}
+
+/// The port the nodes' agents answer on: `MITCAD_CLUSTER_AGENT_PORT`, else
+/// `AGENT_PORT`.
+pub fn agent_port() -> u16 {
+    std::env::var(AGENT_PORT_VARIABLE)
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(AGENT_PORT)
+}
+
+/// Whether a value of `MITCAD_CLUSTER_LOCAL_FIRST` asks for the old
+/// placement: anything but empty, `0`, `no`, `off` or `false`.
+pub fn switch_value(value: Option<&str>) -> bool {
+    value.is_some_and(|v| {
+        let v = v.trim().to_ascii_lowercase();
+        !matches!(v.as_str(), "" | "0" | "no" | "off" | "false")
+    })
+}
+
+/// The placement of a run (mitcad#2870): the old one, this machine first
+/// and a node only when nothing more starts here, with `--local-first` or
+/// `MITCAD_CLUSTER_LOCAL_FIRST`; else the nodes first.
+pub fn local_first(option: bool) -> bool {
+    option || switch_value(std::env::var(LOCAL_FIRST_VARIABLE).ok().as_deref())
+}
+
+/// The run's line on its placement (mitcad#2870).
+pub fn placement_line(local_first: bool) -> &'static str {
+    if local_first {
+        "Placement: this machine first, a node only when nothing more starts here (--local-first)"
+    } else {
+        "Placement: the nodes first; this machine runs what cannot go to a node and what no node takes now"
+    }
+}
+
+/// The listed nodes when the switch is on; None while it is off.
+pub fn switched_on(dir: &Path) -> Option<Vec<Listed>> {
+    if !dir.join(SWITCH).is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(dir.join(NODES)).unwrap_or_default();
+    Some(parse_nodes(&text))
+}
+
+/// A node's agent's reading.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+    pub total: u64,
+    pub available: u64,
+    pub threads: usize,
+    /// The CPU load, 0 to 1.
+    pub load: f64,
+}
+
+/// The agent's JSON: `mem.total`, `mem.available` (bytes), `cores` (a
+/// load per thread) and `cpu` (the load in percent).
+pub fn parse_reading(json: &str) -> Result<Reading, String> {
+    let root: Value =
+        serde_json::from_str(json).map_err(|e| format!("the agent's JSON does not parse: {e}"))?;
+    let memory = |key: &str| root["mem"][key].as_u64();
+    let (Some(total), Some(available)) = (memory("total"), memory("available")) else {
+        return Err("the agent tells no memory (not sampled yet)".to_owned());
+    };
+    let threads = root["cores"].as_array().map_or(0, Vec::len);
+    if threads == 0 {
+        return Err("the agent tells no threads".to_owned());
+    }
+    let load = root["cpu"].as_f64().unwrap_or(0.0) / 100.0;
+    Ok(Reading {
+        total,
+        available,
+        threads,
+        load: load.clamp(0.0, 1.0),
+    })
+}
+
+/// The body of an HTTP response.
+fn body(response: &str) -> Result<&str, String> {
+    let status = response.lines().next().unwrap_or_default();
+    if !status
+        .split_whitespace()
+        .nth(1)
+        .is_some_and(|code| code == "200")
+    {
+        return Err(format!("the agent answered {}", status.trim()));
+    }
+    response
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body)
+        .ok_or_else(|| "the agent's answer has no body".to_owned())
+}
+
+/// Asks a node's agent for its reading.
+pub fn fetch(ip: &str, port: u16, timeout: Duration) -> Result<Reading, String> {
+    let address: SocketAddr = format!("{ip}:{port}")
+        .parse()
+        .map_err(|e| format!("not an address {ip}: {e}"))?;
+    let mut stream = TcpStream::connect_timeout(&address, timeout).map_err(|e| e.to_string())?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let request = format!("GET / HTTP/1.0\r\nHost: {ip}\r\nConnection: close\r\n\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .map_err(|e| e.to_string())?;
+    parse_reading(body(&response)?)
+}
+
+/// What a node's agent told last: its last reading and when it came, and
+/// why it did not answer last.
+#[derive(Clone, Debug, Default)]
+struct Told {
+    reading: Option<(Instant, Reading)>,
+    error: Option<String>,
+}
+
+/// A node's agent asked in a thread of its own.
+#[derive(Clone)]
+pub struct Agent {
+    last: Arc<Mutex<Told>>,
+}
+
+impl Agent {
+    pub fn start(ip: String) -> Agent {
+        let agent = Agent {
+            last: Arc::new(Mutex::new(Told::default())),
+        };
+        let shared = Arc::clone(&agent.last);
+        thread::spawn(move || {
+            loop {
+                let reading = fetch(&ip, agent_port(), AGENT_TIMEOUT);
+                if let Ok(mut last) = shared.lock() {
+                    match reading {
+                        Ok(reading) => {
+                            last.reading = Some((Instant::now(), reading));
+                            last.error = None;
+                        }
+                        Err(e) => last.error = Some(e),
+                    }
+                }
+                // The runner gave the node up: no more asking.
+                if Arc::strong_count(&shared) == 1 {
+                    return;
+                }
+                thread::sleep(AGENT_EVERY);
+            }
+        });
+        agent
+    }
+
+    /// The last reading and when it came.
+    pub fn reading(&self) -> Option<(Instant, Reading)> {
+        self.last.lock().ok().and_then(|last| last.reading)
+    }
+
+    /// Why the agent did not answer last.
+    pub fn error(&self) -> Option<String> {
+        self.last.lock().ok().and_then(|last| last.error.clone())
+    }
+}
+
+/// Whether a node has stopped answering: no reading for `SILENT` (since
+/// the run started using it, when it never answered).
+pub fn silent(last: Option<Instant>, since: Instant, now: Instant) -> bool {
+    now.saturating_duration_since(last.unwrap_or(since)) >= SILENT
+}
+
+/// The most a node's tests may predict: `FREE_CAP` of its memory, and
+/// never into its reserve.
+pub fn node_cap(total: u64, reserve: u64) -> u64 {
+    ((total as f64 * FREE_CAP) as u64).min(total.saturating_sub(reserve))
+}
+
+/// A node's memory budget now (as `--memory-budget free` on the machine of
+/// the run): its running tests' predicted memory plus its available
+/// memory less the reserve, less the predictions of the tests started on
+/// it since the reading (`unseen`: not yet in it), at most `node_cap`.
+pub fn node_budget(reading: &Reading, reserve: u64, running_memory: u64, unseen: u64) -> u64 {
+    schedule::free_budget(
+        node_cap(reading.total, reserve),
+        running_memory,
+        unseen,
+        Some(reading.available),
+        reserve,
+    )
+}
+
+/// What decides whether a test may run on a node at all.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Movable {
+    /// It runs alone across the hosts (RUN_SERIAL).
+    pub alone: bool,
+    /// It sets up or cleans up a fixture (the cargo test builds and the
+    /// like stay on the machine of the run).
+    pub fixture: bool,
+    /// It lost its node twice: it runs here (mitcad#2870; a test lost once
+    /// is a rerun).
+    pub lost: bool,
+    /// A rerun (after its memory limit, after failing beside other UI
+    /// entries, after its node was lost): it goes to an idle node, alone
+    /// there, before anything else and before the machine of the run
+    /// (mitcad#2870).
+    pub rerun: bool,
+    pub memory: u64,
+}
+
+/// Whether a test may go to a node whose tests may predict `cap`: not
+/// one that runs alone across the hosts or sets up or cleans up a
+/// fixture, not one that lost its node twice, and only one whose
+/// prediction fits the node.
+pub fn may_leave(m: &Movable, cap: u64) -> bool {
+    !m.alone && !m.fixture && !m.lost && m.memory <= cap
+}
+
+/// A node at a decision: its tests running, its machine now and its
+/// limits (`node_limits`), or None when it takes nothing now.
+#[derive(Clone, Debug)]
+pub struct Host {
+    pub running: Running,
+    pub now: Now,
+    pub limits: Limits,
+}
+
+/// A node's limits: those of the run with its budget, its threads as its
+/// cores and its tests at once.
+pub fn node_limits(base: &Limits, budget: u64, threads: usize) -> Limits {
+    Limits {
+        budget,
+        cores: threads.max(1) as f64,
+        max_parallel: threads.max(1),
+        ..*base
+    }
+}
+
+/// A node's room at a decision (mitcad#2870): the share left of the
+/// resource it has less of, its memory budget or its processors (the
+/// running tests' predictions, or its measured load where higher,
+/// `schedule::effective_load`); 0 to 1.
+pub fn room(host: &Host) -> f64 {
+    let budget = host.limits.budget.max(1) as f64;
+    let memory = 1.0 - host.running.memory as f64 / budget;
+    let cpu = 1.0 - schedule::effective_load(&host.running, &host.now, &host.limits);
+    memory.min(cpu).clamp(0.0, 1.0)
+}
+
+/// Whether the node `host` (with what a test there may predict at most,
+/// `cap`) takes the candidate now: it may leave the machine of the run for
+/// that node (`may_leave`) and the node admits it (`schedule::admit_node`).
+fn takes(c: &Candidate, m: &Movable, host: &Host, cap: u64) -> bool {
+    may_leave(m, cap) && schedule::admit_node(c, &host.running, &host.now, &host.limits).is_ok()
+}
+
+/// Which waiting test starts on which node now (mitcad#2870):
+///
+/// 1. The reruns (`Movable::rerun`), the highest rank first, each on an
+///    idle node that takes it (nothing runs there; it then runs alone
+///    there), as many at once as nodes are idle.
+/// 2. For each rerun that found no idle node, the busy node with the fewest
+///    tests running that could take it takes nothing more until it is idle
+///    (so a rerun waits for one node, not for a moment when one happens to
+///    be idle).
+/// 3. The other nodes in the order of their room (`room`, the most first;
+///    of equal rooms the one with fewer tests running, then the first
+///    listed), each taking the test `schedule::pick` chooses among those
+///    that may leave the machine of the run (`movable`, `may_leave` for
+///    that node) and that it admits (`schedule::admit_node`). A UI entry
+///    goes to the node with the fewest UI entries running among those that
+///    take it (of equal counts the first in that order), so that the UI
+///    entries spread evenly over the nodes.
+///
+/// (candidate, host), or None.
+pub fn place(
+    candidates: &[Candidate],
+    movable: &[Movable],
+    hosts: &[Option<Host>],
+    caps: &[u64],
+) -> Option<(usize, usize)> {
+    let mut order: Vec<(usize, &Host)> = hosts
+        .iter()
+        .enumerate()
+        .filter_map(|(h, host)| host.as_ref().map(|host| (h, host)))
+        .collect();
+    // A stable sort: of equal rooms and counts the first listed first.
+    order.sort_by(|(_, a), (_, b)| {
+        room(b)
+            .total_cmp(&room(a))
+            .then(a.running.count.cmp(&b.running.count))
+    });
+    // 1. The reruns on idle nodes.
+    let mut reruns: Vec<usize> = (0..candidates.len())
+        .filter(|&k| movable[k].rerun)
+        .collect();
+    reruns.sort_by(|&a, &b| candidates[b].rank.total_cmp(&candidates[a].rank));
+    let mut waiting: Vec<usize> = Vec::new();
+    for &k in &reruns {
+        let idle = order.iter().find(|&&(h, host)| {
+            host.running.count == 0 && takes(&candidates[k], &movable[k], host, caps[h])
+        });
+        if let Some(&(h, _)) = idle {
+            return Some((k, h));
+        }
+        if order.iter().any(|&(h, _)| may_leave(&movable[k], caps[h])) {
+            waiting.push(k);
+        }
+    }
+    // 2. A node held for each rerun that waits.
+    let mut held: Vec<usize> = Vec::new();
+    for &k in &waiting {
+        let drain = order
+            .iter()
+            .filter(|&&(h, host)| {
+                host.running.count > 0 && !held.contains(&h) && may_leave(&movable[k], caps[h])
+            })
+            .min_by(|(_, a), (_, b)| a.running.count.cmp(&b.running.count));
+        if let Some(&(h, _)) = drain {
+            held.push(h);
+        }
+    }
+    order.retain(|(h, _)| !held.contains(h));
+    // 3. The other tests on the other nodes.
+    for &(h, host) in &order {
+        let admissible: Vec<usize> = (0..candidates.len())
+            .filter(|&k| takes(&candidates[k], &movable[k], host, caps[h]))
+            .collect();
+        let offered: Vec<Candidate> = admissible.iter().map(|&k| candidates[k].clone()).collect();
+        let Some(k) = schedule::pick(&offered, &host.running, &host.now, &host.limits) else {
+            continue;
+        };
+        let k = admissible[k];
+        if !candidates[k].ui {
+            return Some((k, h));
+        }
+        let mut even = (h, host.running.ui);
+        for &(g, other) in &order {
+            if other.running.ui < even.1 && takes(&candidates[k], &movable[k], other, caps[g]) {
+                even = (g, other.running.ui);
+            }
+        }
+        return Some((k, even.0));
+    }
+    None
+}
+
+/// Whether a test can go to none of the nodes that take tests now (`caps`:
+/// what a test may predict at most on each of them): it runs on the
+/// machine of the run (mitcad#2870).
+pub fn stays_here(m: &Movable, caps: &[u64]) -> bool {
+    !caps.iter().any(|&cap| may_leave(m, cap))
+}
+
+/// Nodes first (mitcad#2870): of the tests the machine of the run admits
+/// now (`movable`, theirs), the indices of those that only it can run
+/// (`stays_here`), when there are any; else of all of them, which then
+/// start here because no node takes them now. So the machine of the run
+/// keeps its room for what cannot go to a node, and still runs the rest
+/// while the nodes are full. A rerun a node could take never starts here:
+/// it waits for an idle node (`place`).
+pub fn here_first(movable: &[Movable], caps: &[u64]) -> Vec<usize> {
+    let allowed: Vec<usize> = (0..movable.len())
+        .filter(|&k| !movable[k].rerun || stays_here(&movable[k], caps))
+        .collect();
+    let only_here: Vec<usize> = allowed
+        .iter()
+        .copied()
+        .filter(|&k| stays_here(&movable[k], caps))
+        .collect();
+    if only_here.is_empty() {
+        allowed
+    } else {
+        only_here
+    }
+}
+
+/// A node of the run.
+pub struct Node {
+    pub listed: Listed,
+    agent: Agent,
+    /// Since when the run uses it.
+    since: Instant,
+    /// Left out: when (seconds from the run's start) and why.
+    pub down: Option<(f64, String)>,
+    /// Tests started on it, and tests that ran again (on an idle node or
+    /// here) after it was left out.
+    pub started: usize,
+    pub again_here: usize,
+}
+
+impl Node {
+    pub fn up(&self) -> bool {
+        self.down.is_none()
+    }
+
+    /// The agent's last reading and when it came.
+    pub fn reading(&self) -> Option<(Instant, Reading)> {
+        self.agent.reading()
+    }
+
+    /// Whether it has stopped answering now.
+    pub fn silent(&self, now: Instant) -> bool {
+        silent(self.reading().map(|(at, _)| at), self.since, now)
+    }
+}
+
+/// The nodes a run uses, from the start's probe on.
+pub struct Cluster {
+    pub nodes: Vec<Node>,
+    /// The memory each node keeps for itself.
+    pub reserve: u64,
+    /// The listed nodes left out at the start, with the reason.
+    pub left_out: Vec<(String, String)>,
+}
+
+impl Cluster {
+    /// The cluster of a run, when the switch is on and nodes are listed:
+    /// each listed node whose agent answers and that runs the probe
+    /// (`remote::probe`: `program --version` in a scope, through the
+    /// shared folder) within `PROBE_WAIT`; the others are left out with
+    /// their reason. None with the switch off or no node listed.
+    /// `kept_out`: the addresses or names the caller keeps for its own
+    /// work (`--no-node`), left out with that reason and not asked.
+    pub fn start(
+        dir: &Path,
+        program: &str,
+        out: &Path,
+        reserve: u64,
+        kept_out: &[String],
+    ) -> Option<Cluster> {
+        let listed = switched_on(dir)?;
+        if listed.is_empty() {
+            return None;
+        }
+        let (listed, mut left_out) = keep_out(listed, kept_out);
+        let agents: Vec<Agent> = listed.iter().map(|n| Agent::start(n.ip.clone())).collect();
+        let probes_dir = out.join("nodes");
+        let _ = std::fs::create_dir_all(&probes_dir);
+        let addresses: Vec<(String, String)> = listed
+            .iter()
+            .map(|n| (n.ip.clone(), file_name(&n.host)))
+            .collect();
+        let probes = remote::probe(&addresses, program, &probes_dir, PROBE_WAIT);
+        // The agents' first readings (asked at once, each within a second).
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline
+            && probes
+                .iter()
+                .zip(&agents)
+                .any(|(probe, agent)| probe.is_ok() && agent.reading().is_none())
+        {
+            thread::sleep(Duration::from_millis(100));
+        }
+        let mut nodes = Vec::new();
+        for ((listed, agent), probe) in listed.into_iter().zip(agents).zip(probes) {
+            let reason = match (probe, agent.reading()) {
+                (Err(e), _) => Some(e),
+                (Ok(()), None) => Some(format!(
+                    "its agent does not answer ({})",
+                    agent.error().unwrap_or_else(|| "no reading yet".to_owned())
+                )),
+                (Ok(()), Some(_)) => None,
+            };
+            match reason {
+                Some(reason) => left_out.push((listed.host, reason)),
+                None => nodes.push(Node {
+                    listed,
+                    agent,
+                    since: Instant::now(),
+                    down: None,
+                    started: 0,
+                    again_here: 0,
+                }),
+            }
+        }
+        Some(Cluster {
+            nodes,
+            reserve,
+            left_out,
+        })
+    }
+
+    /// The run's first line on the cluster.
+    pub fn line(&self) -> String {
+        let taking: Vec<String> = self
+            .nodes
+            .iter()
+            .map(|n| match n.reading() {
+                Some((_, r)) => format!(
+                    "{} ({} threads, {} available)",
+                    n.listed.host,
+                    r.threads,
+                    crate::report::size(r.available)
+                ),
+                None => n.listed.host.clone(),
+            })
+            .collect();
+        let mut line = format!(
+            "Cluster: {} of {} listed nodes take tests",
+            self.nodes.len(),
+            self.nodes.len() + self.left_out.len()
+        );
+        if !taking.is_empty() {
+            line.push_str(&format!(": {}", taking.join(", ")));
+        }
+        line.push_str(&format!(
+            "; each keeps {}",
+            crate::report::size(self.reserve)
+        ));
+        for (host, reason) in &self.left_out {
+            line.push_str(&format!("\n  {host} left out: {reason}"));
+        }
+        line
+    }
+
+    /// The report's lines: each node's tests, and the nodes left out
+    /// during the run.
+    pub fn report(&self) -> String {
+        let mut out = self.line();
+        for n in &self.nodes {
+            out.push_str(&format!(
+                "\n  {}: {} tests started",
+                n.listed.host, n.started
+            ));
+            if let Some((at, reason)) = &n.down {
+                out.push_str(&format!(
+                    "; left out at {} ({reason}), {} of its tests ran again",
+                    crate::report::clock(*at),
+                    n.again_here
+                ));
+            }
+        }
+        out
+    }
+}
+
+/// `--cluster-nodes`: the nodes that take work now (they answer and run
+/// the probe), `address<TAB>name` a line each, for the Linux check
+/// script's UI tests; nothing while the switch is off, without nodes or
+/// with `--no-cluster`. The probes' files go into `--out` (default
+/// `testrun-nodes` in the working folder).
+pub fn nodes_command(o: &crate::options::Options) -> String {
+    let Some(dir) = folder(o.cluster.as_deref()).filter(|_| !o.no_cluster) else {
+        return String::new();
+    };
+    let out = o
+        .out
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("testrun-nodes"));
+    let Some(cluster) = Cluster::start(&dir, &o.ctest, &out, o.node_reserve, &o.no_nodes) else {
+        return String::new();
+    };
+    for (host, reason) in &cluster.left_out {
+        eprintln!("testrun: node {host} left out: {reason}");
+    }
+    cluster
+        .nodes
+        .iter()
+        .map(|n| format!("{}\t{}\n", n.listed.ip, n.listed.host))
+        .collect()
+}
+
+/// The listed nodes without those the caller keeps for its own work
+/// (`--no-node`, by address or name: the check script's UI tests run there
+/// while this run's tests run, mitcad#2886, so that a test with a time
+/// limit never shares a node's processors with a dozen UI tests), and those
+/// left out with the reason.
+pub fn keep_out(listed: Vec<Listed>, kept_out: &[String]) -> (Vec<Listed>, Vec<(String, String)>) {
+    let mut kept = Vec::new();
+    let mut left_out = Vec::new();
+    for node in listed {
+        if kept_out.contains(&node.ip) || kept_out.contains(&node.host) {
+            left_out.push((
+                node.host,
+                "kept for the caller's UI tests (--no-node)".to_owned(),
+            ));
+        } else {
+            kept.push(node);
+        }
+    }
+    (kept, left_out)
+}
+
+/// A file name for a node's files.
+fn file_name(host: &str) -> String {
+    host.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// What decides whether a test may run on a node, with its prediction's
+/// memory.
+pub fn movable(p: &Prediction, alone: bool, fixture: bool, lost: bool, rerun: bool) -> Movable {
+    Movable {
+        alone,
+        fixture,
+        lost,
+        rerun,
+        memory: p.memory,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::GIB;
+
+    const BASE: Limits = Limits {
+        budget: 48 << 30,
+        cores: 32.0,
+        cpu_gate: 0.9,
+        sensitive_load: 0.7,
+        sensitive_max: 2,
+        ui_max: 12,
+        lane_share: 0.2,
+        max_parallel: 32,
+        pair_window: 0.6,
+        pair_weight: 0.5,
+        memory_floor: 1536 << 20,
+    };
+
+    fn gib(n: f64) -> u64 {
+        (n * GIB) as u64
+    }
+
+    fn test<'a>(wall: f64, cores: f64, memory: f64) -> Candidate<'a> {
+        let memory = gib(memory);
+        Candidate {
+            prediction: Prediction {
+                wall,
+                cores,
+                memory,
+                memory_raw: memory,
+                known: true,
+            },
+            rank: wall,
+            score: 0.0,
+            lane: false,
+            sensitive: false,
+            ui: false,
+            ui_room: None,
+            alone: false,
+            serial: false,
+            locks: &[],
+        }
+    }
+
+    fn movable_of(c: &Candidate) -> Movable {
+        movable(&c.prediction, c.alone, false, false, false)
+    }
+
+    /// A fake node of 16 GiB and 20 threads with `available` GiB free and
+    /// the tests `running` on it.
+    fn node(available: f64, running: &[Candidate]) -> (Option<Host>, u64) {
+        let reading = Reading {
+            total: gib(16.0),
+            available: gib(available),
+            threads: 20,
+            load: 0.1,
+        };
+        let mut r = Running::default();
+        for c in running {
+            r.add(c);
+        }
+        let budget = node_budget(&reading, DEFAULT_RESERVE, r.memory, 0);
+        let host = Host {
+            running: r,
+            now: Now {
+                load: reading.load,
+                available: Some(reading.available),
+                lane_waiting: false,
+            },
+            limits: node_limits(&BASE, budget, reading.threads),
+        };
+        (Some(host), node_cap(reading.total, DEFAULT_RESERVE))
+    }
+
+    #[test]
+    fn nodes_txt_parses() {
+        let text = "192.0.2.101 aa:bb:cc:dd:ee:01 node-a 2026-11-30T12:00:00+02:00\n\
+                    \n# a comment\n192.0.2.102 aa:bb:cc:dd:ee:02\n\
+                    192.0.2.101 aa:bb:cc:dd:ee:01 node-a later\n";
+        let nodes = parse_nodes(text);
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0].host, "node-a");
+        assert_eq!(nodes[0].mac, "aa:bb:cc:dd:ee:01");
+        assert_eq!(nodes[0].seen, "2026-11-30T12:00:00+02:00");
+        // Without a hostname, named by its address.
+        assert_eq!(nodes[1].host, "192.0.2.102");
+        assert_eq!(nodes[1].seen, "");
+        assert!(parse_nodes("").is_empty());
+    }
+
+    #[test]
+    fn the_switch_and_the_list_decide() {
+        let dir =
+            std::env::temp_dir().join(format!("mitcad-testrun-cluster-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(NODES), "192.0.2.101 m node-a seen\n").unwrap();
+        // The switch off: no cluster, whatever the list says.
+        assert_eq!(switched_on(&dir), None);
+        std::fs::write(dir.join(SWITCH), "").unwrap();
+        let nodes = switched_on(&dir).unwrap();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].host, "node-a");
+        std::fs::remove_dir_all(&dir).unwrap();
+        // No folder at all: none.
+        assert_eq!(folder(Some(Path::new("/c"))), Some(PathBuf::from("/c")));
+    }
+
+    #[test]
+    fn the_nodes_kept_for_the_callers_ui_tests_are_left_out() {
+        // The check script keeps its UI tests' nodes while the ctest step
+        // runs beside them (mitcad#2886): by address or by name.
+        let listed = parse_nodes("10.0.0.1 m1 node-a\n10.0.0.2 m2 node-b\n10.0.0.3 m3 node-c\n");
+        let kept_out = ["10.0.0.1".to_owned(), "node-c".to_owned()];
+        let (kept, left_out) = keep_out(listed.clone(), &kept_out);
+        let ips: Vec<&str> = kept.iter().map(|n| n.ip.as_str()).collect();
+        assert_eq!(ips, ["10.0.0.2"]);
+        let hosts: Vec<&str> = left_out.iter().map(|(h, _)| h.as_str()).collect();
+        assert_eq!(hosts, ["node-a", "node-c"]);
+        assert!(left_out[0].1.contains("--no-node"));
+        // None kept out: every node stays.
+        let (kept, left_out) = keep_out(listed, &[]);
+        assert_eq!(kept.len(), 3);
+        assert!(left_out.is_empty());
+    }
+
+    #[test]
+    fn the_agents_reading_parses() {
+        let json = r#"{"host": "node-a", "cpu": 37.5, "cores": [10.0, 20.0, 30.0, 40.0],
+            "mem": {"total": 17179869184, "available": 12884901888, "used": 4294967296},
+            "load": [1.0, 1.0, 1.0]}"#;
+        let r = parse_reading(json).unwrap();
+        assert_eq!(r.total, 16 << 30);
+        assert_eq!(r.available, 12 << 30);
+        assert_eq!(r.threads, 4);
+        assert_eq!(r.load, 0.375);
+        // An agent that has not sampled yet answers {}.
+        assert!(parse_reading("{}").is_err());
+        assert!(parse_reading("not json").is_err());
+        let ok = "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"a\": 1}";
+        assert_eq!(body(ok), Ok("{\"a\": 1}"));
+        assert!(body("HTTP/1.0 500 Oops\r\n\r\n{}").is_err());
+    }
+
+    #[test]
+    fn a_node_stops_answering_after_the_silence() {
+        let start = Instant::now();
+        let later = start + SILENT;
+        assert!(!silent(Some(start), start, start + Duration::from_secs(5)));
+        assert!(silent(Some(start), start, later));
+        // Never answered since the run took it: from then on.
+        assert!(silent(None, start, later));
+        assert!(!silent(None, start, start + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn a_nodes_budget_is_its_available_memory_less_the_reserve() {
+        let reading = Reading {
+            total: gib(16.0),
+            available: gib(12.0),
+            threads: 20,
+            load: 0.0,
+        };
+        // 16 GiB: at most 13.6 GiB of tests, 2 GiB kept.
+        assert_eq!(node_cap(gib(16.0), DEFAULT_RESERVE), gib(13.6));
+        assert_eq!(node_cap(gib(16.0), gib(4.0)), gib(12.0));
+        assert_eq!(node_budget(&reading, DEFAULT_RESERVE, 0, 0), gib(10.0));
+        // Tests running whose memory the reading shows: their predictions
+        // plus what is left beyond the reserve.
+        assert_eq!(
+            node_budget(&reading, DEFAULT_RESERVE, gib(3.0), 0),
+            gib(13.0)
+        );
+        // A test started after the reading is not in it yet.
+        assert_eq!(
+            node_budget(&reading, DEFAULT_RESERVE, gib(3.0), gib(3.0)),
+            gib(10.0)
+        );
+    }
+
+    #[test]
+    fn the_big_ones_alone_and_fixtures_stay_on_the_machine_of_the_run() {
+        let cap = node_cap(gib(16.0), DEFAULT_RESERVE);
+        let small = Movable {
+            memory: gib(2.0),
+            ..Movable::default()
+        };
+        assert!(may_leave(&small, cap));
+        let big = Movable {
+            memory: gib(26.0),
+            ..small
+        };
+        assert!(!may_leave(&big, cap));
+        assert!(!may_leave(
+            &Movable {
+                alone: true,
+                ..small
+            },
+            cap
+        ));
+        assert!(!may_leave(
+            &Movable {
+                fixture: true,
+                ..small
+            },
+            cap
+        ));
+        // A test that lost its node twice runs here.
+        assert!(!may_leave(
+            &Movable {
+                lost: true,
+                ..small
+            },
+            cap
+        ));
+    }
+
+    #[test]
+    fn tests_go_to_the_node_with_the_most_room() {
+        let long = test(300.0, 2.0, 3.0);
+        let short = test(20.0, 1.0, 1.0);
+        let candidates = [short.clone(), long.clone()];
+        let movable: Vec<Movable> = candidates.iter().map(movable_of).collect();
+        let (busy, cap) = node(5.0, &[test(100.0, 4.0, 6.0)]);
+        let (idle, _) = node(14.0, &[]);
+        let hosts = [busy, idle];
+        let caps = [cap, cap];
+        // The idle node first, and the longest test first.
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 1)));
+        // A node left out (None) takes nothing; with only the busy one the
+        // test that fits it goes there.
+        let (busy, _) = node(5.0, &[test(100.0, 4.0, 6.0)]);
+        let hosts = [busy, None];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 0)));
+        assert_eq!(place(&candidates, &movable, &[None, None], &caps), None);
+    }
+
+    #[test]
+    fn a_test_that_fits_no_node_waits_for_the_machine_of_the_run() {
+        // A large import and the like: predicted over what a node has.
+        let huge = test(900.0, 4.0, 20.0);
+        let serial = Candidate {
+            alone: true,
+            ..test(50.0, 1.0, 1.0)
+        };
+        let candidates = [huge.clone(), serial.clone()];
+        let movable: Vec<Movable> = candidates.iter().map(movable_of).collect();
+        let (idle, cap) = node(14.0, &[]);
+        assert_eq!(place(&candidates, &movable, &[idle], &[cap]), None);
+        // A fixture's setup stays too.
+        let small = test(50.0, 1.0, 1.0);
+        let fixture = [Movable {
+            fixture: true,
+            ..movable_of(&small)
+        }];
+        let (idle, cap) = node(14.0, &[]);
+        assert_eq!(place(&[small], &fixture, &[idle], &[cap]), None);
+    }
+
+    #[test]
+    fn a_node_holds_its_own_memory_and_ui_entries() {
+        // 6 GiB left beyond the reserve: a 5 GiB test fits, a 7 GiB one not.
+        let (host, cap) = node(8.0, &[]);
+        let fits = test(60.0, 1.0, 5.0);
+        let over = test(600.0, 1.0, 7.0);
+        let candidates = [over.clone(), fits.clone()];
+        let movable: Vec<Movable> = candidates.iter().map(movable_of).collect();
+        assert_eq!(place(&candidates, &movable, &[host], &[cap]), Some((1, 0)));
+        // Twelve UI entries on the node: no thirteenth there, but another
+        // node takes it (the cap is per host).
+        let ui = Candidate {
+            ui: true,
+            ..test(30.0, 1.0, 0.5)
+        };
+        let twelve: Vec<Candidate> = (0..12).map(|_| ui.clone()).collect();
+        let (full, cap) = node(14.0, &twelve);
+        let candidates = [ui.clone()];
+        let movable = [movable_of(&ui)];
+        let (empty, _) = node(14.0, &[]);
+        let hosts = [full.clone(), empty];
+        assert_eq!(
+            place(&candidates, &movable, &hosts, &[cap, cap]),
+            Some((0, 1))
+        );
+        assert_eq!(place(&candidates, &movable, &[full], &[cap]), None);
+    }
+
+    #[test]
+    fn locks_and_tests_alone_hold_across_the_hosts() {
+        let lock = ["cargo_build".to_owned()];
+        let locked = Candidate {
+            locks: &lock,
+            ..test(60.0, 1.0, 1.0)
+        };
+        // The lock is held by a test on the machine of the run.
+        let (mut host, cap) = node(14.0, &[]);
+        if let Some(h) = host.as_mut() {
+            h.running.add_elsewhere(&locked);
+        }
+        let candidates = [locked.clone()];
+        let movable = [movable_of(&locked)];
+        assert_eq!(place(&candidates, &movable, &[host], &[cap]), None);
+        // A RUN_SERIAL test runs on the machine of the run: nothing goes
+        // to a node beside it.
+        let serial = Candidate {
+            alone: true,
+            serial: true,
+            ..test(60.0, 1.0, 1.0)
+        };
+        let (mut host, cap) = node(14.0, &[]);
+        if let Some(h) = host.as_mut() {
+            h.running.add_elsewhere(&serial);
+        }
+        let small = test(10.0, 1.0, 1.0);
+        let movable = [movable_of(&small)];
+        assert_eq!(
+            place(std::slice::from_ref(&small), &movable, &[host], &[cap]),
+            None
+        );
+        // A rerun alone on the machine of the run (mitcad#2870) holds back
+        // nothing on the nodes.
+        let rerun = Candidate {
+            alone: true,
+            ..test(60.0, 1.0, 1.0)
+        };
+        let (mut host, cap) = node(14.0, &[]);
+        if let Some(h) = host.as_mut() {
+            h.running.add_elsewhere(&rerun);
+        }
+        assert_eq!(place(&[small], &movable, &[host], &[cap]), Some((0, 0)));
+    }
+
+    /// A rerun's `Movable` (mitcad#2870).
+    fn rerun_of(c: &Candidate) -> Movable {
+        Movable {
+            rerun: true,
+            ..movable(&c.prediction, false, false, false, true)
+        }
+    }
+
+    #[test]
+    fn reruns_go_alone_to_idle_nodes_first() {
+        // A rerun after its memory limit (alone on its host) and a plain
+        // test; node 0 runs a test, node 1 and node 2 are idle.
+        let rerun = Candidate {
+            alone: true,
+            ..test(30.0, 1.0, 4.0)
+        };
+        let plain = test(300.0, 1.0, 0.5);
+        let candidates = [plain.clone(), rerun.clone(), rerun.clone()];
+        let movable = [movable_of(&plain), rerun_of(&rerun), rerun_of(&rerun)];
+        let (busy, cap) = node(13.0, &[test(100.0, 1.0, 1.0)]);
+        let (idle1, _) = node(14.0, &[]);
+        let (idle2, _) = node(14.0, &[]);
+        let caps = [cap, cap, cap];
+        // The rerun first (the plain test is ranked higher), on an idle node.
+        let hosts = [busy.clone(), idle1.clone(), idle2.clone()];
+        assert_eq!(place(&candidates, &movable, &hosts, &caps), Some((1, 1)));
+        // The second rerun on the other idle node: as many at once as
+        // nodes are idle.
+        let (taken, _) = node(14.0, std::slice::from_ref(&rerun));
+        let hosts = [busy.clone(), taken.clone(), idle2.clone()];
+        assert_eq!(
+            place(&candidates[..2], &movable[..2], &hosts, &caps),
+            Some((1, 2))
+        );
+        // Nothing starts beside a rerun on its node: the plain test goes
+        // to the busy node.
+        assert_eq!(
+            place(
+                &candidates[..1],
+                &movable[..1],
+                &[busy.clone(), taken.clone()],
+                &caps[..2]
+            ),
+            Some((0, 0))
+        );
+        // No node idle: the busy node with the fewest tests takes nothing
+        // more until it is idle, the other still takes the plain test.
+        let (busier, _) = node(12.0, &[test(100.0, 1.0, 1.0), test(100.0, 1.0, 1.0)]);
+        let hosts = [busier, busy];
+        assert_eq!(
+            place(&candidates[..2], &movable[..2], &hosts, &caps[..2]),
+            Some((0, 0))
+        );
+        let (only, _) = node(13.0, &[test(100.0, 1.0, 1.0)]);
+        assert_eq!(
+            place(&candidates[..2], &movable[..2], &[only], &caps[..1]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_node_takes_tests_up_to_its_threads() {
+        // mitcad#2870: one-core tests of 0.5 GiB fill an idle node of 20
+        // threads up to its CPU gate (0.9 of 20 cores: 18), not one.
+        let small = test(30.0, 1.0, 0.5);
+        let mut on_node: Vec<Candidate> = Vec::new();
+        loop {
+            let (host, cap) = node(14.0, &on_node);
+            let candidates = [small.clone()];
+            let movable = [movable_of(&small)];
+            match place(&candidates, &movable, &[host], &[cap]) {
+                Some((0, 0)) => on_node.push(small.clone()),
+                Some(other) => panic!("placed {other:?}"),
+                None => break,
+            }
+        }
+        assert_eq!(on_node.len(), 18);
+    }
+
+    #[test]
+    fn the_node_with_the_most_room_in_its_scarcer_resource_first() {
+        // node 0: little memory taken but many cores; node 1: more memory
+        // taken, few cores. Its processors are node 0's scarcer resource.
+        let busy_cpu: Vec<Candidate> = (0..4).map(|_| test(100.0, 3.0, 0.25)).collect();
+        let (cpu_bound, cap) = node(13.0, &busy_cpu);
+        let (memory_bound, _) = node(10.0, &[test(100.0, 1.0, 3.0)]);
+        let small = test(30.0, 1.0, 0.5);
+        let hosts = [cpu_bound.clone(), memory_bound.clone()];
+        let room0 = room(hosts[0].as_ref().unwrap());
+        let room1 = room(hosts[1].as_ref().unwrap());
+        assert!(room1 > room0, "{room0} {room1}");
+        assert_eq!(
+            place(
+                std::slice::from_ref(&small),
+                &[movable_of(&small)],
+                &hosts,
+                &[cap, cap]
+            ),
+            Some((0, 1))
+        );
+        // Equal rooms: the first listed.
+        let (a, _) = node(14.0, &[]);
+        let (b, _) = node(14.0, &[]);
+        assert_eq!(
+            place(
+                std::slice::from_ref(&small),
+                &[movable_of(&small)],
+                &[a, b],
+                &[cap, cap]
+            ),
+            Some((0, 0))
+        );
+    }
+
+    #[test]
+    fn ui_entries_spread_evenly_over_the_nodes() {
+        // node 0 has the most room (nothing else runs there) but two UI
+        // entries; node 1 runs a larger test and no UI entry: the UI entry
+        // goes to node 1, a test that is no UI entry to node 0.
+        let ui = Candidate {
+            ui: true,
+            ..test(30.0, 1.0, 0.5)
+        };
+        let (with_ui, cap) = node(14.0, &[ui.clone(), ui.clone()]);
+        let (busier, _) = node(9.0, &[test(300.0, 4.0, 4.0)]);
+        let hosts = [with_ui, busier];
+        let caps = [cap, cap];
+        assert!(room(hosts[0].as_ref().unwrap()) > room(hosts[1].as_ref().unwrap()));
+        assert_eq!(
+            place(std::slice::from_ref(&ui), &[movable_of(&ui)], &hosts, &caps),
+            Some((0, 1))
+        );
+        let plain = test(30.0, 1.0, 0.5);
+        assert_eq!(
+            place(
+                std::slice::from_ref(&plain),
+                &[movable_of(&plain)],
+                &hosts,
+                &caps
+            ),
+            Some((0, 0))
+        );
+        // Placed one by one, twelve UI entries over three empty nodes: four
+        // each, never more than one apart on the way.
+        let mut on: [Vec<Candidate>; 3] = Default::default();
+        for _ in 0..12 {
+            let built: Vec<(Option<Host>, u64)> = on.iter().map(|r| node(14.0, r)).collect();
+            let hosts: Vec<Option<Host>> = built.iter().map(|(h, _)| h.clone()).collect();
+            let caps: Vec<u64> = built.iter().map(|(_, c)| *c).collect();
+            let (_, h) =
+                place(std::slice::from_ref(&ui), &[movable_of(&ui)], &hosts, &caps).unwrap();
+            on[h].push(ui.clone());
+            let counts: Vec<usize> = on.iter().map(Vec::len).collect();
+            let (low, high) = (counts.iter().min().unwrap(), counts.iter().max().unwrap());
+            assert!(high - low <= 1, "{counts:?}");
+        }
+        assert!(on.iter().all(|r| r.len() == 4));
+    }
+
+    #[test]
+    fn this_machine_runs_first_what_cannot_go_to_a_node() {
+        let cap = node_cap(gib(16.0), DEFAULT_RESERVE);
+        let small = Movable {
+            memory: gib(1.0),
+            ..Movable::default()
+        };
+        let fixture = Movable {
+            fixture: true,
+            ..small
+        };
+        let big = Movable {
+            memory: gib(20.0),
+            ..small
+        };
+        assert!(!stays_here(&small, &[cap]));
+        assert!(stays_here(&fixture, &[cap]));
+        assert!(stays_here(&big, &[cap]));
+        // Without a node that takes tests everything stays here.
+        assert!(stays_here(&small, &[]));
+        // Of the tests this machine admits, the fixture's setup and the big
+        // one go first; the small one waits for a node.
+        assert_eq!(here_first(&[small, fixture, big], &[cap]), vec![1, 2]);
+        // When only tests a node could run are admitted here (no node
+        // takes them now), this machine still runs them.
+        assert_eq!(here_first(&[small, small], &[cap]), vec![0, 1]);
+        assert!(here_first(&[], &[cap]).is_empty());
+        // A rerun a node could take never starts here: it waits for an
+        // idle node; one no node can take runs here, and so does any
+        // without a node.
+        let rerun = Movable {
+            rerun: true,
+            ..small
+        };
+        assert_eq!(here_first(&[rerun, small], &[cap]), vec![1]);
+        assert!(here_first(&[rerun], &[cap]).is_empty());
+        let big_rerun = Movable { rerun: true, ..big };
+        assert_eq!(here_first(&[big_rerun, small], &[cap]), vec![0]);
+        assert_eq!(here_first(&[rerun], &[]), vec![0]);
+    }
+
+    #[test]
+    fn the_old_order_is_a_switch() {
+        assert!(local_first(true));
+        assert!(!switch_value(None));
+        for off in ["", "0", "no", "OFF", "false"] {
+            assert!(!switch_value(Some(off)), "{off}");
+        }
+        for on in ["1", "yes", "on"] {
+            assert!(switch_value(Some(on)), "{on}");
+        }
+        assert!(placement_line(true).contains("--local-first"));
+        assert!(placement_line(false).contains("the nodes first"));
+    }
+}

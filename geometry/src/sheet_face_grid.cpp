@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "mitcad/geometry/sheet_face_grid.hpp"
 
+#include <algorithm>
 #include <array>
 #include <stdexcept>
 #include <string>
@@ -36,6 +37,11 @@ constexpr std::size_t kMostPoints = 4000000;
 // The unit normal of the surface at (u, v), the face's way round; where
 // the surface has none, the normal a little way from (u, v) towards
 // (mid_u, mid_v): further each time. A null vector where none is found.
+// A derivative under 1e-9 of the other is none (mitcad#2600): at a side
+// that collapses to a point within a rounding (a fan's tip, 1e-14 mm),
+// it is noise, and the cross product with it points anywhere square to
+// the noise (a fan's tip normal straight up, the point behind it 1 mm
+// off its rail).
 gp_Vec normal_at(const BRepAdaptor_Surface& surface, bool reversed, double u, double v, double mid_u,
                  double mid_v) {
   for (const double step : std::array<double, 5>{0.0, 1.0e-6, 1.0e-4, 1.0e-3, 1.0e-2}) {
@@ -45,7 +51,8 @@ gp_Vec normal_at(const BRepAdaptor_Surface& surface, bool reversed, double u, do
     surface.D1(u + (mid_u - u) * step, v + (mid_v - v) * step, p, du, dv);
     gp_Vec n = du.Crossed(dv);
     const double size = n.Magnitude();
-    if (size > 0 && size > 1.0e-12 * du.Magnitude() * dv.Magnitude()) {
+    const double longer = std::max(du.Magnitude(), dv.Magnitude());
+    if (size > 0 && size > 1.0e-12 * du.Magnitude() * dv.Magnitude() && size > 1.0e-9 * longer * longer) {
       n.Divide(size);
       if (reversed) n.Reverse();
       return n;

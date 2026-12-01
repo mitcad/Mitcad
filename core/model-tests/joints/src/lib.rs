@@ -6,6 +6,10 @@
 //! this crate (core/model-tests/README.md).
 #![cfg(test)]
 
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
 mod flexible_nested_tests;
 mod flexible_tests;
 mod joint_poses_tests;
@@ -37,3 +41,7 @@ mod explode_destination_2572_tests;
 mod gear_drive_tests;
 // Joints into an occurrence given a copy of its component (mitcad#2705).
 mod make_unique_joint_2705_tests;
+// A slide that returns to its rest value when a drag lets go (mitcad#2812).
+mod return_on_release_2812_tests;
+// Gear Drive's housing, lists, edit in place and worm drive (mitcad#2827).
+mod gear_drive_2827_tests;

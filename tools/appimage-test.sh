@@ -15,7 +15,9 @@
 #      build machine (mitcad#2358); every ELF file finds its libraries
 #      inside it or in the system's library folders (ldd with an empty
 #      environment), none in the build's, Qt's or vcpkg's folders, and its
-#      RUNPATHs stay inside it. Static checks of what a user's system must
+#      RUNPATHs stay inside it. Each OCCT library calls its own copies of
+#      the functions it defines (tools/occt-own-functions-test.sh,
+#      mitcad#2881). Static checks of what a user's system must
 #      have (mitcad#789), in seconds: no ELF file (nor the AppImage's
 #      runtime) needs a glibc or libstdc++ symbol version newer than
 #      GLIBC_FLOOR, GLIBCXX_FLOOR and CXXABI_FLOOR, those of the oldest
@@ -323,6 +325,10 @@ echo "ok   no program in usr/bin carries a copy of the texture images"
 for library in libQt6Core libQt6Widgets libQt6Network libQt6Svg libQt6PrintSupport libQt6XcbQpa libQt6DBus libTKernel libTKV3d libTKOpenGl; do
   compgen -G "$DIR/usr/lib/$library.so*" > /dev/null || ui_fail "the AppImage has no $library"
 done
+# Each bundled OCCT library calls its own copies of its functions, never
+# the throwing copies mitcad and mitcad-cli export (mitcad#2881).
+bash "$ROOT/tools/occt-own-functions-test.sh" "$DIR/usr/lib" ||
+  ui_fail "the AppImage's OCCT libraries can call the executables' copies of their functions"
 # Exec=mitcad, with a file field code since mitcad#2527 (Exec=mitcad %f).
 grep -qxE 'Exec=mitcad( %[fFuU])?' "$DIR/mitcad.desktop" || ui_fail "the desktop file does not start mitcad"
 # The entry point (packaging/linux/AppRun, mitcad#1170): `cli` runs
@@ -592,7 +598,8 @@ grep -q "^$appdir/usr/lib/libTKernel" <<< "$loaded" || ui_fail "OCCT is not the 
 grep -q "^$appdir/usr/plugins/platforms/libqxcb.so" <<< "$loaded" || ui_fail "Qt's X11 plugin is not the AppImage's"
 echo "ok   $count libraries loaded, from $appdir and the system's folders"
 wait "$starter" || { cat "$WORK/plain.log"; ui_fail "the screenshot run failed"; }
-file "$WORK/demo.png" | grep -q 'PNG image data, [1-9]' || ui_fail "no screenshot"
+read -r width height <<< "$(ui_png_size "$WORK/demo.png")"
+[ "${width:-0}" -gt 0 ] && [ "${height:-0}" -gt 0 ] || ui_fail "no screenshot"
 echo "ok   the demo block's screenshot ($(stat -c %s "$WORK/demo.png") bytes)"
 entry=$WORK/home/.local/share/applications/mitcad.desktop
 # Exec="<the AppImage>", with the file field code the packaged entry carries

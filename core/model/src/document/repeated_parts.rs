@@ -241,6 +241,7 @@ impl<K: Kernel> Document<K> {
             if !attributes.face_appearances.is_empty()
                 || !attributes.face_appearance_exprs.is_empty()
                 || attributes.print_bed_face.is_some()
+                || attributes.print_down.is_some()
             {
                 continue;
             }

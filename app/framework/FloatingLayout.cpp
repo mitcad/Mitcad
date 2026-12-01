@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -22,6 +23,7 @@
 #include "../OcctViewer.hpp"
 #include "ChromeStyle.hpp"
 #include "ColumnShare.hpp"
+#include "CubeNest.hpp"
 #include "GlassCard.hpp"
 #include "MessageBand.hpp"
 #include "PaneMotion.hpp"
@@ -259,6 +261,18 @@ void FloatingLayout::setRowHidden(QWidget* row, bool hidden, bool overlay) {
       requestLayout();
     }
     return;
+  }
+}
+
+void FloatingLayout::setRowCubeCorner(QWidget* row, std::function<QRect()> freeCorner,
+                                      std::function<void(const QRect&)> setCutout) {
+  for (Row& entry : m_rows) {
+    if (entry.widget == row) {
+      entry.freeCorner = std::move(freeCorner);
+      entry.setCutout = std::move(setCutout);
+      requestLayout();
+      return;
+    }
   }
 }
 
@@ -661,7 +675,12 @@ void FloatingLayout::layoutCards() {
   // would be, raised over the cards at the end, taking no room.
   QPointer<QWidget> overlayRow;
   QRect overlaySlot;
-  for (const Row& row : m_rows) {
+  // The lowest row shown, its place and where its whole slot is in
+  // rowCards (mitcad#2872: the cube may nest in its free corner).
+  Row* lowestRow = nullptr;
+  QRect lowestSlot;
+  std::optional<std::size_t> lowestWhole;
+  for (Row& row : m_rows) {
     QWidget* widget = row.widget;
     if (widget == nullptr) {
       continue;
@@ -710,9 +729,14 @@ void FloatingLayout::layoutCards() {
     }
     rowTop = slot.bottom() + 1 + kGap;
     rowsBottom = slot.bottom() + 1;
-    if (row.cards && widget->mask().isEmpty()) {
+    lowestRow = &row;
+    lowestSlot = slot;
+    lowestWhole.reset();
+    // (Its mask is the cube's cut-out alone while it gives one, below.)
+    if (row.cards && (widget->mask().isEmpty() || !row.cutout.isEmpty())) {
       // A row of parts that is one card (the toolbar panel, mitcad#1990):
       // the view is covered between its parts too.
+      lowestWhole = rowCards.size();
       rowCards.push_back(slot.translated(-view.topLeft()));
     }
     for (const auto& named : cardsOf(row)) {
@@ -743,7 +767,19 @@ void FloatingLayout::layoutCards() {
   const int rightPanels = view.right() + 1 - kMargin - rightEdge;
   const int cubeShift = rightPanels > 0 ? kMargin + rightPanels : 0;
   const int cubeArea = m_viewer->cubeAreaSize(); // at the cube's size (mitcad#2071)
-  const QRect cubeCorner(view.right() + 1 - cubeShift - cubeArea, view.top() + insetTop, cubeArea, cubeArea);
+  const int cubeLeft = view.right() + 1 - cubeShift - cubeArea;
+  const QRect cubeCorner(cubeLeft, view.top() + insetTop, cubeArea, cubeArea);
+  // The cube beside the lowest row's contents (mitcad#2872, GitHub
+  // mitcad/Mitcad#916): in the corner the toolbar panel leaves free right
+  // of its groups, as high as it fits, when the whole corner fits there;
+  // else below the rows as before.
+  std::optional<CubeNest> nest;
+  if (lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
+    const QRect free = lowestRow->freeCorner();
+    if (!free.isEmpty()) {
+      nest = nestCube(lowestSlot, free.translated(lowestSlot.topLeft()), cubeLeft, cubeArea, topLimit, kGap);
+    }
+  }
   // The upper left cards (Projects, Configuration, Browser) stack in the
   // order they were added and share the column from the rows down to the
   // bottom card (mitcad#1020): each at most its content's height, the
@@ -826,6 +862,46 @@ void FloatingLayout::layoutCards() {
     if (entry.card->slot().intersects(cubeCorner)) {
       insetTop = std::max(insetTop, entry.card->slot().bottom() + 1 + kGap - view.top());
     }
+    // A left card that reaches the nested corner (a narrow window): the
+    // cube goes below the cards as before.
+    if (nest && entry.card->slot().intersects(QRect(cubeLeft, nest->top, cubeArea, cubeArea))) {
+      nest.reset();
+    }
+  }
+  // The cube's own top (the free area's for the other overlays stays
+  // insetTop), and the cut-out each row is given.
+  const int cubeTop = nest ? nest->top - view.top() : insetTop;
+  for (Row& row : m_rows) {
+    if (!row.setCutout) {
+      continue;
+    }
+    const QRect cutout = nest && &row == lowestRow ? nest->cutout.translated(-lowestSlot.topLeft()) : QRect();
+    if (cutout != row.cutout) {
+      row.cutout = cutout;
+      row.setCutout(cutout);
+    }
+  }
+  if (nest && lowestWhole) {
+    // The row covers the view less the cube's corner.
+    rowCards.erase(rowCards.begin() + static_cast<std::ptrdiff_t>(*lowestWhole));
+    for (const QRect& part : QRegion(lowestSlot).subtracted(QRegion(nest->cutout))) {
+      rowCards.push_back(part.translated(-view.topLeft()));
+    }
+  }
+  if (window() != nullptr && window()->isVisible()) {
+    QString corner = QStringLiteral("Floating cube corner: below the rows");
+    if (nest && lowestRow != nullptr && lowestRow->widget != nullptr) {
+      const QPoint at = mapTo(window(), QPoint(cubeLeft, nest->top));
+      corner = QStringLiteral("Floating cube corner: in %1 at %2,%3 %4x%4")
+                   .arg(lowestRow->widget->objectName())
+                   .arg(at.x())
+                   .arg(at.y())
+                   .arg(cubeArea);
+    }
+    if (corner != m_loggedCubeCorner) {
+      m_loggedCubeCorner = corner;
+      qDebug().noquote() << corner;
+    }
   }
   // The boundaries between open neighbours: a handle in each gap.
   m_splitPairs.clear();
@@ -865,12 +941,15 @@ void FloatingLayout::layoutCards() {
     const int width = std::min(entry.sizing.width > 0 ? entry.sizing.width : 300,
                                std::max(1, view.width() - 2 * kMargin));
     const int share = static_cast<int>((view.height() - 2 * kMargin) * entry.sizing.maxHeightShare);
-    int top = std::max(view.top() + insetTop + cubeArea, topLimit);
+    // A cube nested beside the toolbar panel's groups (mitcad#2872) stays
+    // there: the card starts below it and scrolls rather than move up
+    // and push the cube into the view.
+    int top = std::max(view.top() + cubeTop + cubeArea, topLimit);
     int limit = std::min(share, cardsBottom - top);
     QSize size = sized(entry, width, limit);
     const int tallLimit = std::min(share, cardsBottom - topLimit);
     const QSize tall = sized(entry, width, tallLimit);
-    if (top > topLimit && tall.height() > size.height()) {
+    if (!nest && top > topLimit && tall.height() > size.height()) {
       top = topLimit;
       limit = tallLimit;
       size = tall;
@@ -953,7 +1032,9 @@ void FloatingLayout::layoutCards() {
       overlayRow->raise();
     }
   }
-  m_viewer->setOverlayInsets(QMargins(0, insetTop, cubeRight, hasBottom ? view.bottom() + 1 - bottomEdge : 0));
+  const int overlayBottom = hasBottom ? view.bottom() + 1 - bottomEdge : 0;
+  m_viewer->setOverlayInsets(QMargins(0, insetTop, cubeRight, overlayBottom),
+                             QMargins(0, cubeTop, cubeRight, overlayBottom));
   std::vector<QRect> covered;
   for (const Entry& entry : m_entries) {
     if (visible(entry)) {
@@ -1038,7 +1119,8 @@ void FloatingLayout::logCards() {
     }
     // Only a row that takes the mouse on its cards alone (a mask): the
     // toolbar panel takes it on its whole card (mitcad#1990).
-    if (named.size() >= 2 && !row.widget->mask().isEmpty() &&
+    // (A mask that only leaves the cube's corner, mitcad#2872, is not one.)
+    if (named.size() >= 2 && !row.widget->mask().isEmpty() && row.cutout.isEmpty() &&
         named[1].second.left() - named[0].second.right() > 2) {
       // A click here reaches the view, between two cards: of the lowest row
       // that has a gap (none in the toolbar panel's layout, mitcad#1990: the

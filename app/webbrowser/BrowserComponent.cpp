@@ -222,6 +222,60 @@ QString browserPublishedInterfaceMessage(int abi, const QList<int>& published) {
       .arg(numbers.join(QStringLiteral(", ")));
 }
 
+TutorialComponentRecovery tutorialComponentRecovery(const BrowserOffer& offer) {
+  switch (offer.status) {
+  case BrowserOffer::Status::Available:
+    // An expired manifest too: the user is asked before the download, as
+    // the update check allows (core/update browser_check).
+    return TutorialComponentRecovery::Replace;
+  case BrowserOffer::Status::Current:
+  case BrowserOffer::Status::OtherInterface:
+  case BrowserOffer::Status::None:
+    return TutorialComponentRecovery::NoneNewer;
+  case BrowserOffer::Status::Invalid:
+    break;
+  }
+  return TutorialComponentRecovery::Unchecked;
+}
+
+QString tutorialComponentTooOldMessage() {
+  return Text::tr("This web browser component is too old to show tutorials safely.");
+}
+
+QString tutorialComponentReplaceQuestion(const QString& lead) {
+  return lead + QLatin1Char(' ') +
+         Text::tr("A newer one replaces it: the Chromium Embedded Framework %1, a download of %2. MitCad "
+                  "uses it from its next start. Download it now?");
+}
+
+QString tutorialComponentNoneNewerMessage(const QString& lead, const BrowserOffer& offer, int abi) {
+  bool newerInterface = false;
+  if (offer.status == BrowserOffer::Status::OtherInterface) {
+    for (const int published : offer.abis) {
+      newerInterface = newerInterface || published > abi;
+    }
+  }
+  if (newerInterface) {
+    return lead + QLatin1Char(' ') +
+           Text::tr("The newer web browser components need a newer MitCad: update MitCad to open tutorials.");
+  }
+  return lead + QLatin1Char(' ') +
+         Text::tr("No newer web browser component is published for this version of MitCad yet. MitCad looks "
+                  "for one again each time you open a tutorial.");
+}
+
+QString tutorialComponentFailedMessage(const QString& lead, const QString& reason) {
+  return lead + QLatin1Char(' ') +
+         Text::tr("MitCad could not get a newer web browser component:\n%1\n\nCheck the internet connection "
+                  "and open the tutorial again.")
+             .arg(reason);
+}
+
+QString tutorialComponentInstalledQuestion() {
+  return Text::tr("A newer web browser component is installed. MitCad uses it from its next start. Restart "
+                  "MitCad now? Then open the tutorial again.");
+}
+
 QString browserModuleInterfaceMessage(int abi, int module) {
   return Text::tr("This web browser component is for another version of MitCad (interface %1; this MitCad "
                   "needs %2).")

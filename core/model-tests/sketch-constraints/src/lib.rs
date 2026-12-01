@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): sketch
+//! constraints and dimensions: Symmetry, automatic constraints and Auto
+//! Constrain, tangent and perpendicular cases, conflicts and refusals in
+//! words, partly implied constraints, Show Unconstrained, driven and
+//! driving dimensions, and geometry tied to linked projections.
+//!
+//! Split from `sketch` so that cargo compiles the two in parallel
+//! (mitcad#2867, core/model-tests/README.md).
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+// Symmetry of circles and arcs whose radii are fixed (mitcad#865).
+mod sketch_symmetry_865_tests;
+// Constraints a drawing tool adds automatically, only when safe (mitcad#1024).
+mod sketch_auto_1024_tests;
+// Geometry tied to a linked projection keeps its side when the source moves
+// (mitcad#1047).
+mod sketch_projection_side_1047_tests;
+// Tangent dimensions between circles and from a circle to a point
+// (mitcad#1540).
+mod sketch_tangent_dimensions_1540_tests;
+// Conflicting constraints in the user's words, the blocking one named
+// (mitcad#1566).
+mod sketch_conflict_message_1566_tests;
+// Sketch refusals as whole messages, no English word put in as a value
+// (mitcad#1626).
+mod sketch_whole_messages_1626_tests;
+// A constraint the others imply only in part is information, not a
+// redundancy warning (mitcad#1992).
+mod sketch_partly_redundant_1992_tests;
+// Tangent between a line and an arc whose start a midpoint, a shared end
+// or a coincident holds on the line (mitcad#2006).
+mod sketch_tangent_midpoint_2006_tests;
+// Auto Constrain: a sketch's relations, then dimensions for what is left
+// free (mitcad#2019).
+mod sketch_auto_constrain_2019_tests;
+// The curves and points that are not fully constrained, which Show
+// Unconstrained selects (mitcad#2026).
+mod sketch_unconstrained_2026_tests;
+// Make Driven and Make Driving on an existing sketch dimension, named undo
+// steps (mitcad#2055).
+mod sketch_driven_switch_2055_tests;
+// Perpendicular takes a line and a circle or arc, and two circles or arcs
+// (mitcad#2114).
+mod sketch_perpendicular_rounds_2114_tests;
+// `sketch.add_constraint` with `check`: nothing changes, the answer says
+// whether the constraint would be added (mitcad#2184).
+mod sketch_constraint_check_2184_tests;
+// Sketch Dimension refused by the memory guard before it started: the
+// sketch stays as it was; with enough memory both arcs take a radius
+// (mitcad#2437).
+mod sketch_memory_refusal_2437_tests;
+// Tangent dimensions to a circle's or arc's far side (mitcad#2451).
+mod sketch_tangent_far_2451_tests;

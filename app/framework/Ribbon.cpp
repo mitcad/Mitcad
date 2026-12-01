@@ -3367,7 +3367,12 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
         separator = false;
       }
       for (QAction* action : extras.pinned) {
-        buttons->addWidget(commandButton(action, mac, m_labels, QString()));
+        // A command's action (the cut sheet's Close Drawing) with the
+        // command's short label, as in its own group (mitcad#2791).
+        const QString command = commandOfRow(action);
+        const QString shortLabel =
+            command.isEmpty() ? QString() : shortLabelOf(m_registry.find(command), command);
+        buttons->addWidget(commandButton(action, mac, m_labels, shortLabel));
         ++pinnedCount;
       }
       continue;
@@ -5275,6 +5280,54 @@ QList<QWidget*> Ribbon::panelRowParts() const {
   return {m_workspaceButton, m_panelBody};
 }
 
+QRect Ribbon::panelFreeCorner() const {
+  if (!m_panel || m_panelBody == nullptr || m_panelBody->isHidden() || m_panelTabRow == nullptr ||
+      m_pages->isHidden()) {
+    return {};
+  }
+  QWidget* page = m_pages->currentWidget();
+  if (page == nullptr) {
+    return {};
+  }
+  // Right of everything the groups' row shows (the groups, a tab's own
+  // content, the »), with the row's own margin after them.
+  int left = m_panelBody->mapTo(this, QPoint(0, 0)).x();
+  for (const QWidget* child : page->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+    if (!child->isHidden()) {
+      left = std::max(left, child->mapTo(this, QPoint(child->width(), 0)).x());
+    }
+  }
+  if (page->layout() != nullptr) {
+    left += page->layout()->contentsMargins().right();
+  }
+  const int top = m_panelTabRow->mapTo(this, QPoint(0, m_panelTabRow->height())).y();
+  if (left > rect().right() || top > rect().bottom()) {
+    return {};
+  }
+  return QRect(QPoint(left, top), rect().bottomRight());
+}
+
+void Ribbon::setPanelCutout(const QRect& cutout) {
+  const QRect cut = m_panel ? cutout & rect() : QRect();
+  if (cut == m_panelCutout) {
+    return;
+  }
+  m_panelCutout = cut;
+  // The view takes the mouse in the corner; the panel elsewhere.
+  if (cut.isEmpty()) {
+    clearMask();
+  } else {
+    setMask(QRegion(rect()).subtracted(QRegion(cut)));
+  }
+  qDebug().noquote() << (cut.isEmpty() ? QStringLiteral("Ribbon panel cut out: none")
+                                       : QStringLiteral("Ribbon panel cut out: %1,%2 %3x%4")
+                                             .arg(cut.x())
+                                             .arg(cut.y())
+                                             .arg(cut.width())
+                                             .arg(cut.height()));
+  update();
+}
+
 std::vector<std::pair<QString, QRect>> Ribbon::panelParts() const {
   std::vector<std::pair<QString, QRect>> parts;
   if (!m_panel) {
@@ -5429,12 +5482,32 @@ void Ribbon::paintEvent(QPaintEvent* event) {
       }
       const QRectF box =
           QRectF(card->geometry()).adjusted(hairline / 2, hairline / 2, -hairline / 2, -hairline / 2);
-      painter.drawRoundedRect(box, kPanelRadius, kPanelRadius);
+      const QRect cut = card == m_panelBody ? m_panelCutout & card->geometry() : QRect();
+      if (cut.isEmpty()) {
+        painter.drawRoundedRect(box, kPanelRadius, kPanelRadius);
+        continue;
+      }
+      // The orientation cube's corner left to the view (mitcad#2872): the
+      // card is its row across the top above the corner and its part left
+      // of it, each with rounded corners, as one shape.
+      QPainterPath upper;
+      if (cut.top() > box.top()) {
+        upper.addRoundedRect(QRectF(box.topLeft(), QPointF(box.right(), cut.top() - hairline / 2)), kPanelRadius,
+                             kPanelRadius);
+      }
+      QPainterPath lower;
+      if (cut.left() > box.left()) {
+        lower.addRoundedRect(QRectF(box.topLeft(), QPointF(cut.left() - hairline / 2, box.bottom())), kPanelRadius,
+                             kPanelRadius);
+      }
+      painter.drawPath(upper.united(lower));
     }
-    // A hairline between the tab row and the groups under it.
+    // A hairline between the tab row and the groups under it (to the cube's
+    // corner, where the card's edge is).
     if (m_panelTabRow != nullptr && m_panelBody != nullptr && !m_pages->isHidden()) {
       const QRect row(m_panelTabRow->mapTo(this, QPoint(0, 0)), m_panelTabRow->size());
-      painter.fillRect(QRectF(row.left() + 1, row.bottom() + 1 - hairline, row.width() - 2, hairline),
+      const int end = m_panelCutout.isEmpty() ? row.right() - 1 : std::min(row.right() - 1, m_panelCutout.left() - 1);
+      painter.fillRect(QRectF(row.left() + 1, row.bottom() + 1 - hairline, std::max(0, end - row.left()), hairline),
                        cardBorderColor(pal));
     }
     const auto cards = groupCards();

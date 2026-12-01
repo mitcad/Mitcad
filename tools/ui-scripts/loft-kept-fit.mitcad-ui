@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# The Loft panel keeps a Direction end's fit to the imported surface
+# (mitcad#2885), on loft-kept-fit.json (Loft1 F4 and Loft2 F7: circles D40
+# to D20 30 mm up, a Direction start fitted by quarters, weight 1 and 1.5):
+#   1. Loft1 edited in the panel, its Takeoff Weight 1.5, OK: the edited
+#      definition still has `"fit": "quarters"` at its start.
+#   2. Its volume is then Loft2's (the same loft at weight 1.5); a round
+#      takeoff, the fit dropped, would differ by about a per cent.
+# Run by tools/ui-loft-kept-fit-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start_condition.fit' '^quarters$'
+
+# 1. Loft1 edited: Takeoff Weight 1.5, OK.
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F4 with Loft$' 30
+wait-idle
+expect-choice-text start_condition '^Direction$'
+mark
+type-in '^Panel Loft input start_weight at ' '1.5'
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start_condition.type' '^direction$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start_condition.fit' '^quarters$'
+
+# 2. The shape of the same loft built at weight 1.5.
+capture-model-number edited '{"query":"properties","bodies":["F4.b0"]}' total.volume
+capture-model-number fitted '{"query":"properties","bodies":["F7.b0"]}' total.volume
+expect-near ${edited} ${fitted} 1e-6 0.001
+expect-never 'Recompute failed'

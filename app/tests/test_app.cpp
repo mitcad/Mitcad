@@ -149,6 +149,9 @@ void projectRowDragTests() {
   CHECK(!drag.item().isValid() && !drag.dragging());
 }
 
+// The figures a thread's note writer reads (renderWorkerFailureTests).
+const int kFigures = 42;
+
 void renderWorkerFailureTests() {
   using mitcad::render::workerExitReason;
   const QString stale = QStringLiteral("cannot read the texture image");
@@ -187,6 +190,45 @@ void renderWorkerFailureTests() {
   CHECK(!QString::fromLatin1(other).contains(QStringLiteral("E{F1}")));
   CHECK(QString::fromLatin1(detail).contains(QStringLiteral("E{F1}")));
   CHECK(!QString::fromLatin1(mitcad::render::threadFailureWords(std::exception_ptr(), detail, sizeof detail)).isEmpty());
+  // The failure's record (mitcad#2686): the thread's note (device and
+  // stage), its writer's figures at the failure, then the host memory.
+  char note[512];
+  mitcad::render::threadNote(note, sizeof note);
+  CHECK(QString::fromLatin1(note).isEmpty());
+  mitcad::render::noteThreadStage("render device Test GPU; stage Updating Scene");
+  mitcad::render::setThreadNoteWriter(
+      [](const void* context, char* text, std::size_t size) {
+        std::snprintf(text, size, "figures %d", *static_cast<const int*>(context));
+      },
+      &kFigures);
+  mitcad::render::threadNote(note, sizeof note);
+  CHECK(QString::fromLatin1(note) == QStringLiteral("render device Test GPU; stage Updating Scene; figures 42"));
+  char full[1024];
+  const char* words =
+      mitcad::render::threadFailureDetail(std::make_exception_ptr(std::bad_alloc()), full, sizeof full);
+  CHECK(QString::fromLatin1(words).contains(QStringLiteral("memory")));
+  const QString record = QString::fromLatin1(full);
+  CHECK(record.startsWith(QStringLiteral("std::bad_alloc: ")));
+  CHECK(record.contains(QStringLiteral("; render device Test GPU; stage Updating Scene; figures 42")));
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
+  char host[256];
+  mitcad::render::hostMemoryText(host, sizeof host);
+  CHECK(QString::fromLatin1(host).startsWith(QStringLiteral("host memory ")));
+  CHECK(record.contains(QStringLiteral("; host memory ")));
+#endif
+  // A small buffer cuts the record, never past its end.
+  char cut[24];
+  mitcad::render::threadFailureDetail(std::make_exception_ptr(std::bad_alloc()), cut, sizeof cut);
+  CHECK(std::strlen(cut) < sizeof cut);
+  mitcad::render::noteThreadStage(nullptr);
+  mitcad::render::setThreadNoteWriter(nullptr, nullptr);
+  mitcad::render::threadNote(note, sizeof note);
+  CHECK(QString::fromLatin1(note).isEmpty());
+  // The worker's line in the application's log and diagnostics.
+  using mitcad::render::threadFailureText;
+  CHECK(threadFailureText(QStringLiteral("render-thread-failed there was not enough memory to render (x)\r")) ==
+        QStringLiteral("there was not enough memory to render (x)"));
+  CHECK(threadFailureText(QStringLiteral("render-ground 1")).isEmpty());
 }
 
 // The render worker that starts (mitcad#1332): MITCAD_RENDER_WORKER over the
@@ -1213,6 +1255,90 @@ void printTests() {
     CHECK(!mitcad::panelSlicer(print, {}).isValid());
     CHECK(mitcad::installedSlicer(saved, listed) == saved);
     CHECK(!mitcad::installedSlicer(Slicer{}, listed).isValid());
+  }
+
+  // An application bundle picked with a separator at its end (mitcad#2925):
+  // either picker's slicer starts the bundle with the app launcher, named
+  // by the bundle, its path with a space one argument; a direct bundle path
+  // an older version saved does too after a restart.
+  {
+    const QString bundle = dir + QStringLiteral("/Applications/My Slicer.app");
+    CHECK(QDir().mkpath(bundle + QStringLiteral("/Contents/MacOS")));
+    const QString appLauncher = QStringLiteral("/usr/bin/open");
+    const Slicer launcher{QStringLiteral("My Slicer"), appLauncher, {QStringLiteral("-a"), bundle}, {}};
+    const QString file = QDir::toNativeSeparators(QStringLiteral("/t/my part.3mf"));
+    for (const QString& picked : {bundle, bundle + QStringLiteral("/"), bundle + QStringLiteral("//")}) {
+      const Slicer chosen = mitcad::slicerForChosenProgram(picked);
+      CHECK(chosen == launcher);
+      CHECK(chosen.name == QStringLiteral("My Slicer"));
+      CHECK(chosen.location() == bundle);
+      CHECK(mitcad::slicerHandOver(chosen) == mitcad::SlicerHandOver::BringForward);
+      CHECK(mitcad::slicerArguments(chosen, {QStringLiteral("/t/my part.3mf")}, false) ==
+            QStringList({QStringLiteral("-a"), bundle, file}));
+      CHECK(mitcad::slicerForProgram(QStringLiteral("My Slicer"), picked) == launcher);
+      // Unchanged when loaded again.
+      CHECK(mitcad::upgradedSavedSlicer(chosen) == launcher);
+      CHECK(mitcad::upgradedSavedSlicer(chosen).name == QStringLiteral("My Slicer"));
+    }
+    // Saved by an older version: a direct bundle path, with or without the
+    // separator and with no name; an app launcher with the separator.
+    const Slicer savedDirect = mitcad::upgradedSavedSlicer(Slicer{QString(), bundle + QStringLiteral("/"), {}, {}});
+    CHECK(savedDirect == launcher);
+    CHECK(savedDirect.name == QStringLiteral("My Slicer"));
+    CHECK(mitcad::upgradedSavedSlicer(Slicer{QStringLiteral("My Slicer"), bundle, {}, {}}) == launcher);
+    CHECK(mitcad::upgradedSavedSlicer(
+              Slicer{QStringLiteral("My Slicer"), appLauncher, {QStringLiteral("-a"), bundle + QStringLiteral("/")}, {}}) ==
+          launcher);
+    // An ordinary program, a Flatpak, a missing bundle and no slicer: as
+    // saved.
+    const Slicer program{QStringLiteral("viewer"), QStringLiteral("/usr/bin/viewer"), {}, {}};
+    CHECK(mitcad::upgradedSavedSlicer(program) == program);
+    CHECK(mitcad::upgradedSavedSlicer(program).name == QStringLiteral("viewer"));
+    if (found.size() == 6) {
+      CHECK(mitcad::upgradedSavedSlicer(found[4]) == found[4]);
+      CHECK(mitcad::upgradedSavedSlicer(found[5]) == found[5]);
+    }
+    const Slicer missing{QStringLiteral("Gone"), dir + QStringLiteral("/Applications/Gone.app/"), {}, {}};
+    CHECK(mitcad::upgradedSavedSlicer(missing) == missing);
+    CHECK(!mitcad::upgradedSavedSlicer(Slicer{}).isValid());
+    // An ordinary program picked: started directly, named by its file.
+    const QString appImage = dir + QStringLiteral("/apps/OrcaSlicer.AppImage");
+    const Slicer picked = mitcad::slicerForChosenProgram(appImage);
+    CHECK(picked.program == QDir::toNativeSeparators(appImage) && picked.arguments.isEmpty());
+    CHECK(picked.name == QStringLiteral("OrcaSlicer"));
+
+    // The saved setting itself, read as after an update and a restart.
+    QTemporaryDir settingsDir;
+    CHECK(settingsDir.isValid());
+    const QString organization = QCoreApplication::organizationName();
+    const QString application = QCoreApplication::applicationName();
+    const QSettings::Format format = QSettings::defaultFormat();
+    QCoreApplication::setOrganizationName(QStringLiteral("MitcadSlicerBundleTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("MitcadSlicerBundleTest"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
+    {
+      QSettings settings;
+      settings.clear();
+      settings.setValue(QStringLiteral("print/slicerName"), QString());
+      settings.setValue(QStringLiteral("print/slicerProgram"), bundle + QStringLiteral("/"));
+      settings.sync();
+    }
+    const mitcad::PrintSettings loaded = mitcad::PrintSettings::load();
+    CHECK(loaded.slicer == launcher);
+    CHECK(loaded.slicer.name == QStringLiteral("My Slicer"));
+    // Saved again: the app launcher, loaded as it is.
+    loaded.save();
+    CHECK(mitcad::PrintSettings::load().slicer == launcher);
+    {
+      QSettings settings;
+      CHECK(settings.value(QStringLiteral("print/slicerProgram")).toString() == appLauncher);
+      settings.clear();
+      settings.sync();
+    }
+    QCoreApplication::setOrganizationName(organization);
+    QCoreApplication::setApplicationName(application);
+    QSettings::setDefaultFormat(format);
   }
 
   // The folder of a design, emptied for each send.

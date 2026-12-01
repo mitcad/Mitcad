@@ -27,6 +27,9 @@ use mitcad_model_api::DocumentApi;
 
 #[path = "auto_bottom_tests.rs"]
 mod auto_bottom_tests;
+// Machines and Tools…' libraries and tool tables (mitcad#2839).
+#[path = "tool_library_2839_tests.rs"]
+mod tool_library_2839_tests;
 
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
@@ -375,6 +378,106 @@ fn toolpaths_are_generated_and_a_model_change_marks_them_out_of_date() {
         json!("suppressed")
     );
     assert!(states(&doc)[1..].iter().all(|s| s == "up_to_date"));
+}
+
+#[test]
+fn milling_checks_speeds_and_feeds_without_a_placement() {
+    let mut doc = block();
+    let mut machine = router();
+    machine["machine"]["max_feed"] = json!(3000.0);
+    machine["machine"]["travel"]["max"][0] = json!(120.0);
+    machine["machine"]["zones"] = json!([{
+        "name": "the front clamp",
+        "bounds": {"min": [90, 90, -110], "max": [150, 150, 20]},
+    }]);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_add", "setup": {"machine": "router"}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
+            "kind": {"type": "contour", "side": "outside"}, "tool": 1,
+            "inputs": [{"kind": "region", "sketch": "F1", "region": R}],
+            // A sketch region has no floor to take an automatic Bottom from.
+            "depths": {"bottom": -10},
+            "cutting": {"spindle_rpm": 30000, "feed": 4000},
+        }}),
+    );
+
+    let check = |doc: &mut Document<MockKernel>, skipped, expected: &[(&str, bool)]| {
+        let generated = command(doc, json!({"cmd": "cam_generate", "setup": 1}));
+        let generated = &generated["setups"][0];
+        let paths = query(doc, json!({"query": "cam_toolpaths", "setup": 1}));
+        assert_eq!(generated["operations"][0]["state"], "up_to_date");
+        assert_eq!(generated["spatial_checks_skipped"], json!(skipped));
+        assert_eq!(paths["spatial_checks_skipped"], json!(skipped));
+        assert_eq!(generated["findings"], paths["findings"]);
+        let findings = paths["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), expected.len(), "{findings:?}");
+        for &(text, spatial) in expected {
+            let finding = findings
+                .iter()
+                .find(|finding| finding["message"].as_str().unwrap().contains(text))
+                .unwrap_or_else(|| panic!("{text}: {findings:?}"));
+            assert_eq!(finding["operation"], 0);
+            assert_eq!(finding["at"].is_array(), spatial);
+        }
+    };
+    let limits = [
+        (
+            "the spindle speed is outside what the spindle can do",
+            false,
+        ),
+        ("a feed is faster than the machine can cut", false),
+    ];
+    let mut placed = limits.to_vec();
+    placed.extend([
+        ("the tool goes beyond the machine's travel", true),
+        ("runs into the front clamp", true),
+    ]);
+
+    // A design made before placement was set still generates after reopening.
+    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert!(saved["cam"]["setups"][0].get("placement").is_none());
+    let mut doc = Document::from_json(&saved.to_string(), MockKernel::default()).unwrap();
+    doc.recompute();
+    check(&mut doc, true, &limits);
+
+    let placement = json!([100.0, 100.0, -70.0]);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": placement}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"name": "Contour setup"}}),
+    );
+    let mut doc = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    doc.recompute();
+    let setups = query(&doc, json!({"query": "cam_setups"}));
+    assert_eq!(setups["setups"][0]["placement"], placement);
+    assert_eq!(
+        setups["setups"][0]["work"]["origin"],
+        json!([0.0, 0.0, 10.0])
+    );
+    check(&mut doc, false, &placed);
+
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": null}}),
+    );
+    check(&mut doc, true, &limits);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": 2,
+               "changes": {"cutting": {"spindle_rpm": 24000, "feed": 3000}}}),
+    );
+    check(&mut doc, true, &[]);
 }
 
 #[test]

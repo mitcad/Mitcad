@@ -109,7 +109,7 @@ const Allowed kAllowed[] = {
      "the sketch points' 1 px marker outlines: darker variants of the sketch roles for small marks (mitcad#946)"},
     {"framework/ManipulatorOverlay.cpp", 4, "a belt's pitch line (the command's own geometry) and a marker's label"},
     {"library/PartStar.cpp", 1, "the favorite star: yellow, told apart from a warning by its shape"},
-    {"framework/Icons.cpp", 63,
+    {"framework/Icons.cpp", 64,
      "the icon artwork's source colors, each the key of an icon role (the error, success and warning ones "
      "drawn in their roles of the role table), the icon roles' own paints, and the masks that read them"},
     {"platform/macos/NativeCollection.mm", 2,

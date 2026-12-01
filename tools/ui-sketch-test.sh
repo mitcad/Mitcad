@@ -339,7 +339,7 @@ ui_step "equal (search)"                 ui_command "Equal"
 ui_expect_new "Added constraint equal" "equal constraints added"
 expect_count "Added constraint equal" 2 "one for each circle after the first"
 grep -E "Added constraint equal k[0-9]+ on (c[0-9]+), c[0-9]+" "$UI_LOG" |
-  sed -E 's/.* on (c[0-9]+), .*/\1/' | sort -u | wc -l | grep -qx 1 ||
+  sed -E 's/.* on (c[0-9]+), .*/\1/' | LC_ALL=C sort -u | wc -l | grep -qx 1 ||
   ui_fail "the equal constraints are not all with the first circle"
 echo "ok   both with the first circle"
 dof_after=$(sketch2_dof)

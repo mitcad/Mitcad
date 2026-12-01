@@ -11,6 +11,10 @@ use crate::CamError;
 use crate::tool::{Cutting, Tool};
 use crate::toolpath::{PathBuilder, Toolpath};
 
+/// The distance between a facing's rows when it sets none, as a share of
+/// the tool's diameter (the operation panels show it, mitcad#2813).
+pub const DEFAULT_STEPOVER_SHARE: f64 = 0.6;
+
 /// A facing operation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FaceOp {
@@ -41,7 +45,9 @@ pub fn face(op: &FaceOp, tool: &Tool) -> Result<Toolpath, CamError> {
     check_mill(tool, &op.cutting, &op.depths)?;
     op.heights.validate(op.depths.top)?;
     let levels = op.depths.levels()?;
-    let s = op.stepover.unwrap_or(tool.diameter * 0.6);
+    let s = op
+        .stepover
+        .unwrap_or(tool.diameter * DEFAULT_STEPOVER_SHARE);
     if !(s.is_finite() && s > 0.0 && s <= tool.diameter + 1e-9) {
         return Err(CamError::new(
             "The stepover must be more than zero and not more than the tool's diameter.",

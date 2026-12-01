@@ -241,6 +241,23 @@ bool unplaced(const Body& body) {
   return body.placements.empty() || (body.placements.size() == 1 && body.placements.front().is_identity());
 }
 
+// A body at its one placement (none: as it is), without placements left
+// (mitcad#2861: the design's bodies in a coordinate system's frame). The
+// moved shape is held by a compound without a location, as XCAF makes a
+// part of a located shape an instance of the shape unmoved.
+Body at_its_placement(const Body& body) {
+  Body moved = body;
+  moved.placements.clear();
+  if (!unplaced(body)) {
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    builder.Add(compound, body.shape.Moved(location(body.placements.front())));
+    moved.shape = compound;
+  }
+  return moved;
+}
+
 // Writes a component tree into a document (add_tree): each definition
 // reached from the design once, the instances' definitions before the
 // definition that places them.
@@ -270,32 +287,52 @@ struct TreeWriter {
            std::all_of(definition.bodies.begin(), definition.bodies.end(), one_solid);
   }
 
-  // A part named after its definition: its one body's shape (a body of
-  // one solid keeps its own name on the solid), or a compound of its
-  // bodies' solids, each a sub-shape with its body's name and colour (the
-  // names are written to the solids after the transfer).
-  TDF_Label part(const StepTree::Definition& definition) {
-    if (definition.bodies.size() == 1) {
-      Body body = definition.bodies.front();
+  // Whether the design (definitions[0]) is one top-level part (mitcad#2861):
+  // it places no component and holds one body, or bodies that are each one
+  // solid, each once (moved into a coordinate system's frame when one is
+  // asked for).
+  static bool is_top_part(const StepTree::Definition& definition) {
+    if (definition.bodies.empty() || !definition.instances.empty() ||
+        std::any_of(definition.bodies.begin(), definition.bodies.end(),
+                    [](const Body& body) { return body.placements.size() > 1; })) {
+      return false;
+    }
+    return definition.bodies.size() == 1 ||
+           std::all_of(definition.bodies.begin(), definition.bodies.end(), one_solid);
+  }
+
+  // A part named `name` (empty: a single body's own name): its one body's
+  // shape (a body of one solid keeps its own name on the solid), or a
+  // compound of its bodies' solids, each a sub-shape with its body's name
+  // and colour (the names are written to the solids after the transfer).
+  // Each body is at its one placement, if it has one.
+  TDF_Label part(const StepTree::Definition& definition, const std::string& name) {
+    std::vector<Body> bodies;
+    bodies.reserve(definition.bodies.size());
+    for (const Body& body : definition.bodies) {
+      bodies.push_back(at_its_placement(body));
+    }
+    if (bodies.size() == 1) {
+      Body& body = bodies.front();
       if (!body.name.empty() && one_solid(body)) {
         names.push_back(ItemName{solids_of(body.shape).front(), body.name});
       }
-      if (!definition.name.empty()) {
-        body.name = definition.name;
+      if (!name.empty()) {
+        body.name = name;
       }
       return add_body(shapes, colors, body);
     }
     BRep_Builder builder;
     TopoDS_Compound compound;
     builder.MakeCompound(compound);
-    for (const Body& body : definition.bodies) {
+    for (const Body& body : bodies) {
       builder.Add(compound, body.shape);
     }
     const TDF_Label label = shapes->AddShape(compound, false);
-    if (!definition.name.empty()) {
-      TDataStd_Name::Set(label, extended(definition.name));
+    if (!name.empty()) {
+      TDataStd_Name::Set(label, extended(name));
     }
-    for (const Body& body : definition.bodies) {
+    for (const Body& body : bodies) {
       const TopoDS_Shape solid = solids_of(body.shape).front();
       const TDF_Label sub = shapes->AddSubShape(label, solid);
       if (!sub.IsNull()) {
@@ -334,7 +371,18 @@ struct TreeWriter {
     }
     TDF_Label label;
     if (index != 0 && is_part(definition)) {
-      label = part(definition);
+      label = part(definition, definition.name);
+    } else if (index == 0 && is_top_part(definition)) {
+      // A design of its own bodies only (mitcad#2861): one top-level part
+      // holding them directly, named after its one body or else the file.
+      label = part(definition, definition.bodies.size() == 1 ? std::string() : top_name);
+    } else if (index == 0 && definition.instances.empty() &&
+               std::all_of(definition.bodies.begin(), definition.bodies.end(), unplaced)) {
+      // Bodies that cannot share one part (a sheet beside a solid), each
+      // written once as it is: a top-level part each.
+      for (const Body& body : definition.bodies) {
+        add_body(shapes, colors, body);
+      }
     } else {
       // An assembly: its instances, then a part per body at each of the
       // body's placements.

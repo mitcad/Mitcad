@@ -244,16 +244,37 @@ pub fn offsets(
     }
     // Each chain's pairs in their order, the chains in the order of their
     // first pairs.
-    let mut chains: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut chains: Vec<Vec<usize>> = Vec::new();
     let mut chain_of: HashMap<usize, usize> = HashMap::new();
-    for (k, &pair) in pairs.iter().enumerate() {
+    for k in 0..pairs.len() {
         let r = root(&mut chain, k);
         let c = *chain_of.entry(r).or_insert_with(|| {
             chains.push(Vec::new());
             chains.len() - 1
         });
-        chains[c].push(pair);
+        chains[c].push(k);
     }
+    // Along the chain: MitCad's offset takes its source curves in their
+    // order along the chain, and the records' order is not that (a closed
+    // chain listed from a corner arc to one neighbour, then back along the
+    // other, mitcad#2831). Each record joins two neighbours.
+    let mut next_to: HashMap<usize, Vec<usize>> = HashMap::new();
+    for &(a, b) in &links {
+        if a != b {
+            next_to.entry(a).or_default().push(b);
+            next_to.entry(b).or_default().push(a);
+        }
+    }
+    let chains: Vec<Vec<(usize, usize)>> = chains
+        .into_iter()
+        .map(|members| {
+            along_chain(&members, &next_to)
+                .unwrap_or(members)
+                .into_iter()
+                .map(|k| pairs[k])
+                .collect()
+        })
+        .collect();
     let mut out = Vec::new();
     for members in chains {
         let result = (|| -> Result<Value, String> {
@@ -295,6 +316,50 @@ pub fn offsets(
         }
     }
     (out, dropped)
+}
+
+/// The pairs of one offset chain (indices) in their order along it, from
+/// an end of an open chain, else from the first, towards the second where
+/// they are neighbours; None where the records do not make one chain (a
+/// pair with more than two neighbours, pairs not reached).
+fn along_chain(members: &[usize], next_to: &HashMap<usize, Vec<usize>>) -> Option<Vec<usize>> {
+    let neighbours = |k: usize| -> Vec<usize> {
+        let mut n: Vec<usize> = next_to.get(&k).cloned().unwrap_or_default();
+        n.sort_unstable();
+        n.dedup();
+        n
+    };
+    if members.iter().any(|&k| neighbours(k).len() > 2) {
+        return None;
+    }
+    let start = members
+        .iter()
+        .copied()
+        .find(|&k| neighbours(k).len() < 2)
+        .or_else(|| members.first().copied())?;
+    let mut order = vec![start];
+    let mut seen: std::collections::HashSet<usize> = order.iter().copied().collect();
+    let mut at = start;
+    loop {
+        let open: Vec<usize> = neighbours(at)
+            .into_iter()
+            .filter(|n| !seen.contains(n))
+            .collect();
+        let next = if order.len() == 1 {
+            members
+                .get(1)
+                .copied()
+                .filter(|m| open.contains(m))
+                .or_else(|| open.first().copied())
+        } else {
+            open.first().copied()
+        };
+        let Some(next) = next else { break };
+        seen.insert(next);
+        order.push(next);
+        at = next;
+    }
+    (order.len() == members.len()).then_some(order)
 }
 
 /// The distance between a curve and its offset (cm): parallel lines, or

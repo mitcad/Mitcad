@@ -11,9 +11,11 @@
 #      X, Bench Y and Any printer, Shared under both, the place counting it
 #      once; Shared clicked under Bench Y stays selected there; the search
 #      filters every sub-group.
-#   2. Send to Slicer's Process picker: Bench Y's processes first (the
-#      design's printer), Shared among them, then Bench X's, then Any
-#      printer; with Bench X chosen in the Printer picker, Bench X's first.
+#   2. Send to Slicer's closed Process and Printer fields under the wheel
+#      choose nothing (mitcad#2924). Its Process picker: Bench Y's
+#      processes first (the design's printer), Shared among them, then
+#      Bench X's, then Any printer; with Bench X chosen in the Printer
+#      picker, Bench X's first.
 #   3. The Make tab's body card: its Process picker under the printers,
 #      the body's printer (Bench X now) first; the libraries' processes
 #      for any printer (the built-in ones, where this computer has them)
@@ -58,6 +60,21 @@ mark
 command make.print3d
 expect-log '^Command Send to Slicer started$'
 expect-log 'Panel Send to Slicer input process at'
+# The wheel over the closed Process and Printer fields, both ways and
+# past their last rows (New process…, Edit processes…), chooses nothing
+# (mitcad#2924): no choice, no new profile, no undo step, no manager.
+mark
+wheel-logged 'Panel Send to Slicer input process at' -12
+wheel-logged 'Panel Send to Slicer input process at' 12
+# A panel the wheel scrolled logs its inputs' places again.
+wait-idle
+wheel-logged 'Panel Send to Slicer input printer at' -12
+wheel-logged 'Panel Send to Slicer input printer at' 12
+wait-idle
+expect-no-log '^3D Print (process|printer)'
+expect-no-log '^Panel Send to Slicer input (process|printer) shows: '
+expect-no-log 'Create Profile'
+expect-no-log '^(Processes|Printers) groups: '
 mark
 click-logged 'Panel Send to Slicer input process at'
 expect-log 'Process picker opened: '

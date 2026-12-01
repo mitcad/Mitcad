@@ -861,6 +861,25 @@ impl Body {
         uses
     }
 
+    /// The edges used by one coedge only (a sheet's boundary,
+    /// [`CheckReport::free_edges`]), each with the face that uses it, in the
+    /// order of the shells and their faces: for looking into a body that
+    /// should be closed and is not (mitcad#2731).
+    pub fn free_edges(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for shell in self.lumps.iter().flat_map(|l| &l.shells) {
+            let uses = self.edge_uses(shell);
+            for &fi in &shell.faces {
+                for c in self.faces[fi].loops.iter().flatten() {
+                    if uses.get(&c.edge).is_some_and(|(a, b)| a + b == 1) {
+                        out.push((c.edge, fi));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The shell bounds a volume: it has faces, every edge is used as often
     /// in one direction as in the other, and no face is double-sided. An
     /// edge is mostly used once each way; ASM also puts the seam of a full

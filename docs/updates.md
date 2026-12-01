@@ -459,6 +459,14 @@ when there are none; earlier versions of MitCad ignore it):
   MitCad checks the manifest's signature, then the package's statement,
   size and SHA-256 (`core/update`: `browser_check`,
   `verify_browser_download`) before it unpacks anything.
+- **A component too old for tutorials** (mitcad#2842): a package of the
+  right interface whose module keeps no tutorial rules, or older ones
+  (`mitcad_tutorial_page_guards`, mitcad#2615), loads for Component from
+  Web but shows no tutorials. Opening a tutorial then runs this same
+  check at once with the installed version, asks before the download and
+  installs the newer package for the next start, so a fixed module needs
+  a package of a newer `version` in the manifest (its sources change the
+  fingerprint, so the release builds one).
 
 **In a release** (the orchestrator's release tooling):
 

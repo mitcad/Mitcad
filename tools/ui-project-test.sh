@@ -177,10 +177,14 @@ expect_title() {
 
 # new_design name: a new project's first design (mitcad#145: New Project
 # makes an empty project), File > New Design named in the Projects panel;
-# it is recorded as a version and opens.
+# it is recorded as a version and opens. New Design asks for the design's
+# preset first (mitcad#2781): Enter takes the default, Hybrid.
 new_design() {
   ui_focus_main
   ui_step "new design (search)"          ui_command "New Design"
+  ui_step "the preset asked"             ui_focus_dialog '^New Design$'
+  ui_step "Hybrid (Enter)"               ui_key Return
+  ui_focus_main
   ui_expect_new "Projects panel: naming a new design in " "named in the Projects panel" 20
   ui_step "type its name"                xdotool type --delay 40 "$1"
   ui_step "take it (Enter)"              ui_key Return

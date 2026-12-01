@@ -7,8 +7,9 @@
 // writes with their times; what takes the space by feature, by feature
 // type and (on disk) by document, the largest first; where each result of
 // the last recompute came from and how long it took; and the process's
-// memory. Clear Memory, Clear Disk and Export Report. The numbers are the
-// model's `cache` query (core/model-api/src/commands.md).
+// memory; the OpenGL renderer of the 3D view (mitcad#2864). Clear Memory,
+// Clear Disk and Export Report. The numbers are the model's `cache` query
+// (core/model-api/src/commands.md).
 
 #include <functional>
 
@@ -29,10 +30,14 @@ public:
   // store's files and the process's memory), and the memory cache
   // cleared (the clear_cache command's answer), and where Export Report
   // starts when the Export group remembers no folder (mitcad#498).
+  // `graphics`: the OpenGL renderer the 3D view draws with, as the Docked
+  // status bar's readout says it (`OpenGL: <renderer>`, mitcad#2864); empty
+  // before the view started.
   struct Host {
     std::function<QJsonObject()> report;
     std::function<QJsonObject()> clearMemory;
     std::function<QString()> folder;
+    std::function<QString()> graphics;
   };
 
   CacheDiagnosticsDialog(Host host, QWidget* parent);

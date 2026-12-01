@@ -22,3 +22,5 @@ mod wall_splice_tests;
 // Convert to Features: a placed part replaced by its source's features
 // (mitcad#1815).
 mod convert_tests;
+// Panel joints: a panel's edge in a dado or groove (mitcad#2604).
+mod panel_joint_tests;

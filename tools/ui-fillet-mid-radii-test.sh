@@ -51,7 +51,7 @@ mid_radii() {
   ui_expect_log 'is invalid: ' "$name: the invalid Radius is refused under its field"
   ui_expect_log 'TestDriver: done' "$name: the Mid Radii fields readable and typed"
   # No label, field or note of the Fillet panel cut at any time.
-  if grep -E '^Panel Fillet inputs clipped: ' "$UI_LOG" | sort -u | sed 's/^/     /' | grep .; then
+  if grep -E '^Panel Fillet inputs clipped: ' "$UI_LOG" | LC_ALL=C sort -u | sed 's/^/     /' | grep .; then
     ui_fail "$name: an input of the Fillet panel is clipped"
   else
     echo "ok   $name: no input of the Fillet panel clipped"

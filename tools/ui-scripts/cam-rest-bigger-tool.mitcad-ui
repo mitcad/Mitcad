@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# Rest Machining's Bigger Tool (mitcad#2822, GitHub mitcad/Mitcad#881;
+# app/COMMANDS.md "The CNC group"), the input script of
+# tools/ui-cam-rest-bigger-tool-test.sh on
+# tools/ui-scripts/cam-rest-bigger-tool.json (Setup 1 on a router with a
+# 20 mm, a 6 mm flat, a 6 mm bull nose and a 3 mm end mill: Pocket 1 by
+# the 20 mm one, Rest 1 by the 6 mm one saved without a bigger tool, Rest 2
+# saved following the 3 mm one, all on the same floor; Setup 2 on a router
+# with only a 6 mm and a 3 mm end mill):
+#
+#   1. Rest 1 edited: Bigger Tool none chosen, flagged, OK off; the 20 mm
+#      end mill, the only one offered, chosen, OK edits it;
+#   2. Rest 2 edited: its 3 mm end mill kept in sight and flagged; the
+#      20 mm one chosen, OK edits it;
+#   (a new Rest Machining starts from Previous Operations, mitcad#2821:
+#   steps 3 and 5 choose Rest From Bigger Tool first; the saved ones have
+#   no source, so they are Bigger Tool)
+#   3. a new Rest Machining, its area picked on the pocket's floor: the
+#      20 mm end mill as the Tool has nothing larger; the 6 mm one as the
+#      Tool offers only the 20 mm one (not itself, the equal bull nose or
+#      the smaller one), none chosen, OK refused; chosen, then the Tool
+#      changed to the 20 mm one clears it; back on the 6 mm one, chosen
+#      again, OK adds it;
+#   4. Generate: the pocket and the three rest operations up to date;
+#   5. Rest Machining on Setup 2: no larger tool, said at Bigger Tool, OK
+#      refused.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A saved operation without a bigger tool: flagged, then chosen.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Rest 1 at '
+wait-log '^Editing CAM operation Rest 1 with Rest Machining$'
+expect-choice-text tool '^2: 6 mm flat end mill$'
+expect-choice-text from_tool '^None chosen$'
+wait-log '^Preview Rest Machining: not built: Choose the Bigger Tool: the larger tool that cleared the area before this one[.]$' 10
+expect-ever '^Panel Rest Machining options from_tool: None chosen [|] 1: 20 mm flat end mill$' 10
+key Return
+wait-idle
+expect-no-log '^CAM operation edited: Rest 1'
+qt-choice input_from_tool '1: 20 mm flat end mill'
+expect-choice-text from_tool '^1: 20 mm flat end mill$'
+key Return
+wait-log '^CAM operation edited: Rest 1 in Setup 1$' 30
+
+# 2. A saved bigger tool that is smaller: kept in sight, flagged, replaced.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Rest 2 at '
+wait-log '^Editing CAM operation Rest 2 with Rest Machining$'
+expect-choice-text from_tool '^4: 3 mm flat end mill$'
+wait-log '^Preview Rest Machining: not built: The Bigger Tool must be larger than the Tool: choose a larger one[.]$' 10
+expect-ever '^Panel Rest Machining options from_tool: 1: 20 mm flat end mill [|] 4: 3 mm flat end mill$' 10
+qt-choice input_from_tool '1: 20 mm flat end mill'
+expect-choice-text from_tool '^1: 20 mm flat end mill$'
+key Return
+wait-log '^CAM operation edited: Rest 2 in Setup 1$' 30
+
+# 3. A new rest operation: only larger tools, none chosen at first, and
+# another Tool checks it again.
+mark
+command make.cam_rest
+wait-log '^Command Rest Machining started'
+qt-choice input_setup 'Setup 1'
+qt-choice input_rest_source 'Bigger Tool'
+expect-choice-text tool '^1: 20 mm flat end mill$'
+expect-choice-text from_tool '^None chosen$'
+click-pick 'profile F3/'
+wait-log '^Rest Machining Areas: 1 profile'
+type-in '^Panel Rest Machining input bottom at ' '-3 mm'
+wait-log '^Preview Rest Machining: not built: The setup.s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools' 10
+mark
+qt-choice input_tool '2: 6 mm flat end mill'
+expect-ever '^Panel Rest Machining options from_tool: None chosen [|] 1: 20 mm flat end mill$' 10
+expect-choice-text from_tool '^None chosen$'
+wait-log '^Preview Rest Machining: not built: Choose the Bigger Tool: the larger tool that cleared the area before this one[.]$' 10
+key Return
+wait-idle
+expect-no-log '^CAM operation added: Rest 3'
+qt-choice input_from_tool '1: 20 mm flat end mill'
+expect-choice-text from_tool '^1: 20 mm flat end mill$'
+qt-choice input_tool '1: 20 mm flat end mill'
+expect-choice-text from_tool '^None chosen$'
+qt-choice input_tool '2: 6 mm flat end mill'
+expect-choice-text from_tool '^None chosen$'
+qt-choice input_from_tool '1: 20 mm flat end mill'
+expect-choice-text from_tool '^1: 20 mm flat end mill$'
+key Return
+wait-log '^CAM operation added: Rest 3 to Setup 1$' 30
+
+# 4. Generate: the same floor as the pocket, every rest operation cut.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Pocket 1 up_to_date, [1-9][0-9]* moves, .*; Rest 1 up_to_date, [1-9][0-9]* moves, .*; Rest 2 up_to_date, [1-9][0-9]* moves, .*; Rest 3 up_to_date, [1-9][0-9]* moves, ' 120
+expect-never 'CAM generate Setup 1: .*failed'
+
+# 5. Setup 2's machine has nothing larger than its 6 mm end mill.
+mark
+command make.cam_rest
+wait-log '^Command Rest Machining started'
+qt-choice input_setup 'Setup 2'
+qt-choice input_rest_source 'Bigger Tool'
+expect-choice-text tool '^1: 6 mm flat end mill$'
+expect-choice-text from_tool '^None chosen$'
+click-pick 'profile F3/'
+wait-log '^Rest Machining Areas: 1 profile'
+wait-log '^Preview Rest Machining: not built: The setup.s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools' 10
+key Return
+wait-idle
+expect-no-log '^CAM operation added: Rest 4'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused'

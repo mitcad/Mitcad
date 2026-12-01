@@ -356,6 +356,87 @@ std::vector<int> mitre_edges(const Shape& input, int face, int own, const std::s
   return found;
 }
 
+// Whether `vertex` is one of the edge's vertices.
+bool has_vertex(const TopoDS_Shape& edge, const TopoDS_Vertex& vertex) {
+  for (TopExp_Explorer it(edge, TopAbs_VERTEX); it.More(); it.Next()) {
+    if (it.Current().IsSame(vertex)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The corners a dressup of the concave edge `own` runs on into past the
+// edge of its face `face` at an end of `own` (mitcad#2943): at a vertex of
+// `own`, an edge of own's other face from that vertex that is not convex,
+// whose other face meets `face` along an edge from that vertex; each as
+// {that face, own's other face}. GitHub mitcad/Mitcad#845's fin standing
+// on a hub: the root of the fin's wall turns, where the wall meets the
+// fin's tip at a slight concave crease, into the root of the tip, and the
+// kernel's rounding of the wall's root runs on along the tip's root (port
+// patch 2768). Past the crease it fills the corner between the tip and
+// the hub; its feet on the wall's surface lie past the crease, 0.04 to
+// 1.4 mm off the body, which the check took for a rounding hanging out
+// past the wall ("The fillet hangs 0.22 mm past the edge of the face
+// beside it"). A point over both faces of such a corner hangs out past
+// nothing.
+std::vector<std::array<int, 2>> run_on_corners(const Shape& input, int own, int face) {
+  std::vector<std::array<int, 2>> found;
+  const std::array<int, 2> own_faces = input.edge_faces(own);
+  const int other = own_faces[0] == face ? own_faces[1] : own_faces[0];
+  if (other < 0 || other == face || (own_faces[0] != face && own_faces[1] != face)) {
+    return found;
+  }
+  TopoDS_Vertex own_first;
+  TopoDS_Vertex own_last;
+  TopExp::Vertices(input.edge(own), own_first, own_last);
+  for (const TopoDS_Vertex& corner : {own_first, own_last}) {
+    if (corner.IsNull()) {
+      continue;
+    }
+    for (TopExp_Explorer e(input.face(other), TopAbs_EDGE); e.More(); e.Next()) {
+      const int next = input.edge_index(e.Current());
+      if (next < 0 || next == own || BRep_Tool::Degenerated(input.edge(next)) ||
+          !has_vertex(input.edge(next), corner)) {
+        continue;
+      }
+      const std::array<int, 2> next_faces = input.edge_faces(next);
+      const int beyond = next_faces[0] == other ? next_faces[1] : next_faces[0];
+      if (beyond < 0 || beyond == other || beyond == face ||
+          std::any_of(found.begin(), found.end(), [beyond](const std::array<int, 2>& f) { return f[0] == beyond; })) {
+        continue;
+      }
+      // (`beyond` meets `face` along an edge from the vertex: the crease
+      // the chain turns at.)
+      bool meets = false;
+      for (TopExp_Explorer c(input.face(face), TopAbs_EDGE); c.More() && !meets; c.Next()) {
+        const int crease = input.edge_index(c.Current());
+        if (crease < 0 || crease == own || !has_vertex(input.edge(crease), corner)) {
+          continue;
+        }
+        const std::array<int, 2> sides = input.edge_faces(crease);
+        meets = sides[0] == beyond || sides[1] == beyond;
+      }
+      if (!meets) {
+        continue;
+      }
+      // (A rounding of concave edges runs on along an edge that is not
+      // convex only.)
+      try {
+        OCC_CATCH_SIGNALS
+        if (ChFi3d::DefineConnectType(input.edge(next), input.face(other), input.face(beyond), 1.0e-4, false) ==
+            ChFiDS_Convex) {
+          continue;
+        }
+      } catch (const Standard_Failure&) {
+        continue;
+      }
+      found.push_back({beyond, other});
+    }
+  }
+  return found;
+}
+
 // A face of `shape` as a place, by its first name (none without one).
 void add_face(std::vector<Place>& places, const Shape& shape, int f) {
   if (f >= 0 && f < shape.face_count() && !shape.face_names(f).empty()) {
@@ -652,6 +733,9 @@ DressupFinding dressup_check(const Shape& input, const Shape& result, const std:
       }
     }
     std::map<std::pair<int, int>, std::vector<int>> mitres;
+    // By the same pairs, the corners the chain runs on into past the face
+    // (run_on_corners, mitcad#2943).
+    std::map<std::pair<int, int>, std::vector<std::array<int, 2>>> run_ons;
     for (const int f : made) {
       throw_if_cancelled();
       const TopoDS_Face& face = result.face(f);
@@ -713,6 +797,27 @@ DressupFinding dressup_check(const Shape& input, const Shape& result, const std:
                 return on && on->over;
               });
           if (continued) {
+            continue;
+          }
+          // Past the face's edge at an end of its own edge, into the corner
+          // of the next edge there that the dressup's chain runs on along
+          // (mitcad#2943, run_on_corners): over both of that corner's
+          // faces, not past the body's extent.
+          auto corners = run_ons.find({own, b});
+          if (corners == run_ons.end()) {
+            corners = run_ons
+                          .emplace(std::make_pair(own, b),
+                                   own >= 0 ? run_on_corners(input, own, b) : std::vector<std::array<int, 2>>())
+                          .first;
+          }
+          const bool run_on =
+              std::any_of(corners->second.begin(), corners->second.end(), [&](const std::array<int, 2>& corner) {
+                return std::all_of(corner.begin(), corner.end(), [&](int n) {
+                  const std::optional<Foot> on = foot_on(rays, point, input.face(n), allowed);
+                  return on && on->over;
+                });
+              });
+          if (run_on) {
             continue;
           }
           // Past a convex edge of the face where the rounding meets the

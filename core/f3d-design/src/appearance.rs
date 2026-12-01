@@ -1030,6 +1030,36 @@ mod tests {
         assert_eq!(light_bulb(&s16(FACE)), None);
     }
 
+    /// The number of a body's default name (mitcad#1802): a record that
+    /// stores no name is shown as `Body<n>`, n the u32 after its browser
+    /// node GUID, the volume and the area, followed by `u32 1 | u8 0`.
+    #[test]
+    fn reads_the_number_of_a_bodys_default_name() {
+        let record = |n: u32, one: u32| {
+            let mut d = vec![0u8; 9];
+            d.extend(s16("0_668"));
+            d.extend(s16("c8324a15-a37e-4b88-aa35-8f76d5ff9d25"));
+            d.extend(656.949_641_729_297_6f64.to_le_bytes());
+            d.extend(0.002_073_461f64.to_le_bytes());
+            d.extend(n.to_le_bytes());
+            d.extend(one.to_le_bytes());
+            d.extend([0, 0xac, 0x67, 0x23, 0x00, 1, 1]);
+            d
+        };
+        assert_eq!(default_number(&record(361, 1)), Some(361));
+        assert_eq!(default_number(&record(7, 1)), Some(7));
+        // Not laid out so: no number.
+        assert_eq!(default_number(&record(0, 1)), None);
+        assert_eq!(default_number(&record(361, 2)), None);
+        // A face entry's GUID is followed by its colour.
+        let mut face = s16(FACE);
+        for c in [0.5f32, 0.25, 0.0, 1.0] {
+            face.extend(c.to_le_bytes());
+        }
+        face.extend([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(default_number(&face), None);
+    }
+
     #[test]
     fn prefers_the_asset_named_by_the_preset() {
         let asset = |guid: &str, name: &str, schema: &str| protein::Asset {

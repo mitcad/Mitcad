@@ -42,6 +42,11 @@ namespace {
 // the tests (0.67.0-rc2: 10 s was not enough under that load).
 constexpr double kClientWaitSeconds = 60.0;
 
+// Codex's waiting lines name a client that starts the local connection and
+// how, never ChatGPT's chat window (mitcad#2823).
+constexpr char kCodexWaiting[] = "Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app";
+constexpr char kCodexReconnect[] = "Codex disconnected: run codex in a terminal or open the Codex app to start a new session";
+
 #ifndef Q_OS_WIN
 // How long the window-activate step waits for the window system to activate
 // the window before it records the activation itself (mitcad#1206).
@@ -730,6 +735,33 @@ void TestDriver::testAssistantSetup(const QString& mode) {
 #else
     fail(m_line, QStringLiteral("packaged-claude runs on Windows only")); return;
 #endif
+  } else if (mode == QStringLiteral("codex-session")) {
+    // A local Codex session after setup (mitcad#2823): a scripted client
+    // named as the Codex CLI names itself, through the real bridge, takes
+    // the waiting line to Connected: Codex; when it goes away, the line
+    // says how to start a new session. Codex's setup ran in the step
+    // `codex` before.
+    chooseAssistant(dialog, mcp::AssistantClient::Codex);
+    if (stateOf(status) != QStringLiteral("waiting") || status->text() != QLatin1String(kCodexWaiting) ||
+        setup->isVisibleTo(dialog)) {
+      fail(m_line, QStringLiteral("Codex was not waiting for its first session: ") + status->text()); return;
+    }
+    QProcess* codex = startScriptedClient(dialog, QStringLiteral("assistantCodexClient"), QStringLiteral("codex-mcp-client"),
+                                          QStringLiteral("test"));
+    whenReady([status, setup] {
+      return stateOf(status) == QStringLiteral("connected") &&
+          status->text().startsWith(QStringLiteral("✓ Connected: Codex")) && actionOf(setup) == QStringLiteral("disconnect");
+    }, kClientWaitSeconds, QStringLiteral("the scripted Codex client did not connect"), [this, codex, status, setup, mode] {
+      codex->closeWriteChannel(); // the session ended, rather than Disconnect
+      whenReady([codex, status, setup] {
+        return codex->state() == QProcess::NotRunning && stateOf(status) == QStringLiteral("waiting") &&
+            status->text() == QLatin1String(kCodexReconnect) && actionOf(setup).isEmpty();
+      }, 15, QStringLiteral("the ended Codex session did not show how to start a new one"), [codex, mode] {
+        codex->deleteLater();
+        qInfo().noquote() << QStringLiteral("Assistant setup UI: %1").arg(mode);
+      });
+    });
+    return;
   } else if (mode == QStringLiteral("blocked")) {
     chooseAssistant(dialog, mcp::AssistantClient::Codex);
     config->setText(QDir(work).filePath(QStringLiteral("managed/config.toml")));
@@ -767,9 +799,17 @@ void TestDriver::testAssistantSetup(const QString& mode) {
     // The words (mitcad#724): "ChatGPT / Codex" on its choice only; Advanced's
     // labels without a colon, the folder's button word, and the command
     // named PowerShell's on Windows.
-    QString tile;
+    QString tile, tileTip;
     for (QAbstractButton* button : assistantChoices(dialog)) {
-      if (button->property("assistantClient").toInt() == int(mcp::AssistantClient::Codex)) tile = button->text();
+      if (button->property("assistantClient").toInt() == int(mcp::AssistantClient::Codex)) {
+        tile = button->text();
+        tileTip = button->toolTip();
+      }
+    }
+    // Its tooltip names the clients that read Codex's settings (mitcad#2823).
+    if (!tileTip.startsWith(QStringLiteral("The Codex CLI or the Codex app")) ||
+        !tileTip.contains(QStringLiteral("ChatGPT's chat window cannot connect"))) {
+      fail(m_line, QStringLiteral("Codex's choice does not name the clients that connect: ") + tileTip); return;
     }
     auto* configTitle = dialog->findChild<QLabel*>(QStringLiteral("assistantConfigTitle"));
     auto* chooseConfig = dialog->findChild<QPushButton*>(QStringLiteral("assistantChooseConfig"));
@@ -817,7 +857,10 @@ void TestDriver::testAssistantSetup(const QString& mode) {
       return setup->isEnabled() && (failure ? result->property("setupError").toBool() && stateOf(status) == QStringLiteral("failed")
           : stateOf(status) == QStringLiteral("waiting") && !setup->isVisibleTo(dialog));
     }, kClientWaitSeconds, QStringLiteral("assistant registration did not reach the expected setup state"),
-      [this, config, dialog, failure, original, expected] {
+      [this, config, dialog, status, failure, original, expected] {
+        if (!failure && status->text() != QLatin1String(kCodexWaiting)) {
+          fail(m_line, QStringLiteral("Codex's waiting line does not name its next step: ") + status->text()); return;
+        }
         QString content, error;
         if (!mcp::readAssistantConfiguration(config->text(), content, error)) { fail(m_line, error); return; }
         if (!content.startsWith(original) || (failure && content != expected)) {

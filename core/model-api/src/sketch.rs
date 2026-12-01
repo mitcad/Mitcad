@@ -24,7 +24,7 @@ use mitcad_model::sketch::modify::{DragTarget, Item, Map2, point_input};
 use mitcad_model::sketch::offset::derived_entities;
 use mitcad_model::sketch::pattern::{CircularOptions, PatternChange, PatternKind};
 use mitcad_model::sketch::regions::Region;
-use mitcad_model::sketch::scale::ScaleDimensions;
+use mitcad_model::sketch::scale::{ScaleDimensions, ScaleMap};
 use mitcad_model::sketch::solve::{SketchStatus, SolverItem};
 use mitcad_model::sketch::spacing::{SpacingDimension, SpacingInput};
 use mitcad_model::sketch::stale::Keep;
@@ -778,6 +778,10 @@ named_enum! {
             /// Their copies are scaled; they stay.
             #[serde(default)]
             copy: bool,
+            /// Radians, counter-clockwise: the scaled geometry also turns
+            /// by it about `center`, in the same edit (mitcad#2811).
+            #[serde(default)]
+            angle: f64,
         },
         // Auto Constrain (mitcad#2019, `sketch_auto_constrain.rs`): the
         // relations the geometry has, then dimensions for what is left free.
@@ -4709,6 +4713,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     entities,
                     dimensions,
                     copy,
+                    angle,
                     ..
                 } => {
                     // A scale is made once (mitcad#1912).
@@ -4723,16 +4728,21 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         Some(PointInput::Existing(p)) => edit.at(p)?,
                     };
                     match entities {
-                        None if dimensions == ScaleDimensions::Scale && !copy => {
+                        None if dimensions == ScaleDimensions::Scale && !copy && angle == 0.0 => {
                             edit.scale(factor, center)?;
                         }
                         // Sketch Scale (mitcad#2109): the selection, or
-                        // the whole sketch's own geometry and texts.
+                        // the whole sketch's own geometry and texts; turned
+                        // by `angle` too (mitcad#2811).
                         entities => {
                             let (entities, texts) = scale_objects(edit, entities)?;
-                            *made_ref = edit.scale_selection(
-                                &entities, &texts, factor, center, dimensions, copy,
-                            )?;
+                            let by = ScaleMap {
+                                factor,
+                                center,
+                                angle,
+                            };
+                            *made_ref =
+                                edit.scale_selection(&entities, &texts, by, dimensions, copy)?;
                         }
                     }
                 }

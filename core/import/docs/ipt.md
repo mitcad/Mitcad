@@ -80,6 +80,38 @@ FreeCAD documents; Cancel only).
   coincident (a body a fallback took to the previous state) OCCT's boolean
   can take minutes (two minutes for one hole of the test files): the item
   then has no time left for its definitions and falls back.
+- A hole starts from the planar face through all its points that faces
+  the way of its decoded direction (the outward normal of its face): a
+  hole on a side wall at the height of a top face no longer takes the top
+  face. A hole up to a face ends at the face its record names, found in
+  the history state before it (plane or cylinder), as MitCad's hole up to
+  an object (mitcad#2830); a face a shell made is found by the shell's
+  face name (mitcad#2831). A flat hole up to a planar face ends on that
+  face, as the file's does: MitCad's hole up to an object with `follow`
+  (mitcad#2834), so that against a face that is not square to the hole (a
+  drafted wall) no wedge is left under it. A hole with a drill point up to
+  a face, and one up to a cylinder, still ends where its axis meets it.
+- Sketch offsets come in as MitCad's offsets with their source curves
+  along the chain, the curves they made as sketch curves (not reference
+  geometry), so an offset of an offset follows its dimension; an
+  ellipse's major and minor radius dimensions drive it, and a horizontal,
+  vertical or parallel constraint of an ellipse holds its major axis
+  (mitcad#2831).
+- A face draft whose fixed edges lie at several heights along the pull
+  direction, or lean out of the plane square to it, comes in as MitCad's
+  draft with `fixed_edges` (mitcad#2834): each face turns about its own
+  straight fixed edge until it makes the draft angle with the pull
+  direction, as the file's does (a face with a straight fixed edge and the
+  closed edge of a hole through it turns about the straight one).
+- A rounding of a boss standing on a wall, its edges along the wall, up
+  its sides and round its end at one radius (16 edges, mitcad#2834), is
+  built by the geometry kernel in a tenth of a second, but its result is
+  not a closed solid ("the fillet would leave the body open"); MitCad's
+  other ways (the edges
+  in the body's order, the 0.1 % smaller retry) take the rest of the
+  item's time, and the item falls back to the file's state after it. The
+  items that use its faces (a later rounding, a mirror of the features
+  around it) follow it.
 
 ## Corpus test
 

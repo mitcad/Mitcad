@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A writer of small glTF files for the tests: the reader's own and the
-//! import's (`core/model-tests/files`). Not a general writer: MitCad's
+//! import's (`core/model-tests/files-formats`). Not a general writer: MitCad's
 //! files are written by the application (`app/web/WebGlb.cpp`).
 
 use serde_json::{Map, Value, json};

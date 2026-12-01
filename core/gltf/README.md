@@ -57,7 +57,7 @@ nesting deeper than 64 levels cut off.
 `core.gltf` (`cargo test -p mitcad-gltf`): files of the crate's test
 writer (`testfile`) in every form, cut short and damaged, and the
 public-domain sample `samples/two-blocks.gltf` (CC0, `samples/LICENSE`).
-The import's tests are in `core/model-tests/files/src/gltf_tests.rs`.
+The import's tests are in `core/model-tests/files-formats/src/gltf_tests.rs`.
 Real, openly licensed sample files (never committed) are imported
 through OCCT by the ctest `gltf.corpus` from `MITCAD_GLTF_CORPUS`
 ([development.md](../../docs/development.md#gltf-corpus)).

@@ -77,8 +77,9 @@ pub(super) struct OverhangsQuery {
     /// Empty for all bodies at the marker.
     #[serde(default)]
     bodies: Vec<BodyUid>,
-    /// Towards the bed (any length); the design's −Z when neither this
-    /// nor `bed_face` is given.
+    /// Towards the bed (any length); when neither this nor `bed_face` is
+    /// given, the one body's print orientation if it is a direction
+    /// (mitcad#2910), else the design's −Z.
     #[serde(default)]
     down: Option<Vec3>,
     /// A planar face lying on the bed: its outward normal is down.
@@ -281,7 +282,17 @@ impl<K: Kernel> PrintOps<K> for Document<K> {
                 Ok((down, point)) => (down, Bed::Through(point)),
                 Err(error) => return Ok(json!({"error": error})),
             },
-            None => (given.unwrap_or([0.0, 0.0, -1.0]), Bed::Lowest),
+            // Neither given: the one body's print orientation when it is a
+            // direction (mitcad#2910), else the design's −Z.
+            None => (
+                given
+                    .or_else(|| {
+                        let uids: Vec<BodyUid> = bodies.iter().map(|b| b.uid).collect();
+                        self.print_analysis_down(&uids)
+                    })
+                    .unwrap_or([0.0, 0.0, -1.0]),
+                Bed::Lowest,
+            ),
         };
         let bed_point = match bed {
             Bed::Lowest => Value::Null,

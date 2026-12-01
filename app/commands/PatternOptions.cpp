@@ -112,4 +112,16 @@ void setPatternOperation(QJsonObject& def, const QString& objectType, const QStr
   }
 }
 
+void loadCellNames(const QJsonObject& feature, CommandState& state) {
+  state.setChecked(QStringLiteral("element_names"), !feature.value(QStringLiteral("cell_names")).toBool());
+}
+
+void setCellNames(QJsonObject& def, const QString& objectType, const CommandState& state) {
+  if (objectType != QStringLiteral("bodies") && !state.checked(QStringLiteral("element_names"))) {
+    def.insert(QStringLiteral("cell_names"), true);
+  } else {
+    def.remove(QStringLiteral("cell_names"));
+  }
+}
+
 } // namespace mitcad::cmd

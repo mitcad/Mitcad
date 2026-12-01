@@ -334,6 +334,7 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
         let list = self.parts_list();
         // The parts to buy for printable bearings (mitcad#577) follow.
         let purchased = self.purchased_rows(&list);
+        let drives = super::gear_drives::drive_members(self);
         let mut rows: Vec<Value> = list
             .into_iter()
             .map(|row| {
@@ -368,6 +369,11 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                 value["kind"] = json!(self.component_kind(row.component, Some(&row)).as_str());
                 value["bom_structure"] =
                     json!(self.bom_structure(row.component, Some(&row)).as_str());
+                // A gear drive's member or housing (mitcad#2827): the
+                // drive's component it is placed in.
+                if let Some((frame, name)) = drives.get(&row.component) {
+                    value["gear_drive"] = json!({"component": frame, "name": name});
+                }
                 if !keys.is_empty() {
                     let mut properties = serde_json::Map::new();
                     for key in keys {
@@ -545,18 +551,22 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             rows.push(value);
         }
         let mut quantity: usize = list.rows.iter().map(|r| r.quantity).sum();
-        // The hardware to buy for printable bearings (mitcad#577): parts
-        // too, each a Purchased item.
-        if view == mitcad_model::BomView::Parts {
-            let mut number = list.rows.iter().filter(|r| r.item.is_some()).count();
-            for mut row in purchased_hardware(&legacy) {
-                number += 1;
-                row["level"] = json!(1);
-                row["item"] = json!(number.to_string());
-                row["placed"] = row["quantity"].clone();
-                quantity += row["quantity"].as_u64().unwrap_or(0) as usize;
-                rows.push(row);
-            }
+        // The hardware to buy for printable bearings (mitcad#577) and the
+        // purchased items of designs (mitcad#2913): parts too, each a
+        // Purchased item numbered after the others; in the structured view
+        // right below the design, after its own rows (mitcad#2913).
+        let mut number = list
+            .rows
+            .iter()
+            .filter(|r| r.item.is_some() && (view == mitcad_model::BomView::Parts || r.level == 1))
+            .count();
+        for mut row in purchased_hardware(&legacy) {
+            number += 1;
+            row["level"] = json!(1);
+            row["item"] = json!(number.to_string());
+            row["placed"] = row["quantity"].clone();
+            quantity += row["quantity"].as_u64().unwrap_or(0) as usize;
+            rows.push(row);
         }
         let view = match view {
             mitcad_model::BomView::Structured => "structured",

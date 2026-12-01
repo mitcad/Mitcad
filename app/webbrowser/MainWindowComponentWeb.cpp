@@ -30,6 +30,7 @@
 #include <QMenu>
 #include <QObject>
 #include <QPalette>
+#include <QPointer>
 #include <QProgressDialog>
 #include <QScopeGuard>
 #include <QStandardPaths>
@@ -47,6 +48,7 @@
 #include "BrowserComponentDownload.hpp"
 #include "BrowserComponentInstall.hpp"
 #include "BrowserModuleLoad.hpp"
+#include "BrowserWindowsVersion.hpp"
 #include "ComponentBrowserHost.hpp"
 #include "ComponentWebFiles.hpp"
 #include "TutorialPageRules.hpp"
@@ -72,6 +74,73 @@ struct LoadedModule {
 LoadedModule& loadedModule() {
   static LoadedModule loaded;
   return loaded;
+}
+
+// This run's replacement of the component in use (mitcad#2842): the
+// background check's (updateBrowserComponent) or the one Tutorials starts
+// for a component too old to show tutorials (replaceTutorialBrowserComponent),
+// never both at once. The module loaded stays in use until MitCad starts
+// again; `installed` is the version installed beside it, used from then.
+struct ComponentReplacement {
+  QPointer<QObject> download; // the check or download under way
+  QString installed;
+};
+ComponentReplacement& componentReplacement() {
+  static ComponentReplacement replacement;
+  return replacement;
+}
+
+// The package of `offer` downloaded with a progress dialog over `window`
+// (its Cancel stops it), verified against `manifest` with the release key,
+// unpacked and made the one in use in the components' folder (from the
+// next start when a module is loaded already): `done` gets the installed
+// component, or nothing with the reason (empty when the user cancelled). A
+// failed download is told by `download`'s failed(), which the caller
+// handles. `download` is deleted once it is over.
+void downloadBrowserPackage(QWidget* window, BrowserComponentDownload* download, const QByteArray& manifest,
+                            const UpdateSource& source, const BrowserOffer& offer, const QString& title,
+                            const std::function<void(const std::optional<BrowserComponentInfo>&, const QString&)>& done) {
+  const QString root = browserComponentsRoot();
+  QDir().mkpath(root);
+  const QString zip = QDir(root).filePath(offer.version + QStringLiteral(".download.zip"));
+  auto* progress =
+      new QProgressDialog(QCoreApplication::translate("MainWindow", "Downloading the web browser component…"),
+                          QCoreApplication::translate("MainWindow", "Cancel"), 0, 1000, window);
+  progress->setWindowTitle(title);
+  progress->setMinimumDuration(0);
+  prepareProgressDialog(progress);
+  progress->setValue(0);
+  QObject::connect(progress, &QProgressDialog::canceled, download, [download, progress, done] {
+    qInfo().noquote() << QStringLiteral("Component from Web: the download of the web browser component was canceled");
+    download->cancel();
+    download->deleteLater();
+    progress->deleteLater();
+    done(std::nullopt, QString());
+  });
+  QObject::connect(download, &BrowserComponentDownload::failed, progress, &QObject::deleteLater);
+  QObject::connect(download, &BrowserComponentDownload::progress, progress, [progress](qint64 received, qint64 total) {
+    if (total > 0) {
+      progress->setValue(static_cast<int>(received * 1000 / total));
+    }
+  });
+  QObject::connect(download, &BrowserComponentDownload::downloaded, window,
+                   [download, progress, manifest, source, offer, root, done](const QString& path) {
+    progress->deleteLater();
+    download->deleteLater();
+    QString installError;
+    const bool installed = installBrowserPackage(manifest, source.keys, source.platform, kComponentBrowserAbi, offer,
+                                                 path, root, &installError);
+    QFile::remove(path);
+    if (!installed) {
+      qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(installError);
+      done(std::nullopt, installError);
+      return;
+    }
+    QString problem;
+    const std::optional<BrowserComponentInfo> component = installedBrowserComponent(root, &problem);
+    done(component, component ? QString() : problem);
+  });
+  download->download(offer.url, zip, offer.size);
 }
 
 // The component's module, loaded once; null with the reason in `error`
@@ -223,20 +292,25 @@ QString browserProfileFolder() {
 }
 
 CreateTutorialPageFunction loadTutorialPageModule(const BrowserComponentInfo& component, QString* folder,
-                                                  QString* error) {
+                                                  QString* error, bool* tooOld) {
+  if (tooOld != nullptr) {
+    *tooOld = false;
+  }
   if (loadBrowserModule(component, error) == nullptr) {
     return nullptr;
   }
   // Tutorial pages only on a module that keeps their rules (mitcad#2615):
-  // an older one let a page leave its folder and click for the user.
+  // an older one let a page leave its folder and click for the user. It
+  // stays refused; Tutorials replaces it (mitcad#2842).
   if (loadedModule().tutorialGuards < tutorialrules::kTutorialPageGuards) {
     qWarning().noquote() << QStringLiteral("Tutorials: the web browser component %1 keeps tutorial rules %2, not %3")
                                 .arg(loadedModule().version)
                                 .arg(loadedModule().tutorialGuards)
                                 .arg(tutorialrules::kTutorialPageGuards);
-    *error = QCoreApplication::translate(
-        "MainWindow", "This web browser component is too old to show tutorials safely. MitCad updates it by "
-                      "itself when a newer one is available; start MitCad again later and open the tutorial then.");
+    *error = tutorialComponentTooOldMessage();
+    if (tooOld != nullptr) {
+      *tooOld = true;
+    }
     return nullptr;
   }
   *folder = loadedModule().folder;
@@ -348,11 +422,30 @@ void MainWindow::withBrowserComponent(const QString& title, const QString& quest
   downloadBrowserComponent(QString(), title, question, then);
 }
 
+bool MainWindow::browserMayStartHere(const QString& title) {
+  if (browserwindows::browserMayStart()) {
+    return true;
+  }
+  // What Chromium read is in the log (browserMayStart, once), not in the
+  // words.
+  qInfo().noquote() << QStringLiteral("%1: the web browser is not started (Windows reads older than Windows 10)")
+                           .arg(title);
+  sheetWarning(this, title,
+               tr("The web browser could not be started: Windows gives its version as older than Windows 10, "
+                  "and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; "
+                  "your designs and the rest of MitCad are not affected."));
+  return false;
+}
+
 bool MainWindow::showComponentBrowser(const BrowserComponentInfo& component) {
   QString error;
   const CreateComponentBrowserFunction create = loadBrowserModule(component, &error);
   if (create == nullptr) {
     sheetWarning(this, tr("Component from Web"), tr("The web browser could not be loaded:\n%1").arg(error));
+    return false;
+  }
+  // Before CEF starts, where its start would end MitCad (mitcad#2802).
+  if (!browserMayStartHere(tr("Component from Web"))) {
     return false;
   }
   auto* host = new BrowserHost(
@@ -424,58 +517,133 @@ void MainWindow::downloadBrowserComponent(const QString& why, const QString& tit
       download->deleteLater();
       return;
     }
-    const QString root = browserComponentsRoot();
-    QDir().mkpath(root);
-    const QString zip = QDir(root).filePath(offer.version + QStringLiteral(".download.zip"));
-    auto* progress = new QProgressDialog(tr("Downloading the web browser component…"), tr("Cancel"), 0, 1000, this);
-    progress->setWindowTitle(title);
-    progress->setMinimumDuration(0);
-    prepareProgressDialog(progress);
-    progress->setValue(0);
-    connect(progress, &QProgressDialog::canceled, download, [download, progress] {
-      qInfo().noquote() << QStringLiteral("Component from Web: the download of the web browser component was canceled");
-      download->cancel();
-      download->deleteLater();
-      progress->deleteLater();
-    });
-    connect(download, &BrowserComponentDownload::failed, progress, &QObject::deleteLater);
-    connect(download, &BrowserComponentDownload::progress, progress, [progress](qint64 received, qint64 total) {
-      if (total > 0) {
-        progress->setValue(static_cast<int>(received * 1000 / total));
-      }
-    });
-    connect(download, &BrowserComponentDownload::downloaded, this,
-            [this, download, progress, manifest, source, offer, root, title, then](const QString& path) {
-      progress->deleteLater();
-      download->deleteLater();
-      QString installError;
-      const bool installed = installBrowserPackage(manifest, source.keys, source.platform, kComponentBrowserAbi, offer,
-                                                   path, root, &installError);
-      QFile::remove(path);
-      if (!installed) {
-        qWarning().noquote() << QStringLiteral("Component from Web: %1").arg(installError);
-        sheetWarning(this, title, installError);
-        return;
-      }
-      QString problem;
-      const std::optional<BrowserComponentInfo> component = installedBrowserComponent(root, &problem);
-      if (!component) {
+    downloadBrowserPackage(this, download, manifest, source, offer, title,
+                           [this, title, then](const std::optional<BrowserComponentInfo>& component,
+                                               const QString& problem) {
+      if (component) {
+        then(*component);
+      } else if (!problem.isEmpty()) {
         sheetWarning(this, title, problem);
-        return;
       }
-      then(*component);
     });
-    download->download(offer.url, zip, offer.size);
   });
   download->fetchManifest(source.manifestUrl);
+}
+
+void MainWindow::replaceTutorialBrowserComponent(const BrowserComponentInfo& component, const QString& lead) {
+  const QString title = tr("Tutorials");
+  ComponentReplacement& replacement = componentReplacement();
+  if (!replacement.installed.isEmpty()) {
+    // Installed in this run already (here or in the background): the
+    // module loaded is the old one until MitCad starts again.
+    qInfo().noquote() << QStringLiteral("Tutorials: the web browser component %1 is installed for the next start")
+                             .arg(replacement.installed);
+    offerRestartForBrowserComponent(title);
+    return;
+  }
+  if (component.fromBuild) {
+    // A build's component (the tests'): never replaced by a download.
+    qInfo().noquote() << QStringLiteral("Tutorials: the build's web browser component %1 is too old for tutorials")
+                             .arg(QDir::toNativeSeparators(component.folder));
+    sheetWarning(this, title,
+                 lead + QLatin1Char(' ') +
+                     tr("It is the component of this build of MitCad, which MitCad does not replace: build the "
+                        "web browser component again."));
+    return;
+  }
+  if (!replacement.download.isNull() || !m_browserDownload.isNull()) {
+    sheetInformation(this, title,
+                     lead + QLatin1Char(' ') +
+                         tr("MitCad is checking for a newer one already. Open the tutorial again in a moment."));
+    return;
+  }
+  const UpdateSource source = UpdateSource::fromEnvironment();
+  if (source.platform.isEmpty() || source.keys.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Tutorials: no platform or release key to update the web browser component");
+    sheetWarning(this, title,
+                 tutorialComponentFailedMessage(
+                     lead, source.platform.isEmpty()
+                               ? tr("No web browser component is published for this kind of computer.")
+                               : tr("This build of MitCad has no release key to verify a download with.")));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Tutorials: the web browser component %1 is too old; checking for a newer one")
+                           .arg(component.version);
+  auto* download = new BrowserComponentDownload(this);
+  replacement.download = download;
+  m_browserDownload = download;
+  const QString installedVersion = component.version;
+  connect(download, &BrowserComponentDownload::failed, this, [this, download, title, lead](const QString& message) {
+    download->deleteLater();
+    qWarning().noquote() << QStringLiteral("Tutorials: the newer web browser component was not had: %1").arg(message);
+    sheetWarning(this, title, tutorialComponentFailedMessage(lead, message));
+  });
+  connect(download, &BrowserComponentDownload::manifestFetched, this,
+          [this, download, source, installedVersion, title, lead](const QByteArray& manifest) {
+    QString error;
+    const BrowserOffer offer = checkBrowserManifest(manifest, source.keys, source.platform, kComponentBrowserAbi,
+                                                    installedVersion, &error);
+    switch (tutorialComponentRecovery(offer)) {
+    case TutorialComponentRecovery::Unchecked:
+      download->deleteLater();
+      qWarning().noquote() << QStringLiteral("Tutorials: the update manifest was refused: %1").arg(error);
+      sheetWarning(this, title,
+                   tutorialComponentFailedMessage(
+                       lead, tr("The web browser component could not be checked: %1")
+                                 .arg(error.isEmpty() ? tr("the update manifest is not valid") : error)));
+      return;
+    case TutorialComponentRecovery::NoneNewer:
+      download->deleteLater();
+      qInfo().noquote() << QStringLiteral("Tutorials: no newer web browser component than %1 is published")
+                               .arg(installedVersion);
+      sheetInformation(this, title, tutorialComponentNoneNewerMessage(lead, offer, kComponentBrowserAbi));
+      return;
+    case TutorialComponentRecovery::Replace:
+      break;
+    }
+    // Asked once, with what it is and its size, as the first download is.
+    if (sheetQuestion(this, title,
+                      tutorialComponentReplaceQuestion(lead).arg(offer.cef, browserDownloadSize(offer.size))) !=
+        QMessageBox::Yes) {
+      qInfo().noquote() << QStringLiteral("Tutorials: the newer web browser component was declined");
+      download->deleteLater();
+      return;
+    }
+    downloadBrowserPackage(this, download, manifest, source, offer, title,
+                           [this, title, lead, installedVersion](const std::optional<BrowserComponentInfo>& installed,
+                                                                 const QString& problem) {
+      if (!installed) {
+        if (!problem.isEmpty()) {
+          sheetWarning(this, title, tutorialComponentFailedMessage(lead, problem));
+        }
+        return;
+      }
+      componentReplacement().installed = installed->version;
+      // The one loaded stays until MitCad starts again.
+      removeOldBrowserComponents(browserComponentsRoot(), installedVersion);
+      qInfo().noquote() << QStringLiteral("Tutorials: the web browser component %1 replaces %2 from the next start")
+                               .arg(installed->version, installedVersion);
+      offerRestartForBrowserComponent(title);
+    });
+  });
+  download->fetchManifest(source.manifestUrl);
+}
+
+void MainWindow::offerRestartForBrowserComponent(const QString& title) {
+  if (sheetQuestion(this, title, tutorialComponentInstalledQuestion()) == QMessageBox::Yes) {
+    qInfo().noquote() << QStringLiteral("Tutorials: MitCad restarts for the newer web browser component");
+    restartApplication();
+  }
 }
 
 void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
   // Once a run: a newer package of this MitCad's interface is downloaded,
   // verified and installed beside the one in use, which this run keeps;
-  // MitCad uses it from its next start.
+  // MitCad uses it from its next start. Not beside the replacement
+  // Tutorials started (mitcad#2842), nor after one was installed.
   static bool checked = false;
-  if (checked) {
+  ComponentReplacement& replacement = componentReplacement();
+  if (checked || !replacement.download.isNull() || !replacement.installed.isEmpty()) {
     return;
   }
   checked = true;
@@ -484,6 +652,7 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
     return;
   }
   auto* download = new BrowserComponentDownload(this);
+  replacement.download = download;
   connect(download, &BrowserComponentDownload::failed, download, &QObject::deleteLater);
   const QString installedVersion = component.version;
   connect(download, &BrowserComponentDownload::manifestFetched, this,
@@ -512,6 +681,7 @@ void MainWindow::updateBrowserComponent(const BrowserComponentInfo& component) {
                                     .arg(installError);
         return;
       }
+      componentReplacement().installed = offer.version;
       removeOldBrowserComponents(root, installedVersion);
       showStatus(tr("The web browser component was updated; MitCad uses it from its next start."),
                  NoticeLevel::Information);

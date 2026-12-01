@@ -65,7 +65,7 @@ const CSS: TurnSpindle = TurnSpindle::Css {
 };
 
 /// A 20 mm pin turned from a 24 mm bar and parted off 23 mm from its face.
-fn bar_job() -> TurningProgram {
+pub(super) fn bar_job() -> TurningProgram {
     let mut program = TurningProgram::new("Bar job", [50.0, 100.0]);
     program.operations = vec![
         op(
@@ -94,7 +94,7 @@ fn bar_job() -> TurningProgram {
 }
 
 /// The bar pulled out of the opened chuck with the parting blade.
-fn bar_pull(at: usize) -> ManualBlock {
+pub(super) fn bar_pull(at: usize) -> ManualBlock {
     ManualBlock {
         name: "Bar pull".into(),
         at,

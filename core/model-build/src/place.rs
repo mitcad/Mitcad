@@ -397,6 +397,10 @@ pub struct EditInput {
     /// or Square, a T's Near Side, Far Side or Square, kept with the joint.
     #[serde(default)]
     pub joint: Option<crate::conditions::JointEdit>,
+    /// A panel's grain (mitcad#2604): `width` or `height`; null: along its
+    /// longer side.
+    #[serde(default, deserialize_with = "some")]
+    pub grain: Option<Option<String>>,
 }
 
 /// A hole at one of a part's ends.
@@ -3791,6 +3795,8 @@ pub(crate) fn make_part(
             .then(|| plan.designation.clone()),
         // Along its target, a long face on its side (mitcad#2201).
         parallel: plan.place == "parallel",
+        // A panel's own grain is set by build_edit (mitcad#2604).
+        grain: None,
     };
     state.assembly.component_mut(made).expect("made").build = Some(record);
     Ok(Placed {
@@ -4679,6 +4685,21 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                     record.grade = grade.clone().filter(|g| !g.trim().is_empty());
                 }
                 changed.push("grade".to_owned());
+            }
+            // A panel's grain (mitcad#2604).
+            if let Some(grain) = &input.grain {
+                let grain = grain.as_deref().map(str::trim).filter(|g| !g.is_empty());
+                if grain.is_some_and(|g| crate::wood_list::Grain::named(g).is_none()) {
+                    return Err(refuse("the grain runs along the panel's width or height"));
+                }
+                let record = state
+                    .assembly
+                    .component_mut(component)
+                    .and_then(|c| c.build.as_mut())
+                    .filter(|r| r.role == crate::BuildRole::Panel)
+                    .ok_or_else(|| refuse("only a panel has a grain to set"))?;
+                record.grain = grain.map(str::to_owned);
+                changed.push("grain".to_owned());
             }
             // A ground part's placement edited: its override in the plane's
             // or the face's own frame (mitcad#2286), an old design's

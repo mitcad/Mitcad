@@ -175,6 +175,10 @@ void CacheDiagnosticsDialog::refresh() {
     store.insert(QStringLiteral("budget"), double(CacheSettings::load().diskMegabytes) * 1048576.0);
     m_report.insert(QStringLiteral("store"), store);
   }
+  // The renderer of the Docked readout (mitcad#2864), in either layout and
+  // in the exported report.
+  const QString graphics = m_host.graphics ? m_host.graphics() : QString();
+  m_report.insert(QStringLiteral("graphics"), graphics);
   const QJsonObject memory = m_report.value(QStringLiteral("memory")).toObject();
   const QJsonObject store = m_report.value(QStringLiteral("store")).toObject();
   const QJsonObject diskUsage = store.value(QStringLiteral("disk")).toObject();
@@ -225,6 +229,7 @@ void CacheDiagnosticsDialog::refresh() {
                                 .arg(megabytes(process.value(QStringLiteral("resident")).toDouble()),
                                      megabytes(process.value(QStringLiteral("peak_resident")).toDouble()),
                                      megabytes(process.value(QStringLiteral("heap")).toDouble())));
+  row(tr("Graphics"), graphics.isEmpty() ? tr("The 3D view has not started yet.") : graphics);
   html += QStringLiteral("</table>");
   m_summary->setText(html);
 
@@ -254,6 +259,8 @@ void CacheDiagnosticsDialog::refresh() {
                             .arg(last.value(QStringLiteral("evaluated")).toInteger())
                             .arg(last.value(QStringLiteral("restored")).toInteger())
                             .arg(last.value(QStringLiteral("cached")).toInteger());
+  qDebug().noquote() << QStringLiteral("Diagnostics graphics: %1")
+                            .arg(graphics.isEmpty() ? QStringLiteral("(not started)") : graphics);
 }
 
 void CacheDiagnosticsDialog::clearMemory() {
@@ -349,6 +356,10 @@ QString CacheDiagnosticsDialog::reportText(const QJsonObject& report) {
               .arg(process.value(QStringLiteral("resident")).toInteger())
               .arg(process.value(QStringLiteral("peak_resident")).toInteger())
               .arg(process.value(QStringLiteral("heap")).toInteger());
+  const QString graphics = report.value(QStringLiteral("graphics")).toString();
+  if (!graphics.isEmpty()) {
+    text += QStringLiteral("Graphics: %1\n").arg(graphics);
+  }
   return text;
 }
 

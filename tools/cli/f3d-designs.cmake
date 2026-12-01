@@ -103,10 +103,19 @@ set(designs
     # The rounding of the thread's crest on the tetracore (item 133) is
     # parametric since the thread lies on screw surfaces and a rounding
     # walks its pieces as one face; item 143 keeps its corner with port
-    # patch 0910 (mitcad#343). In the lab queue (mitcad#2739): a sweep that
-    # passes over itself, and an extrusion whose profile's curve the sketch
-    # no longer has, fall back.
-    "db73863f|Thread1,Revolve4,Fillet6|Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2"
+    # patch 0910 (mitcad#343). The nut's thread swept along the crest of the
+    # plug's thread (item 9), a profile taller than the pitch passing over
+    # itself six times, is parametric since mitcad#2836: the profile at the
+    # crossing of its plane nearest to it, the first of two equally near,
+    # and the screw motion built in exact pieces (3.5 s; before, its
+    # definitions ran out of the item's time). The cut after the sweep (item
+    # 17) builds the file's new faces; the body it leaves is 1.1e-3 off its
+    # state by volume (17.5 mm³: the sweep's faces lie up to 8.3 um off the
+    # stored ones) but on it within the geometric tolerance, and is
+    # parametric since mitcad#2879, the body carrying its difference on. In
+    # the lab queue (mitcad#2739): an extrusion whose profile's curve the
+    # sketch no longer has falls back.
+    "db73863f|Thread1,Revolve4,Fillet6,#9,#17|Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2"
     # A grid-unit chute (27 items; mitcad#641): a base, a frame, a chute of
     # stacked rings and a catch, every size a count of grid cells. The
     # pastes and the derive keep their bodies in base features of their

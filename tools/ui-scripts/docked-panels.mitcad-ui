@@ -10,6 +10,14 @@
 #     the start of a fresh profile, so it first shows it).
 #   - The window's menu of its panels offers no Configuration: that dock
 #     shows while the design has options and has no View entry.
+#   - A command's panel with the Command dock closed (mitcad#2857, GitHub
+#     mitcad/Mitcad#918): Extrude shows the dock with View > Panels >
+#     Command ticked, its inputs and OK and Cancel usable, whether the dock
+#     was closed with its close button or unticked in the window's menu;
+#     Cancel and OK close it again, a command without a panel (Fit) leaves
+#     it closed; a dock shown when the command starts stays shown; a dock
+#     the user closes and shows again while the command is open stays as
+#     the user left it.
 # expect-dock checks the dock and its View > Panels entry's check mark together.
 # Run by tools/ui-docked-panels-test.sh (Linux) and
 # tools/ui-windows-docked-panels-test.ps1 (Windows), both Docked.
@@ -56,6 +64,84 @@ dock-close projectsDock
 expect-dock projectsDock hidden
 menu View/Panels/Projects
 expect-dock projectsDock shown
+
+# A command's panel with the Command dock closed (mitcad#2857, GitHub
+# mitcad/Mitcad#918), on a sketch with a closed rectangle.
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+focus-main
+
+# Closed with its close button: Extrude shows it, its distance typed in the
+# panel; Cancel closes it again.
+dock-close commandDock
+expect-dock commandDock hidden
+mark
+command solid.extrude
+expect-log '^Command Extrude started' 10
+expect-log '^Command dock: shown for the Extrude panel$' 10
+expect-dock commandDock shown
+expect-log 'Extrude Profiles: 1 profile ' 10
+type-in '^Panel Extrude input distance at ' '10 mm'
+expect-log 'Preview Extrude: ok' 30
+button '^Cancel$'
+expect-log '^Command dock: hidden again after the command$' 10
+expect-dock commandDock hidden
+
+# Unticked in the window's menu of its panels: OK closes it again; a
+# command without a panel leaves it closed.
+menu View/Panels/Command
+expect-dock commandDock shown
+dock-title-context commandDock
+popup Command
+expect-dock commandDock hidden
+mark
+command solid.extrude
+expect-log '^Command dock: shown for the Extrude panel$' 10
+expect-dock commandDock shown
+expect-log 'Extrude Profiles: 1 profile ' 10
+type-in '^Panel Extrude input distance at ' '10 mm'
+expect-log 'Preview Extrude: ok' 30
+button '^OK$'
+expect-log '^Added Extrude' 30
+expect-log '^Command dock: hidden again after the command$' 10
+expect-dock commandDock hidden
+command view.fit
+wait-idle
+expect-dock commandDock hidden
+
+# Shown when the command starts: it stays shown after Cancel.
+menu View/Panels/Command
+expect-dock commandDock shown
+focus-main
+mark
+command solid.extrude
+expect-log '^Command Extrude started' 10
+button '^Cancel$'
+expect-log '^Command Extrude cancelled' 10
+wait-idle
+expect-no-log '^Command dock: (shown for|hidden again)'
+expect-dock commandDock shown
+
+# Closed, shown by the command, then closed and shown again by the user
+# while it is open: Cancel leaves it as the user left it.
+dock-close commandDock
+expect-dock commandDock hidden
+focus-main
+mark
+command solid.extrude
+expect-log '^Command dock: shown for the Extrude panel$' 10
+expect-dock commandDock shown
+dock-close commandDock
+expect-log '^Command dock: left as chosen during the command$' 10
+expect-dock commandDock hidden
+menu View/Panels/Command
+expect-dock commandDock shown
+button '^Cancel$'
+expect-log '^Command Extrude cancelled' 10
+wait-idle
+expect-no-log '^Command dock: hidden again after the command$'
+expect-dock commandDock shown
 
 # The other docks stayed.
 expect-dock browserDock shown

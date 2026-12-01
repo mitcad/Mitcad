@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-image-trace"
+description = "Image references traced into paths: pixels decoded, edges, outlines, middle lines, live-wire and corridor paths"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_image_trace"
+
+# Below the sketch and the model (mitcad#2674): no OCCT, no model types.
+# Our own decoders and published methods only; no GPL code is used or read.
+[dependencies]
+# PNG's image data (zlib).
+miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-alloc"] }

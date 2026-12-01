@@ -1091,7 +1091,11 @@ impl SketchEdit<'_> {
     /// notes. Kept as they were, they pulled the turned geometry back onto
     /// the axes: a horizontal line turned by 90 degrees collapsed to a
     /// point.
-    fn turn_directions(&mut self, moved: &BTreeSet<EntityUid>, angle: f64) -> Result<bool, String> {
+    pub(crate) fn turn_directions(
+        &mut self,
+        moved: &BTreeSet<EntityUid>,
+        angle: f64,
+    ) -> Result<bool, String> {
         use ConstraintKind as K;
         let quarters = angle / FRAC_PI_2;
         let exact = (quarters - quarters.round()).abs() <= 1e-9;

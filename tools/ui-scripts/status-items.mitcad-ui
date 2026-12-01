@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# The Docked status bar's three items in either layout (mitcad#2864, GitHub
+# mitcad/Mitcad#919), in the layout the test starts MitCad in (Floating or
+# Docked; the same steps for both), on two boxes that mitcad-cli makes
+# (tools/ui-scripts/manage-commands.json, saved as boxes.mitcad and
+# other.mitcad), with Open in the current window:
+#   1. Recompute All: its summary (the count and the time of the status
+#      line's `Recomputed …` line) in the message band in full, as a hint.
+#   2. View › Message History with the band showing it in full: the history
+#      opens, the summary its newest row; Esc closes it.
+#   3. Faded to the stub: the history opened by the stub (Floating) or the
+#      status bar's history button (Docked), then by View › Message History:
+#      the same entries, the summary first.
+#   4. Another design opened: the band is cleared (no message, no stub);
+#      View › Message History still opens the session's history with the
+#      summary in it.
+#   5. A new, empty design: Recompute All evaluates no feature and says so
+#      in the band too.
+#   6. Help › Diagnostics shows the OpenGL renderer the 3D view logged at
+#      its start (the Docked readout's `OpenGL: <renderer>`).
+# Run by tools/ui-status-items-test.sh (Linux),
+# tools/ui-windows-status-items-test.ps1 (Windows) and
+# tools/ui-macos-status-items-test.sh (macOS), in both layouts.
+expect-ever 'View area' 30
+wait-idle
+focus-main
+# The renderer of the 3D view, once it started (the Docked readout's).
+capture renderer '^OpenGL renderer: (.+)$' 30
+expect-ever '^Opened .*boxes\.mitcad' 30
+wait-idle
+
+# 1. Recompute All: its summary in the band.
+mark
+command manage.recompute_all
+wait-log '^Recompute All: 2 features, no undo step$'
+capture summary '^(Recomputed 2 feature.* in [0-9.]+ ms)$'
+wait-log '^Message band full: hint ${summary:re}$'
+expect-no-log '^Recompute failed'
+
+# 2. The history from the menu, the band showing the summary in full.
+mark
+menu 'View/Message History'
+wait-log '^Message history opened from the menu$'
+wait-log '^Message history: \d+ entries$'
+wait-log '^Message history row 1: hint ${summary:re} at '
+expect-no-log '^Message band stub: '
+key Escape
+wait-log '^Message history: closed$'
+
+# 3. The same history from the stub or the status bar's button, and from
+# the menu.
+wait-log '^Message band stub: hint ${summary:re} \(faded\)$' 15
+wait-idle
+mark
+click-logged '^(?:Message stub|Message history button) at '
+capture entries '^Message history: (\d+) entries$'
+wait-log '^Message history row 1: hint ${summary:re} at '
+key Escape
+wait-log '^Message history: closed$'
+mark
+menu 'View/Message History'
+wait-log '^Message history: ${entries} entries$'
+wait-log '^Message history row 1: hint ${summary:re} at '
+key Escape
+wait-log '^Message history: closed$'
+
+# 4. Another design: the band cleared, the history from the menu. The open
+# says "Opening <file>…" (a hint, in the history too) before the design is
+# installed, which clears the band: nothing is shown after the clear.
+mark
+open-file '${MITCAD_TEST_WORK}/other.mitcad'
+wait-log '^Message band cleared \(another design\)$'
+wait-log '^Opened .*other\.mitcad' 30
+mark
+wait-idle
+expect-no-log '^Message band (?:full|stub): '
+mark
+menu 'View/Message History'
+wait-log '^Message history opened from the menu$'
+wait-log '^Message history: \d+ entries$'
+wait-log '^Message history row \d+: hint Opening other\.mitcad.* at '
+wait-log '^Message history row \d+: hint ${summary:re} at '
+key Escape
+wait-log '^Message history: closed$'
+
+# 5. A new, empty design: a recompute of no feature says so.
+mark
+command file.new_design
+wait-log '^New document'
+wait-idle
+mark
+command manage.recompute_all
+wait-log '^Recompute All: 0 features, no undo step$'
+capture none '^(Recomputed 0 feature.* in [0-9.]+ ms)$'
+wait-log '^Message band full: hint ${none:re}$'
+mark
+menu 'View/Message History'
+wait-log '^Message history row 1: hint ${none:re} at '
+key Escape
+wait-log '^Message history: closed$'
+
+# 6. Diagnostics: the renderer of the Docked readout.
+mark
+command help.diagnostics
+wait-log '^Diagnostics graphics: OpenGL: ${renderer:re}$'
+focus-dialog '^Diagnostics$'
+key Escape
+focus-main
+wait-idle

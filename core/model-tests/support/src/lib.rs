@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Fixtures the model's test crates share (mitcad#777) that need the JSON
 //! api, so they cannot live in the model's `test_support`: BUILD's test
-//! library of synthetic parts.
+//! library of synthetic parts, and the api compiled once for the mock
+//! kernel for every test crate (mitcad#2867).
 
+pub mod api;
 pub mod test_library;

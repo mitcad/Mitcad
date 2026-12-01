@@ -44,6 +44,26 @@ use crate::features::{FeatureDef, FeatureEntry};
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use crate::links::{OccurrenceLink, OccurrenceLinkExt};
 
+/// The initial layout and design policies of an empty design.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DesignPreset {
+    #[default]
+    Hybrid,
+    Assembly,
+    Component,
+}
+
+impl DesignPreset {
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "hybrid" => Some(Self::Hybrid),
+            "assembly" => Some(Self::Assembly),
+            "part" => Some(Self::Component),
+            _ => None,
+        }
+    }
+}
+
 /// The nine settings of one owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -89,18 +109,17 @@ impl Policy {
         reference_others: true,
         references_from_others: true,
     };
-    /// Holds sketches and features, no child components; sketch
-    /// attachment refused both ways except a first sketch's, references
-    /// allowed.
+    /// Holds sketches and features, with incoming references and first-sketch
+    /// attachments allowed. Cross-component references out are opt-in.
     pub const PART: Self = Self {
         sketches: true,
         features: true,
         components: false,
         attach_to_others: false,
         attachments_from_others: false,
-        first_sketch_attaches: true,
+        first_sketch_attaches: false,
         first_sketch_attachments_from_others: true,
-        reference_others: true,
+        reference_others: false,
         references_from_others: true,
     };
     /// Holds components, no sketches or modelling features of its own;
@@ -109,7 +128,7 @@ impl Policy {
         sketches: false,
         features: false,
         components: true,
-        first_sketch_attaches: false,
+        reference_others: true,
         ..Self::PART
     };
 

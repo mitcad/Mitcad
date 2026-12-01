@@ -121,3 +121,13 @@ CEF_WINDOWS64_SHA1=f3bac43e0e5a8ead78532bbc8f1de5c19f97d569
 ISPC_LINUX_AARCH64_SHA256=660ccac47ff7e0980b89b00a3ebd70201acf55f9e816c127fc28e868ab456193
 SCCACHE_LINUX_AARCH64_SHA256=2b3284d5da3b46a47dc4229e75bb7b88ac4aa99c8d754fb7d2f84997e5a4354a
 CEF_LINUXARM64_SHA1=95172fa9c463f1a0390dbe2d1d29387c5d6bb9a0
+
+# mold (MIT), the linker of the crates' test builds on Linux (mitcad#2844;
+# install-mold.sh, which setup-user.sh runs; core/CMakeLists.txt finds it):
+# the release's archives for x86-64 and aarch64, checked against the
+# SHA-256 digests GitHub lists for the release assets
+# (https://api.github.com/repos/rui314/mold/releases/tags/v3.0.0). A build
+# tool only: nothing of it is linked into or shipped with MitCad.
+MOLD_VERSION=3.0.0
+MOLD_LINUX_X86_64_SHA256=6c90d4a474c7c0409dfb575be03a5345878ac14fdba18de8b40fa58c60121189
+MOLD_LINUX_AARCH64_SHA256=52c759d3689babaea4c42af2f31062a74ab83e17ffb5a8090232534c67b70577

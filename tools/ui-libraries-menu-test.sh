@@ -10,7 +10,8 @@
 #   1. With no design open (the empty Untitled window): Tools › Libraries
 #      lists, in its groups, Browse Components… (mitcad#1283) |
 #      Components in This Design…, Publish to Library… | Material Library…,
-#      Printer Library…, Process Library… | Library Sources….
+#      Printer Library…, Process Library…, Machine Library… (mitcad#2839) |
+#      Library Sources….
 #   2. Material Library… (its mnemonic): the Materials manager on the
 #      libraries, My library's Shop PETG selected; its density changed,
 #      written to its file.
@@ -111,7 +112,7 @@ ui_mark
 libraries_entry m
 menu=$(logged_after "Libraries menu: " 's/.*Libraries menu: //')
 expected="Browse Components… | - | Components in This Design… | Publish to Library… | - | \
-Material Library… | Printer Library… | Process Library… | - | Library Sources…"
+Material Library… | Printer Library… | Process Library… | Machine Library… | - | Library Sources…"
 [ "$menu" = "$expected" ] || ui_fail "the Libraries menu is '$menu', expected '$expected'"
 echo "ok   the Libraries menu in its four groups: $menu"
 

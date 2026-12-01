@@ -1,0 +1,11 @@
+[
+  {"comment": "Gears (mitcad#472): helical cycloidal gears (mitcad#2607), one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). 15 degrees: Gear1 F1 right-handed, Gear2 F2 left-handed, 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "helical", "tooth_form": "cycloid", "plane": "xy", "center": [-200, 400],
+    "module": 2, "teeth": 20, "face_width": 10, "helix_angle": "15 deg", "backlash": 0.1, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0"}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "helical", "tooth_form": "cycloid", "module": 2, "teeth": 30,
+    "face_width": 10, "helix_angle": "15 deg", "left_handed": true, "backlash": 0.1, "mesh_with": {"gear": "F1", "angle": "120 deg"},
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F2.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

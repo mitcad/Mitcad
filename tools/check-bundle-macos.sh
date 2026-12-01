@@ -122,7 +122,7 @@ $extension"
   if ! supported_extensions=$(awk '
     /^const Suffix kSuffixes\[\] = \{$/ { in_suffixes = 1; next }
     in_suffixes && /^};$/ { complete = 1; exit }
-    in_suffixes && /^[[:space:]]*\{"[a-z0-9]+",[[:space:]]*FileKind::[[:alnum:]_]+\},?$/ {
+    in_suffixes && /^[[:space:]]*\{"[a-z0-9_]+",[[:space:]]*FileKind::[[:alnum:]_]+\},?$/ {
       split($0, fields, "\"")
       print fields[2]
       found = 1

@@ -116,6 +116,60 @@ pub struct ExternalLink {
     /// design's bodies as one base feature.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tree: Option<LinkTree>,
+    /// A printed circuit board linked from its `.kicad_pcb` file
+    /// (mitcad#2648, `document/board_link.rs`): the options it is read
+    /// with, kept when the file is read again. None: a design file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<BoardLink>,
+}
+
+/// How a linked printed circuit board is read (mitcad#2648): which holes
+/// are drilled, and whether the outer copper and the silkscreen come in as
+/// thin bodies.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardLink {
+    #[serde(default, skip_serializing_if = "BoardHoles::is_all")]
+    pub holes: BoardHoles,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copper: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silkscreen: bool,
+}
+
+/// Which holes of a board are drilled through it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoardHoles {
+    /// Every hole: the pads' and the vias'.
+    #[default]
+    All,
+    /// The holes without copper and those of mounting hole footprints.
+    Mounting,
+    None,
+}
+
+impl BoardHoles {
+    fn is_all(&self) -> bool {
+        *self == Self::All
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Mounting => "mounting",
+            Self::None => "none",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "all" => Some(Self::All),
+            "mounting" => Some(Self::Mounting),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
 }
 
 /// A linked design kept with its components (mitcad#2209): what this

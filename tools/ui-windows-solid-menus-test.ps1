@@ -8,9 +8,10 @@
 # The modelling tabs' menus in their sections (mitcad#1778, mitcad#1975)
 # in the build VM (tools/ui-windows-lib.ps1 says how the input is posted),
 # in the Docked and the Floating layout, as tools/ui-solid-menus-test.sh
-# does on Linux: SOLID's MODIFY, CONSTRUCT, INSPECT and INSERT, SURFACE's
-# CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE, MODIFY and RULES,
-# ASSEMBLY's ASSEMBLE (mitcad#2690) and MANAGE's MATERIALS, LIBRARIES,
+# does on Linux: SOLID's MODIFY, ASSEMBLE (mitcad#2859), CONSTRUCT, INSPECT
+# and INSERT, SURFACE's CREATE, MODIFY and CONSTRUCT, SHEET PARTS's CREATE,
+# MODIFY and RULES, ASSEMBLY's ASSEMBLE (mitcad#2690) and INSERT
+# (mitcad#2859) and MANAGE's MATERIALS, LIBRARIES,
 # RULES and DESIGN as they open, every entry
 # in its place and a separator ("-") between two sections
 # (app/COMMANDS.md, "Sections"), so that a command registered out of its
@@ -47,6 +48,9 @@ $construct = 'Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane T
   ' | - | Point at Vertex | Point Through Two Edges | Point Through Three Planes' +
   ' | Point at Center of Circle/Sphere/Torus | Point at Edge and Plane | Point Along Path | - | Coordinate System'
 $rules = 'Sheet Rules | Edit Sheet Rules'
+$assemble = ('New Component | Replace Component...' +
+  ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set' +
+  ' | - | Drive Joint | Motion Link | Contact Set | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
 # The menus by TAB/GROUP, the tabs in their order.
 $menus = [ordered]@{
   'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Shell | Draft' +
@@ -57,10 +61,11 @@ $menus = [ordered]@{
     ' | - | Move/Copy | Align' +
     ' | - | Joinery > [Dogbone | Mortise and Tenon]' +
     ' | - | Material | Appearance'
+  'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
   'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Physical Properties | Center of Mass | Add Comment'
   'SOLID/INSERT' = ('Insert Component | Insert from Library' +
-    ' | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | From an Open Design... | Component from Web... | Import...' +
+    ' | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | Insert Board... | From an Open Design... | Component from Web... | Import...' +
     ' | Image Reference | Point Cloud | Decal').Replace('...', $e)
   'SURFACE/CREATE' = 'Create Sketch | - | Surface Extrude | Surface Revolve | Surface Sweep | Surface Loft | Surface Helix' +
     ' | - | Patch | Ruled Surface | Boundary Surface | Blend Surface | - | Offset Surface | Midsurface'
@@ -72,9 +77,9 @@ $menus = [ordered]@{
     ' | - | Unfold | Refold | Flat Pattern | Show Flat Pattern' +
     ' | - | Export Flat Pattern... | Create Drawing of Flat Pattern... | Export Bend Table...').Replace('...', $e)
   'SHEET PARTS/RULES' = $rules
-  'ASSEMBLY/ASSEMBLE' = ('New Component | Replace Component...' +
-    ' | - | Joint | As-Built Joint | Joint Origin | Rigid Group | Constraint | Constraint Set' +
-    ' | - | Drive Joint | Motion Link | Contact Set | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
+  'ASSEMBLY/ASSEMBLE' = $assemble
+  'ASSEMBLY/INSERT' = ('Insert from Library | Insert Component | Place Component | - | From an Open Design...' +
+    ' | Component from Web... | - | Components in This Design...').Replace('...', $e)
   'MANAGE/MATERIALS' = 'Edit Materials... | Edit Appearances...'.Replace('...', $e)
   'MANAGE/LIBRARIES' = 'Components in This Design... | Publish to Library...'.Replace('...', $e)
   'MANAGE/RULES' = $rules + ' | - | Plastic Rules'
@@ -83,6 +88,7 @@ $menus = [ordered]@{
 # The groups' own buttons, in the menus' order.
 $buttons = [ordered]@{
   'SOLID/MODIFY' = 'solid.press_pull, solid.fillet, solid.chamfer, solid.shell'
+  'SOLID/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.constraint_one'
   'SOLID/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'
   'SOLID/INSPECT' = 'inspect.measure, inspect.section'
   'SOLID/INSERT' = 'insert.component, insert.mesh, insert.dxf'
@@ -92,7 +98,9 @@ $buttons = [ordered]@{
   'SHEET PARTS/CREATE' = 'sketch.create, sheet.face, sheet.flange, sheet.bend'
   'SHEET PARTS/MODIFY' = 'sheet.unfold, sheet.flat_pattern'
   'SHEET PARTS/RULES' = 'sheet.rules'
-  'ASSEMBLY/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.constraint_one'
+  'ASSEMBLY/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.as_built_joint, assemble.joint_origin' +
+    ', assemble.rigid_group, assemble.constraint_one, assemble.drive_joint, assemble.animate_joint, assemble.explode'
+  'ASSEMBLY/INSERT' = 'insert.library_component, insert.component'
   'MANAGE/PARAMETERS' = 'solid.parameters, manage.favorite_parameters'
   'MANAGE/CONFIGURATIONS' = 'solid.configurations'
   'MANAGE/MATERIALS' = 'solid.materials, solid.appearances'

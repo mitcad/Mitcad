@@ -122,20 +122,15 @@ void RenderClient::start() {
   // The worker's stderr (Cycles' own messages) goes to the application's log.
   m_process->setProcessChannelMode(QProcess::SeparateChannels);
   connect(m_process, &QProcess::readyReadStandardOutput, this, &RenderClient::readOutput);
-  connect(m_process, &QProcess::readyReadStandardError, this, [this] {
-    const QByteArray text = m_process->readAllStandardError();
-    for (const QByteArray& line : text.split('\n')) {
-      if (!line.trimmed().isEmpty()) {
-        qDebug().noquote() << QStringLiteral("Render worker: %1").arg(QString::fromUtf8(line.trimmed()));
-      }
-    }
-  });
   QProcess* process = m_process;
+  connect(m_process, &QProcess::readyReadStandardError, this, [this, process] { readErrors(process); });
   connect(m_process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus status) {
     if (process != m_process) {
       return;
     }
     readOutput();
+    // The worker's last words (a renderer thread's failure) before it went.
+    readErrors(process);
     const bool asked = m_stopping;
     m_process->deleteLater();
     m_process = nullptr;
@@ -369,6 +364,27 @@ bool RenderClient::takeFrame(Frame& frame) {
   header->reading.store(kNoSlot);
   copy.setDetail(detail);
   return frame.info.width > 0 && frame.info.height > 0;
+}
+
+void RenderClient::readErrors(QProcess* process) {
+  if (process == nullptr) {
+    return;
+  }
+  const QByteArray text = process->readAllStandardError();
+  for (const QByteArray& line : text.split('\n')) {
+    const QString shown = QString::fromUtf8(line.trimmed());
+    if (shown.isEmpty()) {
+      continue;
+    }
+    // A renderer thread's failure (mitcad#2686): the device, the stage it
+    // reached and the memory, kept for a report's diagnostics.
+    if (const QString failure = threadFailureText(shown); !failure.isEmpty()) {
+      lastWorkerFailure() = failure;
+      qWarning().noquote() << QStringLiteral("Render worker thread failure: %1").arg(failure);
+      continue;
+    }
+    qDebug().noquote() << QStringLiteral("Render worker: %1").arg(shown);
+  }
 }
 
 void RenderClient::readOutput() {

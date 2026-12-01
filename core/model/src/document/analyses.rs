@@ -1448,7 +1448,11 @@ impl<K: Kernel> Document<K> {
             }
         }
         match &print.bed_face {
-            None => Ok([0.0, 0.0, -1.0]),
+            // Without a bed face: the one body's print orientation when it
+            // is a direction (mitcad#2910), else the design's −Z.
+            None => Ok(self
+                .print_analysis_down(&print.bodies)
+                .unwrap_or([0.0, 0.0, -1.0])),
             Some(face) => {
                 if let GeomRef::Face { body, .. } = face
                     && !print.bodies.contains(body)

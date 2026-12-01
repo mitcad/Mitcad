@@ -28,7 +28,7 @@ TIMEOUT = 20
 PROTOCOL = "2025-11-25"
 TOOLS = {"document_create", "document_open", "document_list", "document_close",
          "model_command", "model_query", "document_save", "model_export", "model_reference",
-         "model_render"}
+         "model_render", "model_insert_board"}
 CYLINDER = {"cmd": "add_feature", "def": {
     "type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
     "center": [45, 10], "diameter": 16, "height": 25, "operation": "new_body"}}

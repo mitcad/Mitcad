@@ -13,9 +13,14 @@
 //! the test files, all of kind 3, each fixed edge on its drafted face)*.
 //!
 //! The faces and edges are resolved in the history state the draft starts
-//! from (`naming`). The fixed edges lie in one plane square to the pull
-//! direction (else the draft is not translated: MitCad's draft turns faces
-//! about one plane): the draft is MitCad's draft about the first face
+//! from (`naming`). Where the fixed edges lie at several heights along the
+//! pull direction, or run across it *(seen: six faces about edges at two
+//! heights; one face about an edge leaning 3 degrees out of the plane
+//! square to the pull)*, each face turns about its own fixed edge
+//! (mitcad#2834): MitCad's draft with `fixed_edges`, the edge of each
+//! drafted face (`_ipt_fixed_edges`, edge references in the faces' order)
+//! and a plane square to the pull direction for that direction. Where they
+//! lie in one plane square to it, the draft is MitCad's draft about the first face
 //! beside them that is planar and in that plane, else about the plane
 //! itself (the faces beside them drafted before at another angle *(seen)*):
 //! an origin plane where it is one, else a plane fixed where it is. The
@@ -33,7 +38,7 @@ use serde_json::{Value, json};
 
 use crate::dc::type_id;
 use crate::features::{Context, FACES, Translated};
-use crate::naming::Resolver;
+use crate::naming::{BrepState, Resolver, StateEdge, edge_reference};
 
 /// A face draft's list of fixed edges (`514d8790…`: the prefix and a list
 /// of edge items).
@@ -111,6 +116,8 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
     // beside them that are not drafted.
     let mut heights: Vec<f64> = Vec::new();
     let mut beside_faces: Vec<usize> = Vec::new();
+    let mut beside_error: Option<String> = None;
+    let mut fixed: Vec<usize> = Vec::new();
     for &item in &edge_items {
         let entry = names
             .naming
@@ -122,29 +129,24 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
             .get(&e)
             .ok_or("a fixed edge was not found in the history state")?;
         heights.extend(edge.ends.iter().map(|&p| dot(p, pull)));
+        fixed.push(e);
         let beside: Vec<usize> = (0..state.faces.len())
             .filter(|&i| !drafted.contains(&i) && state.faces[i].edges.contains(&e))
             .collect();
-        let &[face] = beside.as_slice() else {
-            return Err(format!(
-                "a fixed edge lies beside {} faces that are not drafted, not one",
-                beside.len()
-            ));
-        };
-        if !beside_faces.contains(&face) {
-            beside_faces.push(face);
+        match beside.as_slice() {
+            &[face] => {
+                if !beside_faces.contains(&face) {
+                    beside_faces.push(face);
+                }
+            }
+            _ => {
+                beside_error = Some(format!(
+                    "a fixed edge lies beside {} faces that are not drafted, not one",
+                    beside.len()
+                ));
+            }
         }
     }
-    let low = heights.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    if high - low > TOLERANCE {
-        return Err(
-            "its fixed edges do not lie in one plane square to its pull direction: MitCad's \
-             draft turns faces about one plane"
-                .to_owned(),
-        );
-    }
-    let height = (low + high) / 2.0;
     let fingerprint = |face: usize| {
         let entity = state.faces[face].entity;
         let i = named
@@ -154,6 +156,39 @@ pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Trans
             .ok_or("a face of the draft was not found in the history state")?;
         crate::appearance::face_fingerprint(&named, i)
     };
+    let low = heights.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if high - low > TOLERANCE {
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            eprintln!(
+                "import: draft {record}: pull {pull:?}, {} faces, fixed edge \
+                 heights {heights:?}, beside faces {beside_faces:?}",
+                drafted.len()
+            );
+        }
+        // The fixed edges at several heights, or across the pull direction:
+        // each face turns about its own fixed edge (mitcad#2834), the
+        // plane giving the pull direction.
+        let edges = fixed_edge_of_each(&state, &drafted, &fixed)?;
+        let (plane, flip) = edge_plane(pull, heights[0]);
+        let faces = drafted
+            .iter()
+            .map(|&f| fingerprint(f).map(face_value))
+            .collect::<Result<Vec<Value>, String>>()?;
+        t.detail = json!({
+            "inputFaces": faces,
+            "plane": plane,
+            "draftDefinition": {"_type": "AngleExtentDefinition", "angle": angle},
+            "_ipt_pull_direction": pull,
+            "_ipt_flip": flip,
+            "_ipt_fixed_edges": edges,
+        });
+        return Ok(t);
+    }
+    if let Some(e) = beside_error {
+        return Err(e);
+    }
+    let height = (low + high) / 2.0;
     // The first face beside the fixed edges that is planar, square to the
     // pull direction and in their plane: with its outward normal.
     let mut neutral: Option<(Value, [f64; 3])> = None;
@@ -219,6 +254,36 @@ fn edge_plane(pull: [f64; 3], height: f64) -> (Value, bool) {
     )
 }
 
+/// Each drafted face's fixed edge (mitcad#2834), in the faces' order, as
+/// the dump's edge reference: the first fixed edge of the face that is
+/// straight (a planar face turns about a line). A face may have several
+/// fixed edges *(seen: a top face with a straight edge and the closed edge
+/// of a hole through it, drafted about the straight one)*.
+fn fixed_edge_of_each(
+    state: &BrepState,
+    drafted: &[usize],
+    fixed: &[usize],
+) -> Result<Vec<Value>, String> {
+    drafted
+        .iter()
+        .map(|&f| {
+            let on_face: Vec<&StateEdge> = fixed
+                .iter()
+                .filter(|e| state.faces[f].edges.contains(e))
+                .filter_map(|e| state.edges.get(e))
+                .collect();
+            if on_face.is_empty() {
+                return Err("a drafted face has no fixed edge on it".to_owned());
+            }
+            let edge = on_face
+                .into_iter()
+                .find(|edge| edge.straight)
+                .ok_or("no fixed edge of a drafted face is straight: a face turns about a line")?;
+            Ok(edge_reference(edge))
+        })
+        .collect()
+}
+
 /// A face fingerprint as the dump's face reference.
 fn face_value(fp: mitcad_dump::Fingerprint) -> Value {
     serde_json::to_value(Reference::Face(Box::new(fp))).unwrap_or(Value::Null)
@@ -227,6 +292,7 @@ fn face_value(fp: mitcad_dump::Fingerprint) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::naming::StateFace;
 
     /// The plane of fixed edges at the origin is the origin plane square to
     /// the pull, flipped where the pull runs against its normal in MitCad;
@@ -255,5 +321,46 @@ mod tests {
             serde_json::from_value::<Reference>(plane).unwrap(),
             Reference::ConstructionPlane(_)
         ));
+    }
+
+    /// Each drafted face turns about the straight fixed edge on it
+    /// (mitcad#2834): a top face whose fixed edges are a straight edge and
+    /// the closed edge of a hole through it turns about the straight one;
+    /// a face with no fixed edge on it, or only a curved one, is refused.
+    #[test]
+    fn each_face_takes_its_straight_fixed_edge() {
+        let edge = |ends: [[f64; 3]; 2], straight: bool| StateEdge {
+            ends,
+            straight,
+            tags: Vec::new(),
+        };
+        let face = |edges: Vec<usize>| StateFace {
+            entity: 0,
+            tags: Vec::new(),
+            edges,
+        };
+        let state = BrepState {
+            // 0: the top face with the hole's edge (10) and a straight
+            // edge (11); 1: a side face with a straight edge (12) at another
+            // height; 2: a face with only the hole's edge.
+            faces: vec![face(vec![10, 11]), face(vec![11, 12]), face(vec![10])],
+            edges: [
+                (10, edge([[6.2, 0.2, 0.4], [6.2, 0.2, 0.4]], false)),
+                (11, edge([[5.8, -0.1, 0.4], [6.9, -0.1, 0.4]], true)),
+                (12, edge([[5.8, -0.1, 0.0], [6.9, -0.1, 0.0]], true)),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let edges = fixed_edge_of_each(&state, &[0, 1], &[10, 11, 12]).unwrap();
+        assert_eq!(edges[0]["start_point"], json!([5.8, -0.1, 0.4]));
+        // The side face's first straight fixed edge on it.
+        assert_eq!(edges[1]["start_point"], json!([5.8, -0.1, 0.4]));
+        let edges = fixed_edge_of_each(&state, &[1], &[12]).unwrap();
+        assert_eq!(edges[0]["end_point"], json!([6.9, -0.1, 0.0]));
+        let error = fixed_edge_of_each(&state, &[2], &[10]).unwrap_err();
+        assert!(error.contains("straight"), "{error}");
+        let error = fixed_edge_of_each(&state, &[2], &[11]).unwrap_err();
+        assert!(error.contains("no fixed edge on it"), "{error}");
     }
 }

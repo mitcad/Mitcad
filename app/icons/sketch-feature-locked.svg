@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. A fully constrained sketch feature in the Browser (P9): the sketch feature's sheet and contour (mitcad#2785, mitcad#2869) with a lock. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <rect x="3" y="3" width="18" height="18" rx="2" fill="#a040d0"/>
+  <path d="M7.5 16.5 V11 A4 4 0 0 1 11.5 7 H16.5" stroke="#a040d0"/>
+  <circle cx="7.5" cy="16.5" r="1.5" fill="#b050e0" stroke="none"/>
+  <circle cx="16.5" cy="7" r="1.5" fill="#b050e0" stroke="none"/>
+  <rect x="15" y="14" width="8" height="7" rx="1" fill="#2b3a4a"/>
+  <path d="M16.8 14 V12.2 A2.2 2.2 0 0 1 21.2 12.2 V14"/>
+</svg>

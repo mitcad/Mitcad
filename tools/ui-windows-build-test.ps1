@@ -1118,8 +1118,12 @@ Ui-ExpectNew 'Part picker group Favorites: 1 parts, first test-profiles/p30-test
 Place 'Profile 30 test'
 # After Place no ghost (mitcad#513): Placement stays On a plane, but the
 # next one is not previewed at the origin on top of the one placed there;
-# the panel waits for a click.
-Expect-Inspect @('failed: Click a plane or a face where the next one goes.') 'after Place the panel waits for a click'
+# the panel waits for a click, as guidance and not as a failure, with
+# Place off until the click (mitcad#2819).
+Expect-Inspect @('asks: Click a plane or a face where the next one goes.') 'after Place the panel waits for a click'
+Ui-ExpectNew 'Inspect Profile: OK off while it asks' 'Place stays off while the panel waits'
+$waitFailed = @(Ui-NewLines | Where-Object { $_.StartsWith('Inspect Profile: failed: ') })
+if ($waitFailed.Count -gt 0) { Ui-Fail "the wait for the next click shown as a failure: $($waitFailed[0])" }
 Ui-ExpectNew 'View hint Profile: Click a plane or a face for the next one' 'the view asks for the next one''s plane'
 Start-Sleep -Milliseconds 1500
 Ui-Sync

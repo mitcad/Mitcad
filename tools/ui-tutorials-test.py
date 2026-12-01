@@ -106,11 +106,20 @@ the page's Back to Tutorials leaves the tutorial and shows the list, where
 the card says Done; Start Again starts it at its first step in a design of
 its own, with no offer to continue.
 
+With old-windows (mitcad#2802, GitHub mitcad/Mitcad#867, a test of its own on
+Windows): Windows' version as Chromium reads it given as Windows 8's
+(MITCAD_TEST_WEB_WINDOWS_VERSION), where CEF's start would end MitCad with a
+fatal check: over a design with a block and unsaved changes, the example
+tutorial's Start and Component from Web are each refused in words before
+the browser starts; the design keeps its block and its changes, takes a
+second block, and MitCad quits with exit code 0.
+
 Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component> [<example>]]]
        ui-tutorials-test.py resume <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py hold <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py start-page <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py quit <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
+       ui-tutorials-test.py old-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py placement <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py look <app> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py prepare <output folder> [<example>]   (the sources and the steps, for the macOS wrapper)
@@ -128,6 +137,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+
+# No lock of Chromium's left in a run's browsing profile
+# (tools/ui_web_profile.py, mitcad#2876).
+import ui_web_profile
 
 # The example tutorials repository (docs/tutorials.md).
 EXAMPLE = Path(__file__).resolve().parent.parent / "docs" / "examples" / "tutorials"
@@ -1071,6 +1084,11 @@ def environment_for(directory, temporary, qt_bin=None, component=None):
                        # this test run (mitcad#2679; run_app's
                        # allow_unsandboxed).
                        MITCAD_TEST_UNSANDBOXED_TUTORIALS="1")
+    # Each run's prepare step removes the profile (or makes the run's folder
+    # anew); the runs of one folder share it, and a lock of Chromium's left by
+    # an earlier run, here or on another host of the test cluster, is removed
+    # before each start (mitcad#2876).
+    ui_web_profile.drop_locks(Path(directory) / "profile")
     # The web browser component the build made (no download).
     if component:
         environment["MITCAD_BROWSER_COMPONENT_DIR"] = str(component)
@@ -1379,6 +1397,99 @@ def run_quit(app, cli, directory, qt_bin=None, component=None, example=None):
                                % (run_directory / (name + ".log")))
     print("PASS: Tutorials at quit: MitCad quits with the example tutorial's page open (Floating) and with the "
           "Start page shown over it (Docked); CEF ends before the window goes, exit code 0, no fatal check")
+
+
+# The old-Windows run (mitcad#2802, GitHub mitcad/Mitcad#867): Windows'
+# version as Chromium reads it (kernelbase.dll's version resource) older
+# than Windows 10, where CEF's start ends the whole process with a fatal
+# check (an int3 in its client hints' platform version). The version is
+# given for the test (MITCAD_TEST_WEB_WINDOWS_VERSION), as the reported
+# machine's read.
+OLD_WINDOWS_VERSION = "6.2.9200.16384"
+
+
+def old_windows_workflow(source, manifest):
+    """A design with a block and unsaved changes; the example's tutorial
+    started from its card and Component from Web opened, each refused in
+    words before CEF starts; the design as it was, and a second block added
+    to it."""
+    block = {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+                                           "corner": [0, 0], "length": 30, "width": 20, "height": 10,
+                                           "operation": "new_body"}}
+    second = {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+                                            "corner": [50, 0], "length": 10, "width": 10, "height": 10,
+                                            "operation": "new_body"}}
+    # The driver's arguments are quoted with ': the log's apostrophes as any
+    # character.
+    refused = ("^Component browser: not started: Windows. version as Chromium reads it \\(kernelbase\\.dll.s "
+               "version resource\\) is %s, older than Windows 10, " % re_text(OLD_WINDOWS_VERSION))
+    return "\n".join([
+        "wait-idle",
+        "model-command '%s'" % json.dumps(block),
+        "wait-idle",
+        "expect-model-bodies 1 6000",
+        "expect-document-modified yes",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Library fetched: tutorials Example tutorials \\(\\) from ' 60",
+        "expect-log %s 30" % example_listed(manifest, "not started"),
+        "wait-idle",
+        "mark",
+        "button '^Start$' tutorialStart_%s" % EXAMPLE_TUTORIAL,
+        "expect-log '^Tutorials: chosen %s \\(start\\)$' 20" % EXAMPLE_TUTORIAL,
+        "expect-log '%s' 30" % refused,
+        "focus-dialog '^Tutorials$' 20",
+        "button '^OK$'",
+        "focus-main",
+        "expect-log '^Tutorial: %s not opened: the web browser cannot start here$' 30" % EXAMPLE_TUTORIAL,
+        "sleep 1",
+        "expect-no-log '^Tutorial: opened '",
+        "expect-no-log '^Tutorial: starts in '",
+        "expect-no-log '^Component browser: CEF '",
+        # Component from Web: the same refusal, in its own words' dialog.
+        "mark",
+        "command insert.component_web",
+        "expect-log '^Component from Web: the web browser is not started \\(Windows reads older than Windows 10\\)$' 30",
+        "focus-dialog '^Component from Web$' 30",
+        "button '^OK$'",
+        "focus-main",
+        "sleep 1",
+        "expect-no-log '^Component browser: CEF '",
+        # The user's design as it was, in its one window, and worked on.
+        "expect-document-windows 1",
+        "expect-model-bodies 1 6000",
+        "expect-document-modified yes",
+        "model-command '%s'" % json.dumps(second),
+        "wait-idle",
+        "expect-model-bodies 2 7000",
+        "quit",
+    ]) + "\n"
+
+
+def run_old_windows(app, cli, directory, qt_bin=None, component=None, example=None):
+    """MitCad on a Windows whose version Chromium reads as older than Windows
+    10 (mitcad#2802): the tutorial and Component from Web are refused in
+    words before CEF starts, and MitCad and the user's design go on (exit
+    code 0, no fatal check: run_app)."""
+    del cli  # the same arguments as the other UI tests; nothing to build here
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ("source", "old-windows", "old-windows.mitcad-ui"):
+        remove(directory / name)
+    prepare_example(directory / "source", example)
+    manifest = json.loads((directory / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
+                          .read_text(encoding="utf-8"))
+    source = (directory / "source" / "source.git").as_posix()
+    run_directory = directory / "old-windows"
+    run_directory.mkdir()
+    script = run_directory / "old-windows.mitcad-ui"
+    script.write_text(old_windows_workflow(source, manifest), encoding="utf-8")
+    run_app(app, run_directory, "old-windows", qt_bin, component, script=script,
+            extra_environment={"MITCAD_TEST_WEB_WINDOWS_VERSION": OLD_WINDOWS_VERSION})
+    print("PASS: Tutorials on a Windows read as older than Windows 10: the tutorial and Component from Web refused "
+          "in words before the web browser starts; MitCad and the user's modified design go on, exit code 0")
 
 
 # The hold run (mitcad#2368): a sketch on the XY plane, the rectangle tool
@@ -2131,6 +2242,8 @@ if __name__ == "__main__":
         run_quit(*sys.argv[2:])
     elif sys.argv[1] == "hold":
         run_hold(*sys.argv[2:])
+    elif sys.argv[1] == "old-windows":
+        run_old_windows(*sys.argv[2:])
     elif sys.argv[1] == "placement":
         run_placement(*sys.argv[2:])
     elif sys.argv[1] == "hints":

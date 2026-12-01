@@ -1611,3 +1611,17 @@ ui_expect_toolbar_panel_painted() {
     ui_fail "the toolbar panel not painted and presented after the Start page: $(grep '^Paint check after the Start page was left: ' "$UI_LOG" | tail -1)"
   echo "ok   the toolbar panel painted and presented after the Start page"
 }
+
+# ui_png_size file: "width height" of a PNG image (its IHDR chunk); nothing
+# and a non-zero status for a missing file or anything but a PNG. Read here
+# rather than with file(1), which a test host need not have: the cluster's
+# nodes have none (mitcad#2887).
+ui_png_size() {
+  python3 -I -c '
+import struct, sys
+with open(sys.argv[1], "rb") as image:
+    head = image.read(24)
+if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+    sys.exit(1)
+print("%d %d" % struct.unpack(">II", head[16:24]))' "$1" 2> /dev/null
+}

@@ -294,7 +294,9 @@ QString choiceTip(AssistantClient client) {
   switch (client) {
   case AssistantClient::ClaudeDesktop: return QObject::tr("The Claude app");
   case AssistantClient::ClaudeCode: return QObject::tr("Claude in a terminal");
-  case AssistantClient::Codex: return QObject::tr("ChatGPT's desktop app or the Codex CLI");
+  // The clients that read Codex's settings (mitcad#2823).
+  case AssistantClient::Codex:
+    return QObject::tr("The Codex CLI or the Codex app on this computer; ChatGPT's chat window cannot connect");
   case AssistantClient::Other: return QObject::tr("Any assistant that takes an MCP configuration");
   }
   return {};
@@ -1001,8 +1003,9 @@ void ConnectAssistantDialog::refreshConnection() {
     text = tr("Claude Desktop is not available for this system");
   } else if (!installed(selected)) {
     state = QStringLiteral("not-installed");
-    text = selected == AssistantClient::Codex ? tr("ChatGPT or Codex was not found on this computer")
-                                              : tr("%1 was not found on this computer").arg(name);
+    // Codex by its sentence name: ChatGPT's chat window is no client that
+    // starts the local connection (mitcad#2823).
+    text = tr("%1 was not found on this computer").arg(name);
     action = QStringLiteral("install");
     // Claude Code's setup runs its CLI: without one found it cannot work.
     anyway = selected != AssistantClient::ClaudeCode;
@@ -1012,14 +1015,16 @@ void ConnectAssistantDialog::refreshConnection() {
     state = QStringLiteral("waiting");
     text = selected == AssistantClient::ClaudeDesktop ? tr("Approve MitCad in Claude Desktop, then start a new chat")
         : selected == AssistantClient::ClaudeCode ? tr("Start a new Claude Code session to use MitCad")
-        : tr("Restart ChatGPT or start a new Codex session to use MitCad");
+        // A client that starts the local connection, and how (mitcad#2823):
+        // ChatGPT's chat window does not read Codex's settings.
+        : tr("Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app");
     const bool reconnect = std::any_of(m_previousClients.cbegin(), m_previousClients.cend(), [selected](const QString& label) {
       return assistantLabelMatches(selected, label);
     });
     if (reconnect && selected == AssistantClient::ClaudeCode) {
       text = tr("Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session");
     } else if (reconnect && selected == AssistantClient::Codex) {
-      text = tr("Restart ChatGPT or Codex, or start a new session");
+      text = tr("Codex disconnected: run codex in a terminal or open the Codex app to start a new session");
     }
     if (selected == AssistantClient::ClaudeDesktop) action = QStringLiteral("reopen");
   } else {

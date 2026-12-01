@@ -75,6 +75,10 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
 // `angle2` the faces are split at the fixed plane and their other side
 // tilts by `angle2` against the pull direction (symmetric and two-angle
 // drafts). The faces keep their names; split pieces get "#k".
+// With `fixed_edges` (one straight edge per face reference, in their order,
+// mitcad#2834) each face turns about its own fixed edge instead, so that it
+// makes `angle` with the pull direction; the plane then gives only the pull
+// direction (no `angle2`).
 struct DraftSpec {
   std::vector<std::string> faces;
   Tool plane; // Plane or Face
@@ -82,6 +86,7 @@ struct DraftSpec {
   std::optional<double> angle2;
   bool flip = false;
   bool tangent_chain = true;
+  std::vector<std::string> fixed_edges;
 };
 
 ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& spec);
@@ -130,5 +135,16 @@ ShapePtr delete_faces(const std::string& feature, const Shape& body,
 ShapePtr replace_faces(const std::string& feature, const Shape& body,
                        const std::vector<std::string>& faces, const Tool& target,
                        bool tangent_chain = true);
+
+// Solid offsets (mitcad#2928): the solid body grown by `distance` (mm,
+// greater than zero) on every side, as a Combine cut's clearance grows its
+// tools. Every face moves along its normal out of the material by the
+// distance and the faces beside it extend along their own surfaces, so the
+// edges stay sharp (a 10 mm pin grown by 0.15 mm is a 10.3 mm pin 0.3 mm
+// longer); each solid of a body of several is grown on its own. The faces
+// keep their names; a face the offset makes from an edge or a vertex is
+// <feature>:offset(<edge or vertex>). A body without a solid and an offset
+// whose faces do not close up are errors. The body is left as it is.
+ShapePtr offset_solid(const std::string& feature, const Shape& body, double distance);
 
 } // namespace mitcad::geometry

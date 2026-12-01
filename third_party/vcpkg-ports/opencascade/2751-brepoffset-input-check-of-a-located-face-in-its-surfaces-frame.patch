@@ -1,0 +1,48 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: the input check of a face placed by a location compares the
+surface's points with its degenerated edges' vertices in the surface's
+own frame (mitcad#2751).
+
+A body whose faces are placed by a location, as rotated copies of a lobe
+sharing one geometry:
+
+- BRepOffset_MakeOffset::CheckInputData samples each face's surface on a
+  grid and refuses a point where a derivative vanishes, unless the point
+  is the vertex of one of the face's degenerated edges (a sphere's pole, a
+  cone's apex). BRep_Tool::Surface gives the surface without the face's
+  location, so the sampled points lie in the surface's own frame, while
+  BRep_Tool::Pnt gives the vertices with it. On a located face the pole
+  was not found among the vertices, and a sound body was refused with
+  "Degenerated normal on input data" (BRepOffset_BadNormalsOnGeometry).
+- The vertices are now brought into the surface's frame (the inverse of
+  the location the surface came with) before the comparison. A face
+  without a location compares as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2751.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index cabca10d..9db3e11f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -5828,7 +5828,17 @@ bool BRepOffset_MakeOffset::CheckInputData(const Message_ProgressRange& theRange
+       const TopoDS_Edge& aE = TopoDS::Edge(anExpFE.Current());
+       if (BRep_Tool::Degenerated(aE))
+       {
+-        aBad3dPnts.Append(BRep_Tool::Pnt((TopExp::FirstVertex(aE))));
++        // (mitcad#2751) In the surface's own frame, where checkSinglePoint
++        // computes the surface's points: BRep_Tool::Surface gave aSurf
++        // without the location L, the vertex comes with it, so on a face
++        // placed by a location (a rotated copy sharing the geometry) the
++        // pole was not found and the face was refused.
++        gp_Pnt aBadPnt = BRep_Tool::Pnt(TopExp::FirstVertex(aE));
++        if (!L.IsIdentity())
++        {
++          aBadPnt.Transform(L.Transformation().Inverted());
++        }
++        aBad3dPnts.Append(aBadPnt);
+       }
+     }
+ 

@@ -81,9 +81,8 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   }
   layout->addLayout(presets);
   auto* presetHelp = new QLabel(tr("Hybrid (the defaults): everything allowed. Component: sketches and features, no "
-                                   "components. Assembly: components only. Component and Assembly refuse sketch "
-                                   "attachment in both directions, except a component's first sketch, and allow "
-                                   "references."),
+                                   "components, with outgoing references and first-sketch attachment disabled. "
+                                   "Assembly: components only, with assembly-level modeling available on request."),
                                 this);
   presetHelp->setWordWrap(true);
   layout->addWidget(presetHelp);

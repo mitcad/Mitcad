@@ -1318,7 +1318,7 @@ pub fn design_of_file(
                 sketch_record,
                 &item_of,
             )),
-            "HoleFeature" => Some(crate::features::hole(&cx, record, sketch_record)),
+            "HoleFeature" => Some(crate::features::hole(&cx, record, sketch_record, &resolver)),
             "RevolveFeature" => Some(crate::features::revolve(&cx, record, sketch, sketch_record)),
             "FilletFeature" => Some(crate::features::fillet(&cx, record)),
             "ChamferFeature" => Some(crate::features::chamfer(&cx, record)),
@@ -1372,7 +1372,7 @@ pub fn design_of_file(
                     .collect();
                 all.sort_by_key(|s| std::cmp::Reverse(s.1));
                 before.extend(all);
-                Some(crate::features::loft(&cx, record, &before))
+                Some(crate::features::loft(&cx, record, &before, &resolver))
             }
             // A split of faces or of bodies.
             "SplitFeature" => Some(
@@ -1383,6 +1383,14 @@ pub fn design_of_file(
                     },
                 ),
             ),
+            // Ribs and boundary patches (mitcad#2790).
+            "RibFeature" => Some(crate::rib::rib(&cx, record, sketch, sketch_record)),
+            "BoundaryPatchFeature" => Some(crate::boundary_patch::boundary_patch(
+                &cx,
+                record,
+                sketch,
+                sketch_record,
+            )),
             _ => None,
         };
         let kind = as_kind.map_or(kind, str::to_owned);
@@ -1390,6 +1398,10 @@ pub fn design_of_file(
         // A sheet-metal group's bodies are its plates' (mitcad#211).
         if referred.is_empty() {
             referred = crate::sheet::group_bodies(&cx, label);
+        }
+        // A boundary patch names its surface body itself (mitcad#2790).
+        if referred.is_empty() && kind == "BoundaryPatchFeature" {
+            referred = crate::boundary_patch::body(&cx, record);
         }
         let (detail, raw, made) = match translated {
             Some(Ok(t)) => {
@@ -1425,6 +1437,7 @@ pub fn design_of_file(
     }
     planes_of_sketches(&mut items);
     crate::features::path_curves(&mut items);
+    crate::rib::rib_curves(&mut items);
     bounding_curves(
         &mut items,
         &sketch_items,
@@ -2704,6 +2717,69 @@ mod tests {
         assert_eq!(sketch["constraints"].as_array().map(Vec::len), Some(0));
     }
 
+    /// An ellipse's major and minor radius dimensions (`b0ee89a7…`,
+    /// `904e96b4…`, mitcad#2831) drive its radii; a record whose parameter
+    /// is the other radius is that radius's.
+    #[test]
+    fn reads_ellipse_radius_dimensions() {
+        use crate::testdesign::{DesignWriter, LENGTH, METRE};
+        let major = crate::dc::type_id("b0ee89a7d111c0e680006fb1e13554c7");
+        let minor = crate::dc::type_id("904e96b4d111c0e680006fb1e13554c7");
+        for (types, kinds) in [
+            (
+                [major, minor],
+                [
+                    "SketchEllipseMajorRadiusDimension",
+                    "SketchEllipseMinorRadiusDimension",
+                ],
+            ),
+            (
+                [minor, major],
+                [
+                    "SketchEllipseMajorRadiusDimension",
+                    "SketchEllipseMinorRadiusDimension",
+                ],
+            ),
+        ] {
+            let mut w = DesignWriter::new(24);
+            let length = w.unit(LENGTH, 1.0);
+            let mm = w.unit(METRE, 1e-3);
+            let n = w.number(30.0, mm);
+            let d0 = w.parameter("d0", length, n, 3.0);
+            let n = w.number(20.0, mm);
+            let d1 = w.parameter("d1", length, n, 2.0);
+            let sketch = w.sketch();
+            let identity = [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ];
+            let transform = w.transform(identity);
+            let normal = w.direction([0.0, 0.0, 1.0]);
+            let center = w.sketch_point(sketch, [1.0, 2.0]);
+            let ellipse = w.sketch_ellipse(sketch, center, [1.0, 0.0], [3.0, 2.0], &[]);
+            let a = w.sketch_constraint(types[0], Some(d0), &[Some(ellipse)]);
+            let b = w.sketch_constraint(types[1], Some(d1), &[Some(ellipse)]);
+            w.finish_sketch(sketch, &[center, ellipse, a, b], transform, normal);
+            w.label(sketch, "Sketch1", &[], [0; 16]);
+            w.top.push(sketch);
+            let dc = Definitions::from_records(24, &w.finish());
+            let d = design(&dc, DisplayUnit::Mm, "ellipse.ipt", None);
+            let json = serde_json::to_value(&d.dump).unwrap();
+            let sketch = &json["timeline"]["items"][0]["detail"];
+            let dims = sketch["dimensions"].as_array().unwrap();
+            assert_eq!(dims.len(), 2, "{sketch}");
+            for (dim, (kind, name)) in dims.iter().zip(kinds.iter().zip(["d0", "d1"])) {
+                assert_eq!(dim["type"], *kind, "{sketch}");
+                assert_eq!(dim["refs"]["ellipse"], "c0");
+                assert_eq!(dim["parameter"]["name"], name);
+                assert_eq!(dim["isDriving"], true);
+            }
+            assert_eq!(sketch["constraints"].as_array().map(Vec::len), Some(0));
+        }
+    }
+
     #[test]
     fn reads_coils() {
         for (kind, name, made) in [
@@ -2826,6 +2902,36 @@ mod tests {
             assert_eq!(props["dimension"], sketch["dimensions"][0]["id"]);
             assert_eq!(sketch["dimensions"][0]["type"], "SketchOffsetDimension");
         }
+    }
+
+    /// An offset's records in another order than along the chain, its
+    /// curves flagged as the files flag what an offset made (mitcad#2831):
+    /// its curves come in along the chain, as MitCad's offset takes them,
+    /// and the offset curves are no reference geometry, so the dimension
+    /// between a side and its offset drives the offset.
+    #[test]
+    fn reads_an_offset_chain_along_the_chain() {
+        let records = crate::testdesign::offset_design_as(24, [0, 3, 1, 2], 0x4_0000);
+        let dc = Definitions::from_records(24, &records);
+        let d = design(&dc, DisplayUnit::Mm, "offset.ipt", None);
+        let json = serde_json::to_value(&d.dump).unwrap();
+        let sketch = &json["timeline"]["items"][0]["detail"];
+        let props = &sketch["constraints"][0]["props"];
+        assert_eq!(
+            props["parentCurves"],
+            json!(["c0", "c1", "c2", "c3"]),
+            "{sketch}"
+        );
+        assert_eq!(
+            props["childCurves"],
+            json!(["c4", "c5", "c6", "c7"]),
+            "{sketch}"
+        );
+        for c in sketch["curves"].as_array().unwrap() {
+            assert!(c.get("isReference").is_none(), "{c}");
+        }
+        assert_eq!(sketch["dimensions"][0]["isDriving"], true, "{sketch}");
+        assert_eq!(props["dimension"], sketch["dimensions"][0]["id"]);
     }
 
     #[test]
@@ -2957,6 +3063,50 @@ mod tests {
             .collect();
         assert_eq!(path, ["c1", "c2"]);
         assert!(items[1]["detail"].get("_ipt_path").is_none());
+    }
+
+    /// mitcad#2826: a sweep along a body's edges (a groove round a face):
+    /// no curve of its sketches lies on the path, so the path is its wire's
+    /// edges as edge references, in their order along it.
+    #[test]
+    fn a_sweep_path_off_its_sketches_is_its_wire_edges() {
+        // The profile's sketch on the XY plane, its square away from the
+        // path, which runs along z and then x at x = 5.
+        let sketch = json!({"index": 0, "objectType": "Sketch", "detail": {
+        "model_frame": {"origin": [0.0, 0.0, 0.0], "x_axis": [1.0, 0.0, 0.0],
+                        "y_axis": [0.0, 1.0, 0.0], "z_axis": [0.0, 0.0, 1.0]},
+        "curves": [
+            {"id": "c1", "geometry": {"type": "Line3D", "startPoint": [4.9, 0.0, 0.0],
+                "endPoint": [5.1, 0.0, 0.0]}},
+            {"id": "c2", "geometry": {"type": "Line3D", "startPoint": [5.1, 0.0, 0.0],
+                "endPoint": [5.1, 0.2, 0.0]}},
+        ]}});
+        let edge = |a: [f64; 3], b: [f64; 3]| {
+            let mid = [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0);
+            let length = (0..3).map(|i| (b[i] - a[i]).powi(2)).sum::<f64>().sqrt();
+            json!({"kind": "edge", "objectType": "BRepEdge", "start_point": a, "end_point": b,
+                   "mid_point": mid, "length": length})
+        };
+        let edges = vec![
+            edge([5.0, 0.3, -1.0], [5.0, 0.3, 4.0]),
+            edge([5.0, 0.3, 4.0], [9.0, 0.3, 4.0]),
+        ];
+        let points = vec![[5.0, 0.3, -1.0], [5.0, 0.3, 4.0], [9.0, 0.3, 4.0]];
+        let sweep = json!({"index": 1, "objectType": "SweepFeature",
+            "detail": {"_ipt_path": {"sketches": [0], "points": points, "edges": edges}}});
+        let mut items = vec![sketch, sweep];
+        crate::features::path_curves(&mut items);
+        let path = items[1]["detail"]["path"].as_array().expect("a path");
+        let entities: Vec<&Value> = path.iter().map(|p| &p["entity"]).collect();
+        assert_eq!(entities, [&edges[0], &edges[1]]);
+        assert_eq!(entities[0]["objectType"], "BRepEdge");
+        assert!(items[1]["detail"].get("_ipt_path").is_none());
+        // Without the wire's edges, no path (the import says so).
+        let sweep = json!({"index": 1, "objectType": "SweepFeature",
+            "detail": {"_ipt_path": {"sketches": [0], "points": points}}});
+        items[1] = sweep;
+        crate::features::path_curves(&mut items);
+        assert!(items[1]["detail"].get("path").is_none());
     }
 
     #[test]

@@ -27,6 +27,7 @@
 # Run by tools/ui-gravity-test.sh (Linux), tools/ui-windows-gravity-test.ps1
 # (Windows), in the Docked and the Floating layout, and by
 # tools/ui-macos-gravity-test.sh (macOS).
+# Each rest wait has room for the live settling limit on a slow view.
 expect-ever 'View area'
 wait-idle
 mark
@@ -57,7 +58,7 @@ click-pick 'face F1[.]b0/F1:top'
 wait-log '^Gravity direction: 0[.]000,0[.]000,-1[.]000 from face'
 wait-log '^Gravity marker: arrow '
 wait-log '^Hang started F4 [(]Hose 6[)]: points [0-9]+, touching 0, pins n1,n4, length '
-wait-log '^Hang rest F4: points [0-9]+, touching [1-9][0-9]*, pins n1,n4, .*at rest yes' 60
+wait-log '^Hang rest F4: points [0-9]+, touching [1-9][0-9]*, pins n1,n4, .*at rest yes' 75
 wait-log '^Hang node F4 n2 free at '
 wait-log '^Hang middle of F4 at '
 wait-log '^Panel Let It Hang action clear[.]0 at ' 20
@@ -78,13 +79,13 @@ expect-no-log '^Hang drag of F4 started'
 mark
 click-logged '^Hang node F4 n2 free at '
 wait-log '^Hang pin n2 pinned'
-wait-log '^Hang rest F4: .*pins n1,n2,n4, ' 60
+wait-log '^Hang rest F4: .*pins n1,n2,n4, ' 75
 wait-log '^Hang node F4 n2 pinned at '
 wait-idle
 mark
 click-logged '^Hang node F4 n2 pinned at '
 wait-log '^Hang pin n2 let go'
-wait-log '^Hang rest F4: .*pins n1,n4, .*at rest yes' 60
+wait-log '^Hang rest F4: .*pins n1,n4, .*at rest yes' 75
 wait-idle
 mark
 type-in '^Panel Let It Hang input damping at ' '0.8'
@@ -105,7 +106,7 @@ mark
 drag-from '^Hang middle of F4 at ' -9 -15
 wait-log '^Hang drag of F4 started at '
 wait-log '^Hang drag of F4 released after [1-9][0-9]* step[(]s[)]: it settles'
-wait-log '^Hang rest F4: points [0-9]+, touching [1-9][0-9]*, .*at rest yes; [1-9][0-9]* drag step[(]s[)]' 60
+wait-log '^Hang rest F4: points [0-9]+, touching [1-9][0-9]*, .*at rest yes; [1-9][0-9]* drag step[(]s[)]' 75
 wait-idle
 expect-undo-depth ${start} 1
 
@@ -141,7 +142,7 @@ wait-idle
 mark
 click-pick 'face F1[.]b0/F1:top'
 wait-log '^Hang started F4 '
-wait-log '^Hang rest F4: ' 60
+wait-log '^Hang rest F4: ' 75
 wait-idle
 mark
 type-in '^Panel Let It Hang input length at ' '200'
@@ -151,12 +152,12 @@ sleep 500
 expect-no-log '^Hang length '
 key Tab
 wait-log '^Hang length 200[.]000 mm'
-wait-log '^Hang rest F4: .*length 200[.]0, ' 60
+wait-log '^Hang rest F4: .*length 200[.]0, ' 75
 wait-idle
 mark
 click-logged '^Panel Let It Hang input end_pinned at '
 wait-log '^Hang ends pinned free'
-wait-log '^Hang rest F4: .*pins n1, ' 60
+wait-log '^Hang rest F4: .*pins n1, ' 75
 wait-log '^Hang middle of F4 at '
 wait-idle
 mark

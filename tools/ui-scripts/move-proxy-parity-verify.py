@@ -89,18 +89,27 @@ else:
     inputs, proxies, exacts, frames = map(int, summary.groups())
     minimum = 3 if key == "angle" else 10
     assert minimum <= inputs <= 64 and minimum <= proxies <= 128 and frames > 0, summary[0]
-    assert exacts <= 3, "exact recompute per move instead of provisional motion"
+    # As in ui-move-drag-test.sh, use the rests observed by the command.
+    # Rendering can delay delivered motion long enough to trigger refinement.
+    rests = re.findall(rf"^Drag proxy Move/Copy {key}: the pointer rested (\d+) ms at .+ \(a rest: (\d+) ms\)$",
+                       held[1], re.M)
+    assert all(int(elapsed) >= 0.95 * int(threshold) - 1 for elapsed, threshold in rests), "premature rest"
+    assert exacts <= len(rests), f"{exacts} exact previews while held for {len(rests)} rests"
     assert f"Drag proxy Move/Copy: shown for {key} " in held[1], "no proxy during held input"
-    distance = re.search(r"^Drag proxy Move/Copy: the exact preview of .* replaced it .*?, ([0-9.]+) mm from the proxy$",
-                         text, re.M)
-    assert distance and float(distance[1]) <= 1e-6, "exact preview differs from last proxy location"
+    interval = text.split("Held drag: begin\n", 1)[1].split("command edit.undo", 1)[0]
+    replacements = re.findall(r"^Drag proxy Move/Copy: the (?:held )?exact preview of (.+?) replaced it"
+                              r"(?: \d+ ms after the release)?(?:, ([0-9.]+) mm from the proxy)?$", interval, re.M)
+    assert replacements, "no exact preview replaced the drag proxy"
+    exact_value, distance = replacements[-1]
+    assert abs(scalar(exact_value) - value) <= 1e-6, "exact preview did not show the last dragged value"
+    assert distance and float(distance) <= 1e-6, "exact preview differs from last proxy location"
     if case != "body-arrow":
         assert re.search(r"^Timing display: .*, 0 new, [1-9][0-9]* placed", held[1], re.M), "component objects were recreated"
     # Last interactive preview and first final commit reuse moved meshes.
-    interval = text.split("Held drag: begin\n", 1)[1].split("command edit.undo", 1)[0]
     for tier in ("interactive", "final"):
         meshes = re.findall(r"^Mesh trace .* " + tier + r": \d+ bodies ready, (\d+) meshed,", interval, re.M)
         assert meshes and int(meshes[-1]) == 0, f"{tier}: moved faces were meshed again"
-    evidence.update(inputs=inputs, proxies=proxies, exacts=exacts, frames=frames, proxy_distance=float(distance[1]))
+    evidence.update(inputs=inputs, proxies=proxies, exacts=exacts, rests=len(rests), frames=frames,
+                    proxy_distance=float(distance))
 Path(output).write_text(json.dumps(evidence, indent=2) + "\n")
 print("Verified held motion:", json.dumps(evidence, sort_keys=True))

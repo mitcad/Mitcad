@@ -380,6 +380,10 @@ const char* exceptionName(DWORD code) {
     return "EXCEPTION_PRIV_INSTRUCTION";
   case EXCEPTION_DATATYPE_MISALIGNMENT:
     return "EXCEPTION_DATATYPE_MISALIGNMENT";
+  // A fatal check of a library's own (Chromium's CHECK and NOTREACHED end
+  // with int3; mitcad#2802 was reported as a plain EXCEPTION).
+  case EXCEPTION_BREAKPOINT:
+    return "EXCEPTION_BREAKPOINT";
   case kCxxException:
     return "CXX_EXCEPTION";
   default:

@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MIT
+# Save as My Post from Edit Machine's Controller with the post editor's
+# spindle code and dwell, and the comparison of a repeat post (mitcad#2880,
+# follow-up of mitcad#2838; app/COMMANDS.md "The CNC group"), the input
+# script of tools/ui-cam-post-compare-test.sh on
+# tools/ui-scripts/cam-post-compare.json (a router on grbl, Setup 1 with an
+# outside contour):
+#
+#   1. Machines and Tools… > Edit Machine > Save as My Post…: the router's
+#      grbl post copied, its clockwise spindle code, its dwell, its highest
+#      tool number and its program end edited, kept and chosen as the
+#      router's controller;
+#   2. Generate, then Post Process… writes first.nc with the post (a first
+#      post, recorded);
+#   3. the stored program replaced by one the test controls, with the
+#      fingerprints of the computed program and choices (a post that
+#      writes the same toolpaths and choices differently);
+#   4. Post Process… shows the changed lines; Cancel writes nothing and
+#      keeps the stored program;
+#   5. Post Process… again: Write Anyway… writes second.nc and advances the
+#      stored program, so that the next post is the same.
+wait-idle
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Save as My Post from Edit Machine's Controller.
+mark
+command make.cam_machines
+focus-dialog '^Machines and Tools$'
+wait-log '^CAM machine shown: router: '
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+mark
+button '.*' camMachineSaveAsMyPost
+focus-dialog '^Save as My Post$'
+wait-log '^CAM my post dialog: My grbl, milling$'
+expect-widget-property camMyPostSpindleCw text 'S{rpm} M3'
+expect-widget-property camMyPostDwell text 'G4 P{seconds}'
+focus-widget camMyPostSpindleCw
+key Ctrl+a
+type 'M3 S{rpm}'
+focus-widget camMyPostDwell
+key Ctrl+a
+type 'G4 P{seconds} (spin-up)'
+focus-widget camMyPostToolTo
+key Ctrl+a
+type '20'
+focus-widget camMyPostProgramEnd
+key Ctrl+a
+type 'M2'
+button '.*' camMyPostSave
+wait-log '^CAM my post saved: my:my-grbl, version 1$'
+wait-log '^CAM my post in the library: .*my-grbl[.]json$'
+focus-dialog '^Edit Machine$'
+wait-log '^CAM machine controller: my:my-grbl, a post of your own$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-grbl"}' post.milling.spindle_cw '^M3 S[{]rpm[}]$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-grbl"}' post.milling.dwell '^G4 P[{]seconds[}] [(]spin-up[)]$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-grbl"}' post.milling.tool_numbers.1 '^20$'
+mark
+button '^OK$'
+wait-log '^CAM machine set: router$'
+expect-model-text '{"query": "cam_machines"}' machines.id=router.machine.controller '^my:my-grbl$'
+focus-dialog '^Machines and Tools$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+# 2. Generate, then the first post with the post of your own.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+expect-never 'CAM generate .* failed'
+
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, my:my-grbl, millimetres$'
+button '^Post'
+wait-log '^CAM post compared: first$'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/first.nc"
+key Return
+wait-log '^CAM post written: .*first[.]nc: my:my-grbl, millimetres, [1-9][0-9]* lines$' 30
+wait-log '^CAM post recorded: setup 1$'
+expect-file "${MITCAD_TEST_WORK}/first.nc"
+
+# 3. The stored program as the test controls it: the computed program's
+# and choices' fingerprints, another text, an earlier day.
+capture-model-text program '{"query": "cam_post", "setup": 1}' record.program
+capture-model-text choices '{"query": "cam_post", "setup": 1}' record.choices
+model-command '{"cmd": "cam_post_record", "setup": 1, "record": {"dialect": "my:my-grbl", "units": "millimetres", "program": "'"${program}"'", "choices": "'"${choices}"'", "mitcad": "MitCad test", "text": "G21\nM30\n", "date": "2026-11-01"}}'
+expect-model-text '{"query": "cam_post", "setup": 1}' compare.state '^post_changed$'
+
+# 4. The changed lines; Cancel writes nothing and keeps the stored program.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+wait-log '^CAM post compared: post_changed$'
+focus-dialog '^Post Process$'
+wait-log '^CAM post compare: Setup 1, [1-9][0-9]* line[(]s[)] changed since 2026-11-01$'
+wait-log '^CAM post compare lines: .*- M30 [|] .*[+] M2( [|]|$)'
+wait-log '^CAM post compare lines: .*[+] M3 S18000 [|] [+] G4 P2 [(]spin-up[)]'
+key Escape
+wait-log '^CAM post compare: cancelled$'
+expect-no-log '^CAM post written|^CAM post recorded'
+expect-model-text '{"query": "cam_post", "setup": 1}' compare.posted '^2026-11-01$'
+expect-model-text '{"query": "cam_post", "setup": 1}' compare.state '^post_changed$'
+
+# 5. Write Anyway… writes the program and advances the stored program.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+wait-log '^CAM post compared: post_changed$'
+focus-dialog '^Post Process$'
+wait-log '^CAM post compare: Setup 1, [1-9][0-9]* line[(]s[)] changed since 2026-11-01$'
+button '.*' camPostCompareWrite
+wait-log '^CAM post compare: written anyway$'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/second.nc"
+key Return
+wait-log '^CAM post written: .*second[.]nc: my:my-grbl, millimetres, [1-9][0-9]* lines$' 30
+wait-log '^CAM post recorded: setup 1$'
+expect-file "${MITCAD_TEST_WORK}/second.nc"
+expect-model-text '{"query": "cam_post", "setup": 1}' compare.state '^same$'
+expect-never 'TestDriver: FAIL|CAM post refused|CAM my post refused|CAM my post not copied'

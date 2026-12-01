@@ -130,7 +130,7 @@ bool InputDef::accepts(const SelectionItem& item) const {
 }
 
 bool InputDef::takesWholeOpenings(const CommandState& state) const {
-  return takesOpenings && (wholeOpeningCheck.isEmpty() || state.checked(wholeOpeningCheck));
+  return takesOpenings && !freeEdgesOnly && (wholeOpeningCheck.isEmpty() || state.checked(wholeOpeningCheck));
 }
 
 SelectFilter InputDef::filterIn(const CommandState& state) const {

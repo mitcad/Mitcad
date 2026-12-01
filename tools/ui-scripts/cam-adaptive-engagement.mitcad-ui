@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# Adaptive Clearing's Maximum Engagement and no Stepover (mitcad#2824,
+# GitHub mitcad/Mitcad#880; app/COMMANDS.md "The CNC group"), the input
+# script of tools/ui-cam-adaptive-engagement-test.sh, on the plate of
+# tools/cli/tests/cam_auto_bottom.json (60 x 40 x 10, a pocket 4 mm deep,
+# Setup 1 on a router) with tools/ui-scripts/cam-adaptive-engagement.json
+# (a 2 mm flat end mill, Saved pocket, Saved adaptive with a Stepover of
+# 8 mm, Saved rest with one of 0.5 mm):
+#
+#   1. a new Adaptive Clearing on the pocket's floor: Maximum Engagement,
+#      empty Auto (45°), and no Stepover; 180° and 0° refused at the field
+#      in words, 90° taken, the operation added;
+#   2. Saved adaptive edited: no Stepover, Maximum Engagement Auto (45°),
+#      set to 60°;
+#   3. Saved rest opened: no Stepover; Saved pocket opened: its Stepover;
+#   4. Generate: every operation up to date.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. A new Adaptive Clearing: the engagement's field, empty its default.
+mark
+command make.cam_adaptive
+wait-log '^Command Adaptive Clearing started'
+qt-choice input_setup 'Setup 1'
+click-pick 'face F1[.]b0/F2:bottom at '
+wait-log '^Adaptive Clearing Areas: 1 '
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+wait-log '^Panel Adaptive Clearing placeholder max_engagement: Auto [(]45°[)]$' 30
+# Out of its range: refused in words, at the field.
+mark
+type-in '^Panel Adaptive Clearing input max_engagement at ' '180 deg'
+wait-log '^Preview Adaptive Clearing: not built: Maximum Engagement must be more than 0° and less than 180°[.]$' 30
+mark
+type-in '^Panel Adaptive Clearing input max_engagement at ' '0 deg'
+wait-log '^Preview Adaptive Clearing: not built: Maximum Engagement must be more than 0° and less than 180°[.]$' 30
+mark
+type-in '^Panel Adaptive Clearing input max_engagement at ' '90 deg'
+key Return
+wait-log '^CAM operation added: Adaptive [0-9]+ to Setup 1$' 30
+
+# 2. Saved adaptive, saved with a Stepover: none shown, the engagement's
+# default, then 60°.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved adaptive at '
+wait-log '^Editing CAM operation Saved adaptive with Adaptive Clearing$'
+wait-log '^Panel Adaptive Clearing input max_engagement at ' 10
+wait-log '^Panel Adaptive Clearing placeholder max_engagement: Auto [(]45°[)]$' 30
+type-in '^Panel Adaptive Clearing input max_engagement at ' '60 deg'
+key Return
+wait-log '^CAM operation edited: Saved adaptive in Setup 1$' 30
+
+# 3. Saved rest: no Stepover. Saved pocket: its Stepover.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved rest at '
+wait-log '^Editing CAM operation Saved rest with Rest Machining$'
+wait-log '^Panel Rest Machining input from_tool at ' 10
+expect-no-log '^Panel Rest Machining input stepover at '
+key Escape
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Saved pocket at '
+wait-log '^Editing CAM operation Saved pocket with Pocket$'
+wait-log '^Panel Pocket input stepover at ' 10
+key Escape
+wait-idle
+
+# 4. Generate: every operation up to date, Saved rest with its saved
+# Stepover too.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Saved pocket up_to_date, [1-9][0-9]* moves, .*; Saved adaptive up_to_date, [1-9][0-9]* moves, .*; Saved rest up_to_date, [1-9][0-9]* moves, .*; Adaptive [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
+expect-never '^Panel Adaptive Clearing input stepover at '
+expect-never '^Panel Rest Machining input stepover at '
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate Setup 1: .*failed'

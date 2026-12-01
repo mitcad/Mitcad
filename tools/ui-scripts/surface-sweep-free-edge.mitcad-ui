@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# Surface Sweep's Path takes a surface body's free edges (mitcad#2820,
+# GitHub mitcad/Mitcad#882), on surface-sweep-free-edge.json (a box whose
+# top face was unstitched and deleted, and a surface trimmed by a plane,
+# each with a circle square to one of its free edges at the edge's start):
+#   Surface Sweep's Path offers the rim's free edge as an edge of its own
+#   (named by its opening and middle point); a click takes that single
+#   edge (Path has no Whole Opening), the preview sweeps the circle along
+#   it, and OK adds the sweep;
+#   the sweep edited from the timeline opens in its panel with the free
+#   edge as its path, and a changed Orientation rebuilds it;
+#   the cut edge of the trimmed surface is a path the same way.
+# Run by tools/ui-surface-sweep-free-edge-test.sh (Linux),
+# tools/ui-windows-surface-sweep-free-edge-test.ps1 (Windows) and
+# tools/ui-macos-surface-sweep-free-edge-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# Unstitched: the circle (a sketch curve: its sketch plane runs through the
+# box, so the view offers its curves, not its region) as the profile, the
+# rim's edge along x = 20 as the path.
+mark
+command surface.sweep
+wait-log '^Command Surface Sweep started'
+wait-idle
+click-logged '^Sketch entity F4/c1 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c1 of F4\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Pick edge F1[.]b0/[{]"at":\[20,5,5\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F1[.]b0/[{]"at":\[20,5,5\][^ ]* at '
+wait-log '^Surface Sweep Path: 1 edge [[]edge [{]"at":\[20,5,5\][^ ]* of F1[.]b0' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Sweep error: '
+mark
+button '^OK$'
+wait-log '^Added surface sweep of 0 profiles and 1 curves' 60
+wait-log '^Timeline Sweep1 at ' 30
+wait-idle 60
+
+# Edited: the panel opens with the free edge as the path, and rebuilds.
+mark
+dblclick-logged '^Timeline Sweep1 at '
+wait-log '^Editing F11 with Surface Sweep$' 30
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+qt-choice input_orientation 'Parallel'
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+expect-no-log '^Panel Surface Sweep error: '
+mark
+button '^OK$'
+wait-log '^Edited F11' 60
+wait-idle 60
+
+# Trimmed: the cut edge of the trimmed surface as the path.
+mark
+command surface.sweep
+wait-log '^Command Surface Sweep started'
+wait-idle
+click-logged '^Sketch entity F10/c1 at '
+wait-log '^Surface Sweep Profiles: 1 sketch curve \[sketch curve c1 of F10\]' 30
+wait-idle
+mark
+click-logged '^Panel Surface Sweep input path at '
+wait-log '^Pick edge F6[.]b0/[{]"at":\[50,0,6\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F6[.]b0/[{]"at":\[50,0,6\][^ ]* at '
+wait-log '^Surface Sweep Path: 1 edge [[]edge [{]"at":\[50,0,6\][^ ]* of F6[.]b0' 20
+expect-no-log ' not taken: '
+wait-log '^Preview Surface Sweep: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added surface sweep of 0 profiles and 1 curves' 60
+wait-log '^Timeline Sweep2 at ' 30
+wait-idle 60
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

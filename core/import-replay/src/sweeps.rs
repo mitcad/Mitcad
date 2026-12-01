@@ -366,7 +366,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// An edge input: the edge its fingerprint names, or the edges the
     /// replay split it into ([`refs::resolve_edge_chain`]), in order.
-    fn edge_input(&self, fp: &Fingerprint) -> Option<(BodyUid, Vec<EdgeName>)> {
+    pub(crate) fn edge_input(&self, fp: &Fingerprint) -> Option<(BodyUid, Vec<EdgeName>)> {
         let keep = self.input_bodies(fp);
         if let Some((body, edge)) = refs::resolve_edge_where(self.doc, fp, &keep) {
             self.hint_path(fp, body);
@@ -1061,8 +1061,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             k if k.starts_with("Tangent") => json!({"type": "tangent", "weight": weight()}),
             k if k.starts_with("Smooth") => json!({"type": "smooth", "weight": weight()}),
+            // The stored lofts of whole circles with a direction take its
+            // fields by quarters of the circle (mitcad#2794).
             k if k.starts_with("Direction") => json!({"type": "direction",
-                "angle": self.value(&param("angle")).unwrap_or(json!(0.0)), "weight": weight()}),
+                "angle": self.value(&param("angle")).unwrap_or(json!(0.0)), "weight": weight(),
+                "fit": "quarters"}),
             _ => return None,
         })
     }

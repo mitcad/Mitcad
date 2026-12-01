@@ -71,6 +71,10 @@ CLASSES = [
     ("invalid result", "unorientable"),
     ("leaves the body open", "leave the body open"),
     ("taken (its result)", "taken (its result)"),
+    # Not a failure of the kernel: the import's time for the item or the
+    # definition was over first (mitcad#2713).
+    ("out of time", "time was over before"),
+    ("out of time", "not evaluated in the time"),
 ]
 
 HEADER = ["spec", "corpus", "content", "item", "name", "type", "sizes", "edges", "faces", "class",

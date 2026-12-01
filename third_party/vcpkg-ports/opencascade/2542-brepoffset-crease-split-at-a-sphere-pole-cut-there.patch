@@ -27,9 +27,9 @@ lies on the side's edge), shelled inside with the intersection join:
   vertex (CreaseRunsOn) that lie on one curve the vertex where the curve
   passes nearest to it (MeetOnOneCurve); TrimEdges cuts each to its arc.
 
-Not covered: a translated sphere whose pole is a vertex of a face is still
+Not covered here: a translated sphere whose pole is a vertex of a face was
 refused by CheckInputData (the surface's points without the location
-compared with the vertex's with it).
+compared with the vertex's with it); patch 2751 compares them in one frame.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2542.

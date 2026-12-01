@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.78.0
+  VERSION 0.79.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -390,6 +390,13 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-test-deps
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-test-deps.py" --self-test
         --work "${CMAKE_CURRENT_BINARY_DIR}/ui-test-deps-self-test" --repo "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
+  # What the Linux check script runs beside what (mitcad#2886): its
+  # decisions, and the order in which tools/check-all.sh starts its steps.
+  if(BASH_EXECUTABLE AND NOT WIN32)
+    add_test(NAME repo.check-step-order
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-step-order.sh" --self-test
+        "${CMAKE_CURRENT_BINARY_DIR}/check-step-order-self-test")
   endif()
 endif()
 

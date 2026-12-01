@@ -375,6 +375,28 @@ impl<K: Kernel> Document<K> {
         ))
     }
 
+    /// Where an image's pixels lie at the marker (mitcad#2674, Trace
+    /// Image): the design point of pixel place `[0, 0]` (the image's top
+    /// left corner) and the steps of one pixel along `u` (right) and `v`
+    /// (down), or why its plane is not there.
+    pub(crate) fn image_pixel_frame(&self, image: &ImageReference) -> Result<[Vec3; 3], String> {
+        let plane = self.image_plane(&image.plane, image.occurrence.as_ref())?;
+        let placement = image.placement();
+        let size = image.image.size();
+        let at = |pixel: [f64; 2]| on_plane(&plane, placement.at(size, image.scale, pixel));
+        let origin = at([0.0, 0.0]);
+        Ok([
+            origin,
+            sub(at([1.0, 0.0]), origin),
+            sub(at([0.0, 1.0]), origin),
+        ])
+    }
+
+    /// An image reference by its name.
+    pub(crate) fn image_reference(&self, name: &str) -> Result<&ImageReference, ModelError> {
+        Ok(&self.state.image_references[self.image_index(name)?])
+    }
+
     /// The `image_references` query: each image's settings without its
     /// bytes, with its pixels, size, digest and corners at the marker
     /// (`corners`) or why its plane is not there (`error`).

@@ -2223,6 +2223,25 @@ ersten Punkt klicken"). No English title case: nouns are capitalised, the
 rest is not. Quotation marks „…“. Where two established CAD terms exist,
 the shorter is used (the ribbon's labels).
 
+Room (mitcad#2791): a label under a toolbar icon is elided past two and a
+half icons (75 pixels at the default sizes, about 13 letters; Holzverbindung
+and Drücken/Ziehen are just past it), so a long German name takes a short label
+in the context `RibbonLabel`: Edit Materials… *Materialien*, Edit
+Appearances… *Darstellungen* (the ribbon only; elsewhere an appearance
+stays *Erscheinungsbild*), Design Properties… *Eigenschaften*, Export Bend
+Table… *Biegetabelle*, New Setup *Aufspannung*, Auto Constrain
+*Automatisch*, Fasteners *Befestigung*, Press Pull *Drück./Zieh.*, Wood
+Joint *Holzverb.* (abbreviated as *Horiz./Vert.* and *Konfig.* are), Send to Slicer *Zum Slicer*, the
+Flat Pattern View's and the Laser tab's Flat DXF *Abwicklung*. The
+Assembly tab's buttons (mitcad#2859) have short labels in every language:
+As-Built Joint *As-built*, Joint Origin *Ursprung*, Rigid Group *Starr*,
+Drive Joint *Antreiben*, Animate Joint *Animieren*, Insert from Library
+*Bibliothek*. The
+Preferences search field is *Suchen* (it is as wide as the page list under
+it). `language-de.mitcad-ui` checks the German layout as Spanish's does
+(marked for both layouts, mitcad#2779) and that no toolbar label of any
+tab is elided.
+
 | English | German (de) |
 |---|---|
 | design | Konstruktion (the document; a new design: neue Konstruktion; never Modell, which is ambiguous with an AI's Sprachmodell) |

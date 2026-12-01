@@ -272,6 +272,7 @@ CommandDef buildEndCapCommand(DocumentHost& host, const CommandContext& context)
     if (ends.empty()) {
       result.viewHint = QObject::tr("Click near the ends to cap: A or B; several at once");
       result.error = QObject::tr("Pick the ends of profiles or tubes of the Build tab to cap.");
+      result.asks = true; // a wait for the clicks, not a failure (mitcad#2854)
       result.log = QStringLiteral("waiting for ends; %1 end labels").arg(markers.size());
       return result;
     }

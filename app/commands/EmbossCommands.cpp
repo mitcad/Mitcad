@@ -316,8 +316,21 @@ CommandDef embossCommand(const CommandContext& context) {
                   QStringLiteral("projection")};
   def.featureType = QStringLiteral("emboss");
   def.inputs = {
-      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0)
-          .withTooltip(QObject::tr("Profiles of one sketch; a text's letters are profiles too")),
+      // A click on a sketch curve, an open spline or any other, takes
+      // nothing and says why in the status bar (mitcad#2730): Emboss raises
+      // areas, and an open curve bounds none. A curve that bounds a profile
+      // passes the click to the profile behind it.
+      selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile | SelectKind::SketchCurve,
+                     1, 0)
+          .withTooltip(QObject::tr("Profiles of one sketch; a text's letters are profiles too"))
+          .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::SketchCurve; })
+          .withRefusedHint([](const SelectionItem& item, const CommandState&) {
+            if (item.kind == SelectKind::SketchCurve) {
+              return QObject::tr("Emboss raises the areas that closed curves bound: click inside one. For a wall "
+                                 "along a curve, use Thin Extrude or Web.");
+            }
+            return QString();
+          }),
       selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane"))
           .withoutMeshes(),

@@ -253,6 +253,7 @@ impl<K: Kernel> Document<K> {
                 parts: None,
                 unlinked: Vec::new(),
                 tree: None,
+                board: None,
             };
             self.replace_with_link(component, link, bodies)?;
             saved.link = Some(recorded);
@@ -1968,6 +1969,8 @@ fn keep_links(
                     .tree
                     .as_ref()
                     .map(|t| super::link_tree::copied_tree(t, source, design, copy)),
+                // A board's options go with it (mitcad#2648).
+                board: l.board,
             }
         });
         if let Some(c) = design.assembly.component_mut(target) {

@@ -1425,6 +1425,27 @@ device renders on the CPU, as before.
   fail so after its first frame (also the CPU, so that it can be tested
   on any machine); that failure counts as the path tracer's and goes to
   the CPU at once.
+- **A failure outside a device error** (mitcad#2686): Cycles throws
+  `std::bad_alloc` on its session thread when the host memory for a
+  device's working buffers cannot be allocated (`device_memory::host_alloc`
+  in `PathTraceWorkGPU::alloc_work_memory`, the path index arrays), which
+  is not a device error and would end the worker in `abort()`. The thread
+  guard (`RenderThreadGuard`) ends the worker with words instead (exit
+  status 70; `render-thread-failed <words> (<detail>)` on its standard
+  error), and an Automatic view starts again once on a new CPU worker
+  (`restartsOnCpu`, `RenderClient.cpp`). The detail records what a report
+  needs to find the cause: the exception, the render device, the stage
+  Cycles' progress last said on that thread ("Updating Scene", "Loading
+  render kernels", …), the memory Cycles' devices hold and peaked at (an
+  allocation the device refused counts too) with the device's own error
+  where it has one, and the computer's free memory (on Windows also the
+  commit, which a heap allocation needs and which runs out before the
+  physical memory does). The application logs it as `Render worker thread
+  failure: …` and Help > Send Feedback's diagnostics carry the last one of
+  the run. `MITCAD_RENDER_TEST_THREAD_EXCEPTION=bad_alloc` throws on the
+  Automatic choice's session thread (the ctest
+  `app.render_worker_thread_exception` and the UI test
+  `render-cpu-restart`).
 - **Kernels**: Cycles' GPU kernels are files it loads at run time
   (`kernel_sm_61.cubin.zst`, `kernel_compute_75.ptx.zst`, …, from
   `<folder>/lib`): `cycles/lib` next to `mitcad-render` in a build folder

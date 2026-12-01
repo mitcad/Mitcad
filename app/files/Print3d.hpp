@@ -63,6 +63,17 @@ bool slicerTakesPlates(const Slicer& slicer, const QString& dialect);
 // program takes them on its command line.
 Slicer slicerForProgram(const QString& name, const QString& program);
 
+// A slicer for what a program picker returned (mitcad#2925): a bundle may
+// come as "Name.app/", which is that bundle; its name is the program's
+// base name ("Name").
+Slicer slicerForChosenProgram(const QString& program);
+
+// A saved slicer as it is started now (mitcad#2925): a direct bundle path
+// saved by an older version (one ending in a separator, "Name.app/") goes
+// to the app launcher, an app launcher's bundle loses such a separator,
+// and an unnamed bundle is named by it. Anything else is left as saved.
+Slicer upgradedSavedSlicer(const Slicer& saved);
+
 // Where findSlicers looks; system() gives the system's places, tests their
 // own folders.
 struct SlicerSearch {

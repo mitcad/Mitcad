@@ -194,7 +194,7 @@ M30
     assert!(read.cycles.is_empty());
 }
 
-fn shaft() -> TurnPart {
+pub(super) fn shaft() -> TurnPart {
     // From the face: a 1 mm chamfer, the 20 mm thread diameter with a
     // 17 mm relief groove behind it, a 28 mm shoulder with a chamfer, a
     // 30 mm diameter ending in a 1 mm fillet against a 35 mm shoulder.
@@ -231,7 +231,7 @@ fn shaft() -> TurnPart {
     }
 }
 
-fn shaft_program(part: &TurnPart) -> TurningProgram {
+pub(super) fn shaft_program(part: &TurnPart) -> TurningProgram {
     let rougher = turning_tool(1, "Roughing", 0.4);
     let finisher = turning_tool(2, "Finishing", 0.4);
     let bar = TurningTool {
@@ -370,6 +370,7 @@ fn shaft_program(part: &TurnPart) -> TurningProgram {
                     spring_passes: 1,
                     run_in: 3.0,
                     clearance: 1.0,
+                    crest_end: None,
                 },
                 &threading,
             )
@@ -679,6 +680,7 @@ fn threading_writes_its_passes_deeper_and_shallower() {
         spring_passes: 2,
         run_in: 2.0,
         clearance: 1.0,
+        crest_end: None,
     };
     let depths = op.depths();
     let rounded: Vec<f64> = depths.iter().map(|d| (d * 1e6).round() / 1e6).collect();

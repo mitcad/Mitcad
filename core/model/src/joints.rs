@@ -945,6 +945,16 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
         FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
         // A Shaft Spline mating another component's spline (mitcad#2708).
         FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
+        // A wood joint's or a mortise and tenon's parts placed in other
+        // components (mitcad#2825), relative to its component.
+        FeatureDef::WoodJoint(w) => {
+            out.extend(w.body_occurrence.0.iter().chain(&w.other_occurrence.0));
+            Vec::new()
+        }
+        FeatureDef::MortiseTenon(m) => {
+            out.extend(m.body_occurrence.0.iter().chain(&m.mortise_occurrence.0));
+            Vec::new()
+        }
         _ => Vec::new(),
     };
     for link in links {
@@ -1033,6 +1043,17 @@ pub(crate) fn remap_occurrences(
         }
         // An Envelope's source (mitcad#1276).
         FeatureDef::Envelope(e) => path(&mut e.occurrence.0),
+        // A wood joint's or a mortise and tenon's parts (mitcad#2825).
+        FeatureDef::WoodJoint(w) => {
+            for p in w.paths_mut() {
+                path(&mut p.0);
+            }
+        }
+        FeatureDef::MortiseTenon(m) => {
+            for p in m.paths_mut() {
+                path(&mut p.0);
+            }
+        }
         _ => return false,
     }
     true
@@ -1276,6 +1297,10 @@ pub struct MotionSpec {
     /// Where the free motion is when the joint places its moving side
     /// (the joint's `start`, mitcad#1745); None: nearest to where it is.
     pub start: Option<f64>,
+    /// The rest value the motion goes back to when a drag lets go
+    /// (mitcad#2812, the limit's `return_on_release`); None: a drag keeps
+    /// it where the drag leaves it.
+    pub release: Option<f64>,
 }
 
 /// A joint in effect, as the joint solver takes it: each side's frame is
@@ -1811,6 +1836,7 @@ fn motion_specs(
                 max: value(limit.and_then(|l| l.max.as_ref()))?,
                 target: value(position.get(&motion))?.or(rest),
                 start: start.get(&motion).copied(),
+                release: rest.filter(|_| limit.is_some_and(|l| l.return_on_release)),
             })
         })
         .collect()

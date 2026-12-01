@@ -26,9 +26,11 @@ QLibrary* loadBrowserModuleFile(const QString& path, QString* error);
 QString browserProfileFolder();
 // The tutorial pane's entry of the component's module (mitcad#2012), loaded
 // once as Component from Web loads it, and the folder of the component it
-// came from; null with the reason in `error`.
+// came from; null with the reason in `error`. `tooOld` (when given) is set
+// when the module loaded but keeps no tutorial rules or older ones, so that
+// Tutorials can replace it (mitcad#2842); it is false for any other failure.
 CreateTutorialPageFunction loadTutorialPageModule(const BrowserComponentInfo& component, QString* folder,
-                                                  QString* error);
+                                                  QString* error, bool* tooOld = nullptr);
 // How the loaded module's browser keeps a page from the computer
 // (mitcad#2679, TutorialPageRules.hpp), asked after loadTutorialPageModule;
 // Unknown for a module without the entry point.

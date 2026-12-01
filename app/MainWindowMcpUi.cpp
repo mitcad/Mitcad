@@ -1418,7 +1418,8 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
     // New Design waits for the user: it names the design in place in the
     // Projects panel, or asks the name (mitcad#1266); document_new makes it
     // without either.
-    if (id == QStringLiteral("file.new_design") || id == QStringLiteral("file.new")) {
+    if (id == QStringLiteral("file.new_design") || id == QStringLiteral("file.new_with_preset") ||
+        id == QStringLiteral("file.new")) {
       refuse(QStringLiteral("New Design asks the user to name the design, which an agent cannot do: call document_new (optional "
                 "name and folder) to make an empty design beside the open ones."));
     }

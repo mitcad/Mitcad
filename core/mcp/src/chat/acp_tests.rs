@@ -218,7 +218,8 @@ fn the_start_gives_the_agent_the_bridge_only_and_no_files_or_terminal() {
         init,
         vec![
             json!({"kind": "init", "session": "sess_1", "model": "fast-model",
-                   "bridge": "pending", "bridge_error": null, "resume_failed": false}),
+                   "bridge": "pending", "bridge_error": null, "resume_failed": false,
+                   "handoff": false}),
             json!({"kind": "models", "models": [
                 {"id": "fast-model", "name": "Fast Model", "default": true},
                 {"id": "large-model", "name": "Large Model", "default": false}]}),
@@ -780,4 +781,96 @@ fn an_account_failure_of_a_prompt_is_an_account_error() {
     assert_eq!(events[0]["account"]["code"], "signed-out");
     assert_eq!(events[1]["kind"], "turn_end");
     assert_eq!(events[1]["account_error"], true);
+}
+
+#[test]
+fn a_new_session_after_a_failed_load_gets_the_earlier_conversation_once() {
+    // mitcad#2927: the session is gone; the waiting message's first prompt
+    // carries the earlier conversation before the message and its context,
+    // each once; the next prompt does not.
+    let handoff = "MitCad: your earlier session … [user] a box … The user's current message follows; answer it.";
+    let mut gone = AcpStream::default();
+    start(
+        &mut gone,
+        json!({"resume": true, "session": "sess_old", "handoff": handoff}),
+    );
+    assert_eq!(
+        written(&feed(&mut gone, initialized(true, false)))[0]["method"],
+        "session/load"
+    );
+    let waiting = gone
+        .control(&json!({"op": "message", "text": "make it 40 mm", "context": "Selected: face F2"}))
+        .unwrap();
+    assert!(waiting.is_empty());
+    let refused = feed(
+        &mut gone,
+        json!({"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "Session not found"}}),
+    );
+    assert_eq!(written(&refused)[0]["method"], "session/new");
+    let events = feed(
+        &mut gone,
+        json!({"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "sess_new"}}),
+    );
+    assert_eq!(events[0]["kind"], "init");
+    assert_eq!(events[0]["resume_failed"], true);
+    assert_eq!(events[0]["handoff"], true);
+    let sent = written(&events);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["method"], "session/prompt");
+    assert_eq!(sent[0]["params"]["sessionId"], "sess_new");
+    assert_eq!(
+        sent[0]["params"]["prompt"],
+        json!([
+            {"type": "text", "text": handoff},
+            {"type": "text", "text": "make it 40 mm"},
+            {"type": "text", "text": "Selected: face F2"}
+        ])
+    );
+    feed(
+        &mut gone,
+        json!({"jsonrpc": "2.0", "id": sent[0]["id"], "result": {"stopReason": "end_turn"}}),
+    );
+    assert_eq!(
+        prompt(&mut gone, "and a hole")["params"]["prompt"],
+        json!([{"type": "text", "text": "and a hole"}])
+    );
+
+    // An agent that cannot load sessions: the same at once.
+    let mut cannot = AcpStream::default();
+    start(
+        &mut cannot,
+        json!({"resume": true, "session": "sess_old", "handoff": handoff}),
+    );
+    cannot
+        .control(&json!({"op": "message", "text": "make it 40 mm"}))
+        .unwrap();
+    let events = feed(&mut cannot, initialized(false, false));
+    assert_eq!(shown(&events)[0]["subtype"], "resume_failed");
+    let events = feed(
+        &mut cannot,
+        json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "sess_new"}}),
+    );
+    assert_eq!(events[0]["handoff"], true);
+    assert_eq!(written(&events)[0]["params"]["prompt"][0]["text"], handoff);
+
+    // Loaded: the session has the conversation; nothing is added.
+    let mut loaded = AcpStream::default();
+    start(
+        &mut loaded,
+        json!({"resume": true, "session": "sess_old", "handoff": handoff}),
+    );
+    feed(&mut loaded, initialized(true, false));
+    loaded
+        .control(&json!({"op": "message", "text": "make it 40 mm"}))
+        .unwrap();
+    let events = feed(
+        &mut loaded,
+        json!({"jsonrpc": "2.0", "id": 1, "result": {}}),
+    );
+    assert_eq!(events[0]["resume_failed"], false);
+    assert_eq!(events[0]["handoff"], false);
+    assert_eq!(
+        written(&events)[0]["params"]["prompt"],
+        json!([{"type": "text", "text": "make it 40 mm"}])
+    );
 }

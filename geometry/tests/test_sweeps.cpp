@@ -1988,6 +1988,36 @@ void test_guide_surfaces() {
   CHECK(throws_with([&] { sweep(prism); }, "does not exist"));
 }
 
+// A nut's thread swept along the crest of the mating thread beside it,
+// guided by a surface about the axis, its profile taller than the pitch
+// (mitcad#2836): a band 5.25 high (pitch 5) from radius 10.2 to 12 with a
+// tooth reaching in to radius 9.4, in the XZ plane. The helix of radius 10
+// (3 turns from z = 0) passes 0.2 beside the band where it crosses the
+// plane at z = 5 and z = 10, equally near the profile; the middle of the
+// profile's bounds is nearer the second. The profile lies at the first
+// along the path, so the turns reach from z = 5 - 0.1 - 5 down to
+// 20.15 up. The sweep is the screw motion: the union of the turns, the
+// band (N - 1) pitch + 5.25 high at each angle and the tooth's turns by
+// Pappus, V = pi (12^2 - 10.2^2) 15.25 + 3 * 2 pi * 9.9333 * 1.28.
+void test_guided_helix_over_itself() {
+  const ShapePtr cylinder = extrude("F2", {circle(1, 0, 0, 9)}, -1, 25);
+  SweepSpec nut;
+  nut.feature = "F5";
+  nut.frame.x_axis = gp_Dir(1, 0, 0);
+  nut.frame.y_axis = gp_Dir(0, 0, 1);
+  nut.regions = {polygon({{12, 4.9}, {12, 10.15}, {10.2, 10.15}, {10.2, 9.1}, {9.4, 7.5}, {10.2, 5.9}, {10.2, 4.9}})};
+  nut.path = {{"c1", helix3(10, 5, 3)}};
+  nut.guide = {{cylinder, "F2:side(c1)"}};
+  const ShapePtr swept = sweep(nut);
+  CHECK(BRepCheck_Analyzer(swept->occt()).IsValid());
+  const double band = kPi * (144 - 10.2 * 10.2) * 15.25;
+  const double tooth = 3 * 2 * kPi * (10.2 + 10.2 + 9.4) / 3 * (0.5 * 3.2 * 0.8);
+  CHECK_NEAR_TOL(precise_volume(*swept), band + tooth, 1e-4);
+  CHECK(near(bounding_box(*swept).min.Z(), -0.1, 1e-3));
+  CHECK(near(bounding_box(*swept).max.Z(), 20.15, 1e-3));
+  CHECK(faces_with(*swept, "F5:start(") == 1 && faces_with(*swept, "F5:end(") == 1);
+}
+
 // The distance from `point` to the nearest face of the shape named `name`;
 // -1 without one.
 double distance_to(const Shape& shape, const std::string& name, const gp_Pnt& point) {
@@ -3148,6 +3178,7 @@ void sweeps_tests_5() {
   guarded("helix turns that meet in one edge", test_helix_turns_meet_in_one_edge);
   guarded("guide surfaces", test_guide_surfaces);
   guarded("web grids", test_web_grids);
+  guarded("guided helix over itself", test_guided_helix_over_itself);
 }
 
 } // namespace test

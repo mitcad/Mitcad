@@ -38,13 +38,16 @@ pub mod ffi {
         own_outside: Vec<f64>,
     }
 
-    /// `two_sided` uses `angle2` on the other side of the plane.
+    /// `two_sided` uses `angle2` on the other side of the plane;
+    /// `fixed_edges`, one per face, turn each face about its own edge
+    /// (mitcad#2834), empty: about the plane.
     struct DraftParams {
         angle: f64,
         two_sided: bool,
         angle2: f64,
         flip: bool,
         tangent_chain: bool,
+        fixed_edges: Vec<String>,
     }
 
     unsafe extern "C++" {

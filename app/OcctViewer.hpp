@@ -99,6 +99,7 @@ struct Look;
 
 class ViewCubeHomeButton;
 class ViewEdges;
+class MeshShading;
 class PrintOverlayLabels;
 class ViewPaintLayer;
 class MeasurementOverlay;
@@ -694,7 +695,14 @@ public:
   // Floating chrome lays cards over the view and keeps these overlays out
   // from under them; the picking of the cube follows. Logs "View overlay
   // insets" when it changes.
-  void setOverlayInsets(const QMargins& insets);
+  void setOverlayInsets(const QMargins& insets) { setOverlayInsets(insets, insets); }
+  // As above, with the orientation cube's own corner (its top and right
+  // margins; mitcad#2872): the Floating layout nests the cube beside the
+  // toolbar panel's groups, above the free area's top, while the other
+  // overlays keep the free area below the rows. The cube, its arrows, the
+  // home button and cubeArea() follow `cube`. Logged as "View overlay
+  // insets l t r b" with ", cube t r" while it differs.
+  void setOverlayInsets(const QMargins& insets, const QMargins& cube);
   // AppKit provides the general view controls in its native toolbar, and
   // the orientation cube's arrows as its own buttons over the view.
   void setNativeControls(bool native);
@@ -1633,6 +1641,10 @@ private:
     // highlights and hover are drawn from (mitcad#1633): made when it is
     // shown with a shape they are not of, dropped with it.
     std::shared_ptr<const ViewEdges> edges;
+    // A mesh body's display copy with its sharp edges kept (mitcad#2795,
+    // view/MeshShading.hpp): made when it is shown with a shape it is not
+    // of, dropped with it.
+    std::shared_ptr<const MeshShading> meshShading;
     // Its faces placed, for occluded() (mitcad#217).
     mutable std::shared_ptr<Occluder> occluder;
   };
@@ -2613,6 +2625,7 @@ private:
   Graphic3d_ZLayerId m_renderedBodyLayer = Graphic3d_ZLayerId_UNKNOWN;
   Graphic3d_ZLayerId m_renderedImageLayer = Graphic3d_ZLayerId_UNKNOWN;
   QMargins m_overlayInsets;
+  QMargins m_cubeInsets; // the cube's corner (setOverlayInsets, mitcad#2872)
   int m_badgeWidth = 0;
   std::vector<QRect> m_covered;
   std::vector<QRect> m_handleBoxes; // setHandleBoxes

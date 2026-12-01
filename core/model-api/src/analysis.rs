@@ -1356,6 +1356,23 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
                         system,
                         temperature
                     ));
+                    // The same rows in each unit system, so the window's
+                    // unit choice only changes what it shows (mitcad#2905).
+                    let mut by_units = serde_json::Map::new();
+                    for each in [
+                        mitcad_model::material_units::UnitSystem::Metric,
+                        mitcad_model::material_units::UnitSystem::Imperial,
+                    ] {
+                        by_units.insert(
+                            each.id().to_owned(),
+                            json!(super::materials::material_property_rows(
+                                made_of,
+                                each,
+                                temperature
+                            )),
+                        );
+                    }
+                    value["material_properties_by_units"] = Value::Object(by_units);
                 }
                 let placed = Extent {
                     bbox: self.placed_extent(shape, &placement.transform, name)?,
@@ -1372,6 +1389,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             "bodies": bodies,
             "total": {"volume": total.volume, "area": total.area, "mass": total.mass,
                       "center_of_mass": total.center_of_mass, "inertia": total.inertia},
+            // The design's unit system: what the window shows by default
+            // (mitcad#2905).
+            "units": system.id(),
         });
         extent.write(&mut result["total"]);
         // Bodies without a material (mitcad#1817): the total has no mass,
@@ -1693,6 +1713,11 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         // marker or why it cannot lie on the bed.
         if let Some(bed) = self.print_bed_face_json(uid) {
             value["print_bed_face"] = bed;
+        }
+        // The print orientation (mitcad#2910): that face, or a direction
+        // down in the body's own coordinates.
+        if let Some(orientation) = self.print_orientation_json(uid) {
+            value["print_orientation"] = orientation;
         }
         // Bindings (mitcad#800): the expressions the values above follow,
         // the parameters they use, and why one gives no value.

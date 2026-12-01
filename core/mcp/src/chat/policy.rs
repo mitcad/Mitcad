@@ -13,7 +13,8 @@
 //!
 //! A kind the user allowed always (Always allow, per agent) runs in every
 //! mode. The kinds: `read`, `edit`, `document_save`, `document_open`,
-//! `model_export`, `screenshot_file`, `render_file` (`model_render` with a
+//! `model_export`, `insert_board` (`model_insert_board`, mitcad#2648),
+//! `screenshot_file`, `render_file` (`model_render` with a
 //! path, mitcad#1487), `file_command` (a `file.*` command of
 //! `ui_command`), `undo_past_start` and `other` (a tool this policy does not
 //! know, which asks); and `document_new` (mitcad#1266), a new design beside
@@ -133,6 +134,8 @@ fn classify(
         "document_save" => (Class::Guarded, "document_save", path()),
         "document_open" => (Class::Guarded, "document_open", path()),
         "model_export" => (Class::Guarded, "model_export", path()),
+        // A circuit board read from a file into the design (mitcad#2648).
+        "model_insert_board" => (Class::Guarded, "insert_board", path()),
         // A new, empty design beside the open ones (mitcad#1266): it
         // replaces and writes over nothing, so it runs as a model edit does.
         "document_new" => {

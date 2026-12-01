@@ -77,9 +77,11 @@ inside every kept face: by hand for the boxes, and by the closed offset 2 mm
 inside with the open ends' offsets 0 for the report's body (74600.0 mm3;
 3 mm: 110814.0, the thick solid 110813.0).
 
-Not covered: a shape whose faces carry a location (a translated sphere): the
-offset's input check (`CheckInputData`) evaluates the surface without the
-face's location but compares its points with the degenerated edge's vertex
-with it, so a translated sphere whose pole is a vertex of the face is
-refused as having a degenerated normal (`BRepOffset_BadNormalsOnGeometry`).
-The report's error was the invalid shape, not this refusal.
+Not covered here: a shape whose faces carry a location (a translated
+sphere): the offset's input check (`CheckInputData`) evaluated the surface
+without the face's location but compared its points with the degenerated
+edge's vertex with it, so a translated sphere whose pole is a vertex of the
+face was refused as having a degenerated normal
+(`BRepOffset_BadNormalsOnGeometry`). The report's error was the invalid
+shape, not this refusal. Patch
+[2751](offset-located-face-input-check-2751.md) compares them in one frame.

@@ -12,8 +12,10 @@
 #   3. A row clicked shows that body's values in their groups below.
 #   4. Copy puts the summary and the table on the clipboard as
 #      tab-separated text.
+#   4b. Units Imperial: the same values in imperial units, the rows kept;
+#      the design's units (metric) again.
 #   5. One body selected: its groups, More collapsed; opened, it stays open
-#      the next time.
+#      the next time; Units Imperial shows its values in imperial units.
 wait-idle
 window-resize 1280 860
 focus-main
@@ -29,6 +31,7 @@ expect-selection 4 0
 mark
 command inspect.properties
 wait-log '^Properties summary: Bodies 4, Mass 0[.]193 kg, Bodies without material 1, Volume 47 cm3, Center of Mass [(][-0-9.]+, [-0-9.]+, [-0-9.]+[)] mm, Bounding Box 100 x 80 x 30 mm$' 30
+expect-log '^Properties units: Design [(]Metric[)]$'
 expect-log '^Properties row 1: 1 [|] Body1 [|] Aluminum [|] 0[.]06[78] kg [|] 25 cm3 [|] 100 x 50 x 5 mm$'
 expect-log '^Properties row 2: 2 [|] Body2, Body3 [|] Steel [|] 0[.]063 kg [|] 8 cm3 [|] 20 . 20 . 20 mm?$'
 expect-log '^Properties row 3: 1 [|] Body4 [|] No material [|]  [|] 6 cm3 [|] 10 x 20 x 30 mm$'
@@ -57,6 +60,28 @@ expect-clipboard '\ABodies\t4\r?\nMass\t0[.]193 kg\r?\nBodies without material\t
 expect-clipboard '\n\r?\nQuantity\tName\tMaterial\tMass\tVolume\tSize\r?\n'
 expect-clipboard '(?m)^2\tBody2, Body3\tSteel\t0[.]063 kg\t8 cm.\t20 . 20 . 20 mm\r?$'
 expect-clipboard '(?m)^1\tBody4\tNo material\t\t6 cm.\t10 . 20 . 30 mm\r?\n?\z'
+
+# 4b. Units Imperial (mitcad#2905): the summary, the rows, the chosen row's
+#     details and Copy in lb, in³, in² and in; the rows and the box without
+#     a mass stay as they are; the design's units again show mm.
+mark
+invoke-widget propertiesUnits setCurrentText 'Imperial'
+wait-log '^Properties units: Imperial$' 30
+expect-log '^Properties summary: Bodies 4, Mass 0[.]42[0-9] lb, Bodies without material 1, Volume 2[.]868 in3, Center of Mass [(][-0-9.]+, [-0-9.]+, [-0-9.]+[)] in, Bounding Box 3[.]937 x 3[.]1496 x 1[.]1811 in$'
+expect-log '^Properties row 2: 2 [|] Body2, Body3 [|] Steel [|] 0[.]13[89] lb [|] 0[.]488 in3 [|] 0[.]7874 x 0[.]7874 x 0[.]7874 in$'
+expect-log '^Properties row 3: 1 [|] Body4 [|] No material [|]  [|] 0[.]366 in3 [|] 0[.]3937 x 0[.]7874 x 1[.]1811 in$'
+expect-log '^Properties details of row 3: Body4: Physical: Material No material, Volume 0[.]366 in3, Area 3[.]41 in2; Place and size: Center of Mass [(]3[.]3465, 2[.]7559, 0[.]5906[)] in, Bounding Box 0[.]3937 x 0[.]7874 x 1[.]1811 in; More [(]collapsed[)]: Faces / Edges / Vertices 6 / 12 / 8$'
+expect-no-log '^Properties row 4: '
+mark
+button '.*' propertiesCopy
+wait-log '^Properties copied: 11 line[(]s[)]$' 30
+expect-clipboard '\ABodies\t4\r?\nMass\t0[.]42[0-9] lb\r?\nBodies without material\t1\r?\nVolume\t2[.]868 in.\r?\n'
+expect-clipboard '(?m)^2\tBody2, Body3\tSteel\t0[.]13[89] lb\t0[.]488 in.\t0[.]7874 . 0[.]7874 . 0[.]7874 in\r?$'
+mark
+invoke-widget propertiesUnits setCurrentText 'Design (Metric)'
+wait-log '^Properties units: Design [(]Metric[)]$' 30
+expect-log '^Properties summary: Bodies 4, Mass 0[.]193 kg, Bodies without material 1, Volume 47 cm3, .*Bounding Box 100 x 80 x 30 mm$'
+expect-log '^Properties row 2: 2 [|] Body2, Body3 [|] Steel [|] 0[.]063 kg [|] 8 cm3 [|] 20 . 20 . 20 mm?$'
 key Escape
 expect-dialog-gone '^Properties$'
 focus-main
@@ -81,6 +106,11 @@ command inspect.properties
 wait-log '^Properties body: Body1: .*; More [(]open[)]: Principal Moments ' 30
 focus-dialog '^Properties$'
 screenshot '${MITCAD_TEST_WORK}/properties-window-one.png'
+# One body in Imperial (mitcad#2905): density, mass, volume, area, place
+# and principal moments in the imperial units.
+mark
+invoke-widget propertiesUnits setCurrentText 'Imperial'
+wait-log '^Properties body: Body1: Physical: Material Aluminum, Density 0[.]09[0-9]+ lb/in3, .*Mass 0[.]1[45][0-9] lb, Volume 1[.]526 in3, Area 17[.]825 in2; Place and size: Center of Mass [(]1[.]9685, 0[.]9843, 0[.]0984[)] in, Bounding Box 3[.]937 x 1[.]9685 x 0[.]1969 in; More [(]open[)]: Principal Moments [0-9.]+, [0-9.]+, [0-9.]+ lb in2, Faces / Edges / Vertices 6 / 12 / 8$' 30
 key Escape
 expect-dialog-gone '^Properties$'
 focus-main

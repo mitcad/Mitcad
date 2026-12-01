@@ -71,6 +71,7 @@
 #include "../web/WebPage.hpp"
 #include "Autosave.hpp"
 #include "FileCommands.hpp"
+#include "BoardInsert.hpp"
 #include "FileDialogs.hpp"
 #include "FileFormats.hpp"
 #include "F3dImport.hpp"
@@ -295,7 +296,13 @@ void MainWindow::registerFileCommands() {
   FileCommandRuns runs;
   runs.open = [this] { openDocument(); };
   runs.close = [this] { closeDocument(); };
-  runs.save = [this] { save(); };
+  runs.save = [this] {
+    if (m_inPlaceHolder && !m_mcpRequestActive) {
+      saveInPlaceDesign();
+    } else {
+      save();
+    }
+  };
   runs.saveAs = [this] { saveAs(); };
   runs.exit = [this] { if (m_windowManager != nullptr) m_windowManager->quit(); else close(); };
   // A change since it was saved (the title's mark, which updateWindowTitle
@@ -362,6 +369,8 @@ void MainWindow::registerFileCommands() {
   pointsSketch.tooltip = tr("Brings x y coordinates of a file into the sketch as a spline or points");
   pointsSketch.mode = CommandDef::Mode::Sketch;
   m_registry->add(pointsSketch);
+  // Circuit boards from .kicad_pcb files (mitcad#2648, MainWindowBoard.cpp).
+  registerBoardCommand();
   CommandDef component = def("insert.component", tr("Insert Component"), "insert-component",
                              tr("Places another MitCad design here, linked or as a copy"),
                              [this] { insertComponent(); });
@@ -385,7 +394,8 @@ void MainWindow::registerFileCommands() {
                         QStringLiteral("ifc"),     QStringLiteral("ifczip"), QStringLiteral("rvt"),
                         QStringLiteral("rfa"),     QStringLiteral("solidcraft"), QStringLiteral("sc"),
                         QStringLiteral("dwg"),     QStringLiteral("3dm"),   QStringLiteral("open"),
-                        QStringLiteral("gltf"),    QStringLiteral("glb"),   QStringLiteral("serp")};
+                        QStringLiteral("gltf"),    QStringLiteral("glb"),   QStringLiteral("serp"),
+                        QStringLiteral("kicad_pcb")};
   m_registry->add(importDef);
   CommandDef exportDef = def("file.export", tr("Export…"), "export",
                              tr("Bodies to STEP, IGES, STL, OBJ or BRep; a sketch to DXF"),
@@ -467,9 +477,14 @@ void MainWindow::registerFileCommands() {
       def("manage.recompute_all", tr("Recompute All"), "recompute-all",
           tr("Computes every feature of the design again from the start"), [this] {
             QJsonObject result;
+            // Its summary in the message band and the history as well
+            // (mitcad#2864, reportRecompute); not left for a later command
+            // when the run was refused before its report.
+            m_recomputeSummaryWanted = true;
             const bool ran = runCommand({{QStringLiteral("cmd"), QStringLiteral("recompute")},
                                          {QStringLiteral("all"), true}},
                                         &result);
+            m_recomputeSummaryWanted = false;
             refreshScene();
             if (ran) {
               qInfo().noquote() << QStringLiteral("Recompute All: %1 features, %2")
@@ -517,7 +532,7 @@ void MainWindow::prepareFileMenuActions() {
   // each is, is the command layout's File menu (mitcad#1951). Their texts
   // with the menu's underlined letters, set here on the shared actions.
   const std::pair<const char*, QString> texts[] = {
-      {"file.new_design", tr("&New Design…")},
+      {"file.new_with_preset", tr("&New Design…")},
       {"file.open", tr("&Open…")},
       {"file.open_from_project", tr("Open &from Project…")},
       {"file.open_read_only", tr("Open Rea&d-Only…")},
@@ -641,7 +656,7 @@ bool MainWindow::openFile(const QString& path, QString& error) {
   switch (kind) {
   case FileKind::Design:
     // Not while a window edits it in place without a tab, and changes made
-    // to it in place and kept for a holder's Save settled first
+    // to it in place and kept after a lock handover settled first
     // (mitcad#2527).
     if (!settleInPlaceForOpen(path, error)) {
       return false;
@@ -663,7 +678,9 @@ bool MainWindow::openFile(const QString& path, QString& error) {
   case FileKind::Cad:
   case FileKind::Mesh:
   case FileKind::Gltf:
-  case FileKind::Drawing: {
+  case FileKind::Drawing:
+  // A circuit board: a new design holding it linked (mitcad#2648).
+  case FileKind::Board: {
     if (!startImportedDocument(path, error)) {
       return false;
     }
@@ -738,6 +755,16 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
     }
     structure = *chosen;
   }
+  // A circuit board's choices (mitcad#2648), asked when the user opens it.
+  BoardChoice board = savedBoardChoice();
+  if (kind == FileKind::Board && m_askImportChoices) {
+    const std::optional<BoardChoice> chosen = askBoardInsert(this, path);
+    if (!chosen) {
+      error.clear();
+      return false;
+    }
+    board = *chosen;
+  }
   QJsonObject result;
   QString sketch;
   // Import into a document owned by the opening job. The active model,
@@ -766,6 +793,9 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
                                                                  {QStringLiteral("unit"), QStringLiteral("mm")}}));
       run(cmd("merge_undo", {{QStringLiteral("depth"), 0},
                               {QStringLiteral("label"), tr("Insert %1").arg(name)}}));
+    } else if (kind == FileKind::Board) {
+      // Linked by its absolute path: the new design is not saved yet.
+      result = run(boardCommand(file, board, QString()));
     } else {
       QJsonObject command = cmd("import_file", {{QStringLiteral("path"), file}});
       if (kind == FileKind::Mesh) {
@@ -808,6 +838,12 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
                              .arg(model.value(QStringLiteral("regions")).toArray().size())
                              .arg(result.value(QStringLiteral("warnings")).toArray().size());
     showHint(tr("Inserted %1. Extrude (E) a profile of it.").arg(name));
+  } else if (kind == FileKind::Board) {
+    qInfo().noquote() << boardInsertedLine(name, result);
+    for (const QJsonValue& message : result.value(QStringLiteral("messages")).toArray()) {
+      qInfo().noquote() << QStringLiteral("Board: %1").arg(message.toString());
+    }
+    showHint(boardInsertedHint(name, result));
   } else {
     qInfo().noquote() << importedLine(name, result);
     showImported(*this, name, result);
@@ -1277,6 +1313,10 @@ bool MainWindow::importPath(const QString& path, bool interactive, QString* erro
   }
   case FileKind::Drawing:
     ok = importDrawing(path, interactive, &reason);
+    break;
+  // A circuit board linked with its components (mitcad#2648).
+  case FileKind::Board:
+    ok = importBoard(path, interactive, &reason);
     break;
   case FileKind::None:
     reason = tr("MitCad cannot import %1 files.").arg(QFileInfo(path).suffix());

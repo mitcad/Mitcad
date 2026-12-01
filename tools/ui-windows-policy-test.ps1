@@ -10,14 +10,16 @@
 #   2. The root, Hybrid like Component1 (everything allowed, mitcad#421), takes
 #      sketches. Design Policy (a shortcut of the test's) of the root:
 #      Hybrid with no violations; Assembly (Alt+A), Hybrid (Alt+H) and
-#      Assembly again; OK sets it, and Create Sketch is refused with the
-#      reason, nothing redirected; Undo takes the policy back and the root
-#      takes sketches again.
+#      Assembly again; OK sets it, and Create Sketch offers assembly-level
+#      modeling (mitcad#2781); declined, no plane is asked for and nothing is
+#      redirected; Undo takes the policy back and the root takes sketches
+#      again.
 #   3. New Component Part2 in the root, Hybrid: its first sketch and its
-#      next Create Sketch can lie on Component1's faces. Set to Part (Alt+P), its
-#      attached first sketch breaks nothing; the Policy dialog counts it
-#      against the first-sketch setting when that is off (Alt+I) and sets
-#      it; its next Create Sketch then leaves Component1's faces out of the picks
+#      next Create Sketch can lie on Component1's faces. Set to Part (Alt+N),
+#      whose first sketch attaches to nothing since mitcad#2781, the Policy
+#      dialog counts its attached first sketch against that setting; on
+#      (Alt+I) it is allowed, off again it is counted, and OK sets the Part
+#      preset; its next Create Sketch then leaves Component1's faces out of the picks
 #      and names Component1 in the hint. Component1 set to Part with first sketches
 #      from others off (Alt+P, Alt+K) counts Part2's first sketch; with
 #      attachments from others on (Alt+T) and Part2 attaching to others
@@ -86,7 +88,7 @@ Ui-Step 'type the distance 20'           { Ui-Type '20' }
 Ui-Step 'confirm (Enter)'                { Ui-Key 'Return' }
 Ui-ExpectNew 'Added extrude (New Body), distance 20' 'the extrusion built in Component1'
 
-Write-Host '--- The root: Hybrid by default, Assembly refuses sketches'
+Write-Host '--- The root: Hybrid by default, Assembly offers assembly-level modeling'
 Ui-Mark
 Ui-Step 'activate the root'              { Ui-ClickLogged 'Browser radio Root' }
 Ui-ExpectNew 'Activated Root' 'the root is active'
@@ -113,8 +115,14 @@ Ui-FocusMain
 Ui-ExpectNew 'Policy of Root set: assembly' 'the root is an assembly now'
 Ui-Mark
 Ui-Step 'create sketch (F7)'             { Ui-Key 'F7' }
-Ui-ExpectNew 'Create Sketch refused: Root does not allow sketches' 'refused with the reason'
+# Since mitcad#2781 an assembly's root offers to enable its sketches and
+# machining (Assembly Modeling) rather than refuse; Cancel leaves it as it is.
+Ui-FocusDialog '^Assembly Modeling$'
+Ui-Step 'decline (Esc)'                  { Ui-Key 'Escape' }
+Ui-FocusMain
+Ui-Sync
 Ui-ExpectNone 'Create Sketch: select a plane' 'no plane is asked for'
+Ui-ExpectNone 'Policy of Root set: ' 'the policy stays an assembly'
 Ui-ExpectNone 'Activated ' 'nothing else is activated'
 Ui-Mark
 Ui-Step 'undo (Ctrl+Z)'                  { Ui-Key 'ctrl+z' }
@@ -169,21 +177,18 @@ Ui-FocusDialog '^Design Policy of Part2$'
 Ui-Mark
 Ui-Step 'Component preset (Alt+N)'            { Ui-Key 'alt+n' }
 Ui-ExpectNew 'Policy dialog Part2: part;' 'Part2 is a part'
-Ui-ExpectNew 'attach_to_others blocked (0), attachments_from_others blocked (0), first_sketch_attaches allowed, first_sketch_attachments_from_others allowed' 'the attached first sketch breaks nothing'
-Ui-Mark
-Ui-Step 'first sketch may attach off (Alt+I)' { Ui-Key 'alt+i' }
-Ui-ExpectNew 'Policy dialog Part2: custom;' 'Part2 is custom'
-Ui-ExpectNew 'first_sketch_attaches blocked (1)' 'Sketch2 counted against it'
+Ui-ExpectNew 'attach_to_others blocked (0), attachments_from_others blocked (0), first_sketch_attaches blocked (1), first_sketch_attachments_from_others allowed' "the part's first sketch attaches to nothing: Sketch2 counted"
 Ui-Mark
 Ui-Step 'first sketch may attach on (Alt+I)' { Ui-Key 'alt+i' }
-Ui-ExpectNew 'Policy dialog Part2: part;' 'a part again'
-Ui-ExpectNew 'first_sketch_attaches allowed' 'allowed again'
+Ui-ExpectNew 'Policy dialog Part2: custom;' 'Part2 is custom'
+Ui-ExpectNew 'first_sketch_attaches allowed' 'Sketch2 allowed'
 Ui-Mark
 Ui-Step 'first sketch may attach off (Alt+I)' { Ui-Key 'alt+i' }
+Ui-ExpectNew 'Policy dialog Part2: part;' 'a part again'
 Ui-ExpectNew 'first_sketch_attaches blocked (1)' 'counted again'
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-FocusMain
-Ui-ExpectNew 'Policy of Part2 set: custom' 'the policy of Part2 set'
+Ui-ExpectNew 'Policy of Part2 set: part' 'the policy of Part2 set'
 Ui-Mark
 Ui-Step 'design policy of Part2 (F8)'    { Ui-Key 'F8' }
 Ui-ExpectNew 'Design Policy dialog opened for Part2' 'the policy of Part2 opened again'
@@ -217,14 +222,14 @@ Ui-Step 'first sketches from others off (Alt+K)' { Ui-Key 'alt+k' }
 Ui-ExpectNew 'first_sketch_attachments_from_others blocked (1)' "Part2's first sketch counted against it"
 Ui-Mark
 Ui-Step 'attachments from others on (Alt+T)' { Ui-Key 'alt+t' }
-Ui-ExpectNew 'attachments_from_others allowed, first_sketch_attaches allowed, first_sketch_attachments_from_others blocked (0)' 'allowed by the general setting'
+Ui-ExpectNew 'attachments_from_others allowed, first_sketch_attaches blocked (0), first_sketch_attachments_from_others blocked (0)' 'allowed by the general setting'
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-FocusMain
 Ui-ExpectNew 'Policy of Component1 set: custom' 'the policy of Component1 set'
 Ui-Mark
 Ui-Step 'design policy of Component1 (F8)' { Ui-Key 'F8' }
 Ui-ExpectNew 'Design Policy dialog opened for Component1' 'the policy of Component1 opened again'
-Ui-ExpectNew 'first_sketch_attaches allowed, first_sketch_attachments_from_others blocked (0)' 'the first-sketch setting stays off'
+Ui-ExpectNew 'first_sketch_attaches blocked (0), first_sketch_attachments_from_others blocked (0)' 'the first-sketch setting stays off'
 Ui-FocusDialog '^Design Policy of Component1$'
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-FocusMain

@@ -1,0 +1,52 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A start-face chamfer on the extrusion of two adjoining sketch regions (GitHub mitcad/Mitcad#912, mitcad#2858), the reported case rebuilt from its four curves. Sketch1 F1 on XY: a circle c10 of radius 12 about (14, 4); an arc c8 of radius 9 about (0, -9) from (0, 0) to (-9, -9); an arc c9 of radius 5 about (-3, 4) from (0, 0) to (2, 4), where it touches the circle from outside; a line c11 from (-9, -9) to (14, -8), the circle's lowest point. Its regions: the disc (the circle cut at (2, 4) and (14, -8) into its lower left quarter and the rest) and the area between the arcs, the quarter and the line. Extrude1 F2 extrudes both 10 into one body; Chamfer1 F3 bevels its start face (the pick names the second region's cap) by 1, Equal Distance, Tangent Chain on. The chamfer gave a face with a self-intersecting wire: the kernel met the bevels of the convex radius 9 arc and the concave radius 5 arc at the far one of their contact circles' two crossings, depending on the edges' order (port patch 2858)."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
+    {"id": "p2", "type": "point", "at": [0, -9], "fixed": true},
+    {"id": "p3", "type": "point", "at": [-9, -9], "fixed": true},
+    {"id": "p4", "type": "point", "at": [-3, 4], "fixed": true},
+    {"id": "p5", "type": "point", "at": [2, 4], "fixed": true},
+    {"id": "p6", "type": "point", "at": [14, 4], "fixed": true},
+    {"id": "p7", "type": "point", "at": [14, -8], "fixed": true},
+    {"id": "c8", "type": "arc", "center": "p2", "start": "p1", "end": "p3", "fixed": true},
+    {"id": "c9", "type": "arc", "center": "p4", "start": "p1", "end": "p5", "fixed": true},
+    {"id": "c10", "type": "circle", "center": "p6", "radius": 12, "fixed": true},
+    {"id": "c11", "type": "line", "start": "p3", "end": "p7", "fixed": true}]}},
+  {"expect": {"sketch": "F1", "regions": ["r{c10[c9,c11],c10[c11,c9]}", "r{c8[c9,c11],c9[c8,c10],c10[c9,c11],c11[c8,c10]}"]}},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+    {"sketch": "F1", "region": "r{c10[c9,c11],c10[c11,c9]}"},
+    {"sketch": "F1", "region": "r{c8[c9,c11],c9[c8,c10],c10[c9,c11],c11[c8,c10]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "F2.b0", "volume": 5678.180675978708, "faces": 6, "edges": 12}},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F2.b0", "sets": [
+    {"faces": ["F2:start(r{c8[c9,c11],c9[c8,c10],c10[c9,c11],c11[c8,c10]})"],
+     "size": {"type": "equal_distance", "distance": 1}}]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "keep": "two regions"}},
+
+  {"comment": "The control: Sketch2 F4 the same curves with the circle's quarter left out, its rest the arc c10 from (14, -8) round to (2, 4); its one region extruded 10 (Extrude2 F5, Body2) is the same solid, and the same chamfer on its start face (Chamfer2 F6) builds; both chamfered bodies have the same volume."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [0, 0], "fixed": true},
+    {"id": "p2", "type": "point", "at": [0, -9], "fixed": true},
+    {"id": "p3", "type": "point", "at": [-9, -9], "fixed": true},
+    {"id": "p4", "type": "point", "at": [-3, 4], "fixed": true},
+    {"id": "p5", "type": "point", "at": [2, 4], "fixed": true},
+    {"id": "p6", "type": "point", "at": [14, 4], "fixed": true},
+    {"id": "p7", "type": "point", "at": [14, -8], "fixed": true},
+    {"id": "c8", "type": "arc", "center": "p2", "start": "p1", "end": "p3", "fixed": true},
+    {"id": "c9", "type": "arc", "center": "p4", "start": "p1", "end": "p5", "fixed": true},
+    {"id": "c10", "type": "arc", "center": "p6", "start": "p7", "end": "p5", "fixed": true},
+    {"id": "c11", "type": "line", "start": "p3", "end": "p7", "fixed": true}]}},
+  {"expect": {"sketch": "F4", "regions": ["r{c8[c9,c11],c9[c8,c10],c10[c11,c9],c11[c8,c10]}"]}},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+    {"sketch": "F4", "region": "r{c8[c9,c11],c9[c8,c10],c10[c11,c9],c11[c8,c10]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"body": "F5.b0", "volume": 5678.180675978708, "faces": 6, "edges": 12}},
+  {"cmd": "add_feature", "def": {"type": "chamfer", "body": "F5.b0", "sets": [
+    {"faces": ["F5:start(r{c8[c9,c11],c9[c8,c10],c10[c11,c9],c11[c8,c10]})"],
+     "size": {"type": "equal_distance", "distance": 1}}]}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"body": "F5.b0", "volume_kept": "two regions", "tolerance": 1e-7}}
+]

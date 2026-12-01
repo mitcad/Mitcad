@@ -41,17 +41,22 @@
 //! Otherwise the bodies are as before and the pattern repeats the features
 //! one place after another as it did. Why it did is a line on standard
 //! error with `MITCAD_BOOLEAN_TRACE` set (the feature's log), never a
-//! message of the feature. `MITCAD_NO_PATTERN_COPY_ONCE=1` turns the
-//! build-once off, for comparisons.
+//! message of the feature; the line also gives the seconds each stage took
+//! (mitcad#2815: the checks of the features and their rebuilt tools, what
+//! the features changed, the copies, the booleans, the check of the
+//! result), so a slow build-once shows where its time went.
+//! `MITCAD_NO_PATTERN_COPY_ONCE=1` turns the build-once off, for
+//! comparisons.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::time::Instant;
 
 use super::bodies::{BodySet, apply_tool_strays};
 use super::dressup_copies::{CopyNames, input_shape};
 use super::face_copy::separated;
 use super::pattern::{
-    ComputeOption, Element, Placed, REACH, adjust_copies, is_scoped_cut, meet, moved_list,
-    replay_tool,
+    ComputeOption, Element, Placed, REACH, adjust_rebuilt, is_scoped_cut, meet, moved_list,
+    placed_copy, replay_tool,
 };
 use super::{EvalContext, FeatureDef, Operation};
 use crate::ids::{BodyUid, FeatureUid};
@@ -82,19 +87,78 @@ pub(super) fn copy_once<K: Kernel>(
         ctx.warnings.len(),
         ctx.pieces.clone(),
     );
-    match attempt(ctx, set, places, elements, compute, copied, dressups) {
+    let mut stages = Stages::new();
+    match attempt(
+        ctx,
+        set,
+        places,
+        elements,
+        compute,
+        copied,
+        dressups,
+        &mut stages,
+    ) {
         Ok(()) => {
             trace(ctx, || {
-                format!("{} copies built once and combined", elements.len())
+                format!(
+                    "{} copies built once and combined ({})",
+                    elements.len(),
+                    stages.text()
+                )
             });
             true
         }
         Err(why) => {
             (*set, ctx.next_body, ctx.pieces) = (saved.0, saved.1, saved.3);
             ctx.warnings.truncate(saved.2);
-            trace(ctx, || format!("copies built one by one: {why}"));
+            trace(ctx, || {
+                format!("copies built one by one ({}): {why}", stages.text())
+            });
             false
         }
+    }
+}
+
+/// The seconds each stage of a build-once took, for its trace line
+/// (mitcad#2815).
+struct Stages {
+    start: Instant,
+    last: Instant,
+    done: Vec<(&'static str, f64)>,
+}
+
+impl Stages {
+    fn new() -> Self {
+        let now = Instant::now();
+        Self {
+            start: now,
+            last: now,
+            done: Vec::new(),
+        }
+    }
+
+    /// The stage that ends now.
+    fn mark(&mut self, stage: &'static str) {
+        let now = Instant::now();
+        self.done
+            .push((stage, now.duration_since(self.last).as_secs_f64()));
+        self.last = now;
+    }
+
+    /// `1.234 s: checks 0.100 s, changes 0.200 s, …`, the time after the
+    /// last stage as `rest`.
+    fn text(&self) -> String {
+        let mut parts: Vec<String> = self
+            .done
+            .iter()
+            .map(|(stage, seconds)| format!("{stage} {seconds:.3} s"))
+            .collect();
+        parts.push(format!("rest {:.3} s", self.last.elapsed().as_secs_f64()));
+        format!(
+            "{:.3} s: {}",
+            self.start.elapsed().as_secs_f64(),
+            parts.join(", ")
+        )
     }
 }
 
@@ -127,6 +191,7 @@ fn attempt<K: Kernel>(
     compute: ComputeOption,
     copied: &BTreeSet<FeatureUid>,
     dressups: &BTreeSet<FeatureUid>,
+    stages: &mut Stages,
 ) -> Result<(), String> {
     if let Some(element) = elements.iter().find(|e| !e.transform.is_rigid()) {
         return Err(format!("element {} is no rigid motion", element.index));
@@ -224,10 +289,23 @@ fn attempt<K: Kernel>(
                 .find(|p| p.feature == *uid)
                 .expect("a place of the feature");
             let stored = ctx.feature_tool(*uid)?;
-            let rebuilt = adjust_copies(ctx, set, &entry, place, &stored, elements)?;
-            let moved = moved_list(ctx, &stored, &place.steps, elements)?;
-            for ((a, b), element) in rebuilt.iter().zip(&moved).zip(elements) {
-                if !same_tool(ctx.kernel, a, b) {
+            // Only the tools rebuilt at their elements are compared: where
+            // Adjust moves the stored tool, the copy is the moved tool
+            // (mitcad#2815: an extrusion by distances rebuilds none).
+            let rebuilt = adjust_rebuilt(ctx, set, &entry, place, elements)?;
+            for (copy, element) in rebuilt.iter().zip(elements) {
+                let Some(copy) = copy else {
+                    continue;
+                };
+                let moved = placed_copy(
+                    ctx,
+                    &stored,
+                    &place.steps,
+                    &element.transform,
+                    element.instance(ctx.uid),
+                    false,
+                )?;
+                if !same_tool(ctx.kernel, copy, &moved) {
                     return Err(format!(
                         "{uid} is rebuilt otherwise at element {}",
                         element.index
@@ -236,6 +314,7 @@ fn attempt<K: Kernel>(
             }
         }
     }
+    stages.mark("checks");
 
     let touched = match input_shape(ctx, history[*first].uid, body) {
         Some(before) => Touched::Changed {
@@ -257,7 +336,7 @@ fn attempt<K: Kernel>(
             body,
             before,
             after,
-        } => changed(ctx, set, elements, &namer, body, &before, &after),
+        } => changed(ctx, set, elements, &namer, body, &before, &after, stages),
         Touched::Made { after } => made(ctx, set, places, elements, compute, &namer, &after),
     }
 }
@@ -395,6 +474,7 @@ fn copy_at<K: Kernel>(
 
 /// The copies of the material the features removed and added, cut from
 /// and joined to `body`, kept when the result is the copy-by-copy build's.
+#[allow(clippy::too_many_arguments)]
 fn changed<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
@@ -403,6 +483,7 @@ fn changed<K: Kernel>(
     body: BodyUid,
     before: &K::Shape,
     after: &K::Shape,
+    stages: &mut Stages,
 ) -> Result<(), String> {
     let Some(now) = set.get(body).cloned() else {
         return Err(format!("{body} is not there at the pattern"));
@@ -424,6 +505,7 @@ fn changed<K: Kernel>(
     if found.removed.is_empty() && found.added.is_empty() {
         return Err("the features changed nothing".to_owned());
     }
+    stages.mark("changes");
 
     // The copies, each near the body and apart from every other body (a
     // copy-by-copy tool would reach that body too).
@@ -462,14 +544,17 @@ fn changed<K: Kernel>(
     };
     let removed = copies_of(&found.removed.iter().collect::<Vec<_>>())?;
     let added = copies_of(&found.added.iter().map(|a| &a.solid).collect::<Vec<_>>())?;
+    stages.mark("copies");
 
     let bodies = set.uids();
     if !removed.is_empty() && !combine_copies(ctx, set, Operation::Cut, body, &removed)? {
         return Err("the removed material's copies reach nothing".to_owned());
     }
+    stages.mark("cut");
     if !added.is_empty() && !combine_copies(ctx, set, Operation::Join, body, &added)? {
         return Err("the added material's copies reach nothing".to_owned());
     }
+    stages.mark("join");
     if set.uids() != bodies {
         return Err("the copies split the body or made a body".to_owned());
     }
@@ -497,7 +582,7 @@ fn changed<K: Kernel>(
         key.sort();
         areas.entry(key).or_default().push(face.area);
     }
-    for element in elements {
+    for (position, element) in elements.iter().enumerate() {
         let names = namer.names(element);
         for (face_names, area) in &made {
             let mut key: Vec<String> = face_names
@@ -511,10 +596,37 @@ fn changed<K: Kernel>(
                     .map(|i| list.swap_remove(i))
             });
             if found.is_none() {
+                // For the trace: the names of the faces of that area of the
+                // copy (the first material's, before the boolean), of the
+                // result that the body before the pattern did not have, and
+                // of the features' body.
+                let of_area = |faces: &[FaceInfo], skip: &HashSet<&str>| -> String {
+                    faces
+                        .iter()
+                        .filter(|f| (f.area - area).abs() <= 1e-6 * area.abs().max(1.0))
+                        .filter(|f| !f.names.iter().all(|n| skip.contains(n.as_str())))
+                        .take(6)
+                        .map(|f| f.names.join(";"))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                };
+                let none = HashSet::new();
+                let now_names: HashSet<&str> = now_faces
+                    .iter()
+                    .flat_map(|f| f.names.iter().map(String::as_str))
+                    .collect();
+                let copy_faces = removed
+                    .get(position)
+                    .or_else(|| added.get(position))
+                    .and_then(|copy| kernel.faces(copy).ok())
+                    .unwrap_or_default();
                 return Err(format!(
-                    "the copy at element {} has no face {} of area {area}",
+                    "the copy at element {} has no face {} of area {area} (the copy's faces of that area: {}; the result's new faces of it: {}; the features' faces of it: {})",
                     element.index,
-                    key.join(";")
+                    key.join(";"),
+                    of_area(&copy_faces, &none),
+                    of_area(&result_faces, &now_names),
+                    of_area(&after_faces, &none)
                 ));
             }
         }

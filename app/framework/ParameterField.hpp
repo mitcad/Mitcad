@@ -252,6 +252,10 @@ public:
   // A click on a step button (`held`: a repeat while it is held): the
   // field takes the keyboard and its value steps up or down.
   void stepButton(bool up, Qt::KeyboardModifiers modifiers, bool held);
+  // A held step button that stopped repeating because the press no longer
+  // belongs to it (mitcad#2873): logged "Value field <label>: Up button
+  // held stopped: <why>".
+  void stepButtonStopped(bool up, const QString& why) const;
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

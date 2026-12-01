@@ -47,6 +47,11 @@ mod drawing_book;
 // Construction sets (mitcad#2514).
 mod construction_sets;
 
+// A planar sketch pasted as a sketch of its own (mitcad#2904).
+mod sketch_paste;
+// Purchased items of a design (mitcad#2913).
+mod purchased_items;
+
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
 type Family = (&'static [&'static str], fn(&str) -> Option<Value>);
@@ -69,6 +74,8 @@ const FAMILIES: &[Family] = &[
     (explode::COMMANDS, explode::spec),
     (drawing_book::COMMANDS, drawing_book::spec),
     (construction_sets::COMMANDS, construction_sets::spec),
+    (sketch_paste::COMMANDS, sketch_paste::spec),
+    (purchased_items::COMMANDS, purchased_items::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

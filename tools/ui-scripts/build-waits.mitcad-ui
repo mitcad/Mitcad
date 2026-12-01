@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# The Build tab's placements wait for their next click as guidance, not as
+# a failure (mitcad#2854, after mitcad#2819), in a new design with the
+# timber library the runner makes (a 98 x 48 member and a wood screw). Run
+# by tools/ui-build-waits-test.sh in the Floating and the Docked layout:
+#   1. Wall: a wall from the origin placed by Enter; the panel then asks
+#      where the next wall starts as a hint (Inspect Wall: asks: ...), Place
+#      off, no failure logged; Enter places no second wall.
+#   2. Timber, Two points: the panel asks where the member starts, Place
+#      off, no failure.
+#   3. Timber, Along an edge: the panel asks for the edge or the face, Place
+#      off, no failure.
+expect-ever 'View area'
+wait-idle
+
+# 1. Wall, and the wait for the next wall's start.
+mark
+command build.wall
+wait-log '^Command Wall started' 30
+wait-log '^Inspect Wall: frame wall Wall 1, ' 60
+wait-idle
+mark
+focus-main
+key Return
+wait-log '^Placed frame Wall 1 [(]wall, lead C' 60
+wait-log '^Inspect Wall: asks: Click where the next wall starts[.]$' 30
+wait-log '^Inspect Wall: OK off while it asks$' 30
+expect-no-log '^Inspect Wall: failed: '
+wait-idle
+mark
+focus-main
+key Return
+wait-log '^Wall: OK refused' 20
+expect-no-log '^Placed frame '
+expect-no-log '^Inspect Wall: failed: '
+key Escape
+wait-idle
+
+# 2. Timber, Two points: the wait for the start.
+mark
+command build.timber
+wait-log '^Command Timber started' 30
+wait-idle
+mark
+click-logged '^Panel Timber input how=points at '
+wait-log '^Inspect Timber: asks: Click where the member starts: a plane, a face or another member[.]$' 30
+wait-log '^Inspect Timber: OK off while it asks$' 30
+expect-no-log '^Inspect Timber: failed: '
+wait-idle
+
+# 3. Timber, Along an edge: the wait for the edge or the face.
+mark
+click-logged '^Panel Timber input how=along at '
+wait-log '^Inspect Timber: asks: Click the straight edge the member runs along, or the face it lies on[.]$' 30
+wait-log '^Inspect Timber: OK off while it asks$' 30
+expect-no-log '^Inspect Timber: failed: '
+wait-idle
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

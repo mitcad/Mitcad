@@ -38,15 +38,19 @@ ui_start_display
 # guide_covers <log> <step> <place regex>: "ok ..." when the first outline
 # the step logged in the top window's coordinates ("Guide: step <step>
 # outline at x,y wxh") holds the centre of the place logged last before it
-# ("... at cx,cy", the same coordinates).
+# ("... at cx,cy", the same coordinates). The lines' words come from
+# split($0) rather than $NF: mawk (the cluster nodes' awk, 1.3.4 20260129)
+# keeps the previous line's NF after a split() of a field, so $(NF - 1)
+# read the wrong word there (mitcad#2887).
 guide_covers() {
   awk -v step="$2" -v place="$3" '
-    $0 ~ place { split($NF, c, ","); cx = c[1]; cy = c[2] }
+    $0 ~ place { n = split($0, w, " "); split(w[n], c, ","); cx = c[1]; cy = c[2] }
     index($0, "Guide: step " step " outline at ") == 1 && !found {
       found = 1
-      split($(NF - 1), p, ","); split($NF, s, "x")
+      n = split($0, w, " ")
+      split(w[n - 1], p, ","); split(w[n], s, "x")
       ok = cx != "" && cx + 0 >= p[1] + 0 && cx + 0 <= p[1] + s[1] && cy + 0 >= p[2] + 0 && cy + 0 <= p[2] + s[2]
-      print (ok ? "ok" : "no") " centre " cx "," cy " in " $(NF - 1) " " $NF
+      print (ok ? "ok" : "no") " centre " cx "," cy " in " w[n - 1] " " w[n]
     }
     END { if (!found) print "no outline logged" }' "$1"
 }

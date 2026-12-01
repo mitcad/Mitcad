@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPanel.hpp app/framework/CommandMessage.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp
+# check-all sources: app/framework/FloatingLayout.cpp app/framework/CubeNest.hpp
 # check-all sources: tools/ui-scripts/panel-message-reveal.mitcad-ui tools/ui-scripts/panel-message-top.json tools/cli
 # A new error in a panel higher than its page is scrolled into view by the
 # panel itself (mitcad#1884) through the real UI, the shared input script
 # tools/ui-scripts/panel-message-reveal.mitcad-ui (also run by
 # tools/ui-windows-panel-message-reveal-test.ps1) on a cube that mitcad-cli
-# makes (tools/ui-scripts/panel-message-top.json), in a 1280 x 600 window,
+# makes (tools/ui-scripts/panel-message-top.json), in a 1280 x 660 window,
 # in the Docked layout and then in the Floating one: Extrude1 edited, its
 # Distance typed -5 (Symmetric) fails the preview, and the panel's error box is in the
 # page's view without the test scrolling to it: its logged place, and the
@@ -15,7 +16,11 @@
 # y A to B". In the Docked layout the box was below the page's view: the
 # page must have scrolled (the panel's "message revealed ..., scrolled N"
 # with N above 0). (A long Flange panel's refusal had stayed below the
-# Docked dock's view, unseen.)
+# Docked dock's view, unseen.) The window is 660 px high so that the
+# Floating Command card, which starts below the orientation cube nested
+# beside the toolbar panel's groups (mitcad#2872), shows the box and the
+# field together, while the Docked page stays lower than the panel
+# (mitcad#2918; the script's header says more).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-panel-message-reveal-test.sh
@@ -72,7 +77,7 @@ run_layout() {
   if [ "$1" = docked ]; then
     scrolled=$(printf '%s\n' "$revealed" | sed -n 's/.*, scrolled \([0-9]*\) of [0-9]*$/\1/p')
     [ "${scrolled:-0}" -gt 0 ] ||
-      ui_fail "docked: the page did not scroll for the error (the box was in view already: the panel is no longer higher than its page at 1280 x 600)"
+      ui_fail "docked: the page did not scroll for the error (the box was in view already: the panel is no longer higher than its page at 1280 x 660)"
     echo "ok   docked: the page scrolled $scrolled px to the error by itself"
   fi
 }

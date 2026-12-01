@@ -91,7 +91,8 @@ $post = Placed-Body
 if (-not $post) { Ui-Fail 'no body of the post' }
 # After Place no ghost (mitcad#513): the next member waits for a click on a
 # member, nothing previewed at the origin on top of the post.
-Expect-Inspect 'Timber' @('failed: Click a member''s side or end.') 'after Place the panel waits for a click on a member'
+# The wait is guidance, not a failure (mitcad#2819).
+Expect-Inspect 'Timber' @('asks: Click a member''s side or end.') 'after Place the panel waits for a click on a member'
 No-Ghost 'Timber' 'place grounded' 'no member previewed at the origin on top of the post'
 Refresh-Picks 'at'
 $postSides = @(Faces-Of $post $side)

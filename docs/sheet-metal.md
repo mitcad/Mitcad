@@ -2141,7 +2141,9 @@ transition (`sheet/folded/triangulated.rs`):
 - **Since.** Holes, faces cut out of their surfaces and rails meeting
   where the strip starts or ends: mitcad#2558; the plane triangles of a
   square-to-round built of planes and cones in one strip with its cones,
-  and rails that meet between the strip's ends: mitcad#2574 (both below).
+  and rails that meet between the strip's ends: mitcad#2574 (both below);
+  edges meeting inside one face between its rungs refused, and the fans
+  and a square-to-round in the CLI fixture: mitcad#2600 (below).
 - **Tests.** Model: `triangulated_tests.rs` (a cylinder's face laid flat as
   its rectangle of chords with its folds, a square-to-round face and a
   rectangle-to-round transition with an offset whose stated deviation is
@@ -2232,10 +2234,9 @@ development (`sheet/folded/triangulated.rs`):
   chords' error). CLI `sheet_convert_triangulated`: the offset transition
   with a 16 mm hole through both long sides (two holes, `edges` under
   0.5 mm, a DXF). A fan thickened from a surface loft between an arc and a
-  line from one point is not in it (mitcad#2585): Thicken fails on that
-  surface to either side and half way (the kernel's offset of the face
-  whose two edges start at one point), so such a body cannot be made for
-  the fixture yet; the fans are tested in the model.
+  line from one point was left out of it from mitcad#2585 (Thicken failed
+  on that surface: a side of no length that was no degenerated edge) and
+  is back since mitcad#2600, after mitcad#2584's loft fix (below).
 
 ### Implementation notes (mitcad#2574)
 
@@ -2315,7 +2316,173 @@ outline of a strip that mixes a face cut out of its surface with others
   extruded with a 10 degree taper and shelled (four trapezoid planes and a
   cone in one strip, `edges` under 0.5 mm, a DXF), and two fans thickened
   from a surface loft between two arcs and two lines that meet at the
-  origin (`edges` under 0.5 mm, a DXF).
+  origin (`edges` under 0.5 mm, a DXF; left out from mitcad#2585, back
+  since mitcad#2600).
+
+### Implementation notes (mitcad#2600)
+
+The fans back in the CLI fixture, a square-to-round of triangles and cones
+there, and edges meeting inside one face:
+
+- **The loft where sections meet.** `join_meeting_ends`
+  (`geometry/src/surface_sweeps.cpp`) looks at both ends of every edge of
+  the open sections, not only the chains' ends: ends of different sections
+  within the loft's tolerance (1e-7 mm) are moved onto one point (a line's
+  end, the sketch's own point, where one ends there), both edges at an
+  inner joint together, and `with_meeting_points` makes the loft's side of
+  no length there a degenerated edge. Two arcs through a point lofted to
+  two lines through the same point (the rails meeting midway) had, between
+  their two faces, a side as long as the arc's end rounding (as the single
+  fan had before mitcad#2584), which the offset of Thicken cannot follow.
+  Joined, each fan has its own degenerated edge at the point and the two
+  share only that vertex (ShapeFix leaves them as two shells).
+- **Thicken part by part.** OCCT's offset refuses a sheet whose faces are
+  not joined through edges (`BRepOffset_NotConnectedShell`, at both sides,
+  both joins and the symmetric half-way offset), while each fan alone
+  thickens. `thicken` (`geometry/src/surfaces.cpp`) now splits the sheet
+  into parts joined through edges (`connected_parts`, degenerated edges
+  joining nothing), thickens each with the same offset (`thick_part`) and
+  fuses the parts' solids (`joined_solids`, the faces' names carried
+  through the fuse). The two fans touch at the point and stay two solids,
+  their volumes adding up; Thicken's `new_body` keeps the solids of one
+  surface body in one new body (`features/thicken.rs`; the extrusion's
+  operation would make a body of each solid, the second fan's then not in
+  the body converted). The fixture thickens both fan
+  lofts 2 mm, -2 mm and 2 mm symmetric.
+- **A square-to-round in the fixture.** The Lofted Flange die formed is
+  the feature that builds triangles and corner cones in one body; the
+  fixture uses open profiles (half a square's outline, from the middle of
+  a side round two corners to the middle of the opposite side, and the
+  half circle opposite it), so that no seam and gap cut a triangle or a
+  cone into new bands, with the material outside (Flip: along the open
+  profiles' normals it lies inside the square's corners, which it cannot
+  follow, "the material folds over itself here"), and converts the five
+  front faces
+  (`lofted_front(0)` to `(4)`: half triangle, cone, triangle, cone, half
+  triangle) by triangulation, and lays it flat (its Flat Pattern and DXF;
+  see "A point rail laid flat" and "A tip one point behind the faces"
+  below, mitcad#2883 and mitcad#2935). Ordinary modelling features do not build such
+  a body: a surface loft of curve sections refuses a point section ("a loft
+  of curve sections has only curve sections", `features/loft.rs`), which a
+  triangle (a line against a point) and a cone (a point against an arc)
+  would each need, and a ruled loft between the whole square and the
+  circle joins a side to a quarter of the circle by a ruled band that is
+  neither a plane nor a cone.
+- **Rails meeting at the neutral surface.** `neutral` made a line
+  across one point where its two ends lay within `MEET` at the neutral
+  surface. Behind a point where two fans meet, each fan's normals are its
+  own (and they differ along the line across at a tip), so the points K t
+  behind it lay apart (0.91 mm at 1 mm behind the fixture's fans): the
+  strip was not split there and was laid through a neck, its edges 1.06 mm
+  off. A line across whose ends meet on the face (within `MEET`) is now one
+  point at the neutral surface too, so the strip is split there
+  (`Layout::pinches`). Where two faces share such a line, or the strip
+  starts or ends with one, both rails' ends are shifted to the mean of
+  their points behind it through the shift `Neutral` shares out evenly
+  along each face, as at any shared rung. The points of the line are
+  still made one where they lie within `MEET` (a rung inside one face).
+- **The normal at a fan's tip.** The fixture's first fan has its tip at
+  one corner of its surface collapsed within a rounding (1e-14 mm): there
+  the derivative across the collapsed side is noise, and the kernel's grid
+  (`normal_at`, `geometry/src/sheet_face_grid.cpp`) took its cross product
+  with the other derivative as the normal ([0, 0, 1], against
+  [-0.49, 0.57, -0.66] at the tip's other corner and the line before). The
+  point 1 mm behind it lay 1.92 mm from the one before (0.64 mm along the
+  rest of the rail): the rail kinked there, the face's measured rail grew
+  longer than the pattern's chords through the rungs, and `edges` came
+  out at 0.76 mm and, with the tip's shift taken from that point, 1.07 mm.
+  A derivative under 1e-9 of the other now counts as none, so the normal
+  is taken a little way towards the middle, as at an exact tip.
+- **Fans as pieces of the pattern.** The outline of a split strip runs
+  through the point twice; `pattern_regions` makes a region of each lobe
+  (`lobes`: the outline cut where it passes through a point again, each
+  lobe through it once; the holes go to the lobe they lie in, the curves
+  numbered on across the regions), and `summary` counts the holes of all
+  of them. The Flat Pattern (`flat::evaluate`) takes as many regions as
+  the triangulated chart has and builds a blank of each region on its own
+  (`Kernel::sheet_shape` refuses material touching at a point, "sheet
+  islands have zero-width material contact", and a loop through a point
+  twice is no face's outline), the developed solid the compound of the
+  blanks and its volume their sum. Patterns that do not touch themselves
+  are one region as before.
+- **Edges meeting inside a face.** `rails_meet_between_rungs` finds, on
+  each face's fine grid as the strip sees it, a line across shorter than
+  `MEET` (0.01 mm) inside the face that is not one of the strip's rungs
+  (every `FINE`th line), or two neighbouring lines across, both longer,
+  pointing more than a right angle apart (a smooth face's line across
+  turns over where its edges cross between them). `convert` refuses such
+  a face with the face shown; the agent's text names it and the lines. The
+  strip is split into two fans only at a rung (`Layout::pinches`);
+  splitting a face's grid at an arbitrary point would need the kernel to
+  sample the face at chosen parameters (`Kernel::sheet_face_grid` samples
+  equal steps). Rails meeting at a face's first or last line, or on a rung
+  inside it, are not refused.
+- **Tests.** OCCT: `geometry.sheet_face_grid` (a planar triangle whose
+  tip's poles lie 1e-13 mm apart, every normal the plane's). Model:
+  `triangulated_tests.rs`
+  (`rails_meeting_inside_a_face_between_its_rungs_are_found`;
+  `rails_meeting_between_the_ends_split_the_strip_into_two_fans` also
+  1 mm behind the faces, and its outline's two lobes). CLI
+  `sheet_convert_triangulated`: the fan from one point and the two fans
+  meeting midway, each thickened three ways and converted (`edges` under
+  0.5 mm, DXFs), and the square-to-round converted and laid flat (`edges`
+  under 0.5 mm, DXF; since mitcad#2935).
+- **A point rail laid flat (mitcad#2883).** Where one of the strip's
+  rails is one point along a face (a triangle's tip on the circle, a
+  cone's at a corner), each line across that face places that point again
+  from the two it shares with the triangle before. The height of the
+  triangle over its laid side was `sqrt(ac² - x²)`: with the point one of
+  the side's ends, that is the root of the rounding of two squares of
+  about the side's length squared, and in about one case of twenty the
+  point lay up to 2 µm beside itself. The outline then went out and back
+  there by edges the kernel takes for none (shorter than its tolerance,
+  1e-7 mm) or by a spike of no area. The height is now taken from the
+  triangle's area in Kahan's stable form, which is 0 where the point is an
+  end of the side, and the outline's points closer than the sheet's
+  tolerance are one. Tests: `triangulated_tests.rs`
+  (`a_point_at_an_end_of_the_laid_side_lies_there`; the square-to-round
+  of planes and cones has no side shorter than 0.1 mm).
+- **A tip one point behind the faces (mitcad#2935).** With the point
+  placed exactly, the Flat Pattern of the converted die-formed Lofted
+  Flange still failed where the kernel builds the blank of the laid-flat
+  outline (`construct` in `geometry/src/sheet_chart.cpp`: "sheet charts do
+  not close into manifold shells", 16 edges left open). The traces below
+  showed the stretch: the middle triangle's tip on the circle, one point
+  on the face and behind it, lay at the neutral surface as a line of
+  0.76 µm in 7 steps of 1.09e-7 mm (with 32 triangles 4 steps of
+  1.9e-7 mm, "the sheet chart solid produced an invalid shape"; with 16
+  steps of 3.8e-7 mm, which happened to build). The cones beside the
+  triangle have normals at the line they share with it about 1e-6 from
+  the triangle's, so the points 1 mm behind the tip at its two rungs lay
+  that far apart, and `neutral` shared the difference out along the face
+  as at any rung. The steps were just over the sheet's tolerance
+  (1e-7 mm): the outline kept them as sides, and the blank's walls on
+  them did not sew. Now a rail that is one point along a face (within
+  `MEET` on the face and behind it) is one point at the neutral surface:
+  the rungs at both ends of the face (of consecutive such faces) are moved
+  to the mean of theirs, a rung where the rails meet keeping its point,
+  and the face's points on that rail are that point. Behind a cone's tip
+  at a corner the normals turn and the rail is an arc of the depth's
+  radius, which stays as it is. Tests: `triangulated_tests.rs`
+  (`a_triangles_tip_is_one_point_behind_it_where_the_faces_beside_it_differ_a_little`:
+  a cone, a triangle and a cone 1 mm behind, the cones' normals turned
+  2e-6 at the triangle); CLI `sheet_convert_triangulated`: the
+  square-to-round's Flat Pattern valid in one region, `edges` under
+  0.5 mm, and its DXF.
+- **Traces for the blank that does not sew (mitcad#2935).** Two
+  environment variables write what is needed to find the stretch on the
+  standard error, and change nothing else. `MITCAD_TRACE_TRIANGULATED`
+  writes each strip laid flat as one line `triangulated layout: {json}`:
+  each face's first and last station (`spans`), the stations' ends at the
+  neutral surface (`ends`), laid flat (`flat`, vertex `2 s` on the first
+  rail, `2 s + 1` on the second) and the outline made of them.
+  `MITCAD_TRACE_SHEET_SEW` makes a sheet chart construction whose walls do
+  not sew into closed shells (`construct` in
+  `geometry/src/sheet_chart.cpp`) write the material loops it was given
+  (each edge's curve and its chart points) and every edge the sewing left
+  open or shared by more than two faces, with its ends, its length and the
+  faces it bounds (the walls are named by the outline's curves), as lines
+  starting `sheet sew:`.
 
 ### Lofted Flange (mitcad#2512)
 

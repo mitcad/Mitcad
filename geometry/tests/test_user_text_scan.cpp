@@ -219,6 +219,9 @@ const Allowed kAllowed[] = {
     {"surface_fills.cpp", "\" do not meet: %s apart at their nearest, (%g, %g, %g)",
      "miss_text(): the gap and nearest points of a network's pair that does not meet, for the detail of "
      "placed_error() in network_surface() (mitcad#2333)"},
+    {"faceops.cpp", "\", through removed face \"",
+     "own_thickness_shell(): the faces, depth and point of a wall reaching through an opening, for the detail of "
+     "placed_error() below (mitcad#2914)"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

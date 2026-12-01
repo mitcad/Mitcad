@@ -119,12 +119,19 @@ pub fn models() -> Value {
 
 /// One user message for the process's stdin, as one line: the text, the
 /// context the panel attaches (the selection) and pictures (the view).
+/// `handoff` (mitcad#2927), the earlier conversation given to a session
+/// that replaces one that could not be resumed, goes before them.
 pub fn message(request: &Value) -> Result<Value, String> {
     let text = text_field(request, "text").trim();
     if text.is_empty() {
         return Err("a message needs its text".to_owned());
     }
-    let mut content = vec![json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)})];
+    let mut content = Vec::new();
+    let handoff = text_field(request, "handoff").trim();
+    if !handoff.is_empty() {
+        content.push(json!({"type": "text", "text": cut(handoff, MAX_TEXT_CHARS)}));
+    }
+    content.push(json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)}));
     let context = text_field(request, "context").trim();
     if !context.is_empty() {
         content.push(json!({"type": "text", "text": cut(context, MAX_TEXT_CHARS)}));

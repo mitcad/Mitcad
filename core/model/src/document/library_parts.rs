@@ -314,6 +314,7 @@ impl<K: Kernel> Document<K> {
                         parts: None,
                         unlinked: Vec::new(),
                         tree: None,
+                        board: None,
                     });
                     frames
                 }

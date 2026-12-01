@@ -239,7 +239,7 @@ mod drawing_flat;
 // Edit in Place: a linked component edited inside the assembly that holds
 // it, its start and end functions of both documents (mitcad#2321).
 mod edit_in_place;
-pub use edit_in_place::{begin_edit_in_place, finish_edit_in_place, linked_saved_in_place};
+pub use edit_in_place::{begin_edit_in_place, finish_edit_in_place};
 // Weld symbols proposed from BUILD's joints on drawing views (mitcad#2350).
 mod drawing_welds;
 // What a tutorial's page reads of its design through the bridge: an
@@ -277,6 +277,15 @@ mod midsurface;
 mod welds;
 // Cosmetic weld beads drawn on drawing views (mitcad#2745).
 mod drawing_weld_beads;
+
+// Circuit boards linked from their .kicad_pcb files: insert_board,
+// set_board_options and the board_options query (mitcad#2648).
+mod boards;
+// A planar sketch pasted as a sketch of its own: paste_sketch (mitcad#2904).
+mod sketch_paste;
+// Purchased items of a design: add_purchased_item, edit_purchased_item,
+// remove_purchased_item and the purchased_items query (mitcad#2913).
+mod purchased_items;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -936,6 +945,17 @@ named_enum! {
         // recovered work's file (mitcad#2587).
         "keep_fields_not_read" => KeepFieldsNotRead {
             path: String,
+        },
+        // A body's print orientation (mitcad#2910, `document/print_bed.rs`):
+        // a face that lies on the bed, or a direction down onto it.
+        "set_print_orientation" => SetPrintOrientation {
+            uid: BodyUid,
+            /// A planar face of the body by its topological name.
+            #[serde(default)]
+            face: Option<String>,
+            /// A direction (any length) in the body's own coordinates.
+            #[serde(default)]
+            down: Option<[f64; 3]>,
         },
     }
 }
@@ -1673,6 +1693,37 @@ named_enum! {
         // The Bottom a milling Contour or Drill resolves with Bottom empty,
         // before it is added or changed (mitcad#2792, `cam.rs`).
         "cam_auto_bottom" => CamAutoBottom(cam::AutoBottomQuery),
+
+        // A linked circuit board's options (mitcad#2648, `boards.rs`).
+        "board_options" => BoardOptions(boards::OptionsQuery),
+        // Turn Threading's panel (mitcad#2782): a standard thread's
+        // numbers (`threads.rs`) and a picked face's Z range and diameter
+        // (`cam.rs`).
+        "cam_thread_standard" => CamThreadStandard(threads::CamThreadStandardQuery),
+        "cam_turn_face" => CamTurnFace(cam::TurnFaceQuery),
+        // What a CAM operation's empty fields work out to, for its panel's
+        // Auto values (mitcad#2813, `cam.rs`).
+        "cam_operation_auto" => CamOperationAuto(cam::OperationAutoQuery),
+        // The post Save as My Post starts from (mitcad#2838, `cam.rs`).
+        "cam_my_post_template" => CamMyPostTemplate(cam::MyPostTemplateQuery),
+        // Trace Image's preview: the curves a trace of an image reference
+        // into a sketch would make (mitcad#2674, `image_references.rs`).
+        "image_reference_trace" => ImageReferenceTrace(Box<image_references::TraceImage>),
+        // Machines and Tools…' libraries and tool tables (mitcad#2839,
+        // `cam.rs`): a library's machine whole, the operations that use a
+        // machine's tools, a tool file read, tools placed on a machine and
+        // the texts of its files.
+        "cam_library_machine" => CamLibraryMachine(cam::LibraryMachineQuery),
+        "cam_tool_uses" => CamToolUses(cam::ToolUsesQuery),
+        "cam_tools_read" => CamToolsRead(cam::ToolsReadQuery),
+        "cam_tools_place" => CamToolsPlace(cam::ToolsPlaceQuery),
+        "cam_tools_export" => CamToolsExport(cam::ToolsExportQuery),
+        // A design's purchased items, or those of a component inserted with
+        // options, with what they give (mitcad#2913, `purchased_items.rs`).
+        "purchased_items" => PurchasedItems {
+            #[serde(default)]
+            component: Option<String>,
+        },
     }
 }
 
@@ -2481,7 +2532,7 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::CamPost(query) => cam::post(self, &query)?,
             Query::CamPointsPath(query) => cam::points_path(self, &query)?,
             Query::CamMachines => self.cam_machines_json(),
-            Query::CamDialects => cam::dialects(),
+            Query::CamDialects => cam::dialects(self),
             Query::CamLibrary(query) => cam::library_json(self, &query),
             // The stock simulation (mitcad#1013, phase 3).
             Query::CamSimulate(query) => cam::simulate(self, query)?,
@@ -2597,6 +2648,28 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::Welds => welds::welds_json(self),
             // A CAM operation's Auto Bottom (mitcad#2792).
             Query::CamAutoBottom(query) => cam::auto_bottom(self, query)?,
+
+            // A linked circuit board's options (mitcad#2648).
+            Query::BoardOptions(query) => boards::options_query(self, &query)?,
+            // Turn Threading's panel (mitcad#2782).
+            Query::CamThreadStandard(query) => threads::cam_thread_standard_json(&query)?,
+            Query::CamTurnFace(query) => cam::turn_face(self, &query)?,
+            // A CAM operation panel's Auto values (mitcad#2813).
+            Query::CamOperationAuto(query) => cam::operation_auto(self, query)?,
+            // Save as My Post's start (mitcad#2838).
+            Query::CamMyPostTemplate(query) => cam::my_post_template(self, &query)?,
+            // Trace Image's preview (mitcad#2674).
+            Query::ImageReferenceTrace(query) => self.image_trace_preview_json(&query)?,
+            // Machines and Tools…' libraries and tool tables (mitcad#2839).
+            Query::CamLibraryMachine(query) => cam::library_machine(self, &query)?,
+            Query::CamToolUses(query) => cam::tool_uses(self, &query),
+            Query::CamToolsRead(query) => cam::tools_read(self, &query)?,
+            Query::CamToolsPlace(query) => cam::tools_place(self, query),
+            Query::CamToolsExport(query) => cam::tools_export(self, &query)?,
+            // Purchased items of a design (mitcad#2913).
+            Query::PurchasedItems { component } => {
+                purchased_items::items_json(self, component.as_deref())?
+            }
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3642,6 +3715,24 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 self.keep_fields_not_read(std::path::Path::new(&path))
                     .map_err(|e| ApiError(e.to_string()))?;
                 unknown_fields_json(self, None)
+            }
+            // Neither a face nor a direction takes the orientation away
+            // (mitcad#2910).
+            Command::SetPrintOrientation { uid, face, down } => {
+                use mitcad_model::PrintOrientation;
+                let orientation = match (face, down) {
+                    (Some(_), Some(_)) => {
+                        return Err(ApiError(
+                            "give the print orientation either as a face or as a direction down"
+                                .to_owned(),
+                        ));
+                    }
+                    (Some(face), None) => Some(PrintOrientation::Face(face)),
+                    (None, Some(down)) => Some(PrintOrientation::Down(down)),
+                    (None, None) => None,
+                };
+                self.set_print_orientation(uid, orientation)?;
+                json!({"print_orientation": self.print_orientation_json(uid)})
             }
         })
     }

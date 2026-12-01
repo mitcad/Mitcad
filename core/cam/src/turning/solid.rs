@@ -14,7 +14,10 @@
 //!
 //! Its surface is the cubes' faces towards no material, a mesh for the
 //! view; compared with the part (its mesh in work coordinates) it gives the
-//! material left over the part and the cubes cut out of it (gouges).
+//! material left over the part and the cubes cut out of it (gouges). A
+//! setup without a model (mitcad#2816) has no mesh: its cut stock is
+//! compared with the section it is turned to (the points profiles
+//! followed) revolved about the spindle axis ([`SolidTarget::Section`]).
 
 use serde::{Deserialize, Serialize};
 
@@ -329,6 +332,56 @@ pub struct SolidSim {
     pub rapid_cuts: Vec<Finding>,
 }
 
+/// What the 3D stock is compared with.
+#[derive(Clone, Copy, Debug)]
+pub enum SolidTarget<'a> {
+    /// The part's mesh in work coordinates.
+    Mesh(&'a TriMesh),
+    /// A part's section (its outside and bore chains) revolved about the
+    /// spindle axis: a setup without a model (mitcad#2816), turned to its
+    /// points profiles.
+    Section(&'a TurnPart),
+}
+
+impl Voxels {
+    /// Which cubes a revolved section holds, as two masks: `near`, the
+    /// cubes on or in the section within half a cube (a filled one outside
+    /// it is material left), and `deep`, the cubes at least half a cube
+    /// inside it all round, along Z as well (an empty one is a gouge). A
+    /// cube on the section's surface, a shoulder or the face is neither,
+    /// as a node on a wall is in the section's comparison
+    /// ([`simulate_turning`]).
+    pub fn section_masks(&self, part: &TurnPart) -> (Vec<bool>, Vec<bool>) {
+        let half = 0.5 * self.step;
+        // The lowest and highest radius of a chain round `z`.
+        let around = |chain: &[super::PV], z: f64, min: bool| -> [f64; 2] {
+            let xs =
+                [z - half, z, z + half].map(|zz| super::stock::x_at(chain, zz, min).unwrap_or(0.0));
+            [
+                xs.iter().copied().fold(f64::INFINITY, f64::min),
+                xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            ]
+        };
+        let count = self.filled.len();
+        let (mut near, mut deep) = (vec![false; count], vec![false; count]);
+        for k in 0..self.n[2] {
+            let z = self.center(0, 0, k)[2];
+            let [out_lo, out_hi] = around(&part.outside, z, false);
+            let [in_lo, in_hi] = around(&part.inside, z, true);
+            for j in 0..self.n[1] {
+                for i in 0..self.n[0] {
+                    let c = self.center(i, j, k);
+                    let r = c[0].hypot(c[1]);
+                    let index = self.index(i, j, k);
+                    near[index] = in_lo - half <= r && r < out_hi + half;
+                    deep[index] = in_hi + half <= r && r < out_lo - half;
+                }
+            }
+        }
+        (near, deep)
+    }
+}
+
 /// Points along a live operation's moves at most `spacing` apart (in its
 /// side's frame), each with whether it is a rapid's.
 fn live_samples(live: &LiveOp, spacing: f64) -> Vec<(P3, bool)> {
@@ -375,6 +428,24 @@ pub fn simulate_solid(
     finest: f64,
     max_cubes: usize,
     part_mesh: Option<&TriMesh>,
+) -> SolidSim {
+    simulate_solid_against(
+        part,
+        program,
+        (z_min, step),
+        (finest, max_cubes),
+        part_mesh.map(SolidTarget::Mesh),
+    )
+}
+
+/// [`simulate_solid`] compared with `target` when given: the part's mesh,
+/// or a section revolved (a setup without a model, mitcad#2816).
+pub fn simulate_solid_against(
+    part: &TurnPart,
+    program: &TurningProgram,
+    (z_min, step): (f64, f64),
+    (finest, max_cubes): (f64, usize),
+    target: Option<SolidTarget>,
 ) -> SolidSim {
     let r = part.stock_radius;
     let mut voxels = Voxels::new([-r, -r, z_min], [r, r, part.stock_face], finest, max_cubes);
@@ -468,8 +539,17 @@ pub fn simulate_solid(
         }
     }
     let (mut left, mut gouge, mut gouges) = (0.0, 0.0, Vec::new());
-    if let Some(mesh) = part_mesh {
-        let inside = voxels.inside(mesh);
+    if let Some(target) = target {
+        // The cubes not counted as left over the part, and those whose
+        // loss is a gouge: one mask for a mesh, two with a band round the
+        // surface for a section.
+        let (near, deep) = match target {
+            SolidTarget::Mesh(mesh) => {
+                let inside = voxels.inside(mesh);
+                (inside.clone(), inside)
+            }
+            SolidTarget::Section(section) => voxels.section_masks(section),
+        };
         let bar = {
             let mut b = voxels.clone();
             b.filled.iter_mut().for_each(|f| *f = true);
@@ -485,9 +565,9 @@ pub fn simulate_solid(
             for j in 0..voxels.n[1] {
                 for i in 0..voxels.n[0] {
                     let index = voxels.index(i, j, k);
-                    if voxels.filled[index] && !inside[index] {
+                    if voxels.filled[index] && !near[index] {
                         left += cube;
-                    } else if !voxels.filled[index] && inside[index] && bar[index] {
+                    } else if !voxels.filled[index] && deep[index] && bar[index] {
                         gouge += cube;
                         if gouges.len() < 20 {
                             gouges.push(voxels.center(i, j, k));

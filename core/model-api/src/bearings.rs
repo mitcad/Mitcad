@@ -67,25 +67,61 @@ fn size_json(size: &BearingSize) -> Value {
 }
 
 /// A purchased part the parts list adds: what, how many per placement of
-/// `component`.
+/// `component`; a bearing's balls name their bearing (`feature`), a
+/// purchased item of a design (mitcad#2913) none, and may have a length
+/// (mm) and a supplier's article.
 pub(crate) struct Purchased {
-    pub feature: FeatureUid,
+    pub feature: Option<FeatureUid>,
     pub component: mitcad_model::ids::ComponentUid,
     pub designation: String,
     pub quantity: usize,
+    pub length: Option<f64>,
+    pub supplier: String,
+    pub part_number: String,
+    pub supplier_url: String,
+}
+
+impl Purchased {
+    /// Whether two parts are one row of the parts list: the same article
+    /// in the same component.
+    fn same_row(&self, other: &Self) -> bool {
+        self.component == other.component
+            && self.designation == other.designation
+            && self.length.map(f64::to_bits) == other.length.map(f64::to_bits)
+            && self.supplier == other.supplier
+            && self.part_number == other.part_number
+            && self.supplier_url == other.supplier_url
+    }
+
+    /// The row's name: the designation, with the length of an item cut to
+    /// one (`Hinge pin, 98 mm`).
+    fn name(&self) -> String {
+        match self.length {
+            Some(length) => format!(
+                "{}, {} mm",
+                self.designation,
+                mitcad_model_drawing::trim_number(length, 2)
+            ),
+            None => self.designation.clone(),
+        }
+    }
 }
 
 /// The document's methods of this module used across the model, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
 pub(crate) trait BearingsCrateOps<K: Kernel> {
-    /// The parts to buy for the printable bearings at the marker (mitcad#577):
-    /// each airsoft bearing's balls, in the component its bodies are in.
+    /// The parts to buy: for the printable bearings at the marker
+    /// (mitcad#577) each airsoft bearing's balls, in the component its
+    /// bodies are in; then the purchased items of the design and of its
+    /// components with options (mitcad#2913), in the component they belong
+    /// to, those whose quantity is 0 left out.
     fn purchased_parts(&self) -> Vec<Purchased>;
 
-    /// The parts list's purchased rows: one per designation and component,
-    /// the quantity the balls per bearing times the component's
-    /// placements (`quantity` of its row; the root's once).
+    /// The parts list's purchased rows: one per article (designation,
+    /// length, supplier and part number) and component, the quantity per
+    /// placement times the component's placements (`quantity` of its row;
+    /// the root's once).
     fn purchased_rows(&self, rows: &[mitcad_model::PartsListRow]) -> Vec<Value>;
 }
 
@@ -115,23 +151,37 @@ impl<K: Kernel> BearingsCrateOps<K> for Document<K> {
                 None
             };
             parts.push(Purchased {
-                feature: entry.uid,
+                feature: Some(entry.uid),
                 component: component.unwrap_or(entry.component),
                 designation,
                 quantity,
+                length: None,
+                supplier: String::new(),
+                part_number: String::new(),
+                supplier_url: String::new(),
+            });
+        }
+        // The purchased items of the design and of its components with
+        // options (mitcad#2913).
+        for (component, row) in self.purchased_item_rows() {
+            parts.push(Purchased {
+                feature: None,
+                component,
+                designation: row.designation,
+                quantity: row.quantity,
+                length: row.length,
+                supplier: row.supplier,
+                part_number: row.part_number,
+                supplier_url: row.supplier_url,
             });
         }
         parts
     }
 
     fn purchased_rows(&self, rows: &[mitcad_model::PartsListRow]) -> Vec<Value> {
-        let mut out: Vec<(
-            String,
-            mitcad_model::ids::ComponentUid,
-            usize,
-            Vec<FeatureUid>,
-        )> = Vec::new();
-        for part in self.purchased_parts() {
+        // Each row's part, its quantity and the bearings it is for.
+        let mut out: Vec<(Purchased, Vec<FeatureUid>)> = Vec::new();
+        for mut part in self.purchased_parts() {
             let placed = if part.component.is_root() {
                 1
             } else {
@@ -139,30 +189,26 @@ impl<K: Kernel> BearingsCrateOps<K> for Document<K> {
                     .find(|r| r.component == part.component)
                     .map_or(0, |r| r.quantity)
             };
-            let quantity = part.quantity * placed;
-            match out
-                .iter_mut()
-                .find(|(d, c, _, _)| *d == part.designation && *c == part.component)
-            {
-                Some(row) => {
-                    row.2 += quantity;
-                    row.3.push(part.feature);
+            part.quantity = part.quantity.saturating_mul(placed);
+            match out.iter_mut().find(|(row, _)| row.same_row(&part)) {
+                Some((row, features)) => {
+                    row.quantity = row.quantity.saturating_add(part.quantity);
+                    features.extend(part.feature);
                 }
-                None => out.push((
-                    part.designation,
-                    part.component,
-                    quantity,
-                    vec![part.feature],
-                )),
+                None => {
+                    let features = part.feature.into_iter().collect();
+                    out.push((part, features));
+                }
             }
         }
         out.into_iter()
-            .map(|(designation, component, quantity, features)| {
-                json!({
-                    "component": component,
-                    "name": designation,
-                    "designation": designation,
-                    "quantity": quantity,
+            .map(|(part, features)| {
+                let name = part.name();
+                let mut row = json!({
+                    "component": part.component,
+                    "name": name,
+                    "designation": name,
+                    "quantity": part.quantity,
                     "linked": false,
                     "library": null,
                     "version": null,
@@ -170,12 +216,21 @@ impl<K: Kernel> BearingsCrateOps<K> for Document<K> {
                     "license": null,
                     "authors": null,
                     "url": null,
-                    "supplier": "",
-                    "part_number": "",
-                    "supplier_url": "",
+                    "supplier": part.supplier,
+                    "part_number": part.part_number,
+                    "supplier_url": part.supplier_url,
                     "purchased": true,
                     "features": features,
-                })
+                });
+                // A purchased item of a design (mitcad#2913): its own
+                // designation, and its length (mm) when it is cut to one.
+                if part.feature.is_none() {
+                    row["purchased_item"] = json!(part.designation);
+                    if let Some(length) = part.length {
+                        row["length"] = json!(length);
+                    }
+                }
+                row
             })
             .collect()
     }

@@ -18,7 +18,7 @@ import tempfile
 # python3 -I (the Linux wrappers) leaves this script's folder off the
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_macos_lock import gui_lock
+from ui_macos_lock import gui_lock, headless_executable
 
 
 def support_module():
@@ -77,7 +77,8 @@ def _run_locked(app, cli, out, qt_bin, gui_options):
                 script += "screenshot '${MITCAD_SELECTION_WORK}/" + name + ".png'\n"
             script += "expect-file '${MITCAD_SELECTION_WORK}/finish' 60\nquit\n"
             step_count = len(script.splitlines())
-            gui = MCP.Gui(app, env, out, chrome, script, "qt", ["--chrome=" + chrome], gui_options=gui_options)
+            executable = headless_executable(app, work, env)
+            gui = MCP.Gui(executable, env, out, chrome, script, "qt", ["--chrome=" + chrome], gui_options=gui_options)
             bridge = None
             try:
                 discovery = Path(env["MITCAD_MCP_DISCOVERY_DIR"])

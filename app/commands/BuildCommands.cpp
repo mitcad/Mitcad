@@ -1195,6 +1195,9 @@ struct Placement {
   QString lengthNote;     // how the length was chosen, for the panel
   Against how = Against::Ground;
   bool toFace = false; // the length to a picked face (mitcad#1630)
+  // The problem only says which pick comes next (mitcad#2819): a hint in
+  // the panel, not a failure.
+  bool asks = false;
 
   // Whether the length is bound: an auto length's target, or a face.
   bool bound() const { return toFace || !target.isEmpty(); }
@@ -1423,12 +1426,14 @@ Placement placement(const Shared& shared, const QString& role, const CommandStat
   result.how = against(shared, role, state);
   if (result.how == Against::Pick) {
     result.problem = QObject::tr("Click a %1's side or end.").arg(partWord(role));
+    result.asks = true;
     return result;
   }
   // After Place (mitcad#513): the next one on the ground waits for a click,
   // not previewed at the origin on top of the one placed there.
   if (result.how == Against::Ground && state.items(kAt).isEmpty() && state.checked(kPlacedOne)) {
     result.problem = QObject::tr("Click a plane or a face where the next one goes.");
+    result.asks = true;
     return result;
   }
   QJsonObject fields{{QStringLiteral("part"), part.ref()}};
@@ -1557,6 +1562,7 @@ Placement placement(const Shared& shared, const QString& role, const CommandStat
       const Selection& faces = state.items(kLengthFace);
       if (faces.isEmpty()) {
         result.problem = QObject::tr("Pick the face the length ends at.");
+        result.asks = true;
         return result;
       }
       const std::optional<QJsonObject> face = faceTargetOf(faces.first(), context, result.problem);
@@ -1923,6 +1929,9 @@ Inspection inspectPlacement(const SharedPtr& shared, const QString& role, const 
   if (!placed.problem.isEmpty()) {
     result.text = QStringLiteral("<b>%1</b><br>%2").arg(part.name.toHtmlEscaped(), addsTo.toHtmlEscaped());
     result.error = placed.problem;
+    // A pick still to come is guidance, not a failure (mitcad#2819); a
+    // target the placement cannot use stays an error.
+    result.asks = placed.asks;
     result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(placed.problem, host.name, part.name);
     shared->clearPreview(); // nothing shown: no handles where the last part was
     return result;
@@ -3155,6 +3164,9 @@ struct PointsPlacement {
   QString startSnap;
   QString endSnap;
   bool onPlane = false;
+  // The problem only says which click comes next (mitcad#2854): a hint in
+  // the panel, not a failure.
+  bool asks = false;
 };
 
 // How near the end's plane or point must be to the start's plane for the
@@ -3207,6 +3219,7 @@ PointsPlacement pointsPlacement(const Shared& shared, const CommandState& state,
   const Selection& starts = state.items(kStart);
   if (starts.isEmpty()) {
     result.problem = QObject::tr("Click where the member starts: a plane, a face or another member.");
+    result.asks = true;
     return result;
   }
   const QVector<Member> members = membersOf(shared);
@@ -3221,6 +3234,8 @@ PointsPlacement pointsPlacement(const Shared& shared, const CommandState& state,
   const std::optional<gp_Pnt> end = build::pickPoint(kEndPoint, state, context);
   if (!end) {
     result.problem = QObject::tr("Click where the member ends.");
+    // No end picked yet is a wait; an end picked that gives no point is not.
+    result.asks = state.items(kEndPoint).isEmpty();
     return result;
   }
   const Snapped last = snapToMembers(members, *end, build::pickSnap(kEndPoint, state).value_or(kDefaultSnap));
@@ -3263,6 +3278,7 @@ struct RowPlacement {
   double span = kNaN;
   double width = kNaN;
   double cover = 0.0;  // a board that joins the next: its step (mitcad#477)
+  bool asks = false;   // the problem only asks for the faces (mitcad#2854)
 };
 
 RowPlacement rowPlacement(const Shared& shared, const CommandState& state, const CommandContext& context,
@@ -3271,6 +3287,7 @@ RowPlacement rowPlacement(const Shared& shared, const CommandState& state, const
   const Selection& faces = state.items(kFaces);
   if (faces.isEmpty()) {
     result.problem = QObject::tr("Click the faces the members lie on (the joists' top faces).");
+    result.asks = true;
     return result;
   }
   const QVector<Member> members = membersOf(shared);
@@ -3386,6 +3403,7 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
   const bool row = how == kSpacing;
   QJsonObject fields;
   QString problem;
+  bool asks = false; // the problem only says which click comes next (mitcad#2854)
   QJsonArray markers;
   QStringList lines{QStringLiteral("<b>%1</b>").arg(part.name.toHtmlEscaped()), addsTo.toHtmlEscaped()};
   QString logged;
@@ -3394,6 +3412,7 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
     const RowPlacement placed = rowPlacement(*shared, state, context, part);
     fields = placed.fields;
     problem = placed.problem;
+    asks = placed.asks;
     if (problem.isEmpty()) {
       const int count = setCount(state.choice(kSpacingMode), state.value(kDistance), state.choice(kFit), placed.span,
                                  placed.width, placed.cover);
@@ -3421,6 +3440,7 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
     points = pointsPlacement(*shared, state, context, part);
     fields = points.fields;
     problem = points.problem;
+    asks = points.asks;
     if (state.items(kStart).isEmpty()) {
       result.viewHint = QObject::tr("Click where the member starts: a plane, a face or a member");
     } else if (state.items(kEndPoint).isEmpty()) {
@@ -3440,6 +3460,8 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
   if (!problem.isEmpty()) {
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = problem;
+    // A click still to come is guidance, not a failure (mitcad#2854).
+    result.asks = asks;
     result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(problem, host.name, part.name);
     return result;
   }
@@ -3562,6 +3584,9 @@ void takeAlongFace(const SelectionItem& face, CommandState& state, const Command
 struct AlongPlacement {
   QJsonObject fields;
   QString problem;
+  // The problem only says which pick comes next (mitcad#2854): a hint in
+  // the panel, not a failure.
+  bool asks = false;
 };
 
 AlongPlacement alongPlacement(const CommandState& state, const CommandContext& context, const Part& part) {
@@ -3570,14 +3595,18 @@ AlongPlacement alongPlacement(const CommandState& state, const CommandContext& c
   const Selection& faces = state.items(kAlongFace);
   if (edges.isEmpty() && faces.isEmpty()) {
     result.problem = QObject::tr("Click the straight edge the member runs along, or the face it lies on.");
+    result.asks = true;
     return result;
   }
   if (faces.isEmpty()) {
     result.problem = QObject::tr("Click the face beside the edge that the member lies on.");
+    result.asks = true;
     return result;
   }
   if (edges.isEmpty()) {
+    // The face is kept; only the edge is still to be clicked.
     result.problem = QObject::tr("The face has no straight edge: click the edge the member runs along.");
+    result.asks = true;
     return result;
   }
   const SelectionItem& edge = edges.first();
@@ -3626,6 +3655,9 @@ Inspection inspectAlong(const SharedPtr& shared, const CommandState& state, cons
                           : QObject::tr("Click the straight edge the member runs along");
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = placed.problem;
+    // A pick still to come is guidance, not a failure (mitcad#2854); an
+    // edge and a face that do not go together stay an error.
+    result.asks = placed.asks;
     result.log = QStringLiteral("waiting: %1; adds to %2; part %3").arg(placed.problem, host.name, part.name);
     return result;
   }
@@ -3677,6 +3709,7 @@ Inspection inspectAlong(const SharedPtr& shared, const CommandState& state, cons
 struct LinesPlacement {
   QJsonObject fields;
   QString problem;
+  bool asks = false; // the problem only asks for the lines (mitcad#2854)
 };
 
 LinesPlacement linesPlacement(const CommandState& state, const CommandContext& context, const Part& part) {
@@ -3684,6 +3717,7 @@ LinesPlacement linesPlacement(const CommandState& state, const CommandContext& c
   const Selection& picked = state.items(kLinesPick);
   if (picked.isEmpty()) {
     result.problem = QObject::tr("Click the sketch lines the profiles go along, or select a sketch in the Browser.");
+    result.asks = true;
     return result;
   }
   QJsonArray curves;
@@ -3737,6 +3771,7 @@ Inspection inspectLines(const SharedPtr& shared, const CommandState& state, cons
     result.viewHint = QObject::tr("Click the sketch lines, or select a sketch in the Browser");
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = placed.problem;
+    result.asks = placed.asks; // a wait for the lines, not a failure (mitcad#2854)
     result.log = QStringLiteral("along sketch lines waiting: %1; adds to %2; part %3").arg(placed.problem, host.name, part.name);
     return result;
   }
@@ -4433,6 +4468,9 @@ struct FramePlacement {
   QJsonObject fields;
   QString problem;
   QString what; // "wall 3600 x 2400 mm", for the panel and the log
+  // The problem only says which click comes next (mitcad#2854): a hint in
+  // the panel, not a failure.
+  bool asks = false;
 };
 
 // A wall's size for the panel and the log: "wall 3600 x 2400 mm".
@@ -4631,6 +4669,7 @@ FramePlacement framePlacement(const Shared& shared, const CommandState& state, c
     }
     if (walls.size() < 2) {
       result.problem = QObject::tr("Pick a member of each of the two wall frames the roof stands on.");
+      result.asks = true;
       return result;
     }
     const QString roof = state.choice(kFrameRoof).isEmpty() ? QStringLiteral("gable") : state.choice(kFrameRoof);
@@ -4649,6 +4688,7 @@ FramePlacement framePlacement(const Shared& shared, const CommandState& state, c
   if (state.checked(kPlacedOne) && state.items(kStart).isEmpty() && state.items(kEndPoint).isEmpty()) {
     result.problem = kind == kFloor ? QObject::tr("Click where the next floor starts.")
                                     : QObject::tr("Click where the next wall starts.");
+    result.asks = true;
     return result;
   }
   // From the start clicked (else the host's origin) to the end clicked
@@ -4891,6 +4931,10 @@ Inspection inspectFrame(const SharedPtr& shared, const CommandState& state, cons
   if (!placed.problem.isEmpty()) {
     result.text = lines.join(QStringLiteral("<br>"));
     result.error = placed.problem;
+    // A click still to come is guidance, not a failure (mitcad#2854); a
+    // part that is no timber, openings that do not fit or a wall of no
+    // length stay errors.
+    result.asks = placed.asks;
     result.log = QStringLiteral("frame %1 waiting: %2; adds to %3; part %4").arg(kind, placed.problem, host.name, part.name);
     return result;
   }
@@ -6484,6 +6528,9 @@ CommandDef panelCommand(const SharedPtr& shared, DocumentHost& host) {
     QJsonObject request = panelFields(state, context, part, problem);
     if (!problem.isEmpty()) {
       result.error = problem;
+      // Nothing picked yet is a wait for the click, not a failure
+      // (mitcad#2854); a place outside the component stays an error.
+      result.asks = state.items(QStringLiteral("at")).isEmpty();
       return result;
     }
     QJsonObject shapeRequest = request;
@@ -7198,6 +7245,9 @@ CommandDef fastenersCommand(const SharedPtr& shared, DocumentHost& host, const C
   CommandDef def;
   def.id = QStringLiteral("build.fasteners");
   def.name = QObject::tr("Fasteners");
+  // Its whole name under its button, translated where a language's is long
+  // (mitcad#2791).
+  def.shortLabel = QCoreApplication::translate("RibbonLabel", "Fasteners");
   def.icon = QStringLiteral("build-fasteners");
   def.tooltip = QObject::tr("The nuts and screws of a connector: another size, taken off, or added again");
   def.keywords = {QStringLiteral("nut"), QStringLiteral("screw"), QStringLiteral("t-nut"), QStringLiteral("bolt"),

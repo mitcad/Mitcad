@@ -221,6 +221,9 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
                 offset_dimensions.extend(d);
                 g
             })),
+            // An ellipse's major axis held horizontal, vertical or along a
+            // line (mitcad#2831).
+            Some(_) if groups::names_ellipse(c, &sk) => Some(groups::ellipse_axis(c, &mut sk)),
             _ => None,
         };
         let result = match group {

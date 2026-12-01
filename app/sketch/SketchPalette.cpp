@@ -1033,10 +1033,17 @@ void SketchPalette::logLayout() const {
     const QPoint center = GlassCard::mapToHost(m_showUnconstrained, m_showUnconstrained->rect().center());
     qDebug().noquote() << QStringLiteral("Palette Show Unconstrained at %1,%2").arg(center.x()).arg(center.y());
   }
-  // Look At, for UI tests that click it (mitcad#1060).
+  // Look At, for UI tests that click it (mitcad#1060): where it shows, or
+  // out of sight while the palette has scrolled it away (a Command card
+  // below a nested orientation cube, mitcad#2872, is too short for it).
   if (m_lookAt != nullptr && m_lookAt->isVisible()) {
-    const QPoint center = GlassCard::mapToHost(m_lookAt, m_lookAt->rect().center());
-    qDebug().noquote() << QStringLiteral("Palette Look At at %1,%2").arg(center.x()).arg(center.y());
+    const QRect shown = m_lookAt->visibleRegion().boundingRect();
+    if (shown.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Palette Look At out of sight");
+    } else {
+      const QPoint center = GlassCard::mapToHost(m_lookAt, shown.center());
+      qDebug().noquote() << QStringLiteral("Palette Look At at %1,%2").arg(center.x()).arg(center.y());
+    }
   }
   // Each option row's place and size against its size hint, and the
   // palette's against its own: a row laid out below its hint overlaps the

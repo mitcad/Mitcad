@@ -495,6 +495,13 @@ expect_side() {
   ui_expect_new "Sketch plane seen from $2 (along $3)" "$1: seen from $2"
 }
 
+# palette_to_end: ten notches of the mouse wheel down over the Sketch
+# Palette (its first option row); the palette logs its places again when it
+# scrolls (ui_step syncs after it).
+palette_to_end() {
+  xdotool mousemove $(ui_logged_at "Palette paletteConstruction") click --repeat 10 --delay 30 5
+}
+
 # look_at_again where SIDE "along": Isometric View turns the view away
 # from the sketch, then the Sketch Palette's Look At turns it back to the
 # same side.
@@ -502,7 +509,11 @@ look_at_again() {
   ui_mark
   ui_step "isometric view (search)"      ui_command "Isometric View"
   ui_expect_new "Camera direction" "$1: the view turned away" 8
-  ui_expect_log "Palette Look At at" "$1: the palette's Look At is laid out"
+  ui_expect_log "Palette Look At " "$1: the palette's Look At is laid out"
+  # Look At is in the palette's last rows: scrolled into sight first, as the
+  # Floating Command card below a cube nested beside the toolbar panel's
+  # groups (mitcad#2872) is too short for the whole palette.
+  ui_step "palette scrolled to its end (wheel)" palette_to_end
   ui_mark
   ui_step "Look At (palette)"            ui_click_logged "Palette Look At"
   expect_side "$1 after Look At" "$2" "$3"

@@ -337,21 +337,42 @@ feature of their own, `elements.rs` references.
     direction, a conic or a planar spline in its own), each group a fixed
     sketch and a surface `extrude` of its curves along the `direction`;
     together FreeCAD's prism of the wire, as several surface bodies.
-  - A helix (mitcad#547; a Part::Helix from its Pitch, Height, Radius and
-    LocalCoord, or one helix edge; Solid off, along `Dir`): a surface
-    `sweep` of a fixed line from the helix's start along the direction
-    (back and forward by the lengths) along a fixed `helix` path,
-    `parallel`: the line moved along the helix without turning sweeps the
-    helix's prism (`partial`: fixed sizes).
-  - A conical Part::Helix, a helix among other edges, a spline in no
-    plane (mitcad#548; Solid off, along `Dir`): with the walls of the
-    edges in planes as above, each curve in no plane swept the same way
-    by a line along a fixed path of its own: a helix edge's `helix`, a
-    spline's (the curve the file stores) a `fixed_curves` path; a conical
-    Part::Helix is its stored curves as a `fixed_curves` path (the one
-    Part helix reader, `fixed_paths.rs`, shared with Part sweeps). A
-    spline that does not start at its first pole (not clamped) falls
-    back.
+  - A helix (mitcad#547, mitcad#2856; a Part::Helix from its Pitch,
+    Height, Radius, LocalCoord and placement, or a helix edge alone or
+    among other edges; Solid off, along `Dir`): a `helix_curve` about a
+    fixed axis that is the helix exactly (the axis through where it
+    starts, the way it rises, right- or left-handed, its radius, pitch,
+    turns and start angle), a 3D sketch on the component's XY plane that
+    takes its curve in as a reference curve (where it lies, not
+    projected), and a surface `extrude` of that curve along the
+    `direction` by the lengths: FreeCAD's prism of the helix itself, as
+    for a spline in no plane below (with its splines, one sketch and one
+    extrusion). Before, a line was swept along a fixed `helix` path
+    without turning, and the lengths were a fixed line; now the lengths
+    are the extrusion's (`partial`: the helix's sizes are numbers, not
+    linked to the Part::Helix).
+  - A spline in no plane (mitcad#2829; Solid off, along `Dir`, alone or
+    among other edges): a 3D sketch on the component's XY plane holding
+    the spline through control points fixed at the stored curve's poles,
+    with its degree, weights and full knot vector (so the stored curve
+    exactly), and a surface `extrude` of its curves along the
+    `direction` by the lengths, each where it lies: FreeCAD's prism of
+    the curve itself (the model's surface extrusion of a 3D sketch's
+    curves out of its sketch plane, which only an extrusion along a
+    direction of its own takes). The six reference files with such an
+    extrusion match FreeCAD's stored shapes to 6e-16 (a line swept
+    along the spline, as before, was off by 1.8e-3: the sweep
+    approximates the surface). A spline whose ends are not its end poles
+    (not clamped) falls back.
+  - A conical Part::Helix, a helix among other edges (mitcad#548,
+    mitcad#2856; Solid off, along `Dir`): with the walls of the edges in
+    planes as above; a conical Part::Helix is its stored curves (the one
+    Part helix reader, `fixed_paths.rs`, shared with Part sweeps), splines
+    in no plane extruded where they lie as above, and a helix edge a
+    `helix_curve` as above. The report's note counts the walls in words
+    (`walls of edges in one plane, …, and of 2 splines in no plane and one
+    helix, a surface extrusion of a 3D sketch's curves along the
+    direction`), leaving out what there is none of.
   - FreeCAD fails these itself, and so they fall back with that reason
     (no parametric counterpart when FreeCAD marks them invalid): a curved
     face, a helix or edges in no one plane along the base's normal
@@ -696,8 +717,8 @@ A reported assembly's last fallbacks and partial sketches.
 Part sweeps (mitcad#548) through several sections of which one is an
 open wire or a wire in no plane (MitCad's loft of curve sections takes no
 centre line), and of a section of several wires; Part extrusions
-(mitcad#548) of a spline in no plane that does not start at its first
-pole (a swept line needs the path's start); binders (no separate binder
+(mitcad#2829) of a spline in no plane whose ends are not its end poles
+(a 3D sketch's spline starts and ends at its end control points); binders (no separate binder
 feature: sketches project their geometry, see stage 2; features take the
 sketch one binds, see above; reported as information when their use is
 carried, as described below); Draft and Python objects (`Part::Part2DObjectPython`). The Part extrusions FreeCAD

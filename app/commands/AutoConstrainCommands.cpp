@@ -13,6 +13,7 @@
 #include <cmath>
 #include <memory>
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -65,6 +66,9 @@ void addAutoConstrain(CommandRegistry& registry, SketchController& c) {
   CommandDef def;
   def.id = QStringLiteral("sketch.auto_constrain");
   def.name = QObject::tr("Auto Constrain");
+  // Its whole name under its button, translated where a language's is long
+  // (mitcad#2791).
+  def.shortLabel = QCoreApplication::translate("RibbonLabel", "Auto Constrain");
   def.icon = QStringLiteral("auto-constrain");
   def.kind = CommandDef::Kind::Feature;
   def.mode = CommandDef::Mode::Sketch;

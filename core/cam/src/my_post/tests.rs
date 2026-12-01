@@ -1,0 +1,686 @@
+// SPDX-License-Identifier: MIT
+//! Milling posts of the user's own (mitcad#2838): a copy writes as the
+//! dialect it was copied from for every changer, the options and the
+//! units; a copy saved earlier keeps writing what it wrote when the
+//! dialect changes; explicit edits change what they say; what does not
+//! hold together is refused in words; and the changed lines of two
+//! programs. The turning copies: `turning/my_post_tests.rs`.
+
+use serde_json::json;
+
+use super::*;
+use crate::machine::{Bounds, MacroChanger, RackSlot, Spindle, ToolChanger};
+use crate::post::{
+    CommentStyle, Grbl, Job, Output, PostProcessor, PostSettings, ToolChange, Units, dialect,
+    dialects, post,
+};
+use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
+use crate::tool::Tool;
+use crate::toolpath::{Move, Toolpath};
+use crate::{CamError, Machine};
+
+/// Two operations: a circle cut with tool 1 and a hole with tool 2 under
+/// `coolant`.
+fn program(coolant: Coolant) -> Program {
+    let mut p = Program::new("Bracket", 15.0);
+    p.operations.push(ProgramOp {
+        name: "Contour 1".into(),
+        tool: Tool::flat_end_mill(1, 6.0),
+        spindle_rpm: 18000.0,
+        spindle: SpindleDirection::Cw,
+        coolant: Coolant::Off,
+        toolpath: Toolpath {
+            moves: vec![
+                Move::Rapid {
+                    to: [10.0, 0.0, 5.0],
+                },
+                Move::Line {
+                    to: [10.0, 0.0, -2.0],
+                    feed: 300.0,
+                },
+                Move::Arc {
+                    to: [-10.0, 0.0, -2.0],
+                    center: [0.0, 0.0],
+                    ccw: true,
+                    feed: 1000.0,
+                },
+                Move::Arc {
+                    to: [10.0, 0.0, -2.0],
+                    center: [0.0, 0.0],
+                    ccw: true,
+                    feed: 1000.0,
+                },
+                Move::Rapid {
+                    to: [10.0, 0.0, 15.0],
+                },
+            ],
+            ..Toolpath::default()
+        },
+    });
+    p.operations.push(ProgramOp {
+        name: "Drill (5 mm)".into(),
+        tool: Tool::flat_end_mill(2, 3.0),
+        spindle_rpm: 10000.0,
+        spindle: SpindleDirection::Cw,
+        coolant,
+        toolpath: Toolpath {
+            moves: vec![
+                Move::Rapid {
+                    to: [5.0, 5.0, 2.0],
+                },
+                Move::Line {
+                    to: [5.0, 5.0, -5.125],
+                    feed: 200.0,
+                },
+                Move::Rapid {
+                    to: [5.0, 5.0, 15.0],
+                },
+            ],
+            ..Toolpath::default()
+        },
+    });
+    p
+}
+
+fn machine(changer: ToolChanger) -> Machine {
+    Machine {
+        name: "Router".into(),
+        controller: "grbl".into(),
+        travel: Bounds {
+            min: [0.0, 0.0, -150.0],
+            max: [800.0, 800.0, 0.0],
+        },
+        spindle: Spindle {
+            min_rpm: 8000.0,
+            max_rpm: 24000.0,
+            spin_up_seconds: 2.5,
+            nose_diameter: 40.0,
+            nose_length: 60.0,
+        },
+        max_feed: 5000.0,
+        rapid_feed: 8000.0,
+        zones: vec![],
+        tool_changer: changer,
+        park: Some([5.0, 790.0, -2.0]),
+        lathe: None,
+    }
+}
+
+/// The machines the copies are posted for: none, a manual change, the
+/// controller's changer, a rack with a slot for tool 1 only (tool 2 by
+/// hand: the post's pause).
+fn machines() -> Vec<Option<Machine>> {
+    let rack = ToolChanger::Macro(MacroChanger {
+        slots: vec![RackSlot {
+            tool: 1,
+            position: [20.0, 780.0, -90.0],
+        }],
+        safe_z: -5.0,
+        unload: vec!["G53 G0 X{x} Y{y}".into()],
+        load: vec!["G53 G0 X{x} Y{y}".into(), "M65 P0 (clamp {name})".into()],
+    });
+    vec![
+        None,
+        Some(machine(ToolChanger::Manual)),
+        Some(machine(ToolChanger::Controller)),
+        Some(machine(rack)),
+    ]
+}
+
+/// The setups' options the copies are posted with.
+fn options() -> Vec<PostSettings> {
+    vec![
+        PostSettings::default(),
+        PostSettings {
+            units: Units::Inches,
+            line_numbers: true,
+            ..PostSettings::default()
+        },
+        PostSettings {
+            comments: false,
+            tool_length_offset: Some(true),
+            ..PostSettings::default()
+        },
+        PostSettings {
+            arcs: false,
+            arc_tolerance: 0.05,
+            canned_cycles: true,
+            tool_length_offset: Some(false),
+            ..PostSettings::default()
+        },
+    ]
+}
+
+fn copy_of(id: &str) -> MillTemplate {
+    MyPost::from_builtin(id, "")
+        .unwrap_or_else(|e| panic!("{id}: {e}"))
+        .milling
+        .expect("a milling post")
+}
+
+/// A program as a result both posts can be compared by: the text, or that
+/// it was refused.
+fn outcome(r: Result<String, CamError>) -> Result<String, ()> {
+    r.map_err(|_| ())
+}
+
+#[test]
+fn every_copy_writes_as_its_dialect() {
+    let copied: Vec<&str> = dialects()
+        .iter()
+        .map(|d| d.id())
+        .filter(|id| MyPost::from_builtin(id, "").is_ok())
+        .collect();
+    // Every milling dialect, MillenniumOS and Estlcam too (mitcad#2880).
+    assert_eq!(
+        copied,
+        dialects().iter().map(|d| d.id()).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        copied,
+        [
+            "grbl",
+            "grblhal",
+            "reprapfirmware",
+            "millenniumos",
+            "mach3",
+            "mach4",
+            "linuxcnc",
+            "carvera",
+            "carvera_air",
+            "estlcam"
+        ]
+    );
+    // The options, and probing the work zero (MillenniumOS' G6600).
+    let mut settings_list = options();
+    for units in [Units::Millimetres, Units::Inches] {
+        settings_list.push(PostSettings {
+            units,
+            probe_work_zero: true,
+            ..PostSettings::default()
+        });
+    }
+    settings_list.push(PostSettings {
+        probe_work_zero: true,
+        comments: false,
+        line_numbers: true,
+        ..PostSettings::default()
+    });
+    for id in copied {
+        let builtin = dialect(id).unwrap();
+        let copy = copy_of(id);
+        assert_eq!(copy.extension, builtin.extension(), "{id}");
+        // A copy saved and read back writes as the copy.
+        let saved = serde_json::to_string(&MyPost::from_builtin(id, "").unwrap()).unwrap();
+        assert_eq!(
+            MyPost::parse_text(&saved).unwrap().milling.unwrap(),
+            copy,
+            "{id}"
+        );
+        for coolant in [Coolant::Flood, Coolant::Mist, Coolant::Air] {
+            for machine in machines() {
+                for settings in &settings_list {
+                    // G54, and another work offset (Estlcam has one work
+                    // zero).
+                    for work_offset in [1, 3] {
+                        let mut p = program(coolant);
+                        p.work_offset = work_offset;
+                        let expected =
+                            outcome(post(&p, builtin.as_ref(), settings, machine.as_ref()));
+                        let got = outcome(post_milling(&p, &copy, settings, machine.as_ref()));
+                        assert_eq!(
+                            got,
+                            expected,
+                            "{id}, {coolant:?}, {settings:?}, G{}, {:?}",
+                            53 + work_offset,
+                            machine.as_ref().map(|m| &m.tool_changer)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unknown_controller_is_refused_in_words() {
+    assert_eq!(
+        MyPost::from_builtin("nothing", "").unwrap_err(),
+        "MitCad does not write G-code for that controller."
+    );
+}
+
+/// The MillenniumOS and Estlcam copies (mitcad#2880) in exact G-code:
+/// the tool table and the probing in the header, the notices by the units
+/// written even with comments off, the one work zero refused in words.
+#[test]
+fn the_millenniumos_and_estlcam_copies_write_their_own_parts() {
+    let millennium = copy_of("millenniumos");
+    let probe = PostSettings {
+        probe_work_zero: true,
+        ..PostSettings::default()
+    };
+    let mut p = program(Coolant::Air);
+    p.operations[0].tool.name = "6 mm \"flat\" end mill".into();
+    p.work_offset = 2;
+    let text = post_milling(&p, &millennium, &probe, None).unwrap();
+    assert!(
+        text.contains(
+            "\nG90 G21 G94\nM4000 P1 R3 S\"6 mm \"\"flat\"\" end mill\"\nM4000 P2 R1.5 \
+             S\"3 mm flat end mill\"\nG28\n; Probe the work zero\nG6600 W2\nG55\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("\nM3.9 S18000\n"), "{text}");
+    assert!(text.contains("\nM7.1\n"), "{text}");
+    assert!(text.ends_with("\nG0 Z15\nM5.9\nM9\nG27\nM0\n"), "{text}");
+    // Without probing: no G6600.
+    let plain = post_milling(&p, &millennium, &PostSettings::default(), None).unwrap();
+    assert!(plain.contains("\nG28\nG55\n"), "{plain}");
+    // A copy without the probing's lines refuses the setup's probing.
+    let mut without = millennium.clone();
+    without.probe.clear();
+    let e = post_milling(&p, &without, &probe, None).unwrap_err();
+    assert_eq!(
+        e.message,
+        "This post has no command for probing the work zero."
+    );
+
+    let estlcam = copy_of("estlcam");
+    let inches = PostSettings {
+        units: Units::Inches,
+        comments: false,
+        ..PostSettings::default()
+    };
+    let text = post_milling(&program(Coolant::Flood), &estlcam, &inches, None).unwrap();
+    assert!(
+        text.contains(
+            "\n(Units: inches, feeds in inches per minute.)\n(Set Estlcam to these units before \
+             running it.)\nG20\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("\nM06\n"), "{text}");
+    assert!(!text.contains("(Change to tool"), "{text}");
+    let mut p = program(Coolant::Flood);
+    p.work_offset = 2;
+    let e = post_milling(&p, &estlcam, &PostSettings::default(), None).unwrap_err();
+    assert_eq!(
+        e.message,
+        "This post has one work zero, set in its controller; choose G54 as the setup's work \
+         offset."
+    );
+    // The other copies' files do not name the new settings, so that they
+    // stay as they were written.
+    let grbl = serde_json::to_value(MyPost::from_builtin("grbl", "").unwrap()).unwrap();
+    for key in [
+        "tool_table",
+        "probe",
+        "one_work_zero",
+        "notices_mm",
+        "notices_inch",
+    ] {
+        assert!(grbl["milling"].get(key).is_none(), "{key}");
+    }
+}
+
+/// The tool table's and the probing's places in the header: a line of
+/// their own, refused in words elsewhere or when missing.
+#[test]
+fn the_tool_table_and_the_probing_need_their_header_lines() {
+    let good = serde_json::to_value(MyPost::from_builtin("millenniumos", "").unwrap()).unwrap();
+    let with = |change: &dyn Fn(&mut Value)| {
+        let mut value = good.clone();
+        change(&mut value);
+        MyPost::parse(&value).unwrap_err()
+    };
+    assert_eq!(
+        with(&|v| v["milling"]["header"] = json!(["G90 {units} G94", "G28", "{probe}"])),
+        "The post's tool table is written where a line of its header is {tool_table}: add that \
+         line to the header."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["header"] = json!(["G90 {units} G94", "{tool_table}"])),
+        "The post's probing of the work zero is written where a line of its header is {probe}: \
+         add that line to the header."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["header"] =
+            json!(["G90 {units} G94 {tool_table}", "{tool_table}", "{probe}"])),
+        "A line of the post's header names a value in braces that this part does not have."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["tool_table"] = json!(["M4000 P{tool} R{rpm}"])),
+        "A line of the post's tool table names a value in braces that this part does not have."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["notices_mm"] = json!(["Units: {units}"])),
+        "A line of the post's notices names a value in braces that this part does not have."
+    );
+}
+
+/// grbl as it would write after a revision of its post: the end M2 in
+/// place of M30, a stop before every tool change.
+struct RevisedGrbl;
+
+impl PostProcessor for RevisedGrbl {
+    fn id(&self) -> &'static str {
+        "grbl"
+    }
+    fn label(&self) -> &'static str {
+        "grbl"
+    }
+    fn stream_commands(&self) -> &'static str {
+        Grbl.stream_commands()
+    }
+    fn coolant(&self, out: &mut Output, coolant: Coolant) -> Result<(), CamError> {
+        Grbl.coolant(out, coolant)
+    }
+    fn header(&self, out: &mut Output, job: &Job) -> Result<(), CamError> {
+        Grbl.header(out, job)
+    }
+    fn footer(&self, out: &mut Output, _job: &Job) {
+        out.line("M2");
+    }
+    fn tool_change(&self, out: &mut Output, change: &ToolChange) -> Result<(), CamError> {
+        out.line("M0");
+        Grbl.tool_change(out, change)
+    }
+    fn length_offset(&self, out: &mut Output, tool: &Tool) -> Result<(), CamError> {
+        Grbl.length_offset(out, tool)
+    }
+}
+
+#[test]
+fn a_saved_copy_keeps_writing_what_it_wrote_when_its_dialect_changes() {
+    // Saved as a file, read back as a later MitCad reads it.
+    let saved = serde_json::to_string_pretty(&MyPost::from_builtin("grbl", "Router grbl").unwrap())
+        .unwrap();
+    let copy = MyPost::parse_text(&saved).unwrap();
+    assert_eq!(copy.name, "Router grbl");
+    assert_eq!(copy.base, "grbl");
+    let copy = copy.milling.unwrap();
+    for machine in machines() {
+        for settings in options() {
+            let p = program(Coolant::Flood);
+            let before = post(&p, &Grbl, &settings, machine.as_ref()).unwrap();
+            let revised = post(&p, &RevisedGrbl, &settings, machine.as_ref()).unwrap();
+            let mine = post_milling(&p, &copy, &settings, machine.as_ref()).unwrap();
+            assert_ne!(revised, before);
+            assert_eq!(mine, before);
+        }
+    }
+}
+
+/// A grbl copy as revision 1 saved it, with the user's edits: a header
+/// line of its own, the move to G30 before a tool change, its own manual
+/// change, M2 at the end and a tape mark after it, line numbers from 100
+/// by 5, three decimals in inches and a point in every number.
+const EDITED: &str = r#"{
+  "format": "mitcad-cam-post",
+  "revision": 1,
+  "version": 4,
+  "name": "Shop grbl",
+  "base": "grbl",
+  "milling": {
+    "extension": "gc",
+    "comment_style": "parentheses",
+    "realtime_commands": true,
+    "arcs": true,
+    "full_circles": true,
+    "canned_cycles": "none",
+    "tool_length_offset": false,
+    "tool_numbers": null,
+    "start": [],
+    "header": ["G90 G94 G17 G40", "{units}", "{work_offset}", "(Program {program})"],
+    "tool_change": ["T{tool} M6"],
+    "manual_first": ["(Tool {tool}: {name})"],
+    "manual_change": ["(Load T{tool}: {name})", "M0 (wait)"],
+    "change_position": {"kind": "g30"},
+    "length_offset": ["G43.1 Z{length}"],
+    "pause": ["({message})", "M0"],
+    "spindle_cw": "S{rpm} M3",
+    "spindle_ccw": "S{rpm} M4",
+    "spindle_off": ["M5"],
+    "spindle_waits": false,
+    "coolant_off": "M9",
+    "flood": "M8",
+    "mist": null,
+    "air": null,
+    "dwell": "G4 P{seconds}",
+    "park": ["G53 G0 Z{z}", "G53 G0 X{x} Y{y}"],
+    "program_end": ["M2"],
+    "footer": ["%"],
+    "comments": null,
+    "line_numbers": true,
+    "line_number_start": 100,
+    "line_number_step": 5,
+    "numbers": {"length_mm": 3, "length_inch": 3, "feed_mm": 1, "feed_inch": 2, "point": true}
+  }
+}"#;
+
+#[test]
+fn a_copy_writes_the_edits_it_holds() {
+    let post = MyPost::parse_text(EDITED).unwrap();
+    assert_eq!(post.version, 4);
+    assert_eq!(post.extension(), "gc");
+    let copy = post.milling.unwrap();
+    let text = post_milling(
+        &program(Coolant::Flood),
+        &copy,
+        &PostSettings::default(),
+        None,
+    )
+    .unwrap();
+    let expected = "\
+(WARNING: MitCad CAM is highly experimental.)
+(Treat this machine code with caution. Check every toolpath)
+(in a simulator, then run it first without stock, at a low)
+(feed, with a hand on the emergency stop, before cutting.)
+(Bracket)
+(T1 6 mm flat end mill, D6 mm)
+(T2 3 mm flat end mill, D3 mm)
+N100 G90 G94 G17 G40
+N105 G21
+N110 G54
+(Program Bracket)
+N115 G0 Z15.
+(Contour 1)
+(Tool 1: 6 mm flat end mill)
+N120 G0 Z15.
+N125 S18000 M3
+N130 G0 X10. Y0.
+N135 G0 Z5.
+N140 G1 Z-2. F300.
+N145 G3 X-10. Y0. I-10. J0. F1000.
+N150 G3 X10. Y0. I10. J0.
+N155 G0 Z15.
+(Drill [5 mm])
+N160 M5
+N165 G30
+(Load T2: 3 mm flat end mill)
+N170 M0 (wait)
+N175 G0 Z15.
+N180 S10000 M3
+N185 M8
+N190 G0 X5. Y5.
+N195 G0 Z2.
+N200 G1 Z-5.125 F200.
+N205 G0 Z15.
+N210 M5
+N215 M9
+N220 M2
+%
+";
+    assert_eq!(text, expected);
+    // Inches with three decimals; comments off take the one inside a line
+    // too.
+    let inches = post_milling(
+        &program(Coolant::Flood),
+        &copy,
+        &PostSettings {
+            units: Units::Inches,
+            comments: false,
+            ..PostSettings::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert!(inches.contains("N200 G1 Z-0.202 F7.87\n"), "{inches}");
+    assert!(inches.contains("N170 M0\n"), "{inches}");
+    assert!(!inches.contains("(Load"), "{inches}");
+    // The notice that CAM is highly experimental stays, comments or not.
+    assert!(inches.starts_with("(WARNING: MitCad CAM is highly experimental.)\n"));
+}
+
+#[test]
+fn a_copy_refuses_in_words_what_it_has_no_command_for() {
+    let mut copy = copy_of("grbl");
+    let e = post_milling(
+        &program(Coolant::Mist),
+        &copy,
+        &PostSettings::default(),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(e.message, "This post has no command for mist coolant.");
+    copy.spindle_ccw = None;
+    let mut p = program(Coolant::Flood);
+    p.operations[0].spindle = SpindleDirection::Ccw;
+    let e = post_milling(&p, &copy, &PostSettings::default(), None).unwrap_err();
+    assert_eq!(
+        e.message,
+        "This post has no command for a counter-clockwise spindle."
+    );
+    let e = post_milling(
+        &program(Coolant::Flood),
+        &copy,
+        &PostSettings {
+            probe_work_zero: true,
+            ..PostSettings::default()
+        },
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.message,
+        "This post has no command for probing the work zero."
+    );
+    let carvera = copy_of("carvera");
+    let mut p = program(Coolant::Air);
+    p.operations[1].tool.number = 7;
+    let e = post_milling(&p, &carvera, &PostSettings::default(), None).unwrap_err();
+    assert_eq!(
+        e.message,
+        "This post takes tool numbers from 1 to 6: give the tool another number."
+    );
+}
+
+#[test]
+fn a_post_that_does_not_hold_together_is_refused_in_words() {
+    let good: Value = serde_json::from_str(EDITED).unwrap();
+    let with = |change: &dyn Fn(&mut Value)| {
+        let mut value = good.clone();
+        change(&mut value);
+        MyPost::parse(&value).unwrap_err()
+    };
+    assert_eq!(
+        with(&|v| v["revision"] = json!(2)),
+        "This post was saved by a newer MitCad, which writes programs in ways this MitCad \
+         does not know: it refuses to post with it rather than write the program differently."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["coolant_through_spindle"] = json!("M88")),
+        "This post holds settings this MitCad does not know or cannot read: it refuses to post \
+         with it rather than write the program differently."
+    );
+    assert_eq!(
+        with(&|v| v["format"] = json!("mitcad-cam-machine")),
+        "This is not a post of your own."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["header"] = json!(["G90", "{spindle}"])),
+        "A line of the post's header names a value in braces that this part does not have."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["tool_change"] = json!(["T{tool M6"])),
+        "A line of the post has a brace that is not closed. (tool change)"
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["program_end"] = json!(["M30 %"])),
+        "A line of the post's program end has a tape mark (%), which only stands alone on a line."
+    );
+    assert_eq!(
+        with(&|v| v["milling"]["footer"] = json!(["M30 \u{e9}"])),
+        "A line of the post's footer has a character a controller does not read (only \
+         printable ASCII, no tabs)."
+    );
+    assert_eq!(
+        with(&|v| v["name"] = json!("  ")),
+        "A post of your own needs a name of at most 120 characters."
+    );
+    assert_eq!(
+        with(&|v| v["turning"] = json!({})),
+        "This post holds settings this MitCad does not know or cannot read: it refuses to post \
+         with it rather than write the program differently."
+    );
+}
+
+#[test]
+fn a_copy_s_comment_style_and_its_number_format_are_its_own() {
+    let mut copy = copy_of("reprapfirmware");
+    assert_eq!(copy.comment_style, CommentMark::Semicolon);
+    copy.numbers.length_mm = 1;
+    copy.numbers.feed_mm = 0;
+    let text = post_milling(
+        &program(Coolant::Flood),
+        &copy,
+        &PostSettings::default(),
+        None,
+    )
+    .unwrap();
+    // -5.125 at one decimal, feeds whole.
+    assert!(text.contains("\nG1 Z-5.1 F200\n"), "{text}");
+    assert!(text.contains("\n; Drill (5 mm)\n"), "{text}");
+    let out = Output::new(&PostSettings::default(), CommentStyle::Semicolon);
+    assert_eq!(out.len(1.25), "1.25");
+}
+
+#[test]
+fn the_changed_lines_of_two_programs() {
+    let old = "%\nG21\nT1 M6\nG0 Z15\nM30\n%\n";
+    let new = "%\nG21\nG30\nT1 M6\nG0 Z15\nM2\n%\n";
+    let c = compare_lines(old, new);
+    assert_eq!(c.changed, 2);
+    assert_eq!((c.removed, c.added), (1, 2));
+    assert!(c.complete);
+    assert_eq!(
+        c.changes,
+        [
+            LineChange {
+                old_line: 3,
+                new_line: 3,
+                old: vec![],
+                new: vec!["G30".to_owned()],
+            },
+            LineChange {
+                old_line: 5,
+                new_line: 6,
+                old: vec!["M30".to_owned()],
+                new: vec!["M2".to_owned()],
+            },
+        ]
+    );
+    let same = compare_lines(old, old);
+    assert_eq!(same.changed, 0);
+    assert!(same.changes.is_empty());
+    // More lines than are carried: the counts stay whole.
+    let many_old: String = (0..3000).map(|i| format!("G1 X{i}\n")).collect();
+    let many_new: String = (0..3000).map(|i| format!("G1 X{i}.5\n")).collect();
+    let c = compare_lines(&many_old, &many_new);
+    assert_eq!(c.changed, 3000);
+    assert_eq!((c.removed, c.added), (3000, 3000));
+    assert!(!c.complete);
+    let carried: usize = c.changes.iter().map(|l| l.old.len() + l.new.len()).sum();
+    assert_eq!(carried, super::compare::MAX_SHOWN);
+}

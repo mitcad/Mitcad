@@ -1,0 +1,26 @@
+[
+  {"comment": "Gears (mitcad#472): helical and herringbone gears, one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). Gear1 F1: helical, 20 degrees right-handed; Gear2 F2: herringbone of the same teeth. Their volumes are their transverse section's area times the width, as a straight gear's (gears.json's Gear1)."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "helical", "plane": "xy", "center": [0, 100], "module": 2,
+    "teeth": 20, "face_width": 10, "helix_angle": "20 deg", "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"}, "result": {"section_area": 1404.2950729782297}, "tolerance": 1e-6}},
+  {"expect": {"body": "F1.b0", "volume": 14042.950729782297, "tolerance": 1e-3}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "herringbone", "plane": "xy", "center": [100, 100],
+    "module": 2, "teeth": 20, "face_width": 10, "helix_angle": "20 deg", "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b0"}},
+  {"expect": {"body": "F2.b0", "volume": 14042.950729782297, "tolerance": 1e-3}},
+
+  {"comment": "Helical gears in mesh, 20 degrees: Gear3 F3 right-handed, Gear4 F4 left-handed, 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "helical", "plane": "xy", "center": [200, -150], "module": 2,
+    "teeth": 20, "face_width": 10, "helix_angle": "20 deg", "backlash": 0.1, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "helical", "module": 2, "teeth": 30, "face_width": 10,
+    "helix_angle": "20 deg", "left_handed": true, "backlash": 0.1, "mesh_with": {"gear": "F3", "angle": "60 deg"},
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear4", "status": "ok"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F3.b0", "F4.b0"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "A herringbone gear with a 2 mm gap (Gear5 F5)."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "herringbone", "plane": "xy", "center": [400, 0], "module": 2,
+    "teeth": 20, "face_width": 12, "helix_angle": "25 deg", "gap": 2, "operation": "new_body"}},
+  {"expect": {"feature": "Gear5", "status": "ok", "body": "F5.b0", "has_face": "F5:groove"}}
+]

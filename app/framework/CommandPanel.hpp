@@ -67,6 +67,9 @@ public:
   // The value an expression evaluates to, under its field.
   void setValueHint(const QString& key, const QString& hint) override;
   void setPlaceholder(const QString& key, const QString& text) override;
+  // Where an empty field's Auto value comes from, as its tooltip
+  // (mitcad#2813).
+  void setAutoSource(const QString& key, const QString& source) override;
   // The command's status line: an error, or a hint when `error` is false.
   void setMessage(const QString& message, NoticeLevel level) override;
   // The button under the message (mitcad#1634: Activate <component>);

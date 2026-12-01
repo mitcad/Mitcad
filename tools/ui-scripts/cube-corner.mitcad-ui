@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube beside the toolbar panel's groups (mitcad#2872,
+# GitHub mitcad/Mitcad#916), Floating, on two blocks
+# (tools/ui-scripts/invert-selection.json), the cube at 75 %.
+# "Floating cube corner: in ribbon at x,y 143x143" / ": below the rows"
+# logs where the layout put the cube's corner; expect-cube-corner checks
+# it live: nested above the view's free area in the panel's cut-out, or
+# below the rows, and in either case not where the panel takes the mouse.
+#   1. A wide window on the Assembly tab (few groups): the cube's corner
+#      in the panel's free corner right of the groups, near the upper
+#      right, not below the toolbar.
+#   2. Faces selected (a face clicked, Invert Selection): the tall
+#      selection card on the upper right starts below the cube, and the
+#      cube stays in the panel's corner.
+#   3. Box's Command card: below the cube, the cube still nested.
+#   4. A narrow window (820 px, the driver's least width) on the Solid
+#      tab: the groups fill the panel, the
+#      cube below the rows, clear of the panel and of the Command card;
+#      wide again on the Assembly tab: nested again.
+#   5. 150 % in Preferences: the larger corner nested in the wide window,
+#      clear of the panel; back to 75 %.
+# Run by tools/ui-cube-corner-test.sh (Linux).
+wait-idle 30
+window-resize 1560 900
+command view.iso
+command view.fit
+wait-idle
+
+# The cube at 75 % (Preferences > Display).
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '75 %'
+wait-log '^Orientation cube corner 75 %: area 143, '
+key Return
+wait-log '^Preferences: orientation cube size 75 %$'
+focus-main
+wait-idle
+
+# 1. Wide, the Assembly tab: nested beside the groups.
+mark
+click-logged '^Ribbon tab ASSEMBLY at '
+wait-log '^Ribbon tab shown: ASSEMBLY$'
+wait-idle
+expect-cube-corner nested
+expect-ever '^Floating cube corner: in ribbon at [0-9]+,[0-9]+ 143x143$'
+expect-ever '^Ribbon panel cut out: [0-9]+,[0-9]+ [0-9]+x[0-9]+$'
+screenshot '${MITCAD_TEST_WORK}/cube-corner-nested.png'
+
+# 2. Faces selected: the selection card below the cube, the cube nested.
+mark
+click-visible-face
+wait-log '^Selected: 1 face '
+mark
+menu 'Edit/Invert Selection'
+wait-log '^Selected: [0-9]+ faces '
+wait-idle
+expect-clear-of-cube commandDock
+expect-cube-corner nested
+screenshot '${MITCAD_TEST_WORK}/cube-corner-selection.png'
+focus-widget modelView
+key Escape
+wait-idle
+expect-selection 0 0
+
+# 3. Box's Command card below the nested cube.
+mark
+command solid.box
+expect-log '^Command Box started$' 10
+wait-idle
+expect-clear-of-cube commandDock
+expect-cube-corner nested
+focus-main
+key Escape
+wait-idle
+
+# 4. Narrow on the Solid tab: the groups fill the panel; the cube below
+#    the rows, clear of the panel and of the Command card. Wide again:
+#    nested again.
+mark
+click-logged '^Ribbon tab SOLID at '
+wait-log '^Ribbon tab shown: SOLID$'
+window-resize 820 900
+wait-idle
+expect-cube-corner below
+mark
+command solid.box
+expect-log '^Command Box started$' 10
+wait-idle
+expect-clear-of-cube commandDock
+expect-cube-corner below
+focus-main
+key Escape
+wait-idle
+mark
+window-resize 1560 900
+wait-idle
+click-logged '^Ribbon tab ASSEMBLY at '
+wait-log '^Ribbon tab shown: ASSEMBLY$'
+wait-idle
+expect-cube-corner nested
+
+# 5. 150 %: the larger corner nested in the wide window; back to 75 %.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '150 %'
+wait-log '^Orientation cube corner 150 %: area 285, '
+key Return
+wait-log '^Preferences: orientation cube size 150 %$'
+focus-main
+wait-idle
+expect-cube-corner nested
+wait-log '^Floating cube corner: in ribbon at [0-9]+,[0-9]+ 285x285$'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '75 %'
+wait-log '^Orientation cube corner 75 %: area 143, '
+key Return
+wait-log '^Preferences: orientation cube size 75 %$'
+focus-main
+wait-idle
+expect-cube-corner nested
+expect-never 'OCCT view event failed|TestDriver: FAIL'

@@ -270,6 +270,8 @@ fn the_setup_panel_sees_where_its_work_zero_would_be() {
             .is_some_and(|e| e.contains("G54 to G59")),
         "{refused}"
     );
+    // Marked as a refusal (mitcad#2837): OK would not keep it.
+    assert_eq!(refused["work"]["refused"], json!(true), "{refused}");
     // A controller MitCad does not write for, refused as the commands
     // refuse it.
     let unknown = query(
@@ -282,7 +284,90 @@ fn the_setup_panel_sees_where_its_work_zero_would_be() {
             .is_some_and(|e| e.contains("does not write G-code")),
         "{unknown}"
     );
+    assert_eq!(unknown["work"]["refused"], json!(true), "{unknown}");
     assert_eq!(query(&doc, json!({"query": "cam_setups"})), before);
+}
+
+/// Fields a setup is kept with but cannot be machined with (mitcad#2837:
+/// a bar shorter or thinner than the part, a stock body off the spindle
+/// axis's plane): `cam_setup_work` gives the very `error` the setup's
+/// work has once they are saved, not marked as a refusal, so the setup
+/// panel warns with OK still available; a valid bar gives the work.
+#[test]
+fn the_setup_panel_sees_why_a_kept_setup_cannot_be_machined() {
+    let mut doc = turned();
+    // A block off the spindle axis's plane (F4.b0): the design's Z through
+    // the part's middle at Y 15; this one lies from Y 100 to Y 160.
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [0, 100], "width": 40, "height": 60},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": R}],
+              "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+        ]),
+    );
+    // The part alone is turned (left out, every body of the design is).
+    let short = json!({"bodies": ["F2.b0"], "lathe": {"stock_length": 3}});
+    let thin = json!({"bodies": ["F2.b0"], "lathe": {"stock_diameter": 30}});
+    let off = json!({"bodies": ["F2.b0"], "stock": {"kind": "body", "body": "F4.b0"}});
+    let long = json!({"bodies": ["F2.b0"], "lathe": {"stock_length": 500}});
+    let work_of = |doc: &Document<MockKernel>, setup: Option<u32>, changes: &Value| {
+        let mut asked = json!({"query": "cam_setup_work", "changes": changes});
+        if let Some(setup) = setup {
+            asked["setup"] = json!(setup);
+        }
+        query(doc, asked)["work"].clone()
+    };
+    let before = query(&doc, json!({"query": "cam_setups"}));
+    // Setup 1 edited and a new setup alike: the reason, not a refusal.
+    for changes in [&short, &thin, &off] {
+        for setup in [Some(1), None] {
+            let work = work_of(&doc, setup, changes);
+            assert!(work["error"].is_string(), "{changes} {setup:?}: {work}");
+            assert!(work.get("refused").is_none(), "{changes} {setup:?}: {work}");
+        }
+    }
+    let expected = [
+        (
+            &short,
+            "The bar (3 mm) is shorter than the part and the stock in front of its face (11 mm).",
+        ),
+        (&thin, "The bar (30 mm) is thinner than the part (40 mm)."),
+        (
+            &off,
+            "The stock body does not reach the spindle axis's plane.",
+        ),
+    ];
+    for (changes, message) in expected {
+        assert_eq!(
+            work_of(&doc, Some(1), changes)["error"],
+            json!(message),
+            "{changes}"
+        );
+    }
+    // A bar long enough: the work, no error.
+    let work = work_of(&doc, Some(1), &long);
+    assert!(work.get("error").is_none(), "{work}");
+    assert!(work["turning"].is_object(), "{work}");
+    assert_eq!(query(&doc, json!({"query": "cam_setups"})), before);
+
+    // Saved, the setup keeps the fields, and its work says the same; the
+    // long bar takes the error away again.
+    for (changes, message) in expected {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": changes}),
+        );
+        assert_eq!(first_work(&doc)["error"], json!(message), "{changes}");
+        command(
+            &mut doc,
+            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+                "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
+                "lathe": {"stock_length": 500}}}),
+        );
+        assert!(first_work(&doc).get("error").is_none(), "{changes}");
+    }
 }
 
 #[test]
@@ -1213,5 +1298,108 @@ fn a_lathe_on_linuxcnc_with_a_remapped_t_word() {
         assert!(text.contains("\nG30\nT0303 M6\n"), "{text}");
         assert!(text.ends_with("G30\nM5\nG97\nM2\n%\n"), "{text}");
         assert!(!text.contains("U0."), "{text}");
+    }
+}
+
+/// A lathe tool's own offset number in the design's machine tools
+/// (mitcad#2828): the thread tool on station 3 given offset 13 by
+/// `cam_tool_put`, saved and opened again, posts `T0313 M6` with the
+/// station-first remap and `T1303 M6` with the offset-first one; the stock
+/// dialects write the offset as their own words do (Fanuc `T0313`,
+/// LinuxCNC `T3 M6 G43 H13`), and a tool without an offset as before. An
+/// offset outside 1 to 99, or on a tool that is not a lathe tool, is
+/// refused in words when the tool is put, and nothing changes.
+#[test]
+fn a_lathe_tool_posts_its_own_offset_number() {
+    let mut doc = turned();
+    let thread = |offset: Value| {
+        json!({"number": 3, "name": "Thread", "shape": {"kind": "threading", "angle": 60},
+               "diameter": 16, "flute_length": 2, "length": 30, "offset": offset})
+    };
+    // Refused in words, nothing kept.
+    let before = query(&doc, json!({"query": "cam_setups"}));
+    for offset in [json!(0), json!(100)] {
+        let error = refused(
+            &mut doc,
+            json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": thread(offset)}),
+        );
+        assert!(
+            error.contains("Tool 3's offset number must be from 1 to 99."),
+            "{error}"
+        );
+    }
+    let mut machine = lathe();
+    machine["tools"]["tools"][1]["offset"] = json!(100);
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine}),
+    );
+    assert!(
+        error.contains("Tool 2's offset number must be from 1 to 99."),
+        "{error}"
+    );
+    assert_eq!(query(&doc, json!({"query": "cam_setups"})), before);
+
+    // Kept as given, in the machine's tools.
+    let kept = command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "lathe", "tool": thread(json!(13))}),
+    );
+    assert_eq!(kept["tool"]["offset"], json!(13), "{kept}");
+    let tools = &query(&doc, json!({"query": "cam_machines"}))["machines"][0]["tools"]["tools"];
+    assert_eq!(tools[2]["offset"], json!(13), "{tools}");
+    assert_eq!(tools[0].as_object().unwrap().get("offset"), None, "{tools}");
+
+    // Fanuc: `T0313`; the turning tool without an offset `T0101`.
+    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = post["text"].as_str().unwrap();
+    assert!(text.contains("T0101\nG50 S3000\nG96 S200 M3\n"), "{text}");
+    assert!(text.contains("T0313\nG97 S796 M3\n"), "{text}");
+    assert!(!text.contains("T0303"), "{text}");
+
+    // LinuxCNC: `G43 H13` after the change of tool 3, `G43` alone after
+    // tool 1's.
+    let mut machine = lathe();
+    machine["tools"]["tools"][2]["offset"] = json!(13);
+    machine["machine"]["controller"] = json!("linuxcnc_turning");
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine.clone()}),
+    );
+    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = post["text"].as_str().unwrap();
+    assert!(text.contains("T1 M6 G43\n"), "{text}");
+    assert!(text.contains("T3 M6 G43 H13\n"), "{text}");
+    assert!(text.contains("(T3 H13 THREAD)\n"), "{text}");
+
+    // The remapped T word in either order, saved and opened again.
+    for (id, word) in [
+        ("linuxcnc_turning_t_station_offset", "T0313"),
+        ("linuxcnc_turning_t_offset_station", "T1303"),
+    ] {
+        machine["machine"]["controller"] = json!(id);
+        command(
+            &mut doc,
+            json!({"cmd": "cam_machine_put", "machine": machine.clone()}),
+        );
+        let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default())
+            .unwrap_or_else(|e| panic!("the design does not open: {e}"));
+        reopened.recompute();
+        let machines = query(&reopened, json!({"query": "cam_machines"}));
+        assert_eq!(
+            machines["machines"][0]["tools"]["tools"][2]["offset"],
+            json!(13)
+        );
+        let post = query(&reopened, json!({"query": "cam_post", "setup": 1}));
+        assert_eq!(post["dialect"], json!(id));
+        let text = post["text"].as_str().unwrap();
+        assert!(
+            text.contains(&format!("{word} M6\nG97 S796 M3\n")),
+            "{text}"
+        );
+        assert!(text.contains(&format!("({word} THREAD)\n")), "{text}");
+        assert!(text.contains("T0101 M6\n"), "{text}");
+        assert!(!text.contains("T0303"), "{text}");
+        assert!(!text.contains("G43"), "{text}");
     }
 }

@@ -18,6 +18,11 @@ sections over solving a thin section by increasing infill alone.
 
 In MitCad, assign the chosen planar face with `set_print_bed_face`.
 This records an export orientation; it does not rotate the design.
+`set_print_orientation` sets the same orientation as a face, or as a
+direction in the body's own coordinates that points down onto the bed
+(`"down": [0, 0, 1]` prints the body upside down). Use a direction in a
+configurable design whose options change the body's faces: it needs no
+face, so it stays right whatever the options make.
 Inspect the body's bed-face result with `bodies` after later geometry
 edits. A saved face may be missing or no longer planar. Make separate
 components when pieces have independent assembly placement; keep pieces
@@ -223,7 +228,8 @@ them in this order:
 1. **A bed face for every printed body**, with `set_print_bed_face`.
    Mirrored bodies (`mirror` without `combine`) and copies (`move` with
    `copy`) are new bodies without one until it is assigned. Check each body's
-   `print_bed_face` in `bodies`.
+   `print_bed_face` in `bodies`. A direction from `set_print_orientation`
+   serves as well (`print_orientation` in `bodies`).
 2. **Plates**: `add_print_plate`, then `place_on_plate` with the bodies
    or occurrences and their `count`. An item is on one plate at most, so
    a test plate (a fit coupon, a first piece to try) needs its own copy of

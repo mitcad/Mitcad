@@ -149,7 +149,7 @@ const TestDriver::StepSpec kSpecs[] = {
     {"key-down", 1, 1, TestDriver::kInputOfTarget},
     {"key-up", 1, 1, TestDriver::kInputOfTarget},
     {"key-chord", 2, 5, TestDriver::kInputOfTarget},
-    {"qt-type-now", 2, 2, TestDriver::kPlain},
+    {"qt-type-now", 2, -1, TestDriver::kPlain},
     {"qt-choice", 2, 2, TestDriver::kInputOfTarget},
     {"type", 1, -1, TestDriver::kInputOfTarget},
     {"click", 2, 4, TestDriver::kInputOfMain},
@@ -2058,16 +2058,21 @@ void TestDriver::run(const Step& step) {
       fail(line, QStringLiteral("qt-type-now requires a visible, enabled Qt text field")); return;
     }
     // Real editor events, deliberately without the driver's idle gate.
-    // Delivering a whole text replacement as one event avoids intermediate
-    // numeric prefixes starting extra previews unrelated to this race.
+    // Deliver each whole replacement as one event. Multiple replacements
+    // share a driver turn so no worker completion drains them in between.
     edit->setFocus(Qt::OtherFocusReason);
-    edit->selectAll();
-    QKeyEvent down(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, a.at(1));
-    QCoreApplication::sendEvent(edit.data(), &down);
-    if (!edit) { fail(line, QStringLiteral("the Qt text field was destroyed during input")); return; }
-    QKeyEvent up(QEvent::KeyRelease, Qt::Key_unknown, Qt::NoModifier, a.at(1));
-    QCoreApplication::sendEvent(edit.data(), &up);
-    if (edit->text() != a.at(1)) fail(line, QStringLiteral("the Qt field did not retain the requested text"));
+    for (qsizetype index = 1; index < a.size(); ++index) {
+      const QString& replacement = a.at(index);
+      edit->selectAll();
+      QKeyEvent down(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, replacement);
+      QCoreApplication::sendEvent(edit.data(), &down);
+      if (!edit) { fail(line, QStringLiteral("the Qt text field was destroyed during input")); return; }
+      QKeyEvent up(QEvent::KeyRelease, Qt::Key_unknown, Qt::NoModifier, replacement);
+      QCoreApplication::sendEvent(edit.data(), &up);
+      if (!edit || edit->text() != replacement) {
+        fail(line, QStringLiteral("the Qt field did not retain the requested text")); return;
+      }
+    }
   } else if (name == QLatin1String("key") || name == QLatin1String("key-now") || name == QLatin1String("native-key-now") ||
              name == QLatin1String("native-key-event")) {
     if (name.startsWith(QLatin1String("native-")) && !mac::test::active()) {

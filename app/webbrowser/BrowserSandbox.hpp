@@ -16,9 +16,13 @@
 //   executable; or CHROME_DEVEL_SANDBOX when MitCad's executable belongs to
 //   the user, as a build's does) owned by root with its setuid bit; else
 //   no sandbox (Unavailable).
-// - Windows and macOS: not built yet (Unsupported): Windows needs CEF's
-//   bootstrap executable as the browser process, macOS sandboxed helper
-//   apps.
+// - macOS: the helper apps put themselves in the sandbox before they load
+//   CEF's framework (cef/CefHelper.cpp, CEF's CefScopedSandboxContext); the
+//   system always gives it, so it is on wherever the helpers are built with
+//   it (MITCAD_BROWSER_SANDBOXED_HELPERS, defined for the module and the
+//   helpers by app/webbrowser/CMakeLists.txt), else not built (Unsupported).
+// - Windows: not built yet (Unsupported): it needs CEF's bootstrap
+//   executable as the browser process.
 //
 // Plain Qt Core and POSIX, compiled into the module and test_app
 // (app/tests/browser_sandbox.cpp).
@@ -50,12 +54,16 @@ bool setuidHelperUsable(const SetuidHelper& helper);
 // The decision and its words for the log.
 struct SandboxChoice {
   tutorialrules::BrowserSandbox state = tutorialrules::BrowserSandbox::Unsupported;
-  // "user namespaces", "the setuid helper <path>", or why there is none.
+  // "user namespaces", "the setuid helper <path>", macOS's helper apps, or
+  // why there is none.
   QString how;
 };
 // Linux's decision from what the system allows: user namespaces first (as
 // Chromium prefers them), then the setuid helper, else none.
 SandboxChoice chooseLinuxSandbox(bool userNamespaces, const SetuidHelper& helper, bool helperBesideExecutable);
+// macOS's decision: on when the helper apps are built to put themselves in
+// the sandbox (the system always allows it), else not built (Unsupported).
+SandboxChoice chooseMacSandbox(bool helpersSandboxed);
 
 // This process's decision, made once (the probe of user namespaces runs a
 // child process on Linux); the same answer every time.

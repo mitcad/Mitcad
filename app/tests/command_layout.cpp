@@ -12,10 +12,12 @@
 // Reset Toolbar of one tab (mitcad#1975) are kept in the same layer. A layer
 // saved under the Sheet Parts tab's earlier key (SHEET METAL, mitcad#2602) is
 // read under its key now. A layer saved while the Assemble group was on the
-// Solid tab keeps its changes of the group on the Assembly tab (mitcad#2690).
+// Solid tab keeps its changes of the group on the Assembly tab (mitcad#2690),
+// and on the Solid tab, whose Assemble group is back (mitcad#2859).
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <initializer_list>
 
@@ -126,13 +128,19 @@ void shippedDefaultTests() {
                              QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_CNC"),
                              QStringLiteral("MANAGE"), QStringLiteral("SKETCH"), QStringLiteral("DRAWING"),
                              QStringLiteral("CUT SHEET"), QStringLiteral("RENDER")}));
-  // The Assemble group on the Assembly tab alone (mitcad#2690, GitHub
-  // #773): New Component, Joint and Constraint its buttons, the rest of
-  // the group in its menu; the Solid tab has no Assemble group and its
-  // Create menu no New Component.
-  CHECK(layout.group(QStringLiteral("SOLID"), QStringLiteral("ASSEMBLE")) == nullptr);
+  // The Assemble group on the Assembly tab (mitcad#2690, GitHub #773),
+  // laid out wide there (mitcad#2859): its main commands buttons, the rest
+  // in its menu; then Insert, the components put in from files and
+  // libraries; the Solid tab's Create menu has no New Component. On Solid
+  // the group as in 0.77, after Modify, on by default again (mitcad#2859,
+  // GitHub #910; tests/assemble_on_solid.cpp).
+  CHECK(layout.group(QStringLiteral("SOLID"), QStringLiteral("ASSEMBLE")) != nullptr);
   const mitcad::LayoutGroup* assemble = layout.group(QStringLiteral("ASSEMBLY"), QStringLiteral("ASSEMBLE"));
-  CHECK(assemble != nullptr && layout.tab(QStringLiteral("ASSEMBLY"))->groups.front().key == QStringLiteral("ASSEMBLE"));
+  QStringList assembly;
+  for (const mitcad::LayoutGroup& group : layout.tab(QStringLiteral("ASSEMBLY"))->groups) {
+    assembly << group.key;
+  }
+  CHECK(assembly == (QStringList{QStringLiteral("ASSEMBLE"), QStringLiteral("INSERT"), QStringLiteral("SELECT")}));
   if (assemble != nullptr) {
     QStringList buttons;
     for (const LayoutEntry& entry : assemble->entries) {
@@ -141,7 +149,10 @@ void shippedDefaultTests() {
       }
     }
     CHECK(buttons == (QStringList{QStringLiteral("solid.new_component"), QStringLiteral("assemble.joint"),
-                                  QStringLiteral("assemble.constraint_one")}));
+                                  QStringLiteral("assemble.as_built_joint"), QStringLiteral("assemble.joint_origin"),
+                                  QStringLiteral("assemble.rigid_group"), QStringLiteral("assemble.constraint_one"),
+                                  QStringLiteral("assemble.drive_joint"), QStringLiteral("assemble.animate_joint"),
+                                  QStringLiteral("assemble.explode")}));
     const QStringList ids = idsOf(&assemble->entries);
     for (const char* id : {"assemble.replace_component", "assemble.as_built_joint", "assemble.joint_origin",
                            "assemble.rigid_group", "assemble.constraint", "assemble.drive_joint",
@@ -184,9 +195,22 @@ void shippedDefaultTests() {
     const mitcad::LayoutPlace place = layout.home(QString::fromLatin1(id));
     return place.tab + QLatin1Char('/') + place.group;
   };
-  // New Component in one place since mitcad#2690: Assembly › Assemble.
+  // New Component at home in Assembly › Assemble since mitcad#2690; again
+  // in Solid › Assemble (mitcad#2859), a repeat.
   CHECK(home("solid.new_component") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
-  CHECK(layout.placesOf(QStringLiteral("solid.new_component")) == QStringList{QStringLiteral("ASSEMBLY/ASSEMBLE")});
+  CHECK(layout.placesOf(QStringLiteral("solid.new_component")) ==
+        (QStringList{QStringLiteral("ASSEMBLY/ASSEMBLE"), QStringLiteral("SOLID/ASSEMBLE")}));
+  // The Assembly tab's Insert (mitcad#2859): the same commands as Solid ›
+  // Insert's and Manage › Libraries', repeats there, so their homes stay;
+  // Place Component's one toolbar place.
+  CHECK(home("insert.library_component") == QStringLiteral("SOLID/INSERT"));
+  CHECK(home("insert.component") == QStringLiteral("SOLID/INSERT"));
+  CHECK(layout.placesOf(QStringLiteral("insert.library_component")) ==
+        (QStringList{QStringLiteral("SOLID/INSERT"), QStringLiteral("ASSEMBLY/INSERT")}));
+  CHECK(home("insert.mount_part") == QStringLiteral("ASSEMBLY/INSERT"));
+  CHECK(!layout.unplaced.contains(QStringLiteral("insert.mount_part")));
+  CHECK(layout.hasButton(QStringLiteral("ASSEMBLY/INSERT"), QStringLiteral("insert.library_component")));
+  CHECK(layout.hasButton(QStringLiteral("ASSEMBLY/INSERT"), QStringLiteral("insert.component")));
   CHECK(home("assemble.joint") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
   CHECK(home("assemble.explode") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
   CHECK(home("surface.thicken") == QStringLiteral("SURFACE/MODIFY"));
@@ -235,9 +259,14 @@ void shippedDefaultTests() {
   }
   for (const char* id : {"tools.library_parts", "tools.publish_library"}) {
     CHECK(home(id) == QStringLiteral("MANAGE/LIBRARIES"));
-    CHECK(layout.placesOf(QString::fromLatin1(id)) ==
-          (QStringList{QStringLiteral("MANAGE/LIBRARIES"), QStringLiteral("menu/TOOLS/LIBRARIES")}));
   }
+  // Components in This Design… also in the Assembly tab's Insert
+  // (mitcad#2859), a repeat.
+  CHECK(layout.placesOf(QStringLiteral("tools.library_parts")) ==
+        (QStringList{QStringLiteral("MANAGE/LIBRARIES"), QStringLiteral("ASSEMBLY/INSERT"),
+                     QStringLiteral("menu/TOOLS/LIBRARIES")}));
+  CHECK(layout.placesOf(QStringLiteral("tools.publish_library")) ==
+        (QStringList{QStringLiteral("MANAGE/LIBRARIES"), QStringLiteral("menu/TOOLS/LIBRARIES")}));
   for (const char* id : {"tools.libraries", "tools.browse_components", "tools.material_library",
                          "tools.printer_library", "tools.process_library"}) {
     CHECK(home(id) == QStringLiteral("/"));
@@ -344,6 +373,10 @@ void shippedDefaultTests() {
   CHECK(idsOf(layout.entries(QStringLiteral("menu/FILE"))).contains(QStringLiteral("view.export_turntable")));
   CHECK(layout.placesOf(QStringLiteral("view.render_environment")) ==
         (QStringList{QStringLiteral("RENDER/ENVIRONMENT"), QStringLiteral("menu/VIEW/VISUAL STYLE")}));
+  // Message History at the end of the View menu, in either layout
+  // (mitcad#2864): the history whatever the message band shows.
+  CHECK(layout.placesOf(QStringLiteral("view.message_history")) == QStringList{QStringLiteral("menu/VIEW")});
+  CHECK(idsOf(layout.entries(QStringLiteral("menu/VIEW"))).endsWith(QStringLiteral("view.message_history")));
   // The extras the code provides, by key.
   CHECK(layout.extraKeys() ==
         (QStringList{QStringLiteral("solid.selection"), QStringLiteral("sketch.selection"),
@@ -558,10 +591,13 @@ QStringList groupsOf(const CommandLayout& layout, const QString& tab) {
 }
 
 void movedGroupTests(const QTemporaryDir& directory) {
-  // A layer saved while the Assemble group was on the Solid tab
-  // (mitcad#2690): its changes of the group go to Assembly › Assemble, the
-  // user's order of Solid's groups is kept without the group, the other
-  // changes and the pins stay as they were; done once.
+  // A layer saved while the Assemble group was on the Solid tab only
+  // (before mitcad#2690): its changes of the group also apply to Assembly ›
+  // Assemble, and stay Solid's, whose group is back (mitcad#2859); the
+  // user's order of Solid's groups, the other changes and the pins stay as
+  // they were; done once. Against a default without the group on Solid
+  // (as mitcad#2690 had it) they move, and Solid's order is kept without
+  // the group.
   QString error;
   QFile file(QStringLiteral(":/layout/default.json"));
   CHECK(file.open(QIODevice::ReadOnly));
@@ -579,29 +615,31 @@ void movedGroupTests(const QTemporaryDir& directory) {
   CHECK(error.isEmpty() && layer.changes.size() == 5);
   CHECK(layer.moveGroupToTab(defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"), QStringLiteral("ASSEMBLE"),
                              QStringLiteral("MODIFY")));
-  const QByteArray upgraded = QJsonDocument(layer.toJson()).toJson(QJsonDocument::Compact);
-  CHECK(!upgraded.contains("SOLID/ASSEMBLE") && !upgraded.contains("\"ASSEMBLE\""));
+  CHECK(layer.changes.size() == 8);
   CHECK(layer.pins.value(QStringLiteral("SOLID")) ==
         (QStringList{QStringLiteral("assemble.drive_joint"), QStringLiteral("solid.loft")}));
   const CommandLayout applied = layer.applied(defaults);
-  const std::vector<LayoutEntry>* assemble = applied.entries(QStringLiteral("ASSEMBLY/ASSEMBLE"));
-  CHECK(!hasButton(assemble, QStringLiteral("assemble.constraint_one")));
-  CHECK(hasButton(assemble, QStringLiteral("assemble.joint")));
-  const QStringList ids = idsOf(assemble);
-  CHECK(ids.indexOf(QStringLiteral("solid.move")) == ids.indexOf(QStringLiteral("assemble.joint")) + 1);
-  CHECK(!ids.contains(QStringLiteral("assemble.motion_link")));
+  for (const char* place : {"SOLID/ASSEMBLE", "ASSEMBLY/ASSEMBLE"}) {
+    const std::vector<LayoutEntry>* assemble = applied.entries(QString::fromLatin1(place));
+    CHECK(!hasButton(assemble, QStringLiteral("assemble.constraint_one")));
+    CHECK(hasButton(assemble, QStringLiteral("assemble.joint")));
+    const QStringList ids = idsOf(assemble);
+    CHECK(ids.indexOf(QStringLiteral("solid.move")) == ids.indexOf(QStringLiteral("assemble.joint")) + 1);
+    CHECK(!ids.contains(QStringLiteral("assemble.motion_link")));
+  }
   CHECK(hasButton(applied.entries(QStringLiteral("SOLID/CREATE")), QStringLiteral("solid.sweep")));
-  // Inspect after Assemble, which followed Modify: after Modify now.
+  // Inspect after Assemble, which follows Modify, as the user had it.
   QStringList solid = groupsOf(defaults, QStringLiteral("SOLID"));
+  CHECK(solid.indexOf(QStringLiteral("ASSEMBLE")) == solid.indexOf(QStringLiteral("MODIFY")) + 1);
   solid.removeAll(QStringLiteral("INSPECT"));
-  solid.insert(solid.indexOf(QStringLiteral("MODIFY")) + 1, QStringLiteral("INSPECT"));
+  solid.insert(solid.indexOf(QStringLiteral("ASSEMBLE")) + 1, QStringLiteral("INSPECT"));
   CHECK(groupsOf(applied, QStringLiteral("SOLID")) == solid);
   // Upgraded already: nothing more to do.
   CHECK(!layer.moveGroupToTab(defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
                               QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY")));
+  CHECK(layer.changes.size() == 8);
 
-  // The group itself moved: Solid's other groups in the default's order
-  // without it, so no move is left.
+  // The group itself moved: kept, Solid's group is there.
   LayoutUserLayer moved;
   mitcad::LayoutChange last;
   last.op = mitcad::LayoutChange::Op::Group;
@@ -609,9 +647,41 @@ void movedGroupTests(const QTemporaryDir& directory) {
   last.id = QStringLiteral("ASSEMBLE");
   last.after = QStringLiteral("INSERT");
   moved.changes.push_back(last);
-  CHECK(moved.moveGroupToTab(defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
-                             QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY")));
-  CHECK(moved.changes.empty());
+  CHECK(!moved.moveGroupToTab(defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
+                              QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY")));
+  CHECK(moved.changes.size() == 1);
+
+  // A default with no Assemble group on Solid at all (as mitcad#2690 had
+  // it): the changes moved, the user's order of Solid's groups kept
+  // without the group.
+  CommandLayout earlier = defaults;
+  for (mitcad::LayoutTab& tab : earlier.tabs) {
+    if (tab.key == QStringLiteral("SOLID")) {
+      tab.groups.erase(std::remove_if(tab.groups.begin(), tab.groups.end(),
+                                      [](const mitcad::LayoutGroup& group) {
+                                        return group.key == QStringLiteral("ASSEMBLE");
+                                      }),
+                       tab.groups.end());
+    }
+  }
+  LayoutUserLayer before = LayoutUserLayer::fromJson(QJsonDocument::fromJson(saved).object(), &error);
+  CHECK(before.moveGroupToTab(earlier, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"), QStringLiteral("ASSEMBLE"),
+                              QStringLiteral("MODIFY")));
+  const QByteArray moveds = QJsonDocument(before.toJson()).toJson(QJsonDocument::Compact);
+  CHECK(!moveds.contains("\"ASSEMBLE\"") && !moveds.contains("SOLID/ASSEMBLE"));
+  CHECK(!hasButton(before.applied(earlier).entries(QStringLiteral("ASSEMBLY/ASSEMBLE")),
+                   QStringLiteral("assemble.constraint_one")));
+  QStringList solidBefore = groupsOf(earlier, QStringLiteral("SOLID"));
+  solidBefore.removeAll(QStringLiteral("INSPECT"));
+  solidBefore.insert(solidBefore.indexOf(QStringLiteral("MODIFY")) + 1, QStringLiteral("INSPECT"));
+  CHECK(groupsOf(before.applied(earlier), QStringLiteral("SOLID")) == solidBefore);
+  // The group itself moved: Solid's other groups in the default's order
+  // without it, so no move is left.
+  LayoutUserLayer movedBefore;
+  movedBefore.changes.push_back(last);
+  CHECK(movedBefore.moveGroupToTab(earlier, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
+                                   QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY")));
+  CHECK(movedBefore.changes.empty());
 
   // A default without the group on the Assembly tab (a test's small
   // layout): left as it is.
@@ -621,7 +691,8 @@ void movedGroupTests(const QTemporaryDir& directory) {
                              QStringLiteral("MODIFY")));
   CHECK(kept.changes.front().place == QStringLiteral("SOLID/ASSEMBLE"));
 
-  // At the start: upgraded, saved and logged once.
+  // At the start: upgraded, saved and logged once; the next start (the
+  // layer now of the current version) does nothing.
   const QString path = directory.filePath(QStringLiteral("shipped.json"));
   QFile copy(path);
   CHECK(copy.open(QIODevice::WriteOnly | QIODevice::Truncate));
@@ -634,16 +705,20 @@ void movedGroupTests(const QTemporaryDir& directory) {
     CommandLayoutStore store(path);
     CHECK(!hasButton(store.layout().entries(QStringLiteral("ASSEMBLY/ASSEMBLE")),
                      QStringLiteral("assemble.constraint_one")));
+    CHECK(!hasButton(store.layout().entries(QStringLiteral("SOLID/ASSEMBLE")),
+                     QStringLiteral("assemble.constraint_one")));
     CHECK(groupsOf(store.layout(), QStringLiteral("SOLID")) == solid);
+    CHECK(store.userLayer().changes.size() == 8);
   }
   {
     CommandLayoutStore again(path);
     CHECK(groupsOf(again.layout(), QStringLiteral("SOLID")) == solid);
+    CHECK(again.userLayer().changes.size() == 8);
   }
   qInstallMessageHandler(previous);
-  CHECK(logged.filter(QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE moved to ASSEMBLY/ASSEMBLE")).size() ==
-        1);
-  CHECK(!QSettings().value(CommandLayoutStore::settingsKey()).toString().contains(QStringLiteral("SOLID/ASSEMBLE")));
+  CHECK(logged.filter(QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE also applied to ASSEMBLY/ASSEMBLE"))
+            .size() == 1);
+  CHECK(QSettings().value(CommandLayoutStore::settingsKey()).toString().contains(QStringLiteral("ASSEMBLY/ASSEMBLE")));
   QSettings().remove(CommandLayoutStore::settingsKey());
 }
 

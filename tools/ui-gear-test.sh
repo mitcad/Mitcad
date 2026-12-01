@@ -3,6 +3,7 @@
 # check-all sources: app/commands/GearCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
 # check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
+# check-all sources: core/model/src/features/gear_profile/crown.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # check-all sources: core/model/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
 # Gear (mitcad#472) through the real UI; the Windows counterpart is
@@ -50,6 +51,10 @@
 #   7. A worm (mitcad#2607), in an empty design: Worm picked in the Type
 #      list, placed on XY, Make the Pair on: the note shows the pair's
 #      ratio (20 teeth on one start); OK makes the worm and its wheel.
+#   8. A crown gear (mitcad#2607), in an empty design: Crown picked in the
+#      Type list, 40 teeth, its teeth 4 mm long, placed on XY, Make the Pair
+#      on: the note shows the ratio to its pinion of 20 teeth (2); OK makes
+#      the crown gear and its pinion.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gear-test.sh [screenshot.png]
@@ -285,6 +290,23 @@ grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Worm), 1 starts, module 2" "the worm and its wheel added" 30
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+echo "--- 8. A crown gear and its pinion (mitcad#2607)"
+ui_stop_app
+ui_start_app
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_step "Crown"                            ui_click_logged "Panel Gear input kind=crown"
+ui_step "teeth 40"                         ui_type_in "Panel Gear input teeth" "40"
+ui_step "face width 4"                     ui_type_in "Panel Gear input face_width" "4"
+ui_place_on_xy Gear
+ui_expect_new "ratio 2" "the crown gear and its pinion of 20 teeth shown with their ratio" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Crown), 40 teeth, module 2" "the crown gear and its pinion added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_finish "UI gear test"

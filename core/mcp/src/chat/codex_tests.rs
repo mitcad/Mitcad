@@ -114,7 +114,8 @@ fn the_start_gives_codex_the_bridge_only_and_its_own_tools_off() {
         init,
         vec![
             json!({"kind": "init", "session": "thr_1", "model": "gpt-test",
-                         "bridge": "pending", "bridge_error": null, "resume_failed": false})
+                         "bridge": "pending", "bridge_error": null, "resume_failed": false,
+                         "handoff": false})
         ]
     );
     let models = feed(
@@ -733,4 +734,108 @@ fn codex_passes_the_bridges_calls_to_mitcad_in_a_new_and_a_resumed_thread() {
         // The approval mode is the bridge's alone: no other server.
         assert_eq!(config["mcp_servers"].as_object().unwrap().len(), 1);
     }
+}
+
+#[test]
+fn a_new_thread_after_a_failed_resume_gets_the_earlier_conversation_once() {
+    // mitcad#2927: the thread is gone; the waiting message's first turn
+    // carries the earlier conversation before the message, its context and
+    // its picture, each once; the next turn does not.
+    let handoff = "MitCad: your earlier session … [user] a box … The user's current message follows; answer it.";
+    let mut gone = CodexStream::default();
+    start(
+        &mut gone,
+        json!({"resume": true, "session": "thr_old", "handoff": handoff}),
+    );
+    let sent = written(&feed(&mut gone, initialized()));
+    assert_eq!(sent[1]["method"], "thread/resume");
+    let waiting = gone
+        .control(
+            &json!({"op": "message", "text": "make it 40 mm", "context": "Selected: face F2",
+                         "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]}),
+        )
+        .unwrap();
+    assert!(waiting.is_empty());
+    let refused = feed(
+        &mut gone,
+        json!({"id": sent[1]["id"], "error": {"code": -32600, "message": "no rollout found for thread id thr_old"}}),
+    );
+    let again = written(&refused);
+    assert_eq!(again[0]["method"], "thread/start");
+    let events = feed(
+        &mut gone,
+        json!({"id": again[0]["id"], "result": {"thread": {"id": "thr_new"}}}),
+    );
+    assert_eq!(events[0]["kind"], "init");
+    assert_eq!(events[0]["resume_failed"], true);
+    assert_eq!(events[0]["handoff"], true);
+    let turn = written(&events);
+    assert_eq!(turn.len(), 1);
+    assert_eq!(turn[0]["method"], "turn/start");
+    assert_eq!(turn[0]["params"]["threadId"], "thr_new");
+    assert_eq!(
+        turn[0]["params"]["input"],
+        json!([
+            {"type": "text", "text": handoff},
+            {"type": "text", "text": "make it 40 mm"},
+            {"type": "text", "text": "Selected: face F2"},
+            {"type": "image", "url": "data:image/png;base64,iVBORw0KGgo="}
+        ])
+    );
+    feed(
+        &mut gone,
+        json!({"method": "turn/completed", "params": {"threadId": "thr_new",
+               "turn": {"id": "turn_1", "status": "completed"}}}),
+    );
+    let next = written(
+        &gone
+            .control(&json!({"op": "message", "text": "and a hole"}))
+            .unwrap(),
+    );
+    assert_eq!(
+        next[0]["params"]["input"],
+        json!([{"type": "text", "text": "and a hole"}])
+    );
+
+    // Resumed: the thread has the conversation; nothing is added.
+    let mut resumed = CodexStream::default();
+    start(
+        &mut resumed,
+        json!({"resume": true, "session": "thr_old", "handoff": handoff}),
+    );
+    let sent = written(&feed(&mut resumed, initialized()));
+    resumed
+        .control(&json!({"op": "message", "text": "make it 40 mm"}))
+        .unwrap();
+    let events = feed(
+        &mut resumed,
+        json!({"id": sent[1]["id"], "result": {"thread": {"id": "thr_old"}}}),
+    );
+    assert_eq!(events[0]["resume_failed"], false);
+    assert_eq!(events[0]["handoff"], false);
+    assert_eq!(
+        written(&events)[0]["params"]["input"],
+        json!([{"type": "text", "text": "make it 40 mm"}])
+    );
+
+    // A failed resume without an earlier conversation: the message alone.
+    let mut empty = CodexStream::default();
+    start(&mut empty, json!({"resume": true, "session": "thr_old"}));
+    let sent = written(&feed(&mut empty, initialized()));
+    empty
+        .control(&json!({"op": "message", "text": "make it 40 mm"}))
+        .unwrap();
+    let again = written(&feed(
+        &mut empty,
+        json!({"id": sent[1]["id"], "error": {"code": -32600, "message": "gone"}}),
+    ));
+    let events = feed(
+        &mut empty,
+        json!({"id": again[0]["id"], "result": {"thread": {"id": "thr_new"}}}),
+    );
+    assert_eq!(events[0]["handoff"], false);
+    assert_eq!(
+        written(&events)[0]["params"]["input"],
+        json!([{"type": "text", "text": "make it 40 mm"}])
+    );
 }

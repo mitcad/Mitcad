@@ -618,8 +618,8 @@
 //                           these exercise preview cancellation and races
 //   native-key-now <key>... key input without waiting for model idleness
 //   key-now <key>...       shared key input without the model-idle gate
-//   qt-type-now <id> <text> replace a visible Qt editor through actual key
-//                           events without waiting for model idleness
+//   qt-type-now <id> <text>... replace a visible Qt editor through actual key
+//                           events in one driver turn without waiting for model idleness
 //   qt-cancel-progress <job> await the actual modal Qt ComputeProgress for
 //                           the newest started job and click its real Cancel
 //                           button, requiring modelBusy and cancelling state

@@ -653,6 +653,13 @@ impl<K: Kernel> Document<K> {
             .map_err(|e| invalid(format!("cannot resolve {}: {e}", link.path)))?;
         let text = std::fs::read_to_string(&resolved)
             .map_err(|e| invalid(format!("cannot read {}: {e}", link.path)))?;
+        // A board's design is built from its file (mitcad#2648).
+        if let Some(options) = &link.board {
+            let read = self
+                .read_board(&resolved, options)
+                .map_err(|e| invalid(format!("{}: {e}", link.path)))?;
+            return Ok((text, read.design.state));
+        }
         let (source, _) = crate::file::load_state_at(&text, &resolved)
             .map_err(|e| invalid(format!("{}: {e}", link.path)))?;
         Ok((text, source))
@@ -798,6 +805,7 @@ impl DocState {
             parts: link.parts.clone(),
             unlinked: Vec::new(),
             tree: None,
+            board: None,
         });
         Ok(made)
     }

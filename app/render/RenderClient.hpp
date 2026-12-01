@@ -122,6 +122,9 @@ signals:
 
 private:
   void readOutput();
+  // The worker's standard error (Cycles' own messages) into the log; a
+  // renderer thread's failure as a warning (mitcad#2686).
+  void readErrors(QProcess* process);
   void handle(const QJsonObject& event);
   // A picked worker that ended before its hello, of `reason`: the shipped
   // one starts instead; false when there is none to fall back on.

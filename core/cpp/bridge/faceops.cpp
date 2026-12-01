@@ -96,6 +96,9 @@ std::shared_ptr<geometry::Shape> draft(rust::Str feature, const geometry::Shape&
   }
   spec.flip = params.flip;
   spec.tangent_chain = params.tangent_chain;
+  for (const rust::String& edge : params.fixed_edges) {
+    spec.fixed_edges.emplace_back(edge);
+  }
   return geometry::draft(std::string(feature), body, spec);
 }
 

@@ -569,9 +569,21 @@ component's coordinates; its scene graph keeps each occurrence's matrix):
   `box_distance` against the file's body in their component's
   coordinates (`refs::compare_bodies`).
 
-The ctest `cli.f3d_reported_house` (`tools/cli/f3d-reported-house-test.py`)
-imports the design (MITCAD_MITCAD_REPORTED, with expectations read from
-the file's bytes apart from the decoder) and checks every body.
+The diagnosis script `tools/cli/f3d-reported-house-test.py` imports the
+design (MITCAD_MITCAD_REPORTED, with expectations read from the file's
+bytes apart from the decoder) and reports every body that differs from the
+file. It was the ctest `cli.f3d_reported_house` (and `_worker`) until
+mitcad#2845: the whole design needed about 11.5 GB, more than a node of
+the test cluster gives a test. The facts above have narrow tests:
+`mitcad-import` `a_body_comes_in_with_the_files_name_and_in_its_body_folder`,
+`a_body_the_file_took_out_of_the_design_comes_in_hidden`,
+`a_stored_solid_no_body_record_names_is_hidden`,
+`a_body_the_file_hides_comes_in_hidden`,
+`captured_positions_come_in_and_place_the_joints`; `mitcad-f3d-design`
+`reads_the_number_of_a_bodys_default_name`,
+`reads_a_body_records_light_bulb`; `core.model.assembly`
+`body_folder_tests.rs`, `copy_light_bulbs_tests.rs` (the script's
+docstring lists them all).
 
 ## Bodies by their records for every reference (mitcad#1808)
 

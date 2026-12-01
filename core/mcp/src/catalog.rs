@@ -181,6 +181,22 @@ pub(crate) fn tools() -> Vec<Value> {
             false,
             false,
         ),
+        // A circuit board linked from its .kicad_pcb file (mitcad#2648).
+        tool(
+            "model_insert_board",
+            INSERT_BOARD,
+            json!({
+                "document": document,
+                "path": {"type": "string", "minLength": 1, "maxLength": PATH_CHARS, "description": "The board's .kicad_pcb file within the configured workspace"},
+                "holes": {"type": "string", "enum": ["all", "mounting", "none"], "default": "all", "description": "Which holes are drilled: all (pads and vias), mounting (holes without copper and those of mounting hole footprints) or none"},
+                "copper": {"type": "boolean", "default": false, "description": "The outer copper (pads, tracks, vias, zone fills) as thin bodies on the board's faces"},
+                "silkscreen": {"type": "boolean", "default": false, "description": "The silkscreen's drawn items as thin bodies (its texts are left out)"},
+                "name": {"type": "string", "minLength": 1, "maxLength": NAME_CHARS, "description": "The board component's name; the file's name by default"}
+            }),
+            &["document", "path"],
+            false,
+            false,
+        ),
         {
             // The headless server draws pictures (mitcad#1486).
             let mut reference = reference_tool();
@@ -193,6 +209,9 @@ pub(crate) fn tools() -> Vec<Value> {
         with_raytrace(with_overlay(render_tool())),
     ]
 }
+
+// model_insert_board's description (mitcad#2648), both servers'.
+const INSERT_BOARD: &str = "Insert a printed circuit board from its .kicad_pcb file into the document, linked: the board's outline extruded by its thickness with the holes chosen, and each footprint of its parts list a read-only component where the file places it (on the bottom turned over), made of its 3D model's STEP file when that is in an allowed folder, else a box of its courtyard (the answer's messages say which and why). Its reference, value and part number are the component's properties (sets Board and Identity). One undo step. update_link reads the file again keeping the placement and the options; set_board_options (model_command) changes the options. model_reference {\"section\": \"Circuit boards from .kicad_pcb files\"}. Answer: document, path and result (component, occurrence, name, bodies, components with name, component and occurrence, boxes, holes, options, messages).";
 
 // model_export's description in labelled lines (mitcad#1897), the lines
 // both servers share.
@@ -447,6 +466,7 @@ pub(crate) fn live_tools() -> Vec<Value> {
                         | "model_query"
                         | "model_command"
                         | "model_export"
+                        | "model_insert_board"
                         | "model_reference"
                         | "model_render"
                 )
@@ -457,7 +477,7 @@ pub(crate) fn live_tools() -> Vec<Value> {
         match tool["name"].as_str() {
             Some("document_list") => {
                 tool["description"] = json!(
-                    "List every open document (its handle, path, name, active flag and state) and the folders the user allows agents to save to and open from (folders; empty: none allowed). Handles become invalid when their document is closed or replaced. File imports and closing are not available through this connection. Disconnecting leaves the application's document open, including unsaved changes."
+                    "List every open document (its handle, path, name, active flag and state) and the folders the user allows agents to save to and open from (folders; empty: none allowed). Handles become invalid when their document is closed or replaced. File imports other than model_insert_board (a circuit board) and closing are not available through this connection. Disconnecting leaves the application's document open, including unsaved changes."
                 );
             }
             Some("model_reference") => {
@@ -486,6 +506,16 @@ pub(crate) fn live_tools() -> Vec<Value> {
                 ));
                 tool["inputSchema"]["properties"]["path"]["description"] = json!(
                     "A new file (an existing one only with overwrite: true) in a folder the user allows agents to use (Preferences > AI Assistants, or the application's --mcp-folder), with the format's extension; a relative path is relative to the first allowed folder; '..' is refused"
+                );
+            }
+            // From a folder the user allows agents to use (mitcad#2648), as
+            // document_open's path.
+            Some("model_insert_board") => {
+                tool["description"] = json!(format!(
+                    "{INSERT_BOARD}\nLive: refused while a command panel is open or a sketch is edited."
+                ));
+                tool["inputSchema"]["properties"]["path"]["description"] = json!(
+                    "The board's .kicad_pcb file in a folder the user allows agents to use (document_list lists them); a relative path is relative to the first allowed folder; '..' is refused"
                 );
             }
             // The headless server's fast picture (mitcad#1487).

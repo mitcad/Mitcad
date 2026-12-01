@@ -1,5 +1,44 @@
 # SPDX-License-Identifier: MIT
-"""The .f3d import of a large reported design (mitcad#1802; never committed).
+"""The .f3d import of a large reported design (mitcad#1802; never
+committed): a diagnosis script, not a test.
+
+No ctest runs it (mitcad#2845, as mitcad#2738 did for the reported
+package): it imports the whole design (about 11.5 GB at its peak in a
+check, more than a node of the test cluster gives a test), and a check of
+every body of a whole design is a measurement, not a test. Run it by hand
+or as an approved diagnosis run, with the CLI (as the ctest
+cli.f3d_reported_house did) or with --worker (as
+cli.f3d_reported_house_worker did). Each check below is printed as a
+finding where the import differs from the file; none of them fails the
+run. The exit status is 1 only where nothing can be compared (the archive
+holds another design, or the import failed or its worker stopped). The
+facts it checks have narrow tests of their own on synthetic cases:
+
+- placements as the file's last captured positions place the occurrences:
+  mitcad-import `captured_positions_come_in_and_place_the_joints`,
+  `captured_positions_from_the_placements`; mitcad-f3d-design
+  `captured_positions`;
+- body names and body folders: mitcad-import
+  `a_body_comes_in_with_the_files_name_and_in_its_body_folder`,
+  mitcad-f3d-design `reads_the_number_of_a_bodys_default_name`,
+  core.model.assembly `an_import_names_bodies_and_sets_their_folders_at_once`,
+  `bodies_of_different_components_may_share_a_name`;
+- visibility: mitcad-import `a_body_the_file_hides_comes_in_hidden`,
+  `a_body_the_file_took_out_of_the_design_comes_in_hidden`,
+  `a_stored_solid_no_body_record_names_is_hidden`; mitcad-f3d-design
+  `reads_a_body_records_light_bulb`; sketches' light bulbs:
+  core.model.assembly `copy_light_bulbs_tests.rs`;
+- removals by their records: mitcad-import
+  `a_reference_after_a_siblings_removal_finds_its_body_by_its_record`,
+  `a_removal_by_a_cuts_record_takes_a_new_piece_not_the_target`;
+- items suppressed in the file: mitcad-import `suppressed_tests.rs`;
+- the inch unit and the Y-up design stood on Z up: mitcad-import
+  `a_design_modelled_with_y_up_stands_on_z_up_in_its_unit`,
+  `a_design_modelled_with_z_up_is_not_turned`,
+  `a_referred_document_keeps_its_coordinates`;
+- the turn as progress for the import's watchdog (the worker, mitcad#2085):
+  mitcad-import-base `a_recompute_s_features_are_steps_and_stop_when_given_up`,
+  mitcad-import `a_try_the_watchdog_gave_up_does_no_more_items`.
 
 The design is an archive in `github-329/` under MITCAD_MITCAD_REPORTED,
 found by its content id (the first 8 hex digits of its SHA-256), the
@@ -10,7 +49,9 @@ ASM record) the body's name, its body folder, whether it is in the design,
 whether the file shows it and whether its display scene draws it; per component the placement of its
 occurrence as the file's display scene keeps it (mm).
 
-Imported with mitcad-cli import-f3d (saved, with its JSON report), then:
+Imported with mitcad-cli import-f3d (saved, with its JSON report), then it
+reports (what is said to be so below is the state looked for; where the
+import differs, a finding):
 
 - every body of the file's stored design, and every body the file shows
   (its display scene draws it), has a body in the import (every
@@ -40,9 +81,9 @@ application while the CLI imported the design), and the same checks run on
 the design and the report it writes. The worker imports with the
 application's hang limit: every run prints whether the import's watchdog
 gave a try up (the report's warnings), and a design that came in as its
-stored bodies without the timeline fails.
+stored bodies without the timeline is a finding.
 
-The failures name the bodies by their ids in the import and in the file
+The findings name the bodies by their ids in the import and in the file
 (their names stay in the private files). Skipped when the folder, the
 archive or the expectations are not there.
 
@@ -149,7 +190,7 @@ def main():
     report = report.get("report", report)["designs"][0]
     with open(saved, encoding="utf-8") as f:
         doc = json.load(f)
-    failures = []
+    findings = []
 
     # Whether the import's watchdog gave a try up (mitcad#2085): the worker
     # imports with the application's hang limit, so a step that runs longer
@@ -162,13 +203,13 @@ def main():
     else:
         print("note the import's watchdog gave up no try")
     if any("without the timeline" in w for w in given_up):
-        failures.append("the design came in as its stored bodies without the timeline "
+        findings.append("the design came in as its stored bodies without the timeline "
                         "(the watchdog gave the import up)")
 
-    def fail(what, items):
+    def finding(what, items):
         if items:
             shown = ", ".join(items[:20]) + (f" and {len(items) - 20} more" if len(items) > 20 else "")
-            failures.append(f"{what}: {len(items)}: {shown}")
+            findings.append(f"{what}: {len(items)}: {shown}")
 
     bodies = {b["uid"]: b for b in doc.get("bodies", [])}
     components = {c["uid"]: c["name"] for c in doc.get("components", [])}
@@ -211,12 +252,12 @@ def main():
     for key, expected in sorted(expect["bodies"].items()):
         if expected.get("drawn") and expected["shown"] and key not in compared:
             missing.append(key)
-    fail("bodies of the file's design missing in the import", missing)
-    fail("bodies placed otherwise than the file's (component coordinates)", misplaced)
-    fail("shown bodies no body record of the file names", unknown)
-    fail("bodies without the file's name", unnamed)
-    fail("bodies not in the file's body folder", unfoldered)
-    fail("bodies shown otherwise than the file shows them", visibility)
+    finding("bodies of the file's design missing in the import", missing)
+    finding("bodies placed otherwise than the file's (component coordinates)", misplaced)
+    finding("shown bodies no body record of the file names", unknown)
+    finding("bodies without the file's name", unnamed)
+    finding("bodies not in the file's body folder", unfoldered)
+    finding("bodies shown otherwise than the file shows them", visibility)
 
     # The design was modelled with Y up: it comes in turned to stand on Z
     # up, so that its front faces MitCad's Front view (looking along +Y
@@ -225,16 +266,16 @@ def main():
     upright = report.get("upright") or {}
     turn = upright.get("matrix")
     if not upright.get("turned") or upright.get("up") != "+Y" or turn is None:
-        failures.append(f"the Y-up design was not stood on Z up: {upright}")
+        findings.append(f"the Y-up design was not stood on Z up: {upright}")
         turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
 
     def turned(v):
         return [sum(turn[i][k] * v[k] for k in range(3)) for i in range(3)]
 
     if turned([0, 0, -1]) != [0, 1, 0] or turned([0, 1, 0]) != [0, 0, 1]:
-        failures.append(f"the file's Front view is not MitCad's after the turn {turn}")
+        findings.append(f"the file's Front view is not MitCad's after the turn {turn}")
     if doc.get("units", {}).get("length") != "in":
-        failures.append(f"the design's length unit is not inches: {doc.get('units')}")
+        findings.append(f"the design's length unit is not inches: {doc.get('units')}")
 
     # The occurrences placed as the file places them, turned with the
     # design: R · T · R⁻¹ (mitcad#1937).
@@ -256,7 +297,7 @@ def main():
                     for i in range(3) for j in range(4))
         if worst > TOLERANCE:
             placed.append(f"{uid} ({worst:.4f})")
-    fail("occurrences placed otherwise than the file's", placed)
+    finding("occurrences placed otherwise than the file's", placed)
 
     # Items suppressed in the file come in suppressed.
     features = {f["uid"]: f for f in doc.get("features", [])}
@@ -273,7 +314,7 @@ def main():
                 continue
             if not feature.get("suppressed", False):
                 unsuppressed.append(f"{uid} (item {item.get('index')})")
-    fail("items suppressed in the file that came in unsuppressed", unsuppressed)
+    finding("items suppressed in the file that came in unsuppressed", unsuppressed)
 
     # Every removal the file does not suppress is a remove feature of the
     # timeline (mitcad#1808), and no more items than the expectations allow
@@ -288,10 +329,10 @@ def main():
             unremoved.append(f"item {item.get('index')}")
         if "its definition did not come in" in note:
             placeholders.append(f"item {item.get('index')}")
-    fail("removals not suppressed in the file without a remove feature", unremoved)
+    finding("removals not suppressed in the file without a remove feature", unremoved)
     most = expect.get("placeholders_at_most")
     if most is not None and len(placeholders) > most:
-        fail(f"placeholders, more than {most}", placeholders)
+        finding(f"placeholders, more than {most}", placeholders)
 
     # Every sketch hidden from its light bulb: none shown after.
     sketches = [f["uid"] for f in doc.get("features", []) if f.get("type") == "sketch"]
@@ -304,15 +345,19 @@ def main():
         json.dump(script, f)
     status, out = run([options.cli, "run", script_path, "--open", saved])
     if status != 0:
-        failures.append(f"hiding every sketch from its light bulb failed ({status}):\n{out[-3000:]}")
+        findings.append(f"hiding every sketch from its light bulb failed ({status}):\n{out[-3000:]}")
 
-    if failures:
-        for line in failures:
-            print(f"FAIL {line}")
-        return 1
-    print(f"ok   {len(stored)} bodies placed, named, in their folders and shown as the file has them; "
-          f"{len(sketches)} sketches hidden from their light bulbs; "
-          f"every removal a remove feature, {len(placeholders)} placeholders")
+    # What differs from the file, listed; nothing here fails the run
+    # (mitcad#2845).
+    print(f"note {len(stored)} bodies of the stored design compared; {len(sketches)} sketches "
+          f"hidden from their light bulbs; {len(placeholders)} placeholders")
+    if findings:
+        for line in findings:
+            print(f"finding {line}")
+        print(f"f3d reported house: {len(findings)} findings")
+    else:
+        print("f3d reported house: every body placed, named, in its folder and shown as the file "
+              "has it; every removal a remove feature")
     return 0
 
 

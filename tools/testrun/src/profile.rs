@@ -329,6 +329,28 @@ pub fn predict(runs: &[Run], processors: f64, defaults: &Defaults) -> Prediction
     }
 }
 
+/// The memory a test built beside the run is predicted to take: its own
+/// process waiting for the build that runs beside it (cargo's lock on the
+/// target folder), then finding it done.
+pub const BUILT_BESIDE_MEMORY: u64 = 256 << 20;
+
+/// The prediction of a test whose work runs beside the run
+/// (`--built-beside`, mitcad#2886: check-all's crates' test build started
+/// with the build step): light in memory and cores, so that it starts at
+/// once and waits for that work without holding the budget the work itself
+/// takes (the free budget sees that as used memory already); its wall time
+/// stays, so that it keeps its rank at the head of the chain of the tests
+/// that wait for it.
+pub fn built_beside(prediction: Prediction) -> Prediction {
+    Prediction {
+        wall: prediction.wall,
+        cores: prediction.cores.min(0.1),
+        memory: prediction.memory.min(BUILT_BESIDE_MEMORY),
+        memory_raw: prediction.memory_raw.min(BUILT_BESIDE_MEMORY),
+        known: prediction.known,
+    }
+}
+
 pub const MIB: f64 = 1024.0 * 1024.0;
 pub const GIB: f64 = 1024.0 * MIB;
 
@@ -684,6 +706,34 @@ mod tests {
         assert!((p.cores - 2.0).abs() < 1e-9);
         assert_eq!(p.memory_raw, (460.0 * MIB) as u64);
         assert_eq!(p.memory, (460.0 * MIB * 1.25) as u64);
+    }
+
+    #[test]
+    fn a_test_built_beside_is_predicted_light_with_its_wall_time() {
+        // The crates' test build at 20 GiB and 8 cores for 1800 s, built
+        // beside the run (mitcad#2886): light, its rank's wall time kept.
+        let build = Prediction {
+            wall: 1800.0,
+            cores: 8.0,
+            memory: 20 << 30,
+            memory_raw: 16 << 30,
+            known: true,
+        };
+        let light = built_beside(build);
+        assert!((light.wall - 1800.0).abs() < 1e-9);
+        assert!((light.cores - 0.1).abs() < 1e-9);
+        assert_eq!(light.memory, BUILT_BESIDE_MEMORY);
+        assert_eq!(light.memory_raw, BUILT_BESIDE_MEMORY);
+        assert!(light.known);
+        // A test already lighter than that keeps its own.
+        let small = Prediction {
+            wall: 2.0,
+            cores: 0.05,
+            memory: 64 << 20,
+            memory_raw: 50 << 20,
+            known: false,
+        };
+        assert_eq!(built_beside(small), small);
     }
 
     #[test]

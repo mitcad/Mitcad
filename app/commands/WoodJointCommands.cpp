@@ -5,11 +5,18 @@
 // adds a `wood_joint` feature; those two add the features of their own
 // commands (Solid › Modify › Joinery), with those commands' inputs and
 // definitions, and are edited there. Values left at 0 are left out, so
-// that the model's defaults apply.
+// that the model's defaults apply. The two parts may be timber members
+// Build placed side by side, each in a component of its own (mitcad#2825):
+// the feature goes into the component that holds both and names each
+// part's occurrence path from it (CommandSupport's partsPlacement).
 #include <limits>
+#include <optional>
 
+#include <QCoreApplication>
 #include <QHash>
+#include <QJsonArray>
 
+#include "../build/BuildModel.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
@@ -221,8 +228,59 @@ std::vector<InputDef> woodInputs() {
   return inputs;
 }
 
+// The types a joint between BUILD parts of two components takes
+// (`build_panel_joint`, mitcad#2604): the panel's size grows into the
+// other part's dado, rabbet or groove.
+const QStringList kPanelJointTypes = {QStringLiteral("dado"), QStringLiteral("rabbet"),
+                                      QStringLiteral("tongue_and_groove")};
+
+// Whether the picks are a panel joint's: one of its types, both parts
+// picked, in two occurrences, the end face a BUILD panel's and the other
+// part a BUILD part. Members of other roles (timber placed side by side,
+// mitcad#2825) are joined by the `wood_joint` feature in the component
+// that holds both instead.
+bool panelJointPicked(const CommandState& state, const CommandContext& context) {
+  if (!kPanelJointTypes.contains(state.choice(QStringLiteral("type")))) {
+    return false;
+  }
+  const Selection& faces = state.items(QStringLiteral("face"));
+  const Selection& others = state.items(QStringLiteral("mortise_body"));
+  if (faces.isEmpty() || others.isEmpty() || faces.first().occurrence == others.first().occurrence) {
+    return false;
+  }
+  const std::optional<build::BuildPart> panel = build::partOf(faces.first(), context);
+  return panel && panel->role == QStringLiteral("panel") && build::partOf(others.first(), context).has_value();
+}
+
+// The panel joint between BUILD parts of two components: the model command
+// that cuts the other part and grows the panel.
+Built panelJointBuild(const QString& type, const CommandState& state, const CommandContext& context) {
+  const SelectionItem& face = state.items(QStringLiteral("face")).first();
+  const SelectionItem& other = state.items(QStringLiteral("mortise_body")).first();
+  const std::optional<build::BuildPart> panel = build::partOf(face, context);
+  const std::optional<build::BuildPart> into = build::partOf(other, context);
+  if (!panel || !into) {
+    return Built::failure(QObject::tr("Pick both parts in the same component, or two parts of the Build tab."),
+                          QStringLiteral("mortise_body"));
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_panel_joint")},
+                      {QStringLiteral("panel"), panel->component},
+                      {QStringLiteral("into"), into->component},
+                      {QStringLiteral("kind"), type},
+                      {QStringLiteral("depth"), state.expression(QStringLiteral("depth"))},
+                      {QStringLiteral("clearance"), state.expression(QStringLiteral("clearance"))}};
+  if (type == QStringLiteral("tongue_and_groove")) {
+    command.insert(QStringLiteral("thickness"), state.expression(QStringLiteral("thickness")));
+    if (nonZero(state, QStringLiteral("offset_thickness"))) {
+      command.insert(QStringLiteral("offset_thickness"), state.expression(QStringLiteral("offset_thickness")));
+    }
+  }
+  return Built::of(QJsonObject{{QStringLiteral("label"), QObject::tr("Wood Joint")},
+                               {QStringLiteral("commands"), QJsonArray{command}}});
+}
+
 // The definition of a wood joint of `type` from the panel's inputs.
-Built woodJointBuild(const QString& type, const CommandState& state) {
+Built woodJointBuild(const QString& type, const CommandState& state, const CommandContext& context) {
   Built result;
   const SelectionItem& face = state.items(QStringLiteral("face")).first();
   const SelectionItem& other = state.items(QStringLiteral("mortise_body")).first();
@@ -230,9 +288,12 @@ Built woodJointBuild(const QString& type, const CommandState& state) {
     return Built::failure(QObject::tr("The joint goes into another part than the end face's."),
                           QStringLiteral("mortise_body"));
   }
-  // The feature reads both parts in its own component (no links).
-  if (other.occurrence != face.occurrence) {
-    return Built::failure(QObject::tr("Pick both parts in the same component."), QStringLiteral("mortise_body"));
+  // Both parts where their occurrences place them, in the component that
+  // holds both (mitcad#2825): timber members Build placed side by side,
+  // each in a component of its own.
+  const PartsPlacement placement = partsPlacement(face, other, state, context);
+  if (!placement.error.isEmpty()) {
+    return Built::failure(placement.error, QStringLiteral("mortise_body"));
   }
   const QJsonObject ref = face.reference().toObject();
   QJsonObject d{{QStringLiteral("type"), QStringLiteral("wood_joint")},
@@ -240,6 +301,12 @@ Built woodJointBuild(const QString& type, const CommandState& state) {
                 {QStringLiteral("body"), ref.value(QStringLiteral("body"))},
                 {QStringLiteral("face"), ref.value(QStringLiteral("face"))},
                 {QStringLiteral("other"), other.owner}};
+  if (!placement.first.isEmpty()) {
+    d.insert(QStringLiteral("body_occurrence"), placement.first);
+  }
+  if (!placement.second.isEmpty()) {
+    d.insert(QStringLiteral("other_occurrence"), placement.second);
+  }
   const auto value = [&](const char* key, const char* input) {
     d.insert(QString::fromLatin1(key), state.expression(QString::fromLatin1(input)));
   };
@@ -333,6 +400,9 @@ CommandDef woodJointCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("build.joint");
   def.name = QObject::tr("Wood Joint");
+  // Its whole name under its button, translated where a language's is long
+  // (mitcad#2791).
+  def.shortLabel = QCoreApplication::translate("RibbonLabel", "Wood Joint");
   def.icon = QStringLiteral("wood-joint");
   def.tooltip = QObject::tr("A woodworking joint between two parts, both cut to fit");
   def.keywords = {QStringLiteral("joinery"),    QStringLiteral("woodworking"), QStringLiteral("dado"),
@@ -412,6 +482,11 @@ CommandDef woodJointCommand(const CommandContext& context) {
     def.inputs.push_back(input);
   }
   def.enabled = [&context] { return hasBodies(context); };
+  // Into the component that holds both parts (mitcad#2825); a dogbone has
+  // no other part.
+  def.addOptions =
+      intoPartsComponent(context, QStringLiteral("face"), QStringLiteral("mortise_body"),
+                         [](const CommandState& s) { return s.choice(QStringLiteral("type")) != kDogbone; });
 
   const auto mortiseBuild = mortise.build;
   const auto dogboneBuild = dogbone.build;
@@ -423,8 +498,16 @@ CommandDef woodJointCommand(const CommandContext& context) {
     if (type == kDogbone) {
       return dogboneBuild(state, model);
     }
-    return woodJointBuild(type, state);
+    if (panelJointPicked(state, model)) {
+      return panelJointBuild(type, state, model);
+    }
+    return woodJointBuild(type, state, model);
   };
+  // A dado, rabbet or tongue and groove whose end face is a BUILD panel's,
+  // into a BUILD part of another component, runs `build_panel_joint`
+  // (mitcad#2604): no preview. Other members placed side by side (timber,
+  // mitcad#2825) get a `wood_joint` feature in the component that holds both.
+  def.modelCommandWhen = [&context](const CommandState& state) { return panelJointPicked(state, context); };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     const QString kind = feature.value(QStringLiteral("kind")).toString();
@@ -434,6 +517,8 @@ CommandDef woodJointCommand(const CommandContext& context) {
                                        {QStringLiteral("face"), feature.value(QStringLiteral("face"))}},
                            context)});
     state.setItems(QStringLiteral("mortise_body"), bodiesOf({feature.value(QStringLiteral("other"))}));
+    loadPartsPlacement(feature, state, context, QStringLiteral("face"), "body_occurrence",
+                       QStringLiteral("mortise_body"), "other_occurrence");
     const auto load = [&](const char* input, const char* key) {
       loadValue(state, QString::fromLatin1(input), feature.value(QLatin1String(key)), feature, context);
     };

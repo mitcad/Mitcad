@@ -70,8 +70,10 @@ struct DrawingViewSpec {
   // With `exact`: the quick path where the exact algorithm is slow, on
   // shapes with free-form faces (mitcad#962) or with many edges on curves
   // other than lines and conics against many faces (mitcad#1033: their
-  // faces times those edges past a limit): the polygonal algorithm on a
-  // triangulation within a 2000th of the shapes' size (the diagonal of
+  // faces times those edges past a limit), or with many pairs of such edges
+  // whose lines lie on each other in the view (mitcad#2871: edges on faces
+  // seen edge on, as a railing's notches on its posts seen along them):
+  // the polygonal algorithm on a triangulation within a 2000th of the shapes' size (the diagonal of
   // their box) and within two thirds of quick_deviation, its lines joined
   // and drawn as lines and arcs where they follow them within one and a
   // half times that, as polylines elsewhere (DrawnView::polygonal). It takes only the

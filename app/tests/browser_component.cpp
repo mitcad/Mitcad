@@ -10,6 +10,7 @@
 #include "webbrowser/ComponentBrowserHost.hpp"
 
 #include <cstdio>
+#include <utility>
 
 #include <QByteArray>
 #include <QDir>
@@ -18,6 +19,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 #include <QTemporaryDir>
 
@@ -170,6 +172,57 @@ void offerTests(const QString& root) {
   CHECK(!mitcad::browserDownloadSize(52345678).isEmpty());
 }
 
+// Tutorials with a component too old to show them safely (mitcad#2842):
+// what the offer for the installed version means, and what the user is told.
+void tutorialRecoveryTests() {
+  using Recovery = mitcad::TutorialComponentRecovery;
+  using Status = mitcad::BrowserOffer::Status;
+  const auto offerOf = [](Status status, QList<int> abis) {
+    mitcad::BrowserOffer offer;
+    offer.status = status;
+    offer.abis = std::move(abis);
+    return offer;
+  };
+  // A newer package of this MitCad's interface replaces it, also from an
+  // expired manifest (the user is asked first).
+  CHECK(mitcad::tutorialComponentRecovery(offerOf(Status::Available, {})) == Recovery::Replace);
+  mitcad::BrowserOffer expired = offerOf(Status::Available, {});
+  expired.expired = true;
+  CHECK(mitcad::tutorialComponentRecovery(expired) == Recovery::Replace);
+  // Nothing newer: the same version, other interfaces only, nothing for
+  // the platform.
+  CHECK(mitcad::tutorialComponentRecovery(offerOf(Status::Current, {})) == Recovery::NoneNewer);
+  CHECK(mitcad::tutorialComponentRecovery(offerOf(Status::OtherInterface, {3})) == Recovery::NoneNewer);
+  CHECK(mitcad::tutorialComponentRecovery(offerOf(Status::None, {})) == Recovery::NoneNewer);
+  // A manifest not read or not signed with the release key.
+  CHECK(mitcad::tutorialComponentRecovery(offerOf(Status::Invalid, {})) == Recovery::Unchecked);
+
+  const QString lead = mitcad::tutorialComponentTooOldMessage();
+  CHECK(lead.contains(text("too old")));
+  // The question: why first, then what is downloaded and when it is used.
+  const QString question = mitcad::tutorialComponentReplaceQuestion(lead).arg(text("156.0"), text("52.3 MB"));
+  CHECK(question.startsWith(lead));
+  CHECK(question.contains(text("156.0")) && question.contains(text("52.3 MB")));
+  CHECK(question.contains(text("next start")) && question.contains(text("Download it now?")));
+  // Nothing newer for this MitCad: said so, and when MitCad looks again;
+  // only newer interfaces published: update MitCad.
+  const QString none = mitcad::tutorialComponentNoneNewerMessage(lead, offerOf(Status::Current, {}), 4);
+  CHECK(none.startsWith(lead) && none.contains(text("No newer")) && none.contains(text("each time")));
+  CHECK(!none.contains(text("Update MitCad")) && !none.contains(text("update MitCad")));
+  const QString older = mitcad::tutorialComponentNoneNewerMessage(lead, offerOf(Status::OtherInterface, {2, 3}), 4);
+  CHECK(older.contains(text("No newer")));
+  const QString newer = mitcad::tutorialComponentNoneNewerMessage(lead, offerOf(Status::OtherInterface, {3, 5}), 4);
+  CHECK(newer.startsWith(lead) && newer.contains(text("update MitCad")));
+  // A failed check or download: its reason and what to do; no interface
+  // numbers or versions of its own.
+  const QString failed = mitcad::tutorialComponentFailedMessage(lead, text("The download stopped."));
+  CHECK(failed.startsWith(lead) && failed.contains(text("The download stopped.")));
+  CHECK(failed.contains(text("internet connection")) && failed.contains(text("open the tutorial again")));
+  // Installed: used from the next start, a restart offered.
+  const QString installed = mitcad::tutorialComponentInstalledQuestion();
+  CHECK(installed.contains(text("next start")) && installed.contains(text("Restart MitCad now?")));
+}
+
 } // namespace
 
 int browserComponentTests() {
@@ -179,6 +232,7 @@ int browserComponentTests() {
   readTests(QDir(directory.path()).filePath(QStringLiteral("read")));
   installedTests(QDir(directory.path()).filePath(QStringLiteral("installed")));
   offerTests(QDir(directory.path()).filePath(QStringLiteral("offers")));
+  tutorialRecoveryTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserComponentTests);

@@ -128,6 +128,10 @@ pub enum EndCondition<P = ParamId> {
     Direction {
         angle: P,
         weight: P,
+        /// How the takeoff runs round a section that is one whole circle
+        /// (mitcad#2794): the field itself (left out), or by quarters.
+        #[serde(default, skip_serializing_if = "is_exact")]
+        fit: ConditionFit,
     },
     /// Tangent to the faces next to a face section.
     Tangent {
@@ -154,6 +158,26 @@ pub enum EndCondition<P = ParamId> {
     },
 }
 
+/// How a Direction end's takeoff, and with two sections and the other end
+/// free the far end's derivative, run round a section that is one whole
+/// circle when the far section is one too (mitcad#2794). `Exact` (left
+/// out): the fields themselves, so that round sections give a round loft.
+/// `Quarters`: each field cubic in the angle between each two of the
+/// circle's quarter points from its start, as the `.f3d` files' lofts store
+/// them (their lofts of circles are not round between the sections); the
+/// importer sets it. Other sections take the fields themselves either way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionFit {
+    #[default]
+    Exact,
+    Quarters,
+}
+
+fn is_exact(fit: &ConditionFit) -> bool {
+    *fit == ConditionFit::Exact
+}
+
 /// A face of a body or surface body that a Perpendicular end leaves at
 /// right angles (mitcad#2345): `{"body": "F2.b0", "face": "F2:side(c1)"}`.
 /// The section must lie on it (within 0.01 mm).
@@ -174,9 +198,10 @@ impl<P> EndCondition<P> {
         let slot = |field: &str| format!("{prefix}.{field}");
         Ok(match self {
             Self::Free => EndCondition::Free,
-            Self::Direction { angle, weight } => EndCondition::Direction {
+            Self::Direction { angle, weight, fit } => EndCondition::Direction {
                 angle: f(&slot("angle"), angle)?,
                 weight: f(&slot("weight"), weight)?,
+                fit: *fit,
             },
             Self::Tangent { weight } => EndCondition::Tangent {
                 weight: f(&slot("weight"), weight)?,
@@ -263,7 +288,7 @@ impl EndCondition {
         let (kind, angle, weight) = match self {
             Self::Free => (LoftEndKind::Free, 0.0, 1.0),
             Self::PointSharp => (LoftEndKind::PointSharp, 0.0, 1.0),
-            Self::Direction { angle, weight } => {
+            Self::Direction { angle, weight, .. } => {
                 let angle = ctx.param(*angle)?;
                 if angle.is_nan() || angle.abs() >= std::f64::consts::FRAC_PI_2 {
                     return Err(format!(
@@ -285,6 +310,13 @@ impl EndCondition {
             kind,
             angle,
             weight,
+            quarters: matches!(
+                self,
+                Self::Direction {
+                    fit: ConditionFit::Quarters,
+                    ..
+                }
+            ),
         })
     }
 }
@@ -878,45 +910,24 @@ fn bounded_face<K: Kernel>(
     }
 }
 
-/// The free edges of a section's openings (mitcad#2395) as path pieces:
-/// each opening's edges as the kernel gives them, each once, named after
-/// the face it bounds (free edges have no names of their own), so the
-/// loft's faces from them are `side(<face>)`, `#k` where several.
+/// The free edges of a section's openings (mitcad#2395) as path pieces
+/// ([`sheet_edges::free_edge_pieces`]).
 fn free_edge_pieces<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,
     shape: &K::Shape,
     openings: &[OpeningEdgesRef],
 ) -> Result<Vec<PathCurve>, String> {
-    if openings.is_empty() {
-        return Ok(Vec::new());
-    }
-    let resolved = sheet_edges::resolve(ctx, body, shape, openings)?;
-    let mut pieces: Vec<PathCurve> = Vec::new();
-    for opening in sheet_edges::kernel_openings(&resolved) {
-        let found = ctx
-            .kernel
-            .opening_curves(shape, &opening)
-            .map_err(|e| e.to_string())?;
-        if found.is_empty() {
-            return Err(format!(
-                "the section's openings pick no free edges of body {body}"
-            ));
+    use sheet_edges::FreeEdgePieces;
+    sheet_edges::free_edge_pieces(ctx, body, shape, openings).map_err(|e| match e {
+        FreeEdgePieces::NoEdges => {
+            format!("the section's openings pick no free edges of body {body}")
         }
-        for edge in found {
-            let Some(face) = edge.face else {
-                return Err("a free edge of the section bounds a face without a name".to_owned());
-            };
-            let piece = PathCurve {
-                name: face.to_string(),
-                curve: edge.curve,
-            };
-            if !pieces.contains(&piece) {
-                pieces.push(piece);
-            }
+        FreeEdgePieces::Unnamed => {
+            "a free edge of the section bounds a face without a name".to_owned()
         }
-    }
-    Ok(pieces)
+        FreeEdgePieces::Failed(e) => e,
+    })
 }
 
 impl LoftDef {

@@ -16,7 +16,9 @@ if [ "$#" != 3 ]; then
 fi
 ui_init "$1" "$3"
 cli=$2
-UI_TIMEOUT=180
+# Leave time to redraw each of the four hem variants and the refold on
+# the VM's software-rendered viewport.
+UI_TIMEOUT=300
 export MITCAD_TEST_WORK=$UI_OUT/files
 mkdir -p "$MITCAD_TEST_WORK"
 "$cli" run "$here/ui-scripts/sheet-hem.json" --save "$MITCAD_TEST_WORK/hem.mitcad" || exit 1

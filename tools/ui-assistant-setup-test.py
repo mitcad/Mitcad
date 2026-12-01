@@ -88,7 +88,10 @@ def main():
                         "expect-assistant-setup indicator-blocked",
                         "agent-menu 'Claude Code' on",
                         "wait-log 'Agent indicator: Claude Code allowed'",
-                        "expect-assistant-setup indicator-allowed"])
+                        "expect-assistant-setup indicator-allowed",
+                        # A local Codex session after setup connects, and its
+                        # end says how to start a new one (mitcad#2823).
+                        "expect-assistant-setup codex-session"])
                 if sys.platform == "win32":
                     # A Microsoft Store Claude Desktop without a .mcpb handler (mitcad#763).
                     script.append("expect-assistant-setup packaged-claude")

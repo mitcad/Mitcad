@@ -124,6 +124,9 @@ pub mod ffi {
         end_has_face: bool,
         end_face_body: usize,
         end_face: String,
+        /// Direction ends by quarters round a whole circle (mitcad#2794).
+        start_quarters: bool,
+        end_quarters: bool,
     }
 
     /// `section` 0 circular, 1 square, 2 triangular; `thickness` 0 for a
@@ -572,6 +575,8 @@ pub fn loft(spec: &LoftSpec<'_, SharedPtr<Shape>>) -> Result<SharedPtr<Shape>, K
         end_has_face,
         end_face_body,
         end_face,
+        start_quarters: spec.start.quarters,
+        end_quarters: spec.end.quarters,
     };
     // OCCT's lofts (through sections, the pipe shell along a centerline) do
     // not look at their progress range (mitcad#1922).

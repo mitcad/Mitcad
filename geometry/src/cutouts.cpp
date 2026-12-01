@@ -1141,7 +1141,145 @@ TopoDS_Shape continued_into(const TopoDS_Shape& wall, const TopoDS_Face& face, c
   return boolean(wall, under_foot, fuse);
 }
 
-// The space an overflowing chamfer of concave edges would hang out into
+// A convex rim can be only part of a pocket floor's boundary. At an end
+// where the floor meets an upright cylindrical wall concavely, continue
+// that wall across the narrow face to keep the overhang within the pocket.
+std::optional<TopoDS_Shape> clip_to_pocket_walls(const Shape& body, int narrow, int floor, const TopoDS_Edge& rim,
+                                                const TopoDS_Shape& filled, const Box& box, double tolerance,
+                                                const TopoDS_Shape& overhang) {
+  const BRepAdaptor_Surface base(body.face(floor), false);
+  if (base.GetType() != GeomAbs_Plane || BRepAdaptor_Surface(body.face(narrow), false).GetType() != GeomAbs_Plane) {
+    return std::nullopt;
+  }
+  const gp_Dir up = base.Plane().Axis().Direction();
+  const BRepAdaptor_Curve along(rim);
+  const gp_Pnt middle = along.Value(0.5 * (along.FirstParameter() + along.LastParameter()));
+  const EdgeFaces edge_faces(body);
+  std::optional<TopoDS_Shape> clipped;
+  for (TopExp_Explorer ex(body.face(floor), TopAbs_EDGE); ex.More(); ex.Next()) {
+    const TopoDS_Edge& border = TopoDS::Edge(ex.Current());
+    TopoDS_Vertex corner;
+    const int e = body.edge_index(border);
+    if (e < 0 || border.IsSame(rim) || !TopExp::CommonVertex(rim, border, corner)) {
+      continue;
+    }
+    for (const int f : edge_faces.at(e)) {
+      if (f == floor || f == narrow) {
+        continue;
+      }
+      const TopoDS_Face& wall = body.face(f);
+      const BRepAdaptor_Surface surface(wall, false);
+      if (surface.GetType() != GeomAbs_Cylinder || !surface.Cylinder().Axis().Direction().IsParallel(up, 1.0e-7) ||
+          ChFi3d::DefineConnectType(border, body.face(floor), wall, 1.0e-4, false) != ChFiDS_Concave ||
+          !within_distance(filled, border, tolerance)) {
+        continue;
+      }
+      if (const std::optional<TopoDS_Shape> inside = side_holding(wall, middle, box, tolerance)) {
+        clipped = boolean<BRepAlgoAPI_Common>(clipped ? *clipped : overhang, *inside);
+      }
+    }
+  }
+  return clipped;
+}
+
+// The part of `space` that is an overhang past face `n`'s far edge `rim`
+// (add_overhang: the space outside the body within its box on the outer
+// side, `outer`, of the surface of the face beyond, `b`), where `n` itself
+// rises past that surface elsewhere within `box` (GitHub mitcad/Mitcad#799,
+// mitcad#2697: a slot's wall as high as a pocket's floor across the slot
+// over a short stretch only, and higher all along the rest of the slot).
+// There that space runs on from the stretch into the space in front of
+// `n` where it stands higher, along which the rounding of `n`'s foot is
+// tangent to `n`; cut out with the overhang, the rounding came out cut off
+// flat at the level of the face beyond along the whole wall, a step out of
+// the wall. The space is parted by the faces at the rim's ends but `n` and
+// `b` (the pocket's walls, the slot's end), continued along their surfaces
+// (continued_face), and the pieces in front of `n` where it stands higher
+// (touching a point inside `n`'s part on the outer side of the surface)
+// are left out. `space` as it is where `n` does not rise past the surface
+// (the cases of mitcad#1260: the narrow face ends at its far edge all
+// along) or where it is not parted so.
+TopoDS_Shape overhang_beside_rim(const Shape& body, int n, int b, const TopoDS_Edge& rim, const TopoDS_Shape& space,
+                                 const TopoDS_Shape& outer, const Box& box, double tolerance) {
+  try {
+    OCC_CATCH_SIGNALS
+    // Points inside `n`'s part past the surface (faces of it of some area,
+    // not slivers along the surface).
+    std::vector<gp_Pnt> rising;
+    const TopoDS_Shape past = boolean<BRepAlgoAPI_Common>(body.face(n), outer);
+    for (TopExp_Explorer fx(past, TopAbs_FACE); fx.More(); fx.Next()) {
+      const TopoDS_Face& part = TopoDS::Face(fx.Current());
+      GProp_GProps props;
+      BRepGProp::SurfaceProperties(part, props, 1.0e-9);
+      if (!(std::abs(props.Mass()) > tolerance * diagonal(box))) {
+        continue;
+      }
+      if (const std::optional<gp_Pnt> inside = inner_point(part)) {
+        rising.push_back(*inside);
+      }
+    }
+    if (rising.empty()) {
+      return space;
+    }
+    // The faces at the rim's ends but `n` and `b`, continued across the box.
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> faces_at;
+    TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
+    const double reach = diagonal(box) + tolerance;
+    ShapeSet taken;
+    ShapeList tools;
+    for (TopExp_Explorer vx(rim, TopAbs_VERTEX); vx.More(); vx.Next()) {
+      if (!faces_at.Contains(vx.Current())) {
+        continue;
+      }
+      for (const TopoDS_Shape& at : faces_at.FindFromKey(vx.Current())) {
+        const int f = body.face_index(at);
+        if (f < 0 || f == n || f == b || taken.Contains(at)) {
+          continue;
+        }
+        taken.Add(at);
+        if (const std::optional<TopoDS_Face> continued = continued_face(TopoDS::Face(at), box, reach)) {
+          tools.Append(*continued);
+        }
+      }
+    }
+    if (tools.IsEmpty()) {
+      return space;
+    }
+    BRepAlgoAPI_Splitter splitter;
+    ShapeList arguments;
+    arguments.Append(space);
+    splitter.SetArguments(arguments);
+    splitter.SetTools(tools);
+    splitter.SetNonDestructive(true);
+    splitter.SetRunParallel(true);
+    splitter.Build();
+    if (!splitter.IsDone() || splitter.HasErrors()) {
+      return space;
+    }
+    BRep_Builder builder;
+    TopoDS_Compound kept;
+    builder.MakeCompound(kept);
+    bool any_kept = false;
+    bool any_left_out = false;
+    for (TopExp_Explorer px(splitter.Shape(), TopAbs_SOLID); px.More(); px.Next()) {
+      bool in_front = false;
+      for (std::size_t i = 0; i < rising.size() && !in_front; ++i) {
+        in_front = within_distance(px.Current(), BRepBuilderAPI_MakeVertex(rising[i]).Vertex(), tolerance);
+      }
+      if (in_front) {
+        any_left_out = true;
+        continue;
+      }
+      builder.Add(kept, px.Current());
+      any_kept = true;
+    }
+    return any_kept && any_left_out ? TopoDS_Shape(kept) : space;
+  } catch (const Standard_Failure&) {
+    return space;
+  }
+}
+
+// The space an overflowing chamfer or fillet of concave edges would hang out into
 // past face `n`'s far edges (mitcad#1260), added to `recut`: next to the
 // space filled past them (`filled`), for each far edge among `rims` that
 // it meets, where the narrow face and the face beyond meet convexly, the
@@ -1151,12 +1289,16 @@ TopoDS_Shape continued_into(const TopoDS_Shape& wall, const TopoDS_Face& face, c
 // mitcad#1783), within `slab` where one is given (the filled space's depth
 // under the narrow face and all above it). The chamfer of the filled body
 // is cut by it as by the face beyond, which grows out to meet the chamfer.
-// `done` holds the faces beyond taken for `n` already.
+// Where the narrow face rises past the face beyond's surface elsewhere,
+// only the part of that region beside the far edge, not the space in
+// front of the face where it stands higher (overhang_beside_rim,
+// mitcad#2697). `done` holds the faces beyond taken for `n` already.
 void add_overhang(const Shape& body, int n, const TopoDS_Shape& filled, const TopoDS_Shape& rims,
                   const TopoDS_Shape& spine, const std::vector<gp_Pnt>& tips,
                   const std::optional<TopoDS_Shape>& slab, const Box& box, double tolerance, double body_volume,
                   std::vector<int>& done, TopoDS_Compound& recut) {
   const EdgeFaces edge_faces(body);
+  const double min_volume = 1.0e-9 * std::max(1.0, body_volume);
   BRep_Builder builder;
   for (TopExp_Explorer rx(rims, TopAbs_EDGE); rx.More(); rx.Next()) {
     const TopoDS_Edge& rim = TopoDS::Edge(rx.Current());
@@ -1174,14 +1316,28 @@ void add_overhang(const Shape& body, int n, const TopoDS_Shape& filled, const To
         continue;
       }
       done.push_back(b);
-      const TopoDS_Shape beyond =
-          boolean<BRepAlgoAPI_Cut>(slab ? boolean<BRepAlgoAPI_Common>(*side, *slab) : *side, body.occt());
+      const TopoDS_Shape beyond = overhang_beside_rim(
+          body, n, b, rim,
+          boolean<BRepAlgoAPI_Cut>(slab ? boolean<BRepAlgoAPI_Common>(*side, *slab) : *side, body.occt()), *side, box,
+          tolerance);
       for (TopExp_Explorer px(beyond, TopAbs_SOLID); px.More(); px.Next()) {
         if (!within_distance(px.Current(), rim, tolerance) || !touches_only_at(px.Current(), spine, tips, tolerance) ||
-            absolute_volume_of(px.Current()) <= 1.0e-9 * std::max(1.0, body_volume)) {
+            absolute_volume_of(px.Current()) <= min_volume) {
           continue;
         }
-        builder.Add(recut, BRepBuilderAPI_Copy(px.Current()).Shape());
+        // Continue a terminating wall only through the accepted cutout.
+        // Clipping the full half-space first makes the subsequent cut
+        // intersect unrelated faces of the whole input body.
+        const auto clipped = clip_to_pocket_walls(body, n, b, rim, filled, box, tolerance, px.Current());
+        if (!clipped) {
+          builder.Add(recut, BRepBuilderAPI_Copy(px.Current()).Shape());
+          continue;
+        }
+        for (TopExp_Explorer piece(*clipped, TopAbs_SOLID); piece.More(); piece.Next()) {
+          if (within_distance(piece.Current(), rim, tolerance) && absolute_volume_of(piece.Current()) > min_volume) {
+            builder.Add(recut, BRepBuilderAPI_Copy(piece.Current()).Shape());
+          }
+        }
       }
     }
   }

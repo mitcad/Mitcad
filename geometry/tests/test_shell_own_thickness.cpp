@@ -357,11 +357,16 @@ void test_box_bottom() {
   CHECK(throws_with([&] { shell("F9", *body, wrong_side); }, "must be on the sides of the shell's wall"));
 
   // The bottom 25 mm, thicker than the box is high: the walls cannot meet
-  // it, the shell at its own thickness builds; the error paints the bottom.
+  // it, the shell at its own thickness builds; the bottom's wall reaches
+  // 5 mm through the open top (mitcad#2914), and the error paints the
+  // bottom and the top.
   ShellSpec too_thick = inside;
   too_thick.own = {{"bottom", 25, 0}};
   CHECK(throws_with([&] { shell("F9", *body, too_thick); }, "cannot be built at its own thickness"));
+  CHECK(throws_with([&] { shell("F9", *body, too_thick); },
+                    "reaches through the opening of a removed face, 5 mm deeper than the body beside the opening"));
   CHECK(throws_with([&] { shell("F9", *body, too_thick); }, "\"name\":\"bottom\""));
+  CHECK(throws_with([&] { shell("F9", *body, too_thick); }, "\"name\":\"top\""));
 }
 
 void test_cylinder_side() {

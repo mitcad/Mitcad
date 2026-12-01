@@ -23,7 +23,7 @@ public:
   void setActiveWindow(MainWindow* window);
   MainWindow* createWindow(bool demo = false, MainWindow* source = nullptr, bool separate = false);
   MainWindow* newWindow(MainWindow* source = nullptr);
-  MainWindow* newDocument(MainWindow* source);
+  MainWindow* newDocument(MainWindow* source, const QString& preset);
   // replaceAsked: the source asked its save question already, to replace
   // its design (Open in the current window); its own file is then read
   // again instead of only being brought forward.

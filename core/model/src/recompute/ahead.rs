@@ -222,7 +222,7 @@ impl<S> Cache<S> {
                     Read::JoinTolerance(bits) => state.join_tolerance.map(f64::to_bits) == *bits,
                     Read::Source(id, version) => state.library_sources.version(*id) == *version,
                     Read::PrintBed(uid, face) => {
-                        super::print_bed_of(&state.body_attributes, *uid) == face.as_ref()
+                        super::print_bed_of(&state.body_attributes, *uid) == *face
                     }
                     Read::PrintLayer(bits) => {
                         state.design_layer_height().map(f64::to_bits) == *bits
@@ -331,6 +331,10 @@ fn role<S>(
                 // A Flex item measures its length (mitcad#1713).
                 | FeatureDef::Flex(_)
         )
+        // A wood joint or a mortise and tenon between parts placed in
+        // other components changes their bodies (mitcad#2825).
+        || matches!(def, FeatureDef::WoodJoint(w) if w.reaches_other_components())
+        || matches!(def, FeatureDef::MortiseTenon(m) if m.reaches_other_components())
         || def.active_cut_scope().is_some()
         || matches!(def, FeatureDef::Sketch(s) if s.dimensions.iter().any(|d| d.reference.is_some()))
         || newest.is_some_and(|output| {

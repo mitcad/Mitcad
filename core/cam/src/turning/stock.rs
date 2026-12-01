@@ -174,7 +174,7 @@ pub struct TurnedStock {
 
 /// The extreme X of a chain at `z`: its largest, or its smallest when
 /// `min`; none where it does not reach.
-fn x_at(chain: &[PV], z: f64, min: bool) -> Option<f64> {
+pub(super) fn x_at(chain: &[PV], z: f64, min: bool) -> Option<f64> {
     let mut best: Option<f64> = None;
     for p in pieces(chain) {
         if let Some(q) = piece_at(&p, 1, z) {

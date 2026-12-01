@@ -682,6 +682,9 @@ private:
   QJsonObject mcpSnapshot(bool after, const QByteArray& before) const;
   // model_export into a folder for designs (mitcad#689).
   QJsonObject mcpExport(const QJsonObject& arguments);
+  // model_insert_board: a circuit board linked from its file in a folder
+  // for designs, its 3D models read only there (mitcad#2648).
+  QJsonObject mcpInsertBoard(const QJsonObject& arguments);
   // model_render: the headless server's picture of the design (mitcad#1487).
   QJsonObject mcpRender(const QJsonObject& arguments) const;
   void mcpLabelAgentChange(int depthBefore);
@@ -891,6 +894,11 @@ private:
   // also when its command finishes, and logged. `command`: the model
   // command's name (a body or a component was added).
   void noteShownParents(const QString& command, const QJsonObject& result);
+  // What the feature's panel pointed out, said once more when the feature
+  // is added or edited (mitcad#2810, the reply's `remarks`: a Combine that
+  // leaves the solid geometry unchanged): information, also when its
+  // command finishes, and logged; a recompute says nothing of it.
+  void noteRemarks(const QString& command, const QJsonObject& result);
   int undoDepth() const;
 
   void recompute();
@@ -1071,6 +1079,7 @@ private:
   // Design policy (mitcad#220): reads whose faces and planes sketches of
   // the active component may lie on (the model's sketch_supports) and
   // why the active component refuses sketches (empty when it does not).
+  bool offerAssemblyModeling(const QString& setting);
   QString refreshSketchSupports();
   // Why a sketch cannot be made on this plane or face; empty when it can.
   QString sketchSupportRefusal(const SelectionItem& item) const;
@@ -1444,7 +1453,7 @@ private:
 
   // New Design: the window that shows the new design (this one or a new
   // one), or null when it was cancelled or deferred.
-  MainWindow* newDocument();
+  MainWindow* newDocument(const QString& preset = QStringLiteral("hybrid"));
   // An untitled design with no file, no changes, no features and no bodies,
   // and no job computing (WindowManager::reusable, mitcad#2168).
   bool emptyUntitledDesign() const;
@@ -1610,9 +1619,10 @@ private:
   // File > New Design (Ctrl+N): a design named in place in the panel's
   // selected folder of the current project, made as a version and opened;
   // without a current project an untitled design (newDocument, mitcad#175).
-  void newDesign();
+  void newDesign(const QString& preset = QStringLiteral("hybrid"));
+  void chooseNewDesignPreset();
   // What the panel asks for (paths relative to the project at `root`).
-  void createDesignInProject(const QString& root, const QString& path);
+  void createDesignInProject(const QString& root, const QString& path, const QString& preset);
   void createFolderInProject(const QString& root, const QString& path);
   void moveInProject(const QString& root, const QString& from, const QString& to, bool folder);
   void deleteInProject(const QString& root, const QString& path, bool folder);
@@ -1845,6 +1855,12 @@ private:
   // edited one; `interactive` asks the dialog (else the defaults).
   void insertPoints();
   bool importPointFile(const QString& path, bool interactive, QString* error);
+  // Insert Board (mitcad#2648, files/MainWindowBoard.cpp): a .kicad_pcb
+  // board linked as a component with its footprints' components;
+  // `interactive` asks the Insert Board dialog (else the choices made last).
+  void registerBoardCommand();
+  void insertBoard();
+  bool importBoard(const QString& path, bool interactive, QString* error);
   void insertMesh();
   void insertDxf();
   // A drop on the 3D view (mitcad#1894, mitcad#2428): its place in the
@@ -1970,6 +1986,10 @@ private:
   // the installed one's window, the first download (asked once, with its
   // size), and the check for a newer one of this MitCad's interface.
   bool showComponentBrowser(const BrowserComponentInfo& component);
+  // Whether the component's browser may start in this process
+  // (mitcad#2802, BrowserWindowsVersion.hpp): false after telling the user
+  // why, in a dialog titled `title`, where its start would end MitCad.
+  bool browserMayStartHere(const QString& title);
   // The installed component of this MitCad's interface handed to `then`
   // (Component from Web, the tutorials' pane, mitcad#2012), or downloaded
   // first when the user agrees: `title` the dialogs' title, `question` the
@@ -1981,6 +2001,15 @@ private:
   void downloadBrowserComponent(const QString& why, const QString& title, const QString& question,
                                 const std::function<bool(const BrowserComponentInfo&)>& then);
   void updateBrowserComponent(const BrowserComponentInfo& component);
+  // Tutorials with an installed component too old to show them safely
+  // (mitcad#2842): the verified update started at once, its outcome told
+  // with `lead` (why the tutorial does not open) first: the newer one,
+  // asked for with its size, downloaded, verified and installed for the
+  // next start, then a restart offered; nothing newer published; the check
+  // or download failed. The old component stays refused for tutorials.
+  void replaceTutorialBrowserComponent(const BrowserComponentInfo& component, const QString& lead);
+  // A newer component is installed for the next start: restart now?
+  void offerRestartForBrowserComponent(const QString& title);
   QPointer<QObject> m_browserDownload;
   // In-app tutorials (mitcad#2012, tutorials/MainWindowGuide.cpp,
   // docs/tutorials.md): the guide step shown in this window, one engine for
@@ -2413,7 +2442,8 @@ private:
   QString dialogFolder(DialogGroup group) const;
   // A new, empty document (New, Close, a file brought in as a document).
   // False when replacing the current design is cancelled or refused.
-  bool installEmptyDocument(const QString& name, QString* error = nullptr);
+  bool installEmptyDocument(const QString& name, QString* error = nullptr,
+                            const QString& preset = QStringLiteral("hybrid"));
   // Logs `Opened the new design with <name> active` (mitcad#844, mitcad#898).
   void logNewDesignActive();
   // Preferences changed the default units for new designs: the untitled
@@ -2610,7 +2640,12 @@ private:
   QString& m_lastModelError = m_documentSession->state().lastModelError; // with its tail, for the MCP (mitcad#1897)
   bool& m_lastCancelled = m_documentSession->state().lastCancelled;
   QString m_placementNote; // the last command's placement warning (mitcad#292)
+  // A warning the running application panel's OK leaves for the band, shown
+  // after its "Done." when the panel has closed (mitcad#2837: a setup kept
+  // that cannot be machined yet); Cancel drops it.
+  QString m_commandEndWarning;
   QString m_shownParentsNote; // the last hidden parents a command showed (mitcad#1995)
+  QString m_remarkNote;       // the command's feature remarks, said when it closes (mitcad#2810)
   QStackedWidget* m_commandPages = nullptr;
   QPointer<QWidget> m_panelScroll; // the running command's panel page
   // A command set aside while a sketch it uses is edited (mitcad#1648,
@@ -2766,47 +2801,31 @@ private:
   // (mitcad#2353).
   QString m_inPlaceOccurrence;
   QPointer<MainWindow> m_inPlaceTab;
-  // After Finish: the linked design's unsaved edits, which the holder's
-  // Save writes first: kept here when it came from no tab, else its tab's.
+  // A lock handover can leave edits pending without updating the holder.
   std::optional<rust::Box<Document>> m_inPlaceKept;
-  QPointer<MainWindow> m_inPlaceKeptTab;
-  QString m_inPlaceKeptComponent;
   QString m_inPlaceKeptFile;
-  // The file the holder's Save writes for it now (linkedDesignSaved does
-  // not offer it as changed).
-  QString m_inPlaceSaving;
+  struct SourceSaveBase {
+    QString canonicalPath;
+    QString digest;
+    QString version;
+  };
+  SourceSaveBase m_inPlaceBase;
+  SourceSaveBase m_inPlaceKeptBase;
+  AutosaveManager* m_sourceAutosave = nullptr;
+  bool m_savingSource = false;
+  bool m_openedAsLinkedSource = false;
   // This tab's design is edited in place in that window, which holds its
   // document until Finish.
   QPointer<MainWindow> m_inPlaceBorrower;
   void registerEditInPlaceCommands();
-  // Save in the mode: the linked design's file.
   bool saveInPlaceDesign(bool withDescription = false);
-  // Writes `document`, the linked design edited in place, to its `file` as
-  // a save in its own tab would (mitcad#2353): refused in words when the
-  // project's edit lock is someone else's (`tab`, which lent the design,
-  // holds it, or says why not; without one the lock is taken for the write
-  // and released after it), a version recorded in a project with version
-  // history; the other tabs that link it offer Update. False when it was
-  // not written.
-  bool writeInPlaceDesign(Document& document, const QString& file, const QPointer<MainWindow>& tab,
-                          bool withDescription = false);
-  // The holder's Save: the linked design's unsaved in-place edits written
-  // first, the link recording the file; false when that failed.
+  bool finishInPlace(bool discard, bool keepPending = false);
+  std::optional<SourceSaveBase> sourceSaveBase(const QString& file);
+  static bool restoreSourceFile(const QString& path, const QByteArray& previous, const QString& writtenDigest);
+  bool writeInPlaceDesign(Document& document, const QString& file, const SourceSaveBase& base,
+                          const QPointer<MainWindow>& tab, bool withDescription = false);
   bool saveInPlaceEdits();
-  // maybeSave's question about the linked design's unsaved in-place edits,
-  // the mode ended; false when canceled.
   bool settleInPlaceEdits();
-  // The linked design's file as Edit in Place without a tab read it or
-  // last wrote it (fileDigest; empty for a design from a tab), and the kept
-  // edits' (mitcad#2527).
-  QString m_inPlaceDigest;
-  QString m_inPlaceKeptDigest;
-  // Before changes made in place are written over `file` without its tab
-  // (mitcad#2527): asked when a tab has the file open now (written: never;
-  // dropped when `canDrop`, else refused in words) or when the file changed
-  // on disk since `digest` (Overwrite, Don't Save when `canDrop`, Cancel).
-  enum class InPlaceWrite { Write, Drop, Cancel };
-  InPlaceWrite askInPlaceWrite(const QString& file, const QString& digest, bool canDrop);
   // The kept edits dropped, said in the message band.
   void dropKeptInPlaceEdits();
   // Before `path` opens in a window (openFile, Open Project; mitcad#2527):
@@ -3051,6 +3070,14 @@ private:
   // edge or vertex selected stands for it), so that its Bodies holds only
   // that body. Logs "Make card send to slicer: <body>".
   void sendMakeCardToSlicer();
+  // The card's On the bed and Lay Flat (mitcad#2910): the body's print
+  // orientation set to a side down (`side` as makeCardSideDown names it)
+  // or taken away ("automatic"), or to the planar face of it that is
+  // selected (set_print_orientation, one undo step). Log "Make card on the
+  // bed: <side> (<body>)" and "Make card lay flat: <face> (<body>)", or
+  // "… refused: <error>".
+  void setMakeCardOrientation(const QString& side);
+  void layMakeCardFlat();
   // The Browser's markers on the Make tab: the bodies whose material or
   // print settings differ from their component's; none on another tab.
   void updateMakeMarkers();
@@ -3546,7 +3573,9 @@ private:
   // the panel has it, while it is open) to the view.
   void showCamWorkZeros();
   // The setup panel's work zero for its fields (`cam_setup_work`); empty
-  // fields take it away.
+  // fields take it away. Why a setup kept with those fields cannot be
+  // machined (the work's `error`, not a refusal) goes to
+  // m_camPanelSetupProblem, the panel's warning (mitcad#2837).
   void previewCamSetupWorkZero(const QJsonObject& fields);
   void drawCamScene();
   // Simulate: a setup's toolpaths played back in CamSimulateDialog, the
@@ -3614,6 +3643,11 @@ private:
   // extension ("CAM post written: <path>: grbl, millimetres, 40 lines").
   void postProcessCam(int setup);
   void openCamMachines();
+  // Tools › Libraries › Machine Library… (mitcad#2839): Machines and
+  // Tools… on your machine library, also with no design open (then, and
+  // over a sketch or a command, through a model of its own that holds no
+  // design, LibraryItemsHost).
+  void openCamMachineLibrary();
   struct CamLines {
     int setup = 0;
     int operation = 0;
@@ -3646,6 +3680,7 @@ private:
   int m_camPanelSetup = 0;
   bool m_camPanelOpen = false;
   std::optional<cam::WorkZero> m_camPanelWorkZero;
+  QString m_camPanelSetupProblem; // the model's words, untranslated
   int m_camCurrentOperation = 0;  // its Browser row selected, or Simulate's
   int m_camEditedOperation = 0;   // its panel open
   int m_camLastTurning = 0;       // the turning operation last added or edited (mitcad#2767)
@@ -3922,6 +3957,41 @@ private:
   // Construction Set in the Surface tab's Construct group, which the
   // BrowserController carries out as its Browser rows do.
   void registerConstructionSetCommands();
+
+  // The Docked layout's Command dock shown for a command's panel
+  // (mitcad#2857, GitHub mitcad/Mitcad#918; MainWindowCommandDock.cpp).
+  // watchCommandDock: the dock, and the user's own showing or hiding of it
+  // (its toggle action, its close button) while a command is open.
+  // revealCommandDock: a command's panel opened (startFeatureCommand); a
+  // hidden dock is shown where it was, logged "Command dock: shown for the
+  // Extrude panel". endCommandDockReveal: the command closed by OK or
+  // Cancel (onCommandFinished); the dock it showed is hidden again
+  // ("Command dock: hidden again after the command") unless the user
+  // showed or hid it meanwhile ("Command dock: left as chosen during the
+  // command"). Not the Floating layout (its card follows its page) nor the
+  // AppKit frontend.
+  void watchCommandDock(QDockWidget& dock);
+  void revealCommandDock(const QString& command);
+  void endCommandDockReveal();
+  QDockWidget* m_commandDock = nullptr;
+  bool m_commandDockRevealed = false; // shown for the open command, hidden at its end
+
+  // The Docked status bar's three items in either layout (mitcad#2864,
+  // GitHub mitcad/Mitcad#919): the summary of an explicit recompute
+  // (Recompute All) also goes to the message band and the history, View ›
+  // Message History opens the history whatever the band shows, and Help ›
+  // Diagnostics shows the OpenGL renderer of the Docked readout.
+  // Set by Recompute All for its run; reportRecompute takes it.
+  bool m_recomputeSummaryWanted = false;
+  // View › Message History (`view.message_history`): the session's
+  // history opened above the band, the Docked history button or the
+  // timeline (messageHistoryAnchor), also when the band is empty or shows
+  // a message in full. Logged `Message history opened from the menu`.
+  void openMessageHistory();
+  QRect messageHistoryAnchor(QWidget** opener) const;
+  // The Docked readout's text (`OpenGL: <renderer>`), empty before the 3D
+  // view started; what Diagnostics shows.
+  QString graphicsReadout() const;
 };
 
 } // namespace mitcad

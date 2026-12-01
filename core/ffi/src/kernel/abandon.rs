@@ -35,6 +35,9 @@
 //!   shell, pipe and loft (`BRepOffsetAPI_MakePipeShell`, `_MakePipe`,
 //!   `_ThruSections`) ignore the range, and our helical sweeps have none (a
 //!   pipe along a tight helix ran for minutes, mitcad#1788);
+//! - modelled threads (Thread, and a Hole's modelled thread): their grooves
+//!   are OCCT's pipe shell along the helix, and a cancel during the sweep
+//!   waited for the whole call, seconds on a loaded host (mitcad#2887);
 //! - healing: Delete Face (OCCT's defeaturing heals the body over the
 //!   faces; it ran 300 s without returning in a fillet's retry,
 //!   mitcad#1337) and a body built from its boundary (the IFC import's

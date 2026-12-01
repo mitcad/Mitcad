@@ -354,6 +354,20 @@
             <numerusform>Rack of %n teeth, %1 long</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s).</source>
+        <translation>
+            <numerusform>Inserted %1 with %n component.</numerusform>
+            <numerusform>Inserted %1 with %n components.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s); %2 without a 3D model that could be read are shown as boxes (the log says why).</source>
+        <translation>
+            <numerusform>Inserted %1 with %n component; %2 without a 3D model that could be read are shown as boxes (the log says why).</numerusform>
+            <numerusform>Inserted %1 with %n components; %2 without a 3D model that could be read are shown as boxes (the log says why).</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -697,6 +711,20 @@
 <context>
     <name>mitcad::CamMachinesDialog</name>
     <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>%n tool</numerusform>
+            <numerusform>%n tools</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</numerusform>
+            <numerusform>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).</source>
         <translation>
             <numerusform>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup.</numerusform>
@@ -704,10 +732,136 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</numerusform>
+            <numerusform>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup(s).</source>
         <translation>
             <numerusform>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup.</numerusform>
             <numerusform>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setups.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n tools (%1) from the library? This cannot be undone.</source>
+        <translation>
+            <numerusform>Delete %n tool (%1) from the library? This cannot be undone.</numerusform>
+            <numerusform>Delete %n tools (%1) from the library? This cannot be undone.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of %n tool(s)</source>
+        <translation>
+            <numerusform>%1 of %n tool</numerusform>
+            <numerusform>%1 of %n tools</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>%1 %n tool to %2.</numerusform>
+            <numerusform>%1 %n tools to %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2 (%3).</source>
+        <translation>
+            <numerusform>%1 %n tool to %2 (%3).</numerusform>
+            <numerusform>%1 %n tools to %2 (%3).</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <translation>
+            <numerusform>Copied %n tool: Paste (Ctrl+V) in another machine, here or in a library.</numerusform>
+            <numerusform>Copied %n tools: Paste (Ctrl+V) in another machine, here or in a library.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>Moved %n tool to %1.</numerusform>
+            <numerusform>Moved %n tools to %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s) to %1; they are still on %2.</source>
+        <translation>
+            <numerusform>Copied %n tool to %1; it is still on %2.</numerusform>
+            <numerusform>Copied %n tools to %1; they are still on %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s), in the table&apos;s order:</source>
+        <translation>
+            <numerusform>%n tool, in the table&apos;s order:</numerusform>
+            <numerusform>%n tools, in the table&apos;s order:</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Renumbered %n tool(s).</source>
+        <translation>
+            <numerusform>Renumbered %n tool.</numerusform>
+            <numerusform>Renumbered %n tools.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n Tools</source>
+        <translation>
+            <numerusform>Edit %n Tool</numerusform>
+            <numerusform>Edit %n Tools</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Tick what to change in all %n tools; the rest stays as each tool has it.</source>
+        <translation>
+            <numerusform>Tick what to change in the %n tool; the rest stays as the tool has it.</numerusform>
+            <numerusform>Tick what to change in all %n tools; the rest stays as each tool has it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n tool(s).</source>
+        <translation>
+            <numerusform>Changed %n tool.</numerusform>
+            <numerusform>Changed %n tools.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>Wrote %n tool to %1.</numerusform>
+            <numerusform>Wrote %n tools to %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %1 with its %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>Wrote %1 with its %n tool to %2.</numerusform>
+            <numerusform>Wrote %1 with its %n tools to %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n milling tool(s) of the tool library to %1?</source>
+        <translation>
+            <numerusform>Add %n milling tool of the tool library to %1?</numerusform>
+            <numerusform>Add %n milling tools of the tool library to %1?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>Not read (%n):</numerusform>
+            <numerusform>Not read (%n):</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</source>
+        <translation>
+            <numerusform>%n setup uses it: replaced, its operations cut with the file&apos;s tools of the same numbers.</numerusform>
+            <numerusform>%n setups use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</numerusform>
         </translation>
     </message>
 </context>
@@ -982,6 +1136,34 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n plate</numerusform>
             <numerusform>%n plates</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line changed.</numerusform>
+            <numerusform>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n lines changed.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line changed.</numerusform>
+            <numerusform>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n lines changed.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) failed: the Browser marks each with its reason.</source>
+        <translation>
+            <numerusform>%n operation failed: the Browser marks it with its reason.</numerusform>
+            <numerusform>%n operations failed: the Browser marks each with its reason.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) could not be computed.</source>
+        <translation>
+            <numerusform>%n setup could not be computed.</numerusform>
+            <numerusform>%n setups could not be computed.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

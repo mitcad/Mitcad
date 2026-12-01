@@ -75,7 +75,7 @@ check_bar() {
 # changed its height for a sketch drew the design at another size after it).
 check_view() {
   local areas
-  areas=$(grep '^View area ' "$UI_LOG" | sort -u)
+  areas=$(grep '^View area ' "$UI_LOG" | LC_ALL=C sort -u)
   [ -n "$areas" ] && [ "$(echo "$areas" | wc -l)" = 1 ] || ui_fail "$1: the view changed its size: $areas"
   echo "ok   $1: the view kept its size"
 }

@@ -616,3 +616,40 @@ cage with secondary control points, rational points or knot intervals of
 their own stays the file's body only. Tests on synthetic decoded cages
 (`core/import-replay/src/cages.rs`, `core/model/src/features/cage.rs`,
 `core/model/src/document/kept_cages.rs`).
+
+## Differences carried on from earlier items (mitcad#2879)
+
+An item's result is compared with its state within the bodies' tolerance
+(`history::RELATIVE`, 1e-3 of each body's measures). An earlier item kept
+within that tolerance leaves its difference in the body (a swept part whose
+faces lie a few micrometres off the file's, some mm³ in all), and a later
+item that makes the body smaller (a cut) can carry that difference beyond
+the tolerance relative to its own result, although its own change and
+faces are the file's. The difference is not the same before and after the
+item: where it removes a part of the body that was off one way, what is
+left can be off the other way (a cut into such a body left it 17.5 mm³
+larger than the file's where it had been 8.3 mm³ smaller), so it is not
+taken off as it was before the item.
+
+Where the bodies before an item carry a difference from the state before
+it and its result does not pair with its state, the result stands for
+its state when each body that is off by more than the bodies' tolerance
+pairs with a body of the state within the looser tolerance of
+`history::CONVENTIONS` (or by a volume a layer of the geometric tolerance
+over its area holds; `deviations::beyond_tolerance`), its own change and
+faces pass as any item's, and once its result is in the document each of
+those bodies lies on its body of the state within the geometric tolerance
+(mitcad#224, `geometric::body_distance`, which measures the faces of each
+that the other does not have). Each such body then carries its difference
+from the state's body on as an accepted deviation does
+(`deviations::Offset`, `Importer::carry_within_tolerance`), so that the
+items after it and the stored bodies at the end are compared by what they
+change themselves. A body farther than the geometric tolerance is not
+carried: the item falls back, its note saying so. A later item that takes
+the deviating part away does not give its state with the offset and falls
+back, as after an accepted deviation.
+
+Tests on synthetic dumps with the mock kernel (`core/import`,
+`deviation_tests.rs`): a rounding after one within the tolerance whose
+difference is 1.5e-3 of its result stays parametric and keeps the body to
+the end; one whose own change is not the file's still falls back.

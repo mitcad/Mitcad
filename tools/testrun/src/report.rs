@@ -41,6 +41,9 @@ pub struct Outcome {
     /// A test that did not pass: the lines of its log that name its
     /// failures (`ctest::failure_lines`, mitcad#2614).
     pub quotes: Vec<String>,
+    /// The cluster node it ran on (mitcad#2843); None: the machine of the
+    /// run.
+    pub host: Option<String>,
 }
 
 /// The run as a whole.
@@ -74,6 +77,9 @@ pub struct Summary<'a> {
     /// The first claims on memory that held other tests back
     /// (`claims_line`, mitcad#2177).
     pub claims: Option<&'a str>,
+    /// The cluster nodes of the run (`cluster::Cluster::report`,
+    /// mitcad#2843); None without them.
+    pub cluster: Option<&'a str>,
 }
 
 /// The report's line of the first claims on memory (`schedule::claimant`,
@@ -225,6 +231,9 @@ pub fn render(s: &Summary) -> String {
     if let Some(claims) = s.claims {
         let _ = writeln!(out, "{claims}");
     }
+    if let Some(cluster) = s.cluster {
+        let _ = writeln!(out, "{}", cluster.trim_end());
+    }
     let _ = writeln!(out, "Results: {}", counts(outcomes));
     if let Some(stop) = s.stop {
         let _ = writeln!(out, "Stopped early: {stop}");
@@ -306,8 +315,10 @@ pub fn render(s: &Summary) -> String {
             let peak = size(o.peak);
             let _ = writeln!(
                 out,
-                "  {:>6.0} s  {cores:>4.1} cores  {peak:>9}  {}",
-                o.wall, o.name
+                "  {:>6.0} s  {cores:>4.1} cores  {peak:>9}  {}{}",
+                o.wall,
+                o.name,
+                on_host(o)
             );
         }
     }
@@ -317,7 +328,8 @@ pub fn render(s: &Summary) -> String {
         for kind in KINDS {
             for o in failures.iter().filter(|o| o.kind == kind) {
                 let lane = if o.lane { " [priority lane]" } else { "" };
-                let _ = write!(out, "  {:<17} {}{lane}", kind.label(), o.name);
+                let host = on_host(o);
+                let _ = write!(out, "  {:<17} {}{lane}{host}", kind.label(), o.name);
                 if !o.note.is_empty() {
                     let _ = write!(out, ": {}", o.note);
                 }
@@ -344,14 +356,15 @@ pub fn render(s: &Summary) -> String {
 }
 
 /// The results as tab-separated rows with a header.
-pub fn results_tsv(outcomes: &[Outcome]) -> String {
+pub fn results_tsv(outcomes: &[Outcome], hosts: bool) -> String {
     let mut out = String::from(
-        "name\tresult\tstart_s\twall_s\tcpu_s\tpeak_mib\tlimit_mib\tpredicted_s\tpredicted_mib\tlane\n",
+        "name\tresult\tstart_s\twall_s\tcpu_s\tpeak_mib\tlimit_mib\tpredicted_s\tpredicted_mib\tlane",
     );
+    out.push_str(if hosts { "\thost\n" } else { "\n" });
     let mib = |bytes: u64| format!("{:.0}", bytes as f64 / MIB);
     for o in outcomes {
         let limit = o.limit.map(mib).unwrap_or_default();
-        let _ = writeln!(
+        let _ = write!(
             out,
             "{}\t{}\t{:.1}\t{:.1}\t{:.1}\t{}\t{limit}\t{:.1}\t{}\t{}",
             o.name,
@@ -364,8 +377,91 @@ pub fn results_tsv(outcomes: &[Outcome]) -> String {
             mib(o.predicted_memory),
             u8::from(o.lane)
         );
+        if hosts {
+            let _ = write!(out, "\t{}", o.host.as_deref().unwrap_or(HERE));
+        }
+        out.push('\n');
     }
     out
+}
+
+/// The host column's name for the machine of the run (`results_tsv`).
+pub const HERE: &str = "local";
+
+/// What a host of the run did (mitcad#2870): the tests that ran there,
+/// their CPU time, how long it had a test running (seconds) and the most
+/// tests it ran at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HostUse {
+    pub tests: usize,
+    pub cpu: f64,
+    pub busy: f64,
+    pub most: usize,
+}
+
+/// The use of a host (`host`: a node's name, None the machine of the run)
+/// from the outcomes of the tests that ran there.
+pub fn host_use(outcomes: &[Outcome], host: Option<&str>) -> HostUse {
+    let mut used = HostUse::default();
+    // (time, +1 start or -1 end): of equal times the ends first.
+    let mut events: Vec<(f64, i32)> = Vec::new();
+    for o in outcomes
+        .iter()
+        .filter(|o| o.kind.measured() && o.host.as_deref() == host)
+    {
+        used.tests += 1;
+        used.cpu += o.cpu;
+        events.push((o.start, 1));
+        events.push((o.end.max(o.start), -1));
+    }
+    events.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut at_once = 0_i32;
+    let mut since = 0.0;
+    for (time, step) in events {
+        if at_once > 0 {
+            used.busy += time - since;
+        }
+        at_once += step;
+        since = time;
+        used.most = used.most.max(at_once.max(0) as usize);
+    }
+    used
+}
+
+/// The report's lines on the hosts of a run with cluster nodes
+/// (mitcad#2870): for the machine of the run and each node (`nodes`, their
+/// names) the tests that ran there, their CPU time, the share of the run's
+/// wall time (`elapsed`) it had a test running and the most at once.
+pub fn hosts_lines(outcomes: &[Outcome], elapsed: f64, nodes: &[String]) -> String {
+    let mut out = String::from(
+        "Per host (tests that ran there, their CPU time, the share of the run's wall time with a test running there, the most at once):",
+    );
+    let hosts =
+        std::iter::once((HERE, None)).chain(nodes.iter().map(|n| (n.as_str(), Some(n.as_str()))));
+    for (name, host) in hosts {
+        let used = host_use(outcomes, host);
+        let busy = if elapsed > 0.0 {
+            (used.busy / elapsed * 100.0).min(100.0)
+        } else {
+            0.0
+        };
+        let _ = write!(
+            out,
+            "\n  {name}: {} tests, CPU {}, busy {busy:.0} %, at most {} at once",
+            used.tests,
+            duration(used.cpu),
+            used.most
+        );
+    }
+    out
+}
+
+/// " (on <node>)" for a test that ran on a cluster node, else nothing.
+fn on_host(o: &Outcome) -> String {
+    o.host
+        .as_deref()
+        .map(|host| format!(" (on {host})"))
+        .unwrap_or_default()
 }
 
 /// The failure lines of the tests that did not pass (`failures.tsv`,
@@ -448,7 +544,7 @@ mod tests {
         assert!(text.contains("core.model: wall 100 s -> 318 s"), "{text}");
         let path: Vec<usize> = critical(&outcomes).iter().map(|l| l.index).collect();
         assert_eq!(path, [0, 1]);
-        let table = results_tsv(&outcomes);
+        let table = results_tsv(&outcomes, false);
         assert_eq!(table.lines().count(), 5);
         assert!(table.contains("app.ui-x\tfailed\t0.0\t100.0"), "{table}");
         // The lane column: 1 for the test that ran in the lane only.
@@ -572,5 +668,102 @@ mod tests {
         let ui =
             "3:10 - 4:11  app.ui-windows-sketch-cube (62 s; waited for a test that runs alone)";
         assert!(text.contains(ui), "{text}");
+    }
+
+    #[test]
+    fn a_run_with_nodes_names_each_tests_host() {
+        // mitcad#2843: with the cluster on, results.tsv has a host column
+        // and the report names the node of each failure and long test.
+        let mut outcomes = vec![
+            outcome("core.model", ResultKind::Passed, 0.0, 300.0),
+            outcome("geometry.sheet", ResultKind::Failed, 10.0, 200.0),
+        ];
+        outcomes[1].host = Some("node-a".to_owned());
+        let table = results_tsv(&outcomes, true);
+        let rows: Vec<&str> = table.lines().collect();
+        assert!(rows[0].ends_with("\tlane\thost"), "{table}");
+        assert!(rows[1].ends_with("\t0\tlocal"), "{table}");
+        assert!(rows[2].ends_with("\t0\tnode-a"), "{table}");
+        // Without the cluster the table is as before: no host column.
+        let plain = results_tsv(&outcomes, false);
+        assert!(plain.lines().next().unwrap().ends_with("\tlane"), "{plain}");
+        assert!(
+            !plain.contains("local") && !plain.contains("node-a"),
+            "{plain}"
+        );
+        let cluster =
+            "Cluster: 1 of 1 listed nodes take tests: node-a (20 threads, 14.0 GiB available)";
+        let summary = Summary {
+            elapsed: 300.0,
+            outcomes: &outcomes,
+            cluster: Some(cluster),
+            ..Summary::default()
+        };
+        let text = render(&summary);
+        assert!(text.contains(cluster), "{text}");
+        assert!(
+            text.contains("failed            geometry.sheet (on node-a)"),
+            "{text}"
+        );
+        assert!(text.contains("geometry.sheet (on node-a)\n"), "{text}");
+        let without = render(&Summary {
+            elapsed: 300.0,
+            outcomes: &outcomes[..1],
+            ..Summary::default()
+        });
+        assert!(
+            !without.contains("Cluster") && !without.contains(" (on "),
+            "{without}"
+        );
+    }
+
+    #[test]
+    fn each_hosts_tests_cpu_and_busy_share_are_reported() {
+        // mitcad#2870: the machine of the run busy all along with one long
+        // test, node-a with three short ones (two at once), node-b idle.
+        let mut outcomes = vec![
+            outcome("core.cargo_build", ResultKind::Passed, 0.0, 400.0),
+            outcome("geometry.a", ResultKind::Passed, 0.0, 60.0),
+            outcome("geometry.b", ResultKind::Failed, 30.0, 90.0),
+            // Back to back with geometry.b: one at once there.
+            outcome("geometry.c", ResultKind::Passed, 90.0, 100.0),
+            outcome("geometry.d", ResultKind::NotRun, 0.0, 0.0),
+        ];
+        for o in &mut outcomes[1..] {
+            o.host = Some("node-a".to_owned());
+        }
+        let here = host_use(&outcomes, None);
+        assert_eq!(
+            here,
+            HostUse {
+                tests: 1,
+                cpu: 400.0,
+                busy: 400.0,
+                most: 1
+            }
+        );
+        let a = host_use(&outcomes, Some("node-a"));
+        // A test that did not start is no test of the host.
+        assert_eq!(a.tests, 3);
+        assert_eq!(a.cpu, 130.0);
+        assert_eq!(a.busy, 100.0);
+        assert_eq!(a.most, 2);
+        assert_eq!(host_use(&outcomes, Some("node-b")), HostUse::default());
+        let nodes = ["node-a".to_owned(), "node-b".to_owned()];
+        let lines = hosts_lines(&outcomes, 400.0, &nodes);
+        let rows: Vec<&str> = lines.lines().collect();
+        assert!(rows[0].starts_with("Per host"), "{lines}");
+        assert_eq!(
+            rows[1],
+            "  local: 1 tests, CPU 6 min 40 s, busy 100 %, at most 1 at once"
+        );
+        assert_eq!(
+            rows[2],
+            "  node-a: 3 tests, CPU 2 min 10 s, busy 25 %, at most 2 at once"
+        );
+        assert_eq!(
+            rows[3],
+            "  node-b: 0 tests, CPU 0 s, busy 0 %, at most 0 at once"
+        );
     }
 }

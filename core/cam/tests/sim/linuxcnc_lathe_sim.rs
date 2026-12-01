@@ -328,6 +328,7 @@ fn shaft_program() -> TurningProgram {
                     spring_passes: 1,
                     run_in: 3.0,
                     clearance: 1.0,
+                    crest_end: None,
                 },
                 &threading,
             )

@@ -39,7 +39,11 @@ enum class Bridging { None, Sacrificial, Stepped };
 //   starts from the wall's end;
 // - ThroughAll runs past every body in `bodies` and has a flat end;
 // - Target ends the cylindrical part where the axis first meets the target
-//   (moved by its offset), with the drill point beyond.
+//   (moved by its offset), with the drill point beyond; with
+//   `follow_target` (mitcad#2834) the hole ends on the target instead, a
+//   plane or a planar face: it runs past it with a flat end and is cut off
+//   by it, its end face (`tip`) on the target even where the target is not
+//   square to the hole.
 struct HoleSpec {
   std::string feature;
   // The start points, pointing into the material.
@@ -56,6 +60,7 @@ struct HoleSpec {
   HoleExtent extent = HoleExtent::Distance;
   double depth = 0.0;
   std::optional<Target> target;
+  bool follow_target = false;
   std::vector<ShapePtr> bodies;
   double taper = 0.0;
   // A press fit (mitcad#1517): the section swept from the start along the

@@ -30,7 +30,11 @@ wait-log '^Command Align Point Cloud started' 20
 wait-idle 60
 qt-choice input_start 'Point Pairs'
 wait-log '^Align Point Cloud: Start = Point Pairs' 20
-wait-log '^Inspect Align Point Cloud: failed: Click a point of the cloud, then where it belongs on Body1; three pairs or more[.]$' 30
+# The wait for the next click is a hint, not a failure, with OK off
+# (mitcad#2854).
+wait-log '^Inspect Align Point Cloud: asks: Click a point of the cloud, then where it belongs on Body1; three pairs or more[.]$' 30
+wait-log '^Inspect Align Point Cloud: OK off while it asks$' 30
+expect-no-log '^Inspect Align Point Cloud: failed: '
 wait-idle 60
 # The panel grew by the Point Pairs row: the points in the free area.
 command view.fit
@@ -41,12 +45,12 @@ capture-undo-depth before_align
 mark
 click-view-point 21.464102,5.464102,10
 wait-log '^Align Point Cloud points: 1 [(]Scan at 21[.]464, 5[.]464, 10[.]000[)]$' 30
-wait-log '^Inspect Align Point Cloud: failed: Click where that point belongs on Body1[.]$' 30
+wait-log '^Inspect Align Point Cloud: asks: Click where that point belongs on Body1[.]$' 30
 wait-idle 60
 mark
 click-view-point 4,4,10
 wait-log '^Align Point Cloud points: 2$' 30
-wait-log '^Inspect Align Point Cloud: failed: 1 of 3 point pairs picked: ' 30
+wait-log '^Inspect Align Point Cloud: asks: 1 of 3 point pairs picked: ' 30
 wait-idle 60
 
 # The second pair, its second point first clicked in the wrong place and

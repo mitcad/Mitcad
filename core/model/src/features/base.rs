@@ -16,6 +16,7 @@
 //! referred to by its SHA-256 (see [`Brep`]).
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
@@ -111,6 +112,52 @@ pub struct BaseBody {
     pub material: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<String>,
+    /// A linked design's body (mitcad#2926): the appearances its source
+    /// design gives its faces, by their ids in this design, each by the
+    /// face's number (`<feature>:import(<number>)`). A face takes its
+    /// appearance and follows it as the body does its own; a record only.
+    /// Written as an object whose keys are the numbers as text.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        serialize_with = "face_numbers::serialize",
+        deserialize_with = "face_numbers::deserialize"
+    )]
+    pub face_appearances: BTreeMap<u32, String>,
+}
+
+/// A map by face number as a JSON object (mitcad#2926): its keys are the
+/// numbers as text, read back as numbers also where a feature is read
+/// through buffered content (which does not take a text key for a
+/// number).
+mod face_numbers {
+    use std::collections::BTreeMap;
+
+    use serde::de::Error as _;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(
+        map: &BTreeMap<u32, String>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(map.iter().map(|(face, value)| (face.to_string(), value)))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeMap<u32, String>, D::Error> {
+        BTreeMap::<String, String>::deserialize(deserializer)?
+            .into_iter()
+            .map(|(face, value)| {
+                face.trim()
+                    .parse::<u32>()
+                    .map(|face| (face, value))
+                    .map_err(|_| {
+                        D::Error::custom("a face of a linked body is not given by its number")
+                    })
+            })
+            .collect()
+    }
 }
 
 impl<P> BaseDef<P> {
@@ -1401,6 +1448,35 @@ mod tests {
         assert_eq!(value["participants"], json!(["F2.b0"]));
         assert_eq!(value["source"], "part.step");
         assert_eq!(value["bodies"][0]["color"], json!([1.0, 0.5, 0.0]));
+    }
+
+    #[test]
+    fn linked_face_appearances_round_trip_by_face_number() {
+        // mitcad#2926: the keys are numbers written as text, read back
+        // through the tagged definition (buffered content) as numbers.
+        let brep = serde_json::to_value(Brep::new(b"x".to_vec())).unwrap();
+        let written = json!({
+            "type": "base",
+            "bodies": [{"brep": brep, "face_appearances": {"2": "blue", "13": "green"}}]
+        });
+        let def: FeatureDef<String> = serde_json::from_value(written.clone()).unwrap();
+        let FeatureDef::Base(base) = &def else {
+            panic!("a base feature");
+        };
+        assert_eq!(
+            base.bodies[0].face_appearances,
+            BTreeMap::from([(2, "blue".to_owned()), (13, "green".to_owned())])
+        );
+        assert_eq!(serde_json::to_value(&def).unwrap(), written);
+        let text = serde_json::to_string(&def).unwrap();
+        let again: FeatureDef<String> = serde_json::from_str(&text).unwrap();
+        assert_eq!(again, def);
+        // A key that is no face number is refused.
+        let wrong = json!({
+            "type": "base",
+            "bodies": [{"brep": brep, "face_appearances": {"top": "blue"}}]
+        });
+        assert!(serde_json::from_value::<FeatureDef<String>>(wrong).is_err());
     }
 }
 

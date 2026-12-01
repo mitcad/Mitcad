@@ -118,10 +118,13 @@ private:
   QString m_design;
   QTabWidget* m_tabs = nullptr;
   QDoubleSpinBox* m_kerf = nullptr;
-  QVector<QTableWidget*> m_cutTables; // rows, stock, other, end cap plates
+  QVector<QTableWidget*> m_cutTables; // rows, stock, other, end cap plates, panels
   // The end cap plates' heading and table (mitcad#2243): shown when the
   // design has plates.
   QWidget* m_platesBox = nullptr;
+  // The panels' heading and table (mitcad#2604): shown when the design has
+  // panels.
+  QWidget* m_panelsBox = nullptr;
   QTableWidget* m_partsTable = nullptr;
   // The keys of the parts list's property columns (mitcad#496).
   QLineEdit* m_columns = nullptr;

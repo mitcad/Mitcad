@@ -38,7 +38,7 @@ enum class IconRole {
   Sketch,           // sketch geometry
   Pencil,           // the sketch pencil
   Muted,            // secondary lines: grids, axes, hidden things
-  SketchAccent,     // a sketch feature's sheet and drawn contour: the sketches' own violet (mitcad#2785)
+  SketchAccent,     // a sketch feature's sheet, drawn contour and its points: the sketches' own violet (mitcad#2785)
   Status,          // a colour with a meaning of its own, kept
 };
 

@@ -1,0 +1,631 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_RemoveFeatures: a gap the adjacent faces trimmed by each other do
+not close is tried once more with the extended faces trimmed also by the
+faces beyond them; an extended face all the way round its surface has its
+seam opposite the face; the final face merge, where it makes an invalid
+face across input edges the rebuilding only copied, keeps those edges
+(mitcad#2715, from mitcad#2599).
+
+The defeaturing fills the gap of a removed feature by extending the faces
+next to it, trimming the extensions by each other and by the original
+faces' bounds, and keeping the pieces that do not reach the extensions'
+own bounds. Where an adjacent face has to grow until it meets a face that
+is not next to the feature (the wall below a removed overhang rising to
+the top above it), its extension reached its own bounds and was dropped:
+the solids were not rebuilt and the feature was not removed (on a reported
+body, the undersides of two overhangs, each at one end of a rail: the
+walls below them have to rise to the rail's slope and top). Now a feature
+that fails is tried once more with the extended adjacent faces trimmed
+also by the faces adjacent to the adjacent faces (copies, in a compound so
+that they are not intersected with each other and the history does not
+record the input's faces as modified); the first try is unchanged.
+
+BRepLib::ExtendFace made a face of a periodic analytic surface that grows
+all the way round closed on the surface's own bounds, so its seam lay at
+the surface's parameter origin. On a face that runs across that origin
+(a rounding whose face spans -45 to 45 degrees about its frame's x axis)
+the seam went through the face's own region, and the pieces trimmed from
+it were split along the seam into faces that cannot share that edge (the
+rebuilt solid was invalid). The face is now built on a copy of the
+surface turned about its axis so that the seam lies opposite the middle
+of the face, where the face crosses the origin; elsewhere as before.
+
+The final merge of faces of one surface (SimplifyResult) keeps the input's
+edges and vertices so that faces the input keeps apart stay apart. The
+non-destructive rebuilding of the solids copies an edge or vertex whose
+tolerance a rounding error raises (by 5e-15 mm on the reported body),
+however far from the feature, and the merge went across the copy: two
+pieces of a hole's wall that meet across its cylinder's seam became one
+invalid face. Where a merged face is invalid, the merge is now done again
+keeping the copies of input edges inside it (an edge whose only image is
+the same curve over the same range); valid merges across copies stay as
+they were (OCCT's own defeaturing tests expect them).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2715.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index f02477f7..ada86646 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -29,13 +29,19 @@
+ #include <Bnd_Box.hxx>
+ 
+ #include <BRep_Builder.hxx>
++#include <BRep_Tool.hxx>
++#include <BRepAdaptor_Curve.hxx>
+ 
+ #include <BRepBndLib.hxx>
++#include <BRepCheck_Analyzer.hxx>
+ 
++#include <BRepBuilderAPI_Copy.hxx>
+ #include <BRepLib.hxx>
+ 
+ #include <NCollection_DynamicArray.hxx>
+ 
++#include <Precision.hxx>
++
+ #include <ShapeUpgrade_UnifySameDomain.hxx>
+ 
+ #include <TopAbs_ShapeEnum.hxx>
+@@ -118,6 +124,15 @@ static void FillSolidsHistory(
+   BOPAlgo_Builder&                                                     theBuilder,
+   BRepTools_History&                                                   theSolidsHistory);
+ 
++static occ::handle<ShapeUpgrade_UnifySameDomain> UnifyKeeping(
++  const TopoDS_Shape&                   theShape,
++  const NCollection_List<TopoDS_Shape>& theKeep);
++
++static TopoDS_Shape UnsplitCopy(
++  const TopoDS_Shape&                                           theS,
++  const occ::handle<BRepTools_History>&                         theHistory,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theResult);
++
+ static void TakeModified(const TopoDS_Shape&             theS,
+                          BOPAlgo_Builder&                theBuilder,
+                          NCollection_List<TopoDS_Shape>& theList);
+@@ -374,6 +389,7 @@ public: //! @name Constructors
+   //! Empty constructor
+   FillGap()
+       : myRunParallel(false),
++        myTrimByFacesBeyond(false),
+         myHasAdjacentFaces(false)
+   {
+   }
+@@ -413,6 +429,14 @@ public: //! @name Setters/Getters
+ 
+   void SetRange(const Message_ProgressRange& theRange) { myRange = theRange; }
+ 
++  //! Defines whether the extended faces are trimmed also by the faces
++  //! adjacent to the adjacent faces (the faces beyond): an adjacent face
++  //! may have to grow until it meets one of them to close the gap.
++  void SetTrimByFacesBeyond(const bool theTrim) { myTrimByFacesBeyond = theTrim; }
++
++  //! Shows whether faces beyond the adjacent faces have been found
++  bool HasFacesBeyond() const { return myFacesBeyond.Extent() > 0; }
++
+ public: //! @name Perform the operation
+   //! Performs the extension of the adjacent faces and
+   //! then trims the extended faces to fill the gaps
+@@ -557,6 +581,12 @@ private: //! @name Private methods performing the operation
+           NCollection_List<TopoDS_Shape>::Iterator itLFAA(*pLFAA);
+           for (; itLFAA.More(); itLFAA.Next())
+           {
++            // The faces beyond the adjacent ones
++            if (myTrimByFacesBeyond && !myFeatureFacesMap.Contains(itLFAA.Value())
++                && !theMFAdjacent.Contains(itLFAA.Value()))
++            {
++              myFacesBeyond.Add(itLFAA.Value());
++            }
+             // Solids containing the faces
+             const NCollection_List<TopoDS_Shape>* pLS = myFSMap->Seek(itLFAA.Value());
+             if (pLS)
+@@ -614,6 +644,20 @@ private: //! @name Private methods performing the operation
+     {
+       aGFInter.AddArgument(theFaceExtFaceMap(i));
+     }
++    if (myFacesBeyond.Extent() > 0)
++    {
++      // The faces beyond as one more argument: a compound, so that they are
++      // not intersected with each other, of copies, so that the history of
++      // the intersection does not record the input faces as modified.
++      TopoDS_Compound aCFBeyond;
++      BRep_Builder().MakeCompound(aCFBeyond);
++      for (int i = 1; i <= myFacesBeyond.Extent(); ++i)
++      {
++        BRep_Builder().Add(aCFBeyond, myFacesBeyond(i));
++      }
++      BRepBuilderAPI_Copy aCopy(aCFBeyond, false);
++      aGFInter.AddArgument(aCopy.Shape());
++    }
+ 
+     aGFInter.SetRunParallel(myRunParallel);
+ 
+@@ -877,6 +921,7 @@ private: //! @name Fields
+   // Inputs
+   // clang-format off
+   bool myRunParallel;                     //!< Defines the mode of processing of the single feature
++  bool myTrimByFacesBeyond;               //!< Trim the extended faces also by the faces beyond the adjacent ones
+   TopoDS_Shape myFeature;                             //!< Feature to remove
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>* myEFMap; //!< EF Connection map to find adjacent faces
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>* myFSMap; //!< FS Connection map to find solids participating in the feature removal
+@@ -886,6 +931,7 @@ private: //! @name Fields
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myFeatureFacesMap;              //!< Faces of the feature
+   bool myHasAdjacentFaces;                //!< Flag to show whether the adjacent faces have been found or not
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mySolids;                //!< Solids participating in the feature removal
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> myFacesBeyond;           //!< Faces adjacent to the adjacent faces (when trimmed by them)
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> myFaces;  //!< Reconstructed adjacent faces
+   occ::handle<BRepTools_History> myHistory;                //!< History of the adjacent faces reconstruction
+   // clang-format on
+@@ -976,20 +1022,54 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     bool isSolidsHistoryNeeded = HasHistory() || (i < (aNbF - 1));
+ 
+     // Perform removal of the single feature
+-    RemoveFeature(aFG.Feature(),
+-                  aFG.Solids(),
+-                  aFG.FeatureFacesMap(),
+-                  aFG.HasAdjacentFaces(),
+-                  aFG.Faces(),
+-                  aFG.History(),
+-                  isSolidsHistoryNeeded,
+-                  aPSLoop.Next());
++    bool isRemoved = RemoveFeature(aFG.Feature(),
++                                   aFG.Solids(),
++                                   aFG.FeatureFacesMap(),
++                                   aFG.HasAdjacentFaces(),
++                                   aFG.Faces(),
++                                   aFG.History(),
++                                   isSolidsHistoryNeeded,
++                                   aPSLoop.Next(),
++                                   false);
++    if (UserBreak(aPSLoop))
++    {
++      return;
++    }
++    if (!isRemoved && aFG.HasAdjacentFaces())
++    {
++      // The adjacent faces trimmed by each other do not close the gap:
++      // where an adjacent face has to grow until it meets a face beyond
++      // the adjacent ones, they are trimmed also by those faces.
++      FillGap aFGBeyond;
++      aFGBeyond.SetFeature(aFG.Feature());
++      aFGBeyond.SetEFConnectionMap(anEFMap);
++      aFGBeyond.SetFSConnectionMap(anFSMap);
++      aFGBeyond.SetRunParallel(myRunParallel);
++      aFGBeyond.SetTrimByFacesBeyond(true);
++      aFGBeyond.Perform();
++      if (aFGBeyond.HasFacesBeyond())
++      {
++        isRemoved = RemoveFeature(aFGBeyond.Feature(),
++                                  aFGBeyond.Solids(),
++                                  aFGBeyond.FeatureFacesMap(),
++                                  aFGBeyond.HasAdjacentFaces(),
++                                  aFGBeyond.Faces(),
++                                  aFGBeyond.History(),
++                                  isSolidsHistoryNeeded,
++                                  Message_ProgressRange(),
++                                  false);
++      }
++    }
++    if (!isRemoved)
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(aFG.Feature()));
++    }
+   }
+ }
+ 
+ //=================================================================================================
+ 
+-void BOPAlgo_RemoveFeatures::RemoveFeature(
++bool BOPAlgo_RemoveFeatures::RemoveFeature(
+   const TopoDS_Shape&                                                  theFeature,
+   const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theSolids,
+   const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&        theFeatureFacesMap,
+@@ -999,7 +1079,8 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+                                    TopTools_ShapeMapHasher>&           theAdjFaces,
+   const occ::handle<BRepTools_History>&                                theAdjFacesHistory,
+   const bool                                                           theSolidsHistoryNeeded,
+-  const Message_ProgressRange&                                         theRange)
++  const Message_ProgressRange&                                         theRange,
++  const bool                                                           theReportFailure)
+ {
+   bool      bFuseShapes = true;
+   const int aNbAF       = theAdjFaces.Extent();
+@@ -1010,8 +1091,11 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+       // The adjacent faces have been found for the feature,
+       // but something went wrong during their rebuilding.
+       // Add error
+-      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
+-      return;
++      if (theReportFailure)
++      {
++        AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
++      }
++      return false;
+     }
+ 
+     // No adjacent faces have been found for the feature.
+@@ -1119,8 +1203,11 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+   if (aMV.HasErrors())
+   {
+     // Add warning for the feature
+-    AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
+-    return;
++    if (theReportFailure)
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
++    }
++    return false;
+   }
+ 
+   // Result of MV operation
+@@ -1129,8 +1216,11 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+   if (!anExpS.More())
+   {
+     // No solids have been built - add warning for the feature
+-    AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
+-    return;
++    if (theReportFailure)
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
++    }
++    return false;
+   }
+ 
+   // Now, it is necessary to:
+@@ -1145,7 +1235,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+   {
+     if (!aPS.More())
+     {
+-      return;
++      return false;
+     }
+     const TopoDS_Shape&                   aF    = theAdjFaces.FindKey(i);
+     const NCollection_List<TopoDS_Shape>& aLFIm = myHistory->Modified(aF);
+@@ -1176,7 +1266,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+     }
+     if (!aPS.More())
+     {
+-      return;
++      return false;
+     }
+     TopExp_Explorer anExpF(aS, TopAbs_FACE);
+     for (; anExpF.More(); anExpF.Next())
+@@ -1193,8 +1283,11 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+   if (!bValid)
+   {
+     // Add warning for the feature
+-    AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
+-    return;
++    if (theReportFailure)
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
++    }
++    return false;
+   }
+ 
+   // It is possible that the result of MakerVolume operation contains
+@@ -1213,8 +1306,11 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+   if (aLSRes.Extent() != theSolids.Extent())
+   {
+     // Add warning for the feature
+-    AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
+-    return;
++    if (theReportFailure)
++    {
++      AddWarning(new BOPAlgo_AlertUnableToRemoveTheFeature(theFeature));
++    }
++    return false;
+   }
+   aPS.Next(3);
+   // Remove internal wires from the faces, possibly appeared after intersection
+@@ -1269,6 +1365,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeature(
+ 
+   // Save the result
+   myShape = aCRes;
++  return true;
+ }
+ 
+ //=======================================================================
+@@ -1342,19 +1439,17 @@ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRang
+   {
+     return;
+   }
+-  Message_ProgressScope        aPSOuter(theRange, "Simplifyingthe result", 2);
+-  ShapeUpgrade_UnifySameDomain aSDTool;
+-  aSDTool.Initialize(myShape, true, true);
+-  // Do not allow producing internal edges
+-  aSDTool.AllowInternalEdges(false);
++  Message_ProgressScope aPSOuter(theRange, "Simplifyingthe result", 2);
+   // Avoid removal of the input edges and vertices
+   if (myMapShape.IsEmpty())
+   {
+     TopExp::MapShapes(myShape, myMapShape);
+   }
+ 
+-  const int             aNbS = myInputsMap.Extent();
+-  Message_ProgressScope aPS(aPSOuter.Next(), nullptr, aNbS);
++  // The input's edges and vertices still in the result
++  NCollection_List<TopoDS_Shape> aKeep;
++  const int                      aNbS = myInputsMap.Extent();
++  Message_ProgressScope          aPS(aPSOuter.Next(), nullptr, aNbS);
+   for (int i = 1; i <= aNbS; ++i, aPS.Next())
+   {
+     if (UserBreak(aPS))
+@@ -1363,17 +1458,91 @@ void BOPAlgo_RemoveFeatures::SimplifyResult(const Message_ProgressRange& theRang
+     }
+     if (myMapShape.Contains(myInputsMap(i)))
+     {
+-      aSDTool.KeepShape(myInputsMap(i));
++      aKeep.Append(myInputsMap(i));
+     }
+   }
+ 
+   // Perform unification
+-  aSDTool.Build();
++  occ::handle<ShapeUpgrade_UnifySameDomain> aSDTool = UnifyKeeping(myShape, aKeep);
++
++  // The rebuilding of the solids copies an input edge whose tolerance a
++  // rounding error raises (the non-destructive intersection), however far
++  // from the features, and the merge does not see the copy as the input's.
++  // Where faces merged across such copies make an invalid face (the pieces
++  // of a hole's wall that meet across its seam), the merge is done again
++  // keeping the copies inside that face, so those faces stay apart as the
++  // input has them.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCopies;
++  {
++    // The faces merged, by their merged face
++    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
++      aMerged;
++    const occ::handle<BRepTools_History>& aSDHistory = aSDTool->History();
++    for (TopExp_Explorer anExpF(myShape, TopAbs_FACE); anExpF.More() && !aSDHistory.IsNull();
++         anExpF.Next())
++    {
++      const NCollection_List<TopoDS_Shape>& aLIm = aSDHistory->Modified(anExpF.Current());
++      if (aLIm.Extent() != 1)
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape>* pLF = aMerged.ChangeSeek(aLIm.First());
++      if (!pLF)
++      {
++        pLF = &aMerged(aMerged.Add(aLIm.First(), NCollection_List<TopoDS_Shape>()));
++      }
++      pLF->Append(anExpF.Current());
++    }
++    // The copies of the input's edges, found once a merged face is invalid
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anInputCopies;
++    bool                                                   isCopiesFound = false;
++    for (int i = 1; i <= aMerged.Extent(); ++i)
++    {
++      if (aMerged(i).Extent() < 2 || BRepCheck_Analyzer(aMerged.FindKey(i)).IsValid())
++      {
++        continue;
++      }
++      if (!isCopiesFound)
++      {
++        isCopiesFound = true;
++        for (int j = 1; j <= aNbS; ++j)
++        {
++          if (!myMapShape.Contains(myInputsMap(j)))
++          {
++            const TopoDS_Shape aCopy = UnsplitCopy(myInputsMap(j), myHistory, myMapShape);
++            if (!aCopy.IsNull())
++            {
++              anInputCopies.Add(aCopy);
++            }
++          }
++        }
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itF(aMerged(i)); itF.More(); itF.Next())
++      {
++        for (TopExp_Explorer anExpE(itF.Value(), TopAbs_EDGE); anExpE.More(); anExpE.Next())
++        {
++          if (anInputCopies.Contains(anExpE.Current()))
++          {
++            aCopies.Add(anExpE.Current());
++          }
++        }
++      }
++    }
++  }
++  if (!aCopies.IsEmpty())
++  {
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itM(aCopies); itM.More();
++         itM.Next())
++    {
++      aKeep.Append(itM.Value());
++    }
++    aSDTool = UnifyKeeping(myShape, aKeep);
++  }
+   aPSOuter.Next();
+-  myShape = aSDTool.Shape();
++  myShape = aSDTool->Shape();
+   if (HasHistory())
+   {
+-    myHistory->Merge(aSDTool.History());
++    myHistory->Merge(aSDTool->History());
+   }
+ }
+ 
+@@ -2025,3 +2194,79 @@ void FindSolid(const TopoDS_Shape&                                        theSol
+     }
+   }
+ }
++
++//=======================================================================
++// function: UnsplitCopy
++// purpose: The only image in the result of an input edge or vertex where
++//          it is a copy of that shape: a vertex at the same point, an edge
++//          along the same curve over the same range. Null otherwise.
++//=======================================================================
++TopoDS_Shape UnsplitCopy(const TopoDS_Shape&                                           theS,
++                         const occ::handle<BRepTools_History>&                         theHistory,
++                         const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theResult)
++{
++  const TopAbs_ShapeEnum aType = theS.ShapeType();
++  if (theHistory.IsNull() || (aType != TopAbs_EDGE && aType != TopAbs_VERTEX))
++  {
++    return TopoDS_Shape();
++  }
++  const NCollection_List<TopoDS_Shape>& aLIm = theHistory->Modified(theS);
++  if (aLIm.Extent() != 1)
++  {
++    return TopoDS_Shape();
++  }
++  const TopoDS_Shape& anIm = aLIm.First();
++  if (anIm.ShapeType() != aType || !theResult.Contains(anIm))
++  {
++    return TopoDS_Shape();
++  }
++  if (aType == TopAbs_VERTEX)
++  {
++    const TopoDS_Vertex& aV = TopoDS::Vertex(theS);
++    const double         aD = BRep_Tool::Pnt(aV).Distance(BRep_Tool::Pnt(TopoDS::Vertex(anIm)));
++    return aD <= BRep_Tool::Tolerance(aV) ? anIm : TopoDS_Shape();
++  }
++  const TopoDS_Edge& anE   = TopoDS::Edge(theS);
++  const TopoDS_Edge& anEIm = TopoDS::Edge(anIm);
++  if (BRep_Tool::Degenerated(anE) || BRep_Tool::Degenerated(anEIm) || !BRep_Tool::IsGeometric(anE)
++      || !BRep_Tool::IsGeometric(anEIm))
++  {
++    return TopoDS_Shape();
++  }
++  const BRepAdaptor_Curve aC(anE), aCIm(anEIm);
++  const double            aTol = BRep_Tool::Tolerance(anE);
++  if (std::abs(aC.FirstParameter() - aCIm.FirstParameter()) > Precision::PConfusion()
++      || std::abs(aC.LastParameter() - aCIm.LastParameter()) > Precision::PConfusion())
++  {
++    return TopoDS_Shape();
++  }
++  for (int i = 0; i <= 2; ++i)
++  {
++    const double aT = aC.FirstParameter() + 0.5 * i * (aC.LastParameter() - aC.FirstParameter());
++    if (aC.Value(aT).Distance(aCIm.Value(aT)) > aTol)
++    {
++      return TopoDS_Shape();
++    }
++  }
++  return anIm;
++}
++
++//=======================================================================
++// function: UnifyKeeping
++// purpose: The merge of the faces of one surface (no internal edges)
++//          keeping the given edges and vertices.
++//=======================================================================
++occ::handle<ShapeUpgrade_UnifySameDomain> UnifyKeeping(const TopoDS_Shape&                   theShape,
++                                                       const NCollection_List<TopoDS_Shape>& theKeep)
++{
++  occ::handle<ShapeUpgrade_UnifySameDomain> aTool = new ShapeUpgrade_UnifySameDomain();
++  aTool->Initialize(theShape, true, true);
++  // Do not allow producing internal edges
++  aTool->AllowInternalEdges(false);
++  for (NCollection_List<TopoDS_Shape>::Iterator itK(theKeep); itK.More(); itK.Next())
++  {
++    aTool->KeepShape(itK.Value());
++  }
++  aTool->Build();
++  return aTool;
++}
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+index f3931bd7..f716df36 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+@@ -114,6 +114,12 @@
+ //! to the feature should cover the feature completely, otherwise the solids will
+ //! not be rebuild.
+ //!
++//! Where the adjacent faces trimmed by each other do not close the gap (an
++//! adjacent face has to grow until it meets a face beyond the adjacent ones,
++//! as when a wall below a removed overhang rises to the top it meets), the
++//! feature is tried once more with the extended faces trimmed also by the
++//! faces adjacent to the adjacent faces.
++//!
+ //! Here is the example of usage of the algorithm:
+ //! ~~~~
+ //! TopoDS_Shape aSolid = ...;              // Input shape to remove the features from
+@@ -227,7 +233,10 @@ protected: //! @name Protected methods performing the removal
+   //! @param[in] theAdjFacesHistory  The history of the adjacent faces reconstruction;
+   //! @param[in] theSolidsHistoryNeeded  Defines whether the history of solids
+   //!                                    modifications should be tracked or not.
+-  Standard_EXPORT void RemoveFeature(
++  //! @param[in] theReportFailure  Defines whether a failed removal gives the
++  //!                              warning (false: the caller tries again).
++  //! @return true when the feature has been removed.
++  Standard_EXPORT bool RemoveFeature(
+     const TopoDS_Shape&                                                  theFeature,
+     const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theSolids,
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&        theFeatureFacesMap,
+@@ -237,7 +246,8 @@ protected: //! @name Protected methods performing the removal
+                                      TopTools_ShapeMapHasher>&           theAdjFaces,
+     const occ::handle<BRepTools_History>&                                theAdjFacesHistory,
+     const bool                                                           theSolidsHistoryNeeded,
+-    const Message_ProgressRange&                                         theRange);
++    const Message_ProgressRange&                                         theRange,
++    const bool                                                           theReportFailure = true);
+ 
+   //! Updates history with the removed features
+   Standard_EXPORT void UpdateHistory(const Message_ProgressRange& theRange);
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+index dfcd49f4..771db68b 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -43,6 +43,7 @@
+ #include <Geom2dConvert.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_Curve.hxx>
++#include <Geom_ElementarySurface.hxx>
+ #include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
+ #include <Geom_Surface.hxx>
+@@ -3173,6 +3174,9 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+       aFVMax        = aFVMin + aDelta;
+     }
+ 
++    // The face's own bounds, in the first period
++    const double aFaceUMin = aFUMin, aFaceUMax = aFUMax, aFaceVMin = aFVMin, aFaceVMax = aFVMax;
++
+     // Enlarge the face
+     double anURes = 0., aVRes = 0.;
+     if (theExtUMin || theExtUMax)
+@@ -3206,6 +3210,37 @@ void BRepLib::ExtendFace(const TopoDS_Face& theF,
+     constexpr double anEps = Precision::PConfusion();
+     if (isUPeriodic && std::abs(aFUMax - aFUMin - anUPeriod) < anEps)
+     {
++      // Where the face runs across the seam of the basis surface, the
++      // closed face would have its seam through the face's own region,
++      // and whatever is cut from it there would be split along the seam
++      // into pieces that cannot share that edge. The seam is put opposite
++      // the middle of the face instead: on a copy of the surface turned
++      // about its axis, which leaves its points where they are.
++      if (aFaceUMax > aSUMin + anUPeriod + anEps)
++      {
++        occ::handle<Geom_ElementarySurface> anElem = occ::down_cast<Geom_ElementarySurface>(aSurf);
++        if (!anElem.IsNull())
++        {
++          const double aShift = 0.5 * (aFaceUMin + aFaceUMax) - 0.5 * anUPeriod;
++          const double aVRef  = 0.5 * (aFaceVMin + aFaceVMax);
++          const gp_Pnt aStart = aSurf->Value(aShift, aVRef);
++          const gp_Ax1 anAxis = anElem->Axis();
++          // The sense of the turn depends on the handedness of the
++          // surface's frame: the turn that brings the new seam onto
++          // aStart.
++          const double anAngles[2] = {aShift, -aShift};
++          for (const double anAngle : anAngles)
++          {
++            occ::handle<Geom_Surface> aTurned = occ::down_cast<Geom_Surface>(aSurf->Copy());
++            aTurned->Rotate(anAxis, anAngle);
++            if (aTurned->Value(aSUMin, aVRef).Distance(aStart) <= Precision::Confusion())
++            {
++              aSurf = aTurned;
++              break;
++            }
++          }
++        }
++      }
+       aFUMin = aSUMin;
+       aFUMax = aSUMax;
+     }

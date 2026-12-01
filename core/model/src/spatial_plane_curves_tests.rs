@@ -359,3 +359,189 @@ fn a_sketch_with_ribs_and_surface_curves_converts_both_ways() {
     }
     assert_eq!(stored(&doc), before);
 }
+
+/// A surface extrusion of a 3D sketch's spline that leaves its sketch
+/// plane (mitcad#2829): along a direction of the extrusion's own the
+/// spline is extruded where it lies, the solved spline the drawn one
+/// exactly, also along a direction in the sketch plane; without a
+/// direction it is refused naming the sketch, as before.
+#[test]
+fn a_surface_extrusion_along_a_direction_takes_a_3d_sketchs_curves_out_of_its_plane() {
+    use crate::kernel::Curve3;
+
+    let mut doc = Document::new(MockKernel::default());
+    let poles = [
+        [60.0, 0.0, 0.0],
+        [67.0, -3.5, 3.5],
+        [71.5, -1.5, 4.0],
+        [68.5, 11.5, -1.0],
+        [72.5, 14.0, -0.5],
+        [80.0, 10.0, 4.0],
+    ];
+    let knots = [0.0, 0.0, 0.0, 0.0, 10.5, 21.0, 31.5, 31.5, 31.5, 31.5];
+    let ids: Vec<String> = (1..=poles.len()).map(|i| format!("p{i}")).collect();
+    let points: Vec<Value> = ids
+        .iter()
+        .zip(&poles)
+        .map(|(id, at)| json!({"id": id, "at": at}))
+        .collect();
+    let fixes: Vec<Value> = ids
+        .iter()
+        .zip(&poles)
+        .enumerate()
+        .map(|(k, (id, at))| json!({"id": format!("k{}", k + 1), "type": "fix", "point": id, "at": at}))
+        .collect();
+    let sketch = add(
+        &mut doc,
+        json!({"type": "spatial_sketch", "support": "xy", "points": points,
+               "curves": [{"id": "c7", "type": "spline", "degree": 3, "control": ids,
+                           "knots": knots}],
+               "constraints": fixes}),
+    );
+    ok(&doc, sketch);
+    let spline = EntityUid(7);
+    match doc.spatial_sketch(sketch).and_then(|s| s.curve(spline)) {
+        Some(Curve3::BSpline {
+            degree,
+            poles: solved,
+            knots: solved_knots,
+            ..
+        }) => {
+            assert_eq!(degree, 3);
+            assert_eq!(solved_knots, knots.to_vec());
+            for (a, b) in solved.iter().zip(&poles) {
+                assert!(mitcad_vec3::distance(*a, *b) < 1e-9, "{solved:?}");
+            }
+        }
+        other => panic!("not the spline: {other:?}"),
+    }
+    let spline_curves = curves(sketch, &[spline]);
+
+    for direction in [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]] {
+        let extruded = add(
+            &mut doc,
+            json!({"type": "extrude", "curves": spline_curves,
+                   "extent": {"type": "distance", "distance": 3}, "direction": direction,
+                   "operation": "new_body", "surface": true}),
+        );
+        ok(&doc, extruded);
+        let made = spec(&doc, &format!("extrude_sheet({extruded}: "));
+        let along = format!(
+            "{} along [{}] 3 back 0",
+            spline.curve_name(),
+            direction.map(|v| format!("{v}")).join(", ")
+        );
+        assert!(made.contains(&along), "{made}");
+    }
+
+    // Along the sketch's normal: the curve stays refused.
+    let normal = add(
+        &mut doc,
+        json!({"type": "extrude", "curves": spline_curves,
+               "extent": {"type": "distance", "distance": 3},
+               "operation": "new_body", "surface": true}),
+    );
+    let message = failed(&doc, normal);
+    assert!(message.contains(&off_plane(spline)), "{message}");
+}
+
+/// A surface extrusion of a 3D sketch's reference curve (mitcad#2856):
+/// a Helix Curve taken into the sketch is extruded along a direction of
+/// the extrusion's own where the helix lies, the piece the helix itself
+/// (also along a direction in the sketch plane); without a direction the
+/// reference curve stays refused, as a path piece is.
+#[test]
+fn a_surface_extrusion_along_a_direction_takes_a_3d_sketchs_reference_curve() {
+    use crate::features::spatial_sketch::component_reference_curve;
+    use crate::kernel::Curve3;
+
+    let mut doc = Document::new(MockKernel::default());
+    let helix = add(
+        &mut doc,
+        json!({"type": "helix_curve", "axis": {"origin": [10, 0, 0], "direction": [0, 0, 1]},
+               "radius": 5, "pitch": 4, "revolutions": 3}),
+    );
+    ok(&doc, helix);
+    let made = doc.feature_curve(helix).expect("the helix curve");
+    let [piece] = made.as_slice() else {
+        panic!("one piece: {made:?}");
+    };
+    let sketch = add(
+        &mut doc,
+        json!({"type": "spatial_sketch", "support": "xy", "points": [],
+               "curves": [{"id": "c1", "type": "reference",
+                           "source": {"feature": helix.to_string()}}],
+               "constraints": []}),
+    );
+    ok(&doc, sketch);
+    let reference = EntityUid(1);
+    let output = doc.spatial_sketch(sketch).expect("the 3D sketch");
+    let frame = output.frame.expect("its frame");
+    let taken = output
+        .references
+        .get(&reference)
+        .and_then(|r| component_reference_curve(&frame, r));
+    match (taken, &piece.curve) {
+        (
+            Some(Curve3::Helix {
+                center,
+                axis,
+                x_axis,
+                radius,
+                pitch,
+                start,
+                end,
+            }),
+            Curve3::Helix {
+                center: c,
+                axis: a,
+                x_axis: x,
+                radius: r,
+                pitch: p,
+                start: s,
+                end: e,
+            },
+        ) => {
+            for (one, other) in [(center, *c), (axis, *a), (x_axis, *x)] {
+                assert!(
+                    mitcad_vec3::distance(one, other) < 1e-9,
+                    "{one:?} {other:?}"
+                );
+            }
+            for (one, other) in [(radius, *r), (pitch, *p), (start, *s), (end, *e)] {
+                assert!((one - other).abs() < 1e-9, "{one} {other}");
+            }
+        }
+        other => panic!("not the helix: {other:?}"),
+    }
+    let listed = curves(sketch, &[reference]);
+
+    for direction in [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]] {
+        let extruded = add(
+            &mut doc,
+            json!({"type": "extrude", "curves": listed,
+                   "extent": {"type": "distance", "distance": 2}, "direction": direction,
+                   "operation": "new_body", "surface": true}),
+        );
+        ok(&doc, extruded);
+        let made = spec(&doc, &format!("extrude_sheet({extruded}: "));
+        let along = format!(
+            "{} along [{}] 2 back 0",
+            reference.curve_name(),
+            direction.map(|v| format!("{v}")).join(", ")
+        );
+        assert!(made.contains(&along), "{made}");
+    }
+
+    // Without a direction: refused as before (no path piece).
+    let refused = match doc.add_feature(
+        &def(json!({"type": "extrude", "curves": listed,
+                    "extent": {"type": "distance", "distance": 2},
+                    "operation": "new_body", "surface": true})),
+        None,
+    ) {
+        Err(e) => e.to_string(),
+        Ok(added) => failed(&doc, added.uid),
+    };
+    assert!(refused.contains("is a reference curve"), "{refused}");
+}

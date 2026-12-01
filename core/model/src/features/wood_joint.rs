@@ -39,7 +39,13 @@
 //!   `end_offset` from its end, as Mortise and Tenon's tenons.
 //!
 //! Both parts keep their ids; a piece split off a part becomes a body of
-//! the feature, as a cut's. Refused with the reason: a field the kind does
+//! the feature, as a cut's. Either part may be a timber member placed in a
+//! component of its own, as Build places them (mitcad#2825,
+//! [`super::mortise_tenon::placed`]): `body_occurrence` and
+//! `other_occurrence` are the occurrence paths from the feature's component
+//! to theirs; the joint is made where the design shows the parts, each
+//! part's changes and pieces stay in its component, and the loose pieces
+//! are bodies of the feature's component. Refused with the reason: a field the kind does
 //! not use or a size it needs left out, an end face that is not planar (or
 //! not a rectangle where the kind takes the whole face), a tongue thicker
 //! than the face, pieces past the face's edges or overlapping, a joint
@@ -50,6 +56,8 @@
 //! counter-clockwise from the side along the length at -y; a dowel's
 //! cylinder `side(c1)`), its hole or housing `20 k + 11` on.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use mitcad_vec3::{dot, sub, unit_div};
@@ -58,12 +66,13 @@ use super::base::apply_tool;
 use super::bearing_sizes::short_number;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
+use super::mortise_tenon::placed;
 use super::mortise_tenon::{
     EndFace, SLACK, THROUGH_PAST, curve, extrude, one_shape, rectangle, through_length,
 };
 use super::{
-    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
-    is_false,
+    BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath,
+    References, is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, Curve3, Kernel};
@@ -359,6 +368,14 @@ pub struct WoodJointDef<P = ParamId> {
     /// A pocket hole's pilot (default 3.5 mm).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub pilot_diameter: Option<P>,
+    /// Where `body` is placed (mitcad#2825): the occurrence path from the
+    /// feature's component to `body`'s; empty for a body of the feature's
+    /// own component.
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub body_occurrence: OccurrencePath,
+    /// Where `other` is placed, the same way.
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub other_occurrence: OccurrencePath,
 }
 
 impl<P> WoodJointDef<P> {
@@ -385,7 +402,20 @@ impl<P> WoodJointDef<P> {
             clearance: option,
             angle: option,
             pilot_diameter: option,
+            body_occurrence: clone,
+            other_occurrence: clone,
         }
+    }
+
+    /// The occurrence paths of its parts placed in other components
+    /// (mitcad#2825).
+    pub fn paths_mut(&mut self) -> [&mut OccurrencePath; 2] {
+        [&mut self.body_occurrence, &mut self.other_occurrence]
+    }
+
+    /// Whether a part is placed in another component than the feature's.
+    pub fn reaches_other_components(&self) -> bool {
+        !self.body_occurrence.is_empty() || !self.other_occurrence.is_empty()
     }
 
     /// Whether the definition has the field.
@@ -936,8 +966,12 @@ impl FeatureInfo for WoodJointDef {
 impl<K: Kernel> Evaluate<K> for WoodJointDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let values = Values::new(self, &mut |id| ctx.param(id))?;
-        let first = ctx.surface_body(self.body)?;
-        let other = ctx.surface_body(self.other)?;
+        // Each part where its occurrence places it, in the feature's
+        // coordinates (mitcad#2825).
+        let first_part = placed::part(ctx, self.body, &self.body_occurrence)?;
+        let other_part = placed::part(ctx, self.other, &self.other_occurrence)?;
+        let first = first_part.shape.clone();
+        let other = other_part.shape.clone();
         let face = ctx.face_on(self.body, &first, &self.face)?;
         let plane = ctx.kernel.face_plane(&first, &face).map_err(|_| {
             crate::notice::placed(
@@ -958,7 +992,7 @@ impl<K: Kernel> Evaluate<K> for WoodJointDef {
                 return Err("this kind of joint needs a rectangular end face".to_owned());
             }
             let shaped = shapes::plan(ctx.kernel, &values, &end, &first, &other)?;
-            return shapes::run(ctx, self, shaped, first, other);
+            return shapes::run(ctx, shaped, &first_part, &other_part);
         }
         let plan = Plan::new(&values, &end, rectangular)?;
         let frame = SketchFrame {
@@ -1008,20 +1042,21 @@ impl<K: Kernel> Evaluate<K> for WoodJointDef {
         let holes = one_shape(ctx.kernel, holes)?;
         // (apply_tool's words for a tool that touches none of its bodies.)
         let missed = "the joint does not cut into any participant body";
-        let mut changes = apply_tool(ctx, BooleanOp::Cut, &[(self.other, other)], &holes, "joint")
+        let cut = apply_tool(ctx, BooleanOp::Cut, &[(self.other, other)], &holes, "joint")
             .map_err(|e| if e == missed { not_reaching() } else { e })?;
+        // What each part's component holds of it (mitcad#2825).
+        let mut owners = BTreeMap::new();
+        let mut changes = other_part.settle(ctx.kernel, cut, &mut owners)?;
         if let Some(back) = plan.back {
-            changes.extend(
-                apply_tool(ctx, BooleanOp::Cut, &[(self.body, first)], &holes, "joint").map_err(
-                    |e| {
-                        if e == missed {
-                            "the joint's holes do not go into the end face's part".to_owned()
-                        } else {
-                            e
-                        }
-                    },
-                )?,
-            );
+            let cut = apply_tool(ctx, BooleanOp::Cut, &[(self.body, first)], &holes, "joint")
+                .map_err(|e| {
+                    if e == missed {
+                        "the joint's holes do not go into the end face's part".to_owned()
+                    } else {
+                        e
+                    }
+                })?;
+            changes.extend(first_part.settle(ctx.kernel, cut, &mut owners)?);
             // Each loose piece is a body of its own.
             for (k, length) in lengths.iter().enumerate() {
                 let region = plan.region(k, 1, [0.0, 0.0]);
@@ -1041,16 +1076,12 @@ impl<K: Kernel> Evaluate<K> for WoodJointDef {
                 grown.push(extrude(ctx, frame, &regions, z, -delta, length + delta)?);
             }
             let grown = one_shape(ctx.kernel, grown)?;
-            changes.extend(apply_tool(
-                ctx,
-                BooleanOp::Join,
-                &[(self.body, first)],
-                &grown,
-                "joint",
-            )?);
+            let joined = apply_tool(ctx, BooleanOp::Join, &[(self.body, first)], &grown, "joint")?;
+            changes.extend(first_part.settle(ctx.kernel, joined, &mut owners)?);
         }
         Ok(FeatureOutput {
             changes,
+            owners,
             tool: Some(holes),
             ..FeatureOutput::default()
         })

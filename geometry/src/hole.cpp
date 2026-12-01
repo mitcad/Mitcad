@@ -17,6 +17,10 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Pln.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRep_Builder.hxx>
@@ -136,6 +140,42 @@ double depth_through(const std::vector<ShapePtr>& bodies, const gp_Ax1& ray) {
     throw std::invalid_argument("the hole points away from every body");
   }
   return farthest + 1.0;
+}
+
+// Whether the target is a plane, or a planar face continued past its edges.
+bool planar_target(const Target& target) {
+  if (target.kind == Target::Kind::Plane) {
+    return true;
+  }
+  return target.kind == Target::Kind::Face && target.extend &&
+         detail::reference_plane(detail::target_faces(target).front()).has_value();
+}
+
+// How far a hole whose end follows its planar target (mitcad#2834) runs
+// to pass the target all round its widest radius `reach`: to where the
+// axis meets the target, plus the target's rise across that radius.
+double depth_past(const Target& target, const gp_Ax1& ray, double reach) {
+  const double at_axis = depth_to(target, ray);
+  const double slope = detail::target_plane(target, ray.Direction()).Axis().Direction().Dot(ray.Direction());
+  return at_axis + reach * std::sqrt(std::max(0.0, 1.0 - slope * slope)) / slope + 1.0;
+}
+
+// The hole cut off by its planar target (mitcad#2834): the part on the
+// start's side, its end face on the target named `tip`.
+ShapePtr cut_at_target(const HoleSpec& spec, int index, const gp_Ax1& at, const Shape& hole) {
+  const gp_Pln plane = detail::target_plane(*spec.target, at.Direction());
+  const gp_Pnt origin = plane.Location();
+  const gp_Vec normal(plane.Axis().Direction());
+  const TopoDS_Face tool = detail::plane_tool(plane, detail::bounds_of(hole.occt()));
+  return detail::split_keep(
+      hole, tool, {face_name(spec.feature, "hole" + std::to_string(index) + ".tip")},
+      [&](const Shape& piece) {
+        GProp_GProps props;
+        BRepGProp::VolumeProperties(piece.occt(), props);
+        // The plane's normal is turned along the hole: the start lies behind it.
+        return gp_Vec(origin, props.CentreOfMass()).Dot(normal) < 0.0;
+      },
+      "the hole up to its target");
 }
 
 struct Corner {
@@ -835,6 +875,21 @@ ShapePtr hole_tool(const HoleSpec& spec) {
       throw std::invalid_argument("a bridged hole has no press fit, taper or print shape");
     }
   }
+  // A hole whose end follows its target (mitcad#2834): round and straight,
+  // up to a plane or a planar face.
+  const bool follow = spec.extent == HoleExtent::Target && spec.follow_target;
+  if (follow) {
+    if (spec.press_fit != PressFit::None || spec.taper != 0.0 || !spec.roofs.empty() ||
+        spec.type == HoleType::NutPocket || spec.bridging != Bridging::None) {
+      throw std::invalid_argument("a hole that ends on its target is round and straight: no press fit, taper, "
+                                  "print shape, nut pocket or print bridging");
+    }
+    if (!planar_target(*spec.target)) {
+      throw std::invalid_argument("a hole ends on its target only where the target is a plane or a planar face");
+    }
+  }
+  // The widest radius of a round hole: its counterbore's or countersink's.
+  const double reach = std::max({spec.diameter, spec.counterbore_diameter, spec.countersink_diameter}) / 2.0;
   return detail::run("hole", [&] {
     BRep_Builder builder;
     TopoDS_Compound compound;
@@ -847,6 +902,9 @@ ShapePtr hole_tool(const HoleSpec& spec) {
       if (spec.extent == HoleExtent::ThroughAll) {
         depth = depth_through(spec.bodies, at);
         drill_point = false;
+      } else if (follow) {
+        depth = depth_past(*spec.target, at, reach);
+        drill_point = false;
       } else if (spec.extent == HoleExtent::Target) {
         depth = depth_to(*spec.target, at);
       }
@@ -858,6 +916,9 @@ ShapePtr hole_tool(const HoleSpec& spec) {
                                                                : one_hole(spec, index, at, depth, drill_point);
       if (spec.bridging != Bridging::None && spec.bridged[i]) {
         hole = bridged(spec, index, at, depth, hole);
+      }
+      if (follow) {
+        hole = cut_at_target(spec, index, at, *hole);
       }
       builder.Add(compound, hole->occt());
       for (int f = 0; f < hole->face_count(); ++f) {

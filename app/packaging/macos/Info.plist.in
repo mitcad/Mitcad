@@ -124,6 +124,22 @@
     </dict>
     <dict>
       <key>CFBundleTypeName</key>
+      <string>Circuit Board</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>@MITCAD_BUNDLE_ID@.kicad-pcb</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>kicad_pcb</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
       <string>STEP Model</string>
       <key>CFBundleTypeRole</key>
       <string>Viewer</string>
@@ -469,6 +485,23 @@
         <key>public.filename-extension</key>
         <array>
           <string>serp</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>@MITCAD_BUNDLE_ID@.kicad-pcb</string>
+      <key>UTTypeDescription</key>
+      <string>Circuit Board</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>kicad_pcb</string>
         </array>
       </dict>
     </dict>

@@ -230,6 +230,22 @@ struct PartCounts {
   long faces() const { return planes + analytic + freeform; }
 };
 
+// Whether an edge on a curve of this type is on a line or a conic (the
+// exact algorithm's cheap edges), not on a B-spline, a Bézier curve, an
+// offset or another curve.
+bool line_or_conic(GeomAbs_CurveType type) {
+  switch (type) {
+  case GeomAbs_Line:
+  case GeomAbs_Circle:
+  case GeomAbs_Ellipse:
+  case GeomAbs_Hyperbola:
+  case GeomAbs_Parabola:
+    return true;
+  default:
+    return false;
+  }
+}
+
 PartCounts count_parts(const std::vector<TopoDS_Shape>& parts) {
   PartCounts c;
   c.parts = parts.size();
@@ -260,17 +276,10 @@ PartCounts count_parts(const std::vector<TopoDS_Shape>& parts) {
       if (BRep_Tool::Degenerated(edge)) {
         continue;
       }
-      switch (BRepAdaptor_Curve(edge).GetType()) {
-      case GeomAbs_Line:
-      case GeomAbs_Circle:
-      case GeomAbs_Ellipse:
-      case GeomAbs_Hyperbola:
-      case GeomAbs_Parabola:
+      if (line_or_conic(BRepAdaptor_Curve(edge).GetType())) {
         ++c.conic_edges;
-        break;
-      default:
+      } else {
         ++c.curve_edges;
-        break;
       }
     }
   }
@@ -945,19 +954,217 @@ ViewBox view_box(const TopoDS_Shape& part, const ViewFrame& frame, bool tight) {
   return out;
 }
 
+// --- Edges whose lines lie on each other in the view (mitcad#2871) --------------
+
+// The exact algorithm intersects the lines of the view's edges with each
+// other, and where the lines of two edges on curves other than lines and
+// conics lie on each other along a stretch it works the whole stretch over
+// as a contact of the two: a pair costs it far more than a crossing. Few
+// such pairs it takes in its stride (a cross hole's two halves seen square
+// to the plane they mirror each other in); many make it slow whatever the
+// faces and edges count: in a reported railing seen along its posts, the
+// edges where the handrail's notches meet the posts lie on the posts' round
+// faces, which are seen edge on, and its notches' edges and the posts' own
+// cut edges all lie on the posts' circles in the view, several pairs at
+// each post; its front view ran past the kernel's 300 s limit, though with
+// about a hundred faces and 26 edges on B-splines its edge work stays far
+// below kExactWorkLimit. mitcad#1033's columns of cross-drilled posts
+// behind each other, their hole edges on each other, took the exact
+// algorithm 297 s too.
+
+// Points along an edge's line in the view: 2 * kOverlapChords + 1, evenly
+// in its parameter; the even ones end its chords, the odd ones are their
+// middles (for each chord's sagitta).
+constexpr int kOverlapChords = 64;
+
+// An edge's points looked for on another edge's line: at the eighths of its
+// parameter range, without its ends (two edges that meet share them).
+constexpr int kOverlapSpots = 8;
+
+// How many of them must lie on the other line for the two to lie on each
+// other: two, so that lines that only cross at one of them do not.
+constexpr int kOverlapOn = 2;
+
+// How near a point must come to the other edge's line, beyond the sagitta
+// of the chord standing for it there, to lie on it: a hundredth of a
+// millimetre. The lines of edges on one face seen edge on lie on each other
+// within the edges' approximation (an intersection curve's B-spline lies
+// on its surfaces within its tolerance, micrometres), and lines that near
+// each other are as hard for the exact algorithm as lines on each other.
+constexpr double kCoincident = 1e-2;
+
+// The pairs of edges whose lines lie on each other above which the exact
+// algorithm is slow on the parts: a few more than a symmetrical part's
+// halves give (a cross-drilled post seen square to its hole, as
+// test_drawing's "the quick path for curved edges" keeps exact: a pair or
+// two).
+constexpr long kOverlapPairLimit = 8;
+
+// An edge's line in the view: its points (kOverlapChords chords and their
+// middles), each chord's sagitta and its box with them.
+struct ViewCurve {
+  std::size_t part = 0;
+  std::vector<Point2> points;
+  std::vector<double> sag;
+  ViewBox box;
+};
+
+// The distance in the view's plane from `p` to the segment from `a` to `b`.
+double distance_to_segment(const Point2& p, const Point2& a, const Point2& b) {
+  const double dx = b[0] - a[0];
+  const double dy = b[1] - a[1];
+  const double length2 = dx * dx + dy * dy;
+  double t = 0.0;
+  if (length2 > 0.0) {
+    t = std::clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length2, 0.0, 1.0);
+  }
+  return std::hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+// The lines in the view of the part's edges on curves other than lines and
+// conics; an edge whose line is a point in the view (shorter than
+// kCoincident each way) is left out.
+std::vector<ViewCurve> view_curves(const TopoDS_Shape& part, std::size_t index, const ViewFrame& frame) {
+  std::vector<ViewCurve> out;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(part, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    try {
+      const BRepAdaptor_Curve curve(edge);
+      if (line_or_conic(curve.GetType())) {
+        continue;
+      }
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      if (Precision::IsInfinite(first) || Precision::IsInfinite(last) || !(last > first)) {
+        continue;
+      }
+      ViewCurve c;
+      c.part = index;
+      constexpr int kPoints = 2 * kOverlapChords + 1;
+      c.points.reserve(kPoints);
+      for (int k = 0; k < kPoints; ++k) {
+        const double t = first + (last - first) * static_cast<double>(k) / static_cast<double>(kPoints - 1);
+        c.points.push_back(frame.project(curve.Value(t)));
+      }
+      double reach = 0.0;
+      c.sag.reserve(kOverlapChords);
+      for (int k = 0; k < kOverlapChords; ++k) {
+        const auto at = static_cast<std::size_t>(2 * k);
+        const double sag = distance_to_segment(c.points[at + 1], c.points[at], c.points[at + 2]);
+        c.sag.push_back(sag);
+        reach = std::max(reach, sag);
+      }
+      ViewBox& box = c.box;
+      box = {false, c.points[0][0], c.points[0][1], c.points[0][0], c.points[0][1]};
+      for (const Point2& p : c.points) {
+        box.x0 = std::min(box.x0, p[0]);
+        box.y0 = std::min(box.y0, p[1]);
+        box.x1 = std::max(box.x1, p[0]);
+        box.y1 = std::max(box.y1, p[1]);
+      }
+      if (box.x1 - box.x0 < kCoincident && box.y1 - box.y0 < kCoincident) {
+        continue;
+      }
+      const double grow = reach + kCoincident;
+      box.x0 -= grow;
+      box.y0 -= grow;
+      box.x1 += grow;
+      box.y1 += grow;
+      out.push_back(std::move(c));
+    } catch (const Standard_Failure&) {
+      // An edge whose curve cannot be evaluated: left out.
+    }
+  }
+  return out;
+}
+
+// Whether `a`'s line lies on `b`'s along a stretch: kOverlapOn of its
+// spots lie on b's line, within kCoincident beyond the sagitta of b's chord
+// there.
+bool lies_on(const ViewCurve& a, const ViewCurve& b) {
+  int on = 0;
+  for (int s = 1; s < kOverlapSpots && on < kOverlapOn; ++s) {
+    const Point2& p = a.points[static_cast<std::size_t>(2 * kOverlapChords * s / kOverlapSpots)];
+    if (p[0] < b.box.x0 || p[0] > b.box.x1 || p[1] < b.box.y0 || p[1] > b.box.y1) {
+      continue;
+    }
+    for (int k = 0; k < kOverlapChords; ++k) {
+      const auto at = static_cast<std::size_t>(2 * k);
+      if (distance_to_segment(p, b.points[at], b.points[at + 2]) <= b.sag[static_cast<std::size_t>(k)] + kCoincident) {
+        ++on;
+        break;
+      }
+    }
+  }
+  return on >= kOverlapOn;
+}
+
+// The pairs of edges on curves other than lines and conics whose lines lie
+// on each other in the view, and the parts with an edge in such a pair
+// (true at their indices). Past kOverlapPairLimit pairs the exact algorithm
+// is slow on the parts (`slow`); from then on only pairs that would mark a
+// part not yet marked are looked at.
+struct Overlaps {
+  long pairs = 0;
+  std::vector<bool> parts;
+
+  bool slow() const { return pairs > kOverlapPairLimit; }
+};
+
+Overlaps overlapping_edges(const std::vector<TopoDS_Shape>& parts, const ViewFrame& frame) {
+  Overlaps out;
+  out.parts.assign(parts.size(), false);
+  // Each part's edges sampled on its own thread.
+  std::vector<std::vector<ViewCurve>> each(parts.size());
+  for_each_part(parts.size(), [&](std::size_t i) { each[i] = view_curves(parts[i], i, frame); });
+  std::vector<ViewCurve> all;
+  for (std::vector<ViewCurve>& curves : each) {
+    for (ViewCurve& c : curves) {
+      all.push_back(std::move(c));
+    }
+  }
+  // Swept along the view's x: only lines whose boxes overlap are compared.
+  std::sort(all.begin(), all.end(), [](const ViewCurve& a, const ViewCurve& b) { return a.box.x0 < b.box.x0; });
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    const ViewCurve& a = all[i];
+    for (std::size_t j = i + 1; j < all.size() && all[j].box.x0 <= a.box.x1; ++j) {
+      const ViewCurve& b = all[j];
+      if (b.box.y0 > a.box.y1 || b.box.y1 < a.box.y0) {
+        continue;
+      }
+      if (out.slow() && out.parts[a.part] && out.parts[b.part]) {
+        continue;
+      }
+      if (lies_on(a, b) || lies_on(b, a)) {
+        ++out.pairs;
+        out.parts[a.part] = true;
+        out.parts[b.part] = true;
+      }
+    }
+  }
+  return out;
+}
+
 // Which parts a view on the quick path projects exactly (true at their
 // indices): none of those on which the exact algorithm is slow alone, nor any part
 // whose box in the view overlaps one of the parts the quick path takes,
 // so that every line one part can hide of another is hidden by one
 // algorithm; and none when the exact algorithm is slow on the rest
-// together. The two algorithms then draw their parts apart.
+// together. The two algorithms then draw their parts apart. Where edges'
+// lines lie on each other past the limit (`overlaps`, mitcad#2871), every
+// part with such an edge counts as slow alone.
 std::vector<bool> exact_parts(const std::vector<TopoDS_Shape>& parts, const std::vector<PartCounts>& counts,
-                              const ViewFrame& frame) {
+                              const Overlaps& overlaps, const ViewFrame& frame) {
   const std::size_t n = parts.size();
   std::vector<bool> exact(n, true);
   std::vector<std::size_t> queue;
   for (std::size_t i = 0; i < n; ++i) {
-    if (exact_is_slow(counts[i])) {
+    if (exact_is_slow(counts[i]) || (overlaps.slow() && overlaps.parts[i])) {
       exact[i] = false;
       queue.push_back(i);
     }
@@ -2566,6 +2773,7 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
     // mitcad#1033), for the parts that need it (mitcad#1671).
     bool quick = false;
     std::vector<PartCounts> each;
+    Overlaps overlaps;
     if (spec.exact && spec.quick && !meshes) {
       PartCounts counts;
       for (const TopoDS_Shape& part : parts) {
@@ -2578,7 +2786,13 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
         trace.note(describe(counts) + work);
         trace.mark("count");
       }
-      quick = exact_is_slow(counts);
+      // Edges whose lines lie on each other in the view (mitcad#2871).
+      overlaps = overlapping_edges(parts, frame);
+      if (trace.on()) {
+        trace.note("overlapping-pairs=" + std::to_string(overlaps.pairs) + (overlaps.slow() ? "+" : ""));
+        trace.mark("overlaps");
+      }
+      quick = exact_is_slow(counts) || overlaps.slow();
     } else if (trace.on()) {
       trace.note(shape_counts(parts));
       trace.mark("count");
@@ -2586,7 +2800,7 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
     if (quick) {
       // The parts the exact algorithm can take on their own, apart from
       // those the quick path takes.
-      const std::vector<bool> exact = exact_parts(parts, each, frame);
+      const std::vector<bool> exact = exact_parts(parts, each, overlaps, frame);
       trace.mark("split");
       if (std::find(exact.begin(), exact.end(), true) != exact.end()) {
         DrawnView split = view;

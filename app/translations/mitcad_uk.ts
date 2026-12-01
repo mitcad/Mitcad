@@ -234,6 +234,36 @@
         <translation>Для цієї версії MitCad немає опублікованого компонента вебпереглядача (потрібен інтерфейс %1, опубліковані компоненти призначено для %2). Оновіть MitCad, щоб використовувати команду «Компонент з Інтернету».</translation>
     </message>
     <message>
+        <source>This web browser component is too old to show tutorials safely.</source>
+        <translation>Цей компонент вебпереглядача застарів і не може безпечно показувати уроки.</translation>
+    </message>
+    <message>
+        <source>A newer one replaces it: the Chromium Embedded Framework %1, a download of %2. MitCad uses it from its next start. Download it now?</source>
+        <translation>Його замінить новіший: Chromium Embedded Framework %1, розмір завантаження: %2. MitCad використовуватиме його після наступного запуску. Завантажити його зараз?</translation>
+    </message>
+    <message>
+        <source>The newer web browser components need a newer MitCad: update MitCad to open tutorials.</source>
+        <translation>Новіші компоненти вебпереглядача потребують новішої версії MitCad: оновіть MitCad, щоб відкривати уроки.</translation>
+    </message>
+    <message>
+        <source>No newer web browser component is published for this version of MitCad yet. MitCad looks for one again each time you open a tutorial.</source>
+        <translation>Для цієї версії MitCad ще не опубліковано новішого компонента вебпереглядача. MitCad шукатиме його знову щоразу, коли ви відкриватимете урок.</translation>
+    </message>
+    <message>
+        <source>MitCad could not get a newer web browser component:
+%1
+
+Check the internet connection and open the tutorial again.</source>
+        <translation>MitCad не вдалося отримати новіший компонент вебпереглядача:
+%1
+
+Перевірте підключення до інтернету й відкрийте урок знову.</translation>
+    </message>
+    <message>
+        <source>A newer web browser component is installed. MitCad uses it from its next start. Restart MitCad now? Then open the tutorial again.</source>
+        <translation>Новіший компонент вебпереглядача встановлено. MitCad використовуватиме його після наступного запуску. Перезапустити MitCad зараз? Потім відкрийте урок знову.</translation>
+    </message>
+    <message>
         <source>This web browser component is for another version of MitCad (interface %1; this MitCad needs %2).</source>
         <translation>Цей компонент вебпереглядача призначено для іншої версії MitCad (інтерфейс %1, потрібен %2).</translation>
     </message>
@@ -365,6 +395,22 @@
         <translation>Вибрана точка або грань</translation>
     </message>
     <message>
+        <source>Previous Operations</source>
+        <translation>Попередні операції</translation>
+    </message>
+    <message>
+        <source>Chosen Operation</source>
+        <translation>Вибрана операція</translation>
+    </message>
+    <message>
+        <source>Bigger Tool</source>
+        <translation>Більший інструмент</translation>
+    </message>
+    <message>
+        <source>None chosen</source>
+        <translation>Не вибрано</translation>
+    </message>
+    <message>
         <source>Air Blast</source>
         <translation>Обдув повітрям</translation>
     </message>
@@ -375,10 +421,6 @@
     <message>
         <source>Along a Line</source>
         <translation>Уздовж лінії</translation>
-    </message>
-    <message>
-        <source>Any bigger tool</source>
-        <translation>Будь-який більший інструмент</translation>
     </message>
     <message>
         <source>Around the bodies</source>
@@ -1677,6 +1719,10 @@
         <translation>Вінець</translation>
     </message>
     <message>
+        <source>Worm Drive</source>
+        <translation>Черв’ячна передача</translation>
+    </message>
+    <message>
         <source>Sun</source>
         <translation>Сонячне колесо</translation>
     </message>
@@ -2961,6 +3007,10 @@
         <translation>Черв’ячне колесо</translation>
     </message>
     <message>
+        <source>Crown</source>
+        <translation>Коронне колесо</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>Нейлон</translation>
     </message>
@@ -3028,6 +3078,10 @@
     <message>
         <source>MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).</source>
         <translation>MitCad імпортує креслення DXF та SVG в ескізи, а не як компоненти (.%1).</translation>
+    </message>
+    <message>
+        <source>MitCad links a circuit board to its file with Insert Board, not as a downloaded component (.%1).</source>
+        <translation>MitCad пов’язує друковану плату з її файлом командою «Вставити плату», а не як завантажений компонент (.%1).</translation>
     </message>
     <message>
         <source>MitCad cannot import files without an extension.</source>
@@ -4648,8 +4702,12 @@
         <translation>Уведіть G-код ручного блока %1 або видаліть блок.</translation>
     </message>
     <message>
-        <source>This web browser component is too old to show tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>Версія компонента вебпереглядача застаріла для безпечного показу навчальних матеріалів. MitCad автоматично встановить новішу версію, коли вона стане доступною. Пізніше перезапустіть MitCad і знову відкрийте навчальний матеріал.</translation>
+        <source>Downloading the web browser component…</source>
+        <translation>Завантаження компонента вебпереглядача…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
     </message>
 </context>
 <context>
@@ -6324,6 +6382,34 @@
     <message>
         <source>Height (mm)</source>
         <translation>Висота (mm)</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Панелі</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>Напрямок волокон</translation>
+    </message>
+    <message>
+        <source>Joinery</source>
+        <translation>Столярні з’єднання</translation>
+    </message>
+    <message>
+        <source>Area (m²)</source>
+        <translation>Площа (m²)</translation>
+    </message>
+    <message>
+        <source>Board Feet</source>
+        <translation>Дошкові фути</translation>
+    </message>
+    <message>
+        <source>Along height</source>
+        <translation>Уздовж висоти</translation>
+    </message>
+    <message>
+        <source>Along width</source>
+        <translation>Уздовж ширини</translation>
     </message>
     <message>
         <source>Bill of Materials</source>
@@ -8833,6 +8919,14 @@
         <translation>Зміщує площину розділення вздовж її нормалі</translation>
     </message>
     <message>
+        <source>Pick both parts again: one is no longer in the design.</source>
+        <translation>Знову виберіть обидві деталі: однієї вже немає в моделі.</translation>
+    </message>
+    <message>
+        <source>Pick both parts inside the component the joint is in.</source>
+        <translation>Виберіть обидві деталі всередині компонента, у якому розташовано з’єднання.</translation>
+    </message>
+    <message>
         <source>Offset Plane</source>
         <translation>Зміщена площина</translation>
     </message>
@@ -9357,6 +9451,22 @@
         <translation>Стільки ж, як у шестерні</translation>
     </message>
     <message>
+        <source>For a diameter factor of 10</source>
+        <translation>Для коефіцієнта діаметра 10</translation>
+    </message>
+    <message>
+        <source>Long enough to engage</source>
+        <translation>Достатньо довгий для зачеплення</translation>
+    </message>
+    <message>
+        <source>Twice the module, at least 3 mm</source>
+        <translation>Подвійний модуль, щонайменше 3 мм</translation>
+    </message>
+    <message>
+        <source>The module, at least 1 mm</source>
+        <translation>Модуль, щонайменше 1 мм</translation>
+    </message>
+    <message>
         <source>Type the module of the gears.</source>
         <translation>Введіть модуль зубчастих коліс.</translation>
     </message>
@@ -9391,6 +9501,14 @@
     <message>
         <source>Type the teeth of both bevel gears.</source>
         <translation>Введіть кількість зубців обох конічних коліс.</translation>
+    </message>
+    <message>
+        <source>Type the starts of the worm.</source>
+        <translation>Введіть кількість заходів черв’яка.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the wheel.</source>
+        <translation>Введіть кількість зубців черв’ячного колеса.</translation>
     </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
@@ -9449,8 +9567,28 @@
         <translation>Довжина твірної конуса %1</translation>
     </message>
     <message>
-        <source>Places a planetary set, gear train, rack and pinion or bevel pair</source>
-        <translation>Розміщує планетарну передачу, зубчастий ряд, рейку з шестернею або конічну пару</translation>
+        <source>Ratio %1 : 1, the worm driving the wheel</source>
+        <translation>Передавальне число %1 : 1, черв’як обертає колесо</translation>
+    </message>
+    <message>
+        <source>Center distance %1, lead angle %2</source>
+        <translation>Міжосьова відстань %1, кут підйому витка %2</translation>
+    </message>
+    <message>
+        <source>Places gears that turn together, on joints with motion links</source>
+        <translation>Розміщує зубчасті колеса, що обертаються разом, на з’єднаннях зі зв’язками руху</translation>
+    </message>
+    <message>
+        <source>Left-handed</source>
+        <translation>Лівий напрямок</translation>
+    </message>
+    <message>
+        <source>The worm and the wheel left-handed</source>
+        <translation>Черв’як і колесо з лівим напрямком</translation>
+    </message>
+    <message>
+        <source>%1: OK changes it in place</source>
+        <translation>%1: OK змінює його на місці</translation>
     </message>
     <message>
         <source>Module</source>
@@ -9513,6 +9651,26 @@
         <translation>Зубці другого</translation>
     </message>
     <message>
+        <source>The worm&apos;s threads, 1 to 8</source>
+        <translation>Заходи черв’яка, від 1 до 8</translation>
+    </message>
+    <message>
+        <source>Wheel Teeth</source>
+        <translation>Зубці колеса</translation>
+    </message>
+    <message>
+        <source>Empty: for a worm 10 modules across</source>
+        <translation>Порожньо: для черв’яка діаметром 10 модулів</translation>
+    </message>
+    <message>
+        <source>Worm Length</source>
+        <translation>Довжина черв’яка</translation>
+    </message>
+    <message>
+        <source>Empty: long enough for the wheel&apos;s teeth</source>
+        <translation>Порожньо: достатньо довгий для зубців колеса</translation>
+    </message>
+    <message>
         <source>Helical teeth</source>
         <translation>Косі зубці</translation>
     </message>
@@ -9541,6 +9699,10 @@
         <translation>Порожньо: без отвору; отвір додає на водило пальці його діаметра</translation>
     </message>
     <message>
+        <source>Worm Bore</source>
+        <translation>Отвір черв’яка</translation>
+    </message>
+    <message>
         <source>Contact set</source>
         <translation>Набір контактів</translation>
     </message>
@@ -9549,12 +9711,20 @@
         <translation>Рух зупиняється там, де зубці пройшли б один крізь одного</translation>
     </message>
     <message>
-        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
-        <translation>Виберіть місце для передачі: площину, грань або вал.</translation>
+        <source>Housing</source>
+        <translation>Корпус</translation>
     </message>
     <message>
-        <source>%1: OK makes its components again</source>
-        <translation>%1: OK створює його компоненти заново</translation>
+        <source>A closed casing round the gears, a bore at each shaft</source>
+        <translation>Закритий корпус навколо коліс, отвір біля кожного вала</translation>
+    </message>
+    <message>
+        <source>Between the casing&apos;s inside and the gears</source>
+        <translation>Між внутрішньою поверхнею корпусу та колесами</translation>
+    </message>
+    <message>
+        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
+        <translation>Виберіть місце для передачі: площину, грань або вал.</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -9756,6 +9926,10 @@
     <message>
         <source>Method</source>
         <translation>Метод</translation>
+    </message>
+    <message>
+        <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
+        <translation>«Тиснення» піднімає області, обмежені замкненими кривими: клацніть усередині однієї з них. Для стінки вздовж кривої використайте «Тонкостінне витягування» або «Стінки за ескізом».</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -10750,6 +10924,10 @@
         <translation>Зубчасте колесо</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
+        <translation>Прямозубі, косозубі, внутрішні, рейкові, конічні, коронні й циклоїдальні зубчасті колеса, черв’яки та черв’ячні колеса</translation>
+    </message>
+    <message>
         <source>Mesh With</source>
         <translation>У зачепленні з</translation>
     </message>
@@ -10794,10 +10972,6 @@
         <translation>Бічний зазор</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel and cycloidal gears, worms and worm wheels</source>
-        <translation>Прямозубі, косозубі, внутрішні, рейкові, конічні й циклоїдальні зубчасті колеса, черв’яки та черв’ячні колеса</translation>
-    </message>
-    <message>
         <source>Lead Angle</source>
         <translation>Кут підйому витка</translation>
     </message>
@@ -10808,6 +10982,10 @@
     <message>
         <source>Wheel Width</source>
         <translation>Ширина колеса</translation>
+    </message>
+    <message>
+        <source>Pinion Width</source>
+        <translation>Ширина шестерні</translation>
     </message>
     <message>
         <source>Profile Shift</source>
@@ -10884,6 +11062,10 @@
     <message>
         <source>cone distance %1</source>
         <translation>конусна відстань %1</translation>
+    </message>
+    <message>
+        <source>longest face width %1</source>
+        <translation>найбільша ширина вінця %1</translation>
     </message>
     <message>
         <source>pitch angle %1</source>
@@ -12302,6 +12484,26 @@
         <translation>Положення й розміри</translation>
     </message>
     <message>
+        <source>Imperial</source>
+        <translation>Імперська</translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation>Метрична</translation>
+    </message>
+    <message>
+        <source>Design (%1)</source>
+        <translation>Модель (%1)</translation>
+    </message>
+    <message>
+        <source>Show the values in the design&apos;s units, in metric or in imperial units</source>
+        <translation>Показує значення в одиницях моделі, у метричних або імперських одиницях</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Одиниці</translation>
+    </message>
+    <message>
         <source>Copy the values as tab-separated text</source>
         <translation>Копіює значення як текст із роздільниками-табуляціями</translation>
     </message>
@@ -12740,6 +12942,14 @@
     <message>
         <source>Select geometry inside %1, the component the constraint goes into.</source>
         <translation>Виберіть геометрію в %1, якому належатиме обмеження.</translation>
+    </message>
+    <message>
+        <source>Return on Release</source>
+        <translation>Повернення після відпускання</translation>
+    </message>
+    <message>
+        <source>After a drag, the motion springs back to its rest value</source>
+        <translation>Після перетягування рух повертається до значення в стані спокою</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13630,10 +13840,6 @@
         <translation>Гніздо вирізається в іншому тілі, ніж те, на якому розташовано шип.</translation>
     </message>
     <message>
-        <source>Pick both bodies in the same component.</source>
-        <translation>Виберіть обидва тіла в тому самому компоненті.</translation>
-    </message>
-    <message>
         <source>%1 is not in %2, where the component goes.</source>
         <translation>%1 не належить %2, куди буде встановлено компонент.</translation>
     </message>
@@ -14032,6 +14238,10 @@
     <message>
         <source>Select the object the faces move up to.</source>
         <translation>Виберіть об’єкт, до якого потрібно перемістити грані.</translation>
+    </message>
+    <message>
+        <source>The gap the cut leaves around the tool bodies on every side</source>
+        <translation>Зазор, який виріз залишає навколо тіл-інструментів з усіх боків</translation>
     </message>
     <message>
         <source>Align</source>
@@ -16298,8 +16508,16 @@
         <translation>Значення більше за 1 збільшує, менше за 1 — зменшує. Вираз обчислюється один раз</translation>
     </message>
     <message>
+        <source>Also turns the objects about the Base Point; positive turns counter-clockwise</source>
+        <translation>Також повертає об’єкти навколо базової точки. Додатний кут — проти годинникової стрілки</translation>
+    </message>
+    <message>
         <source>The scale factor must be greater than zero.</source>
         <translation>Коефіцієнт масштабу має бути більшим за нуль.</translation>
+    </message>
+    <message>
+        <source>The angle must be a number.</source>
+        <translation>Кут має бути числом.</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -20870,8 +21088,8 @@ Kept together, the components get: %2</source>
         <translation>Claude у терміналі</translation>
     </message>
     <message>
-        <source>ChatGPT&apos;s desktop app or the Codex CLI</source>
-        <translation>Настільний застосунок ChatGPT або Codex CLI</translation>
+        <source>The Codex CLI or the Codex app on this computer; ChatGPT&apos;s chat window cannot connect</source>
+        <translation>Codex CLI або застосунок Codex на цьому комп’ютері. Вікно розмови ChatGPT підключитися не може</translation>
     </message>
     <message>
         <source>Any assistant that takes an MCP configuration</source>
@@ -24646,8 +24864,8 @@ Kept together, the components get: %2</source>
         <translation>З’єднання навпаки: яка деталь, бік або торець</translation>
     </message>
     <message>
-        <source>Pick both parts in the same component.</source>
-        <translation>Виберіть обидві деталі в одному компоненті.</translation>
+        <source>Pick both parts in the same component, or two parts of the Build tab.</source>
+        <translation>Вкажіть обидві деталі в одному компоненті або дві деталі вкладки «Побудова».</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -24817,6 +25035,70 @@ Kept together, the components get: %2</source>
         <source>Over %1 mm</source>
         <translation>Більше %1 mm</translation>
     </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Вставити плату</translation>
+    </message>
+    <message>
+        <source>Insert %1 as a linked board: its components come with it, and it is read again when the file changes.</source>
+        <translation>Вставити %1 як пов’язану плату: її компоненти додаються разом із нею, а після зміни файлу плата зчитується знову.</translation>
+    </message>
+    <message>
+        <source>All holes</source>
+        <translation>Усі отвори</translation>
+    </message>
+    <message>
+        <source>Mounting holes only</source>
+        <translation>Лише монтажні отвори</translation>
+    </message>
+    <message>
+        <source>No holes</source>
+        <translation>Без отворів</translation>
+    </message>
+    <message>
+        <source>Which holes are drilled: every pad&apos;s and via&apos;s, mounting holes only, or none</source>
+        <translation>Які отвори свердлити: усіх контактних площадок і перехідних отворів, лише монтажні або жодних</translation>
+    </message>
+    <message>
+        <source>&amp;Holes:</source>
+        <translation>&amp;Отвори:</translation>
+    </message>
+    <message>
+        <source>&amp;Copper as thin bodies</source>
+        <translation>&amp;Мідь як тонкі тіла</translation>
+    </message>
+    <message>
+        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
+        <translation>Контактні площадки, доріжки, перехідні отвори й полігони заливки зовнішніх шарів на гранях плати</translation>
+    </message>
+    <message>
+        <source>&amp;Silkscreen as thin bodies</source>
+        <translation>&amp;Шовкографія як тонкі тіла</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
+        <translation>Лінії й фігури шовкографії на гранях плати. Тексти пропускаються</translation>
+    </message>
+    <message>
+        <source>&amp;Insert</source>
+        <translation>&amp;Вставити</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s).</source>
+        <translation>
+            <numerusform>Вставлено %1 із %n компонентом.</numerusform>
+            <numerusform>Вставлено %1 із %n компонентами.</numerusform>
+            <numerusform>Вставлено %1 із %n компонентами.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s); %2 without a 3D model that could be read are shown as boxes (the log says why).</source>
+        <translation>
+            <numerusform>Вставлено %1 із %n компонентом; компоненти без придатної 3D-моделі (%2) показано паралелепіпедами (причини — у журналі).</numerusform>
+            <numerusform>Вставлено %1 із %n компонентами; компоненти без придатної 3D-моделі (%2) показано паралелепіпедами (причини — у журналі).</numerusform>
+            <numerusform>Вставлено %1 із %n компонентами; компоненти без придатної 3D-моделі (%2) показано паралелепіпедами (причини — у журналі).</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -24943,6 +25225,42 @@ Kept together, the components get: %2</source>
 </context>
 <context>
     <name>RibbonLabel</name>
+    <message>
+        <source>Press Pull</source>
+        <translation>Натиск/тяга</translation>
+    </message>
+    <message>
+        <source>Wood Joint</source>
+        <translation>З’єднання дерев’яних деталей</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>Матеріали</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Властивості</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Таблиця згинів</translation>
+    </message>
+    <message>
+        <source>New Setup</source>
+        <translation>Новий установ</translation>
+    </message>
+    <message>
+        <source>Auto Constrain</source>
+        <translation>Додати обмеження автоматично</translation>
+    </message>
+    <message>
+        <source>Fasteners</source>
+        <translation>Кріплення</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>Вигляд</translation>
+    </message>
     <message>
         <source>Sketch</source>
         <translation>Ескіз</translation>
@@ -25154,6 +25472,30 @@ Kept together, the components get: %2</source>
     <message>
         <source>Publish</source>
         <translation>Опублікувати</translation>
+    </message>
+    <message>
+        <source>As-Built</source>
+        <translation>На місці</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Початок</translation>
+    </message>
+    <message>
+        <source>Rigid</source>
+        <translation>Жорстка</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Керувати</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>Анімувати</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Бібліотека</translation>
     </message>
 </context>
 <context>
@@ -28814,6 +29156,10 @@ Kept together, the components get: %2</source>
         <translation>ручний G-код %1</translation>
     </message>
     <message>
+        <source>points profile %1</source>
+        <translation>профіль за точками %1</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>Перемістити %1</translation>
     </message>
@@ -29369,6 +29715,14 @@ Kept together, the components get: %2</source>
         <translation>%1, створено операцією %2</translation>
     </message>
     <message>
+        <source>Printed with a chosen side down</source>
+        <translation>Друкується вибраним боком донизу</translation>
+    </message>
+    <message>
+        <source>Print orientation: %1</source>
+        <translation>Орієнтація для друку: %1</translation>
+    </message>
+    <message>
         <source>%1: the active construction set. New sketches, construction geometry and surfaces go here.</source>
         <translation>%1: активний набір побудови. Сюди потрапляють нові ескізи, допоміжна геометрія та поверхні.</translation>
     </message>
@@ -29649,6 +30003,10 @@ Kept together, the components get: %2</source>
         <translation>вимкнено: не додано до траєкторій і програми</translation>
     </message>
     <message>
+        <source>Generate could not compute it: %1</source>
+        <translation>Команді «Обчислити» не вдалося це обчислити: %1</translation>
+    </message>
+    <message>
         <source>not generated yet: Generate computes its toolpath</source>
         <translation>ще не створено. Команда «Обчислити» обчислить траєкторію</translation>
     </message>
@@ -29892,6 +30250,14 @@ Kept together, the components get: %2</source>
         <translation>У фізичній пам’яті: %1 (максимум %2), виділено: %3</translation>
     </message>
     <message>
+        <source>Graphics</source>
+        <translation>Графіка</translation>
+    </message>
+    <message>
+        <source>The 3D view has not started yet.</source>
+        <translation>3D-вигляд ще не запущено.</translation>
+    </message>
+    <message>
         <source>Export Report</source>
         <translation>Експортувати звіт</translation>
     </message>
@@ -30054,10 +30420,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>X (radius)</source>
         <translation>X (радіус)</translation>
-    </message>
-    <message>
-        <source>The turret station the tool sits in, also its offset number</source>
-        <translation>Позиція інструмента в револьверній головці, яка також задає номер корекції</translation>
     </message>
     <message>
         <source>Turret Station</source>
@@ -30308,6 +30670,18 @@ Kept together, the components get: %2</source>
         <translation>Тримач приводного інструмента</translation>
     </message>
     <message>
+        <source>A partial-profile insert&apos;s tip radius, for a standard thread&apos;s depth; empty: full profile</source>
+        <translation>Радіус вершини пластини з неповним профілем для глибини стандартної різьби. Порожнє поле — повний профіль</translation>
+    </message>
+    <message>
+        <source>Full profile</source>
+        <translation>Повний профіль</translation>
+    </message>
+    <message>
+        <source>Tip Radius</source>
+        <translation>Радіус вершини</translation>
+    </message>
+    <message>
         <source>Insert and holder</source>
         <translation>Пластина й тримач</translation>
     </message>
@@ -30432,6 +30806,98 @@ Kept together, the components get: %2</source>
         <translation>Додати інструмент…</translation>
     </message>
     <message>
+        <source>This project&apos;s library</source>
+        <translation>Бібліотека цього проєкту</translation>
+    </message>
+    <message>
+        <source>A library takes machines and tools only.</source>
+        <translation>Бібліотека містить лише верстати й інструменти.</translation>
+    </message>
+    <message>
+        <source>The turret station the tool sits in, also its offset number unless one is given</source>
+        <translation>Позиція інструмента в револьверній головці. Також номер корекції, якщо його не задано окремо</translation>
+    </message>
+    <message>
+        <source>Same as station</source>
+        <translation>Як позиція</translation>
+    </message>
+    <message>
+        <source>The controller&apos;s offset number for the tool&apos;s geometry and wear, 1 to 99</source>
+        <translation>Номер корекції в контролері для геометрії та зносу інструмента, від 1 до 99</translation>
+    </message>
+    <message>
+        <source>Offset Number</source>
+        <translation>Номер корекції</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>Бібліотека верстатів</translation>
+    </message>
+    <message>
+        <source>Library:</source>
+        <translation>Бібліотека:</translation>
+    </message>
+    <message>
+        <source>The machine library this window edits</source>
+        <translation>Бібліотека верстатів, яку редагує це вікно</translation>
+    </message>
+    <message>
+        <source>Drag tools onto a machine to copy them there; hold Shift to move them</source>
+        <translation>Перетягніть інструменти на верстат, щоб скопіювати їх туди. Утримуйте Shift, щоб перемістити</translation>
+    </message>
+    <message>
+        <source>Adds a machine to the library</source>
+        <translation>Додає верстат до бібліотеки</translation>
+    </message>
+    <message>
+        <source>Takes the machine out of the library</source>
+        <translation>Вилучає верстат із бібліотеки</translation>
+    </message>
+    <message>
+        <source>Duplicate Machine</source>
+        <translation>Дублювати верстат</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the machine with its tools to the library</source>
+        <translation>Додає до бібліотеки копію верстата з його інструментами</translation>
+    </message>
+    <message>
+        <source>Add to Design</source>
+        <translation>Додати до моделі</translation>
+    </message>
+    <message>
+        <source>Copies the machine with its tools and zones into the design</source>
+        <translation>Копіює верстат з його інструментами й зонами в модель</translation>
+    </message>
+    <message>
+        <source>Library…</source>
+        <translation>Бібліотека…</translation>
+    </message>
+    <message>
+        <source>Edits the machines and tools of your or the project&apos;s library</source>
+        <translation>Редагує верстати й інструменти вашої бібліотеки або бібліотеки проєкту</translation>
+    </message>
+    <message>
+        <source>New setups start with this machine of your library, copied into each design</source>
+        <translation>Нові установи починаються з цього верстата з вашої бібліотеки, скопійованого в кожну модель</translation>
+    </message>
+    <message>
+        <source>Search tools: number, name, holder, size…</source>
+        <translation>Пошук інструментів: номер, назва, тримач, розмір…</translation>
+    </message>
+    <message>
+        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)</source>
+        <translation>Показує інструменти, що містять усі ці слова в номері, назві, формі, розмірах або тримачі (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Shows the tools of one shape only</source>
+        <translation>Показує інструменти лише однієї форми</translation>
+    </message>
+    <message>
+        <source>Click a heading to sort; right-click to choose the columns</source>
+        <translation>Клацніть заголовок, щоб відсортувати. Клацніть правою кнопкою, щоб вибрати стовпці</translation>
+    </message>
+    <message>
         <source>Adds a tool to the machine&apos;s library</source>
         <translation>Додає інструмент до бібліотеки верстата</translation>
     </message>
@@ -30449,11 +30915,99 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Takes the selected tool out of the library</source>
-        <translation>Вилучає вибраний інструмент із бібліотеки</translation>
+        <translation>Вилучає вибраний інструмент з бібліотеки</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>Інструменти</translation>
+    </message>
+    <message>
+        <source>Duplicate, copy, paste, copy or move to another machine, renumber</source>
+        <translation>Дублювати, копіювати, вставити, копіювати або перемістити на інший верстат, перенумерувати</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Імпорт</translation>
+    </message>
+    <message>
+        <source>Reads tools or a machine from a file</source>
+        <translation>Читає інструменти або верстат із файла</translation>
+    </message>
+    <message>
+        <source>Tools from File…</source>
+        <translation>Інструменти з файла…</translation>
+    </message>
+    <message>
+        <source>Adds a file&apos;s tools to the machine: MitCad tools or machine files, tool libraries</source>
+        <translation>Додає інструменти з файла до верстата: файли інструментів або верстатів MitCad, бібліотеки інструментів</translation>
+    </message>
+    <message>
+        <source>Machine from File…</source>
+        <translation>Верстат із файла…</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Експорт</translation>
+    </message>
+    <message>
+        <source>Writes the tools or the machine to a file: a backup, another computer, a spreadsheet</source>
+        <translation>Записує інструменти або верстат у файл: для резервної копії, іншого комп’ютера чи електронної таблиці</translation>
+    </message>
+    <message>
+        <source>Machine to File…</source>
+        <translation>Верстат у файл…</translation>
+    </message>
+    <message>
+        <source>The machine with its tools and zones, to read back with Import › Machine from File…</source>
+        <translation>Верстат з інструментами й зонами, який можна прочитати назад командою «Імпорт › Верстат із файла…»</translation>
+    </message>
+    <message>
+        <source>All Tools to Spreadsheet (CSV)…</source>
+        <translation>Усі інструменти в електронну таблицю (CSV)…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to Spreadsheet (CSV)…</source>
+        <translation>Вибрані інструменти в електронну таблицю (CSV)…</translation>
+    </message>
+    <message>
+        <source>All Tools to File…</source>
+        <translation>Усі інструменти у файл…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to File…</source>
+        <translation>Вибрані інструменти у файл…</translation>
+    </message>
+    <message>
+        <source>Machines of this project&apos;s library</source>
+        <translation>Верстати бібліотеки цього проєкту</translation>
+    </message>
+    <message>
+        <source>Machines of your library</source>
+        <translation>Верстати вашої бібліотеки</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>%n інструмент</numerusform>
+            <numerusform>%n інструменти</numerusform>
+            <numerusform>%n інструментів</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No machine in this library yet: New Machine…, or Save to Library in a design&apos;s Machines and Tools…</source>
+        <translation>У цій бібліотеці ще немає верстатів. Виберіть «Новий верстат…» або «Зберегти в бібліотеці» у вікні моделі «Верстати й інструменти…»</translation>
     </message>
     <message>
         <source>No machine yet: New Machine… or Import from Library…</source>
         <translation>Верстата ще немає. Виберіть «Новий верстат…» або «Імпортувати з бібліотеки…»</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, токарний верстат, контролер %2. Хід X: %3 (радіус), Z: %4. Швидкість шпинделя: від %5 до %6 rpm, револьверна головка на %7 позицій, діаметр патрона %8, довжина %9. Версія %n у бібліотеці.</numerusform>
+            <numerusform>%1, токарний верстат, контролер %2. Хід X: %3 (радіус), Z: %4. Швидкість шпинделя: від %5 до %6 rpm, револьверна головка на %7 позицій, діаметр патрона %8, довжина %9. Версія %n у бібліотеці.</numerusform>
+            <numerusform>%1, токарний верстат, контролер %2. Хід X: %3 (радіус), Z: %4. Швидкість шпинделя: від %5 до %6 rpm, револьверна головка на %7 позицій, діаметр патрона %8, довжина %9. Версія %n у бібліотеці.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).</source>
@@ -30466,6 +31020,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Station</source>
         <translation>Позиція</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, контролер %2. Хід: %3 × %4 × %5. Швидкість шпинделя: від %6 до %7 rpm. Версія %n у бібліотеці.</numerusform>
+            <numerusform>%1, контролер %2. Хід: %3 × %4 × %5. Швидкість шпинделя: від %6 до %7 rpm. Версія %n у бібліотеці.</numerusform>
+            <numerusform>%1, контролер %2. Хід: %3 × %4 × %5. Швидкість шпинделя: від %6 до %7 rpm. Версія %n у бібліотеці.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup(s).</source>
@@ -30494,6 +31056,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 rpm, %2/min, plunge %3/min</source>
         <translation>%1 rpm, %2/min, подача врізання %3/min</translation>
+    </message>
+    <message>
+        <source>All kinds</source>
+        <translation>Усі типи</translation>
+    </message>
+    <message>
+        <source>All shapes</source>
+        <translation>Усі форми</translation>
     </message>
     <message>
         <source>Add Zone</source>
@@ -30604,8 +31174,24 @@ Kept together, the components get: %2</source>
         <translation>Редагувати верстат</translation>
     </message>
     <message>
+        <source>%1 (My Post)</source>
+        <translation>%1 (власний постпроцесор)</translation>
+    </message>
+    <message>
+        <source>%1 (not available)</source>
+        <translation>%1 (недоступно)</translation>
+    </message>
+    <message>
         <source>The controller the machine runs: the G-code it is written for</source>
         <translation>Контролер верстата, для якого формується G-код</translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>Зберегти як власний постпроцесор…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>Копіює постпроцесор системи керування у власний, який оновлення ніколи не змінюють</translation>
     </message>
     <message>
         <source>Controller</source>
@@ -31104,6 +31690,10 @@ Kept together, the components get: %2</source>
         <translation>Не вдалося змінити верстат</translation>
     </message>
     <message>
+        <source>Delete %1 from the library? Designs that copied it keep their copies. This cannot be undone.</source>
+        <translation>Видалити верстат %1 з бібліотеки? Моделі, які його скопіювали, збережуть свої копії. Цю дію не можна скасувати.</translation>
+    </message>
+    <message>
         <source>Could not delete the machine</source>
         <translation>Не вдалося видалити верстат</translation>
     </message>
@@ -31134,6 +31724,22 @@ Kept together, the components get: %2</source>
         <translation>Не вдалося імпортувати верстат</translation>
     </message>
     <message>
+        <source>%1 has a machine %2 of that name already. Replace it with this machine, or save this one as a copy beside it?</source>
+        <translation>%1 вже містить верстат %2 із такою назвою. Замінити його цим верстатом чи зберегти цей як копію поруч?</translation>
+    </message>
+    <message>
+        <source>Your library</source>
+        <translation>Ваша бібліотека</translation>
+    </message>
+    <message>
+        <source>Replace It</source>
+        <translation>Замінити</translation>
+    </message>
+    <message>
+        <source>Save as a Copy</source>
+        <translation>Зберегти як копію</translation>
+    </message>
+    <message>
         <source>Could not save the machine</source>
         <translation>Не вдалося зберегти верстат</translation>
     </message>
@@ -31154,6 +31760,14 @@ Kept together, the components get: %2</source>
         <translation>Не вдалося зберегти верстат у вашій бібліотеці</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; the new tool becomes theirs:</source>
+        <translation>Ці операції не мають інструмента %1. Новий інструмент стане їхнім:</translation>
+    </message>
+    <message>
+        <source>Give the new tool the number %1 anyway?</source>
+        <translation>Усе одно призначити новому інструменту номер %1?</translation>
+    </message>
+    <message>
         <source>Could not add the tool</source>
         <translation>Не вдалося додати інструмент</translation>
     </message>
@@ -31162,12 +31776,514 @@ Kept together, the components get: %2</source>
         <translation>Не вдалося змінити інструмент</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; this tool would become theirs:</source>
+        <translation>Ці операції не мають інструмента %1. Цей інструмент стане їхнім:</translation>
+    </message>
+    <message>
+        <source>Give the tool the number %1 anyway?</source>
+        <translation>Усе одно призначити інструменту номер %1?</translation>
+    </message>
+    <message>
+        <source>These operations cut with T%1 and will use it as T%2:</source>
+        <translation>Ці операції ріжуть інструментом T%1 і використовуватимуть його як T%2:</translation>
+    </message>
+    <message>
+        <source>Renumber the tool?</source>
+        <translation>Перенумерувати інструмент?</translation>
+    </message>
+    <message>
         <source>Could not change the tool&apos;s number</source>
         <translation>Не вдалося змінити номер інструмента</translation>
     </message>
     <message>
+        <source>Delete tool %1 from the library? This cannot be undone.</source>
+        <translation>Видалити інструмент %1 з бібліотеки? Цю дію не можна скасувати.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n tools (%1) from the library? This cannot be undone.</source>
+        <translation>
+            <numerusform>Видалити %n інструмент (%1) з бібліотеки? Цю дію не можна скасувати.</numerusform>
+            <numerusform>Видалити %n інструменти (%1) з бібліотеки? Цю дію не можна скасувати.</numerusform>
+            <numerusform>Видалити %n інструментів (%1) з бібліотеки? Цю дію не можна скасувати.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to delete:</source>
+        <translation>Ці операції ріжуть інструментами, які буде видалено:</translation>
+    </message>
+    <message>
+        <source>Delete anyway? The operations then have no tool until you give them one.</source>
+        <translation>Усе одно видалити? Тоді операції залишаться без інструмента, доки ви його не призначите.</translation>
+    </message>
+    <message>
         <source>Could not delete the tool</source>
         <translation>Не вдалося видалити інструмент</translation>
+    </message>
+    <message>
+        <source>Could not delete the tools</source>
+        <translation>Не вдалося видалити інструменти</translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (копія)</translation>
+    </message>
+    <message>
+        <source>Could not duplicate the machine</source>
+        <translation>Не вдалося дублювати верстат</translation>
+    </message>
+    <message>
+        <source>Could not add the machine to the design</source>
+        <translation>Не вдалося додати верстат до моделі</translation>
+    </message>
+    <message>
+        <source>Added %1 to the design.</source>
+        <translation>Верстат %1 додано до моделі.</translation>
+    </message>
+    <message>
+        <source>Fit Columns to Tools</source>
+        <translation>Підігнати стовпці під інструменти</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of %n tool(s)</source>
+        <translation>
+            <numerusform>%1 з %n інструмента</numerusform>
+            <numerusform>%1 з %n інструментів</numerusform>
+            <numerusform>%1 з %n інструментів</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Tools…</source>
+        <translation>Редагувати інструменти…</translation>
+    </message>
+    <message>
+        <source>Delete Tools</source>
+        <translation>Видалити інструменти</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Дублювати</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Копіювати</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Вставити</translation>
+    </message>
+    <message>
+        <source>Move to Machine</source>
+        <translation>Перемістити на верстат</translation>
+    </message>
+    <message>
+        <source>Copy to Machine</source>
+        <translation>Копіювати на верстат</translation>
+    </message>
+    <message>
+        <source>No other machine here</source>
+        <translation>Тут немає іншого верстата</translation>
+    </message>
+    <message>
+        <source>No machine</source>
+        <translation>Немає верстата</translation>
+    </message>
+    <message>
+        <source>Renumber…</source>
+        <translation>Перенумерувати…</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Вибрати все</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>Ця модель</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (leftovers of T%3)</source>
+        <translation>• %1 › %2 (залишки після T%3)</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (T%3)</source>
+        <translation>• %1 › %2 (T%3)</translation>
+    </message>
+    <message>
+        <source>Could not read the machine the tools go to.</source>
+        <translation>Не вдалося прочитати верстат, на який переносяться інструменти.</translation>
+    </message>
+    <message>
+        <source>Could not add the tools to %1</source>
+        <translation>Не вдалося додати інструменти до %1</translation>
+    </message>
+    <message>
+        <source>• %1 → T%2</source>
+        <translation>• %1 → T%2</translation>
+    </message>
+    <message>
+        <source>No tool was added to %1.</source>
+        <translation>До %1 не додано жодного інструмента.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>%1 %n інструмент до %2.</numerusform>
+            <numerusform>%1 %n інструменти до %2.</numerusform>
+            <numerusform>%1 %n інструментів до %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2 (%3).</source>
+        <translation>
+            <numerusform>%1 %n інструмент до %2 (%3).</numerusform>
+            <numerusform>%1 %n інструменти до %2 (%3).</numerusform>
+            <numerusform>%1 %n інструментів до %2 (%3).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Given another number (theirs was taken, or operations still use it):</source>
+        <translation>Отримали інший номер (їхній був зайнятий або його ще використовують операції):</translation>
+    </message>
+    <message>
+        <source>Not added:</source>
+        <translation>Не додано:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <translation>
+            <numerusform>Скопійовано %n інструмент. Вставте (Ctrl+V) на іншому верстаті, тут або в бібліотеці.</numerusform>
+            <numerusform>Скопійовано %n інструменти. Вставте (Ctrl+V) на іншому верстаті, тут або в бібліотеці.</numerusform>
+            <numerusform>Скопійовано %n інструментів. Вставте (Ctrl+V) на іншому верстаті, тут або в бібліотеці.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The clipboard holds no tools: select tools and Copy (Ctrl+C) first.</source>
+        <translation>У буфері обміну немає інструментів. Спочатку виберіть інструменти й скопіюйте їх (Ctrl+C).</translation>
+    </message>
+    <message>
+        <source>Pasted</source>
+        <translation>Вставлено</translation>
+    </message>
+    <message>
+        <source>Duplicated</source>
+        <translation>Дубльовано</translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to move:</source>
+        <translation>Ці операції ріжуть інструментами, які буде переміщено:</translation>
+    </message>
+    <message>
+        <source>Move them anyway? The operations then have no tool until you give them one.</source>
+        <translation>Усе одно перемістити? Тоді операції залишаться без інструмента, доки ви його не призначите.</translation>
+    </message>
+    <message>
+        <source>No tool was moved to %1.</source>
+        <translation>До %1 не переміщено жодного інструмента.</translation>
+    </message>
+    <message>
+        <source>Could not move the tools</source>
+        <translation>Не вдалося перемістити інструменти</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>Переміщено %n інструмент до %1.</numerusform>
+            <numerusform>Переміщено %n інструменти до %1.</numerusform>
+            <numerusform>Переміщено %n інструментів до %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not moved, still here:</source>
+        <translation>Не переміщено, залишилися тут:</translation>
+    </message>
+    <message>
+        <source>Moved</source>
+        <translation>Переміщено</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Скопійовано</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s) to %1; they are still on %2.</source>
+        <translation>
+            <numerusform>Скопійовано %n інструмент до %1. Оригінали залишаються на %2.</numerusform>
+            <numerusform>Скопійовано %n інструменти до %1. Оригінали залишаються на %2.</numerusform>
+            <numerusform>Скопійовано %n інструментів до %1. Оригінали залишаються на %2.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The tools were copied to %1, but could not be taken off %2, which still has them:
+%3</source>
+        <translation>Інструменти скопійовано до %1, але не вдалося вилучити їх із %2, де вони досі є:
+%3</translation>
+    </message>
+    <message>
+        <source>Renumber Tools</source>
+        <translation>Перенумерувати інструменти</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s), in the table&apos;s order:</source>
+        <translation>
+            <numerusform>%n інструмент у порядку таблиці:</numerusform>
+            <numerusform>%n інструменти в порядку таблиці:</numerusform>
+            <numerusform>%n інструментів у порядку таблиці:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>First station</source>
+        <translation>Перша позиція</translation>
+    </message>
+    <message>
+        <source>First number</source>
+        <translation>Перший номер</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Крок</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Поточний</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>Новий</translation>
+    </message>
+    <message>
+        <source>Renumber</source>
+        <translation>Перенумерувати</translation>
+    </message>
+    <message>
+        <source>The last tool would be at station %1: the turret has %2.</source>
+        <translation>Останній інструмент опинився б на позиції %1, а револьверна головка має %2.</translation>
+    </message>
+    <message>
+        <source>The last tool would be T%1: numbers go to %2.</source>
+        <translation>Останній інструмент отримав би номер T%1, а номери закінчуються на %2.</translation>
+    </message>
+    <message>
+        <source>Other tools have %1 already.</source>
+        <translation>Інші інструменти вже мають %1.</translation>
+    </message>
+    <message>
+        <source>Operations whose tool was taken away still use %1: a tool given that number would become theirs.</source>
+        <translation>Операції, інструмент яких вилучено, досі використовують %1. Інструмент із цим номером стане їхнім.</translation>
+    </message>
+    <message>
+        <source>These operations cut with tools to renumber and will use them by their new numbers:</source>
+        <translation>Ці операції ріжуть інструментами, які буде перенумеровано, і використовуватимуть їх за новими номерами:</translation>
+    </message>
+    <message>
+        <source>Renumber the tools?</source>
+        <translation>Перенумерувати інструменти?</translation>
+    </message>
+    <message>
+        <source>Could not renumber the tools</source>
+        <translation>Не вдалося перенумерувати інструменти</translation>
+    </message>
+    <message numerus="yes">
+        <source>Renumbered %n tool(s).</source>
+        <translation>
+            <numerusform>Перенумеровано %n інструмент.</numerusform>
+            <numerusform>Перенумеровано %n інструменти.</numerusform>
+            <numerusform>Перенумеровано %n інструментів.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n Tools</source>
+        <translation>
+            <numerusform>Редагувати %n інструмент</numerusform>
+            <numerusform>Редагувати %n інструменти</numerusform>
+            <numerusform>Редагувати %n інструментів</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Tick what to change in all %n tools; the rest stays as each tool has it.</source>
+        <translation>
+            <numerusform>Позначте, що змінити в %n інструменті. Решта залишиться такою, як у кожного інструмента.</numerusform>
+            <numerusform>Позначте, що змінити в усіх %n інструментах. Решта залишиться такою, як у кожного інструмента.</numerusform>
+            <numerusform>Позначте, що змінити в усіх %n інструментах. Решта залишиться такою, як у кожного інструмента.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>(differs)</source>
+        <translation>(відрізняється)</translation>
+    </message>
+    <message>
+        <source>rpm</source>
+        <translation>rpm</translation>
+    </message>
+    <message>
+        <source>feed/min</source>
+        <translation>подача/min</translation>
+    </message>
+    <message>
+        <source>plunge/min</source>
+        <translation>врізання/min</translation>
+    </message>
+    <message>
+        <source>%1 needs a length, such as 25 mm or 1 in.</source>
+        <translation>%1: потрібна довжина, наприклад 25 mm або 1 in.</translation>
+    </message>
+    <message>
+        <source>Flutes needs a whole number from 1 to 16.</source>
+        <translation>«Різальні канавки»: потрібне ціле число від 1 до 16.</translation>
+    </message>
+    <message>
+        <source>The spindle speed needs a number of revolutions per minute.</source>
+        <translation>Для частоти обертання шпинделя потрібне число обертів за хвилину.</translation>
+    </message>
+    <message>
+        <source>The feed</source>
+        <translation>Подача</translation>
+    </message>
+    <message>
+        <source>The plunge feed</source>
+        <translation>Подача врізання</translation>
+    </message>
+    <message>
+        <source>Tick what to change.</source>
+        <translation>Позначте, що змінити.</translation>
+    </message>
+    <message>
+        <source>Could not change the tools</source>
+        <translation>Не вдалося змінити інструменти</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n tool(s).</source>
+        <translation>
+            <numerusform>Змінено %n інструмент.</numerusform>
+            <numerusform>Змінено %n інструменти.</numerusform>
+            <numerusform>Змінено %n інструментів.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Tools to Spreadsheet</source>
+        <translation>Експорт інструментів в електронну таблицю</translation>
+    </message>
+    <message>
+        <source>Export Tools</source>
+        <translation>Експорт інструментів</translation>
+    </message>
+    <message>
+        <source>CSV spreadsheet (*.csv)</source>
+        <translation>Електронна таблиця CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>MitCad tools (*.json)</source>
+        <translation>Інструменти MitCad (*.json)</translation>
+    </message>
+    <message>
+        <source>Could not write %1:
+%2</source>
+        <translation>Не вдалося записати %1:
+%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>Записано %n інструмент у %1.</numerusform>
+            <numerusform>Записано %n інструменти в %1.</numerusform>
+            <numerusform>Записано %n інструментів у %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Machine</source>
+        <translation>Експорт верстата</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json)</source>
+        <translation>Верстат MitCad (*.json)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %1 with its %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>Записано %1 з %n інструментом у %2.</numerusform>
+            <numerusform>Записано %1 з %n інструментами в %2.</numerusform>
+            <numerusform>Записано %1 з %n інструментами в %2.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Tools</source>
+        <translation>Імпорт інструментів</translation>
+    </message>
+    <message>
+        <source>Tool files (*.json *.tools);;All files (*)</source>
+        <translation>Файли інструментів (*.json *.tools);;Усі файли (*)</translation>
+    </message>
+    <message>
+        <source>Could not read %1:
+%2</source>
+        <translation>Не вдалося прочитати %1:
+%2</translation>
+    </message>
+    <message>
+        <source>A tool without a name</source>
+        <translation>Інструмент без назви</translation>
+    </message>
+    <message>
+        <source>The file has no tool this machine could take.</source>
+        <translation>У файлі немає інструментів, які може прийняти цей верстат.</translation>
+    </message>
+    <message>
+        <source>Not read:</source>
+        <translation>Не прочитано:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n milling tool(s) of the tool library to %1?</source>
+        <translation>
+            <numerusform>Додати %n фрезерний інструмент із бібліотеки інструментів до %1?</numerusform>
+            <numerusform>Додати %n фрезерні інструменти з бібліотеки інструментів до %1?</numerusform>
+            <numerusform>Додати %n фрезерних інструментів із бібліотеки інструментів до %1?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>Не прочитано (%n):</numerusform>
+            <numerusform>Не прочитано (%n):</numerusform>
+            <numerusform>Не прочитано (%n):</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Imported</source>
+        <translation>Імпортовано</translation>
+    </message>
+    <message>
+        <source>Import Machine</source>
+        <translation>Імпорт верстата</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json);;All files (*)</source>
+        <translation>Верстат MitCad (*.json);;Усі файли (*)</translation>
+    </message>
+    <message>
+        <source>It is not a machine file: Export › Machine to File… writes one.</source>
+        <translation>Це не файл верстата. Його створює команда «Експорт › Верстат у файл…».</translation>
+    </message>
+    <message>
+        <source>%1 has a machine %2 of that id already (%3).</source>
+        <translation>%1 вже містить верстат %2 із таким ідентифікатором (%3).</translation>
+    </message>
+    <message>
+        <source>The library</source>
+        <translation>Бібліотека</translation>
+    </message>
+    <message>
+        <source>The design</source>
+        <translation>Модель</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</source>
+        <translation>
+            <numerusform>Його використовує %n установ: після заміни їхні операції ріжуть інструментами з файла з тими самими номерами.</numerusform>
+            <numerusform>Його використовують %n установи: після заміни їхні операції ріжуть інструментами з файла з тими самими номерами.</numerusform>
+            <numerusform>Його використовують %n установів: після заміни їхні операції ріжуть інструментами з файла з тими самими номерами.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add as a Copy</source>
+        <translation>Додати як копію</translation>
     </message>
 </context>
 <context>
@@ -34597,6 +35713,10 @@ Fetch them?</source>
         <translation>Отримання блокування редагування %1…</translation>
     </message>
     <message>
+        <source>Could not verify write access to %1: %2</source>
+        <translation>Не вдалося перевірити доступ на запис до %1: %2</translation>
+    </message>
+    <message>
         <source>You are editing %1 in another window or on another computer (since %2): it cannot be edited in place here. Close it there first.</source>
         <translation>Ви редагуєте %1 в іншому вікні або на іншому комп’ютері (з %2). Тут редагування на місці недоступне. Спочатку закрийте іншу копію.</translation>
     </message>
@@ -35768,6 +36888,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Файли точок (*.csv *.txt *.dat);;Усі файли (*)</translation>
     </message>
     <message>
+        <source>Insert Board…</source>
+        <translation>Вставити плату…</translation>
+    </message>
+    <message>
+        <source>Links a circuit board from its .kicad_pcb file with its components</source>
+        <translation>Вставляє друковану плату з її компонентами як посилання на файл .kicad_pcb</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Вставити плату</translation>
+    </message>
+    <message>
+        <source>Circuit boards (*.kicad_pcb *.KICAD_PCB);;All files (*)</source>
+        <translation>Друковані плати (*.kicad_pcb *.KICAD_PCB);;Усі файли (*)</translation>
+    </message>
+    <message>
         <source>Could not insert %1:
 %2</source>
         <translation>Не вдалося вставити %1:
@@ -36102,6 +37238,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Бібліотека про&amp;цесів…</translation>
     </message>
     <message>
+        <source>Mac&amp;hine Library…</source>
+        <translation>Бібліотека &amp;верстатів…</translation>
+    </message>
+    <message>
         <source>Library &amp;Sources…</source>
         <translation>&amp;Джерела бібліотек…</translation>
     </message>
@@ -36154,6 +37294,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 відсутнє (%2).</translation>
     </message>
     <message>
+        <source>%1 is read-only. Open the linked design to view it.</source>
+        <translation>%1 доступно лише для читання. Щоб переглянути, відкрийте пов’язану модель.</translation>
+    </message>
+    <message>
         <source>Edit in Place canceled.</source>
         <translation>Редагування на місці скасовано.</translation>
     </message>
@@ -36182,12 +37326,60 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Не вдалося розпочати редагування %1 на місці: %2</translation>
     </message>
     <message>
-        <source>Editing %1 in place in this assembly. What you pick on the assembly is fixed where it is now.</source>
-        <translation>Редагування %1 на місці в цьому складанні. Вибрані елементи складання залишаються зафіксованими в поточному положенні.</translation>
+        <source>%1 changed while it was being opened. Open the linked design again.</source>
+        <translation>%1 змінено під час відкриття. Відкрийте пов’язану модель ще раз.</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position.</source>
+        <translation>Редагується спільне джерело %1. Його збереження вплине на інші складання, які його пов’язують. Геометрію, вибрану з цього складання, зафіксовано в поточному положенні.</translation>
+    </message>
+    <message>
+        <source>Edit in Place of %1 finished.</source>
+        <translation>Редагування на місці для %1 завершено.</translation>
+    </message>
+    <message>
+        <source>Could not verify the identity of %1.</source>
+        <translation>Не вдалося перевірити ідентичність %1.</translation>
+    </message>
+    <message>
+        <source>Could not check the version of %1: %2</source>
+        <translation>Не вдалося перевірити версію %1: %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be saved from this window.</source>
+        <translation>%1 не можна зберегти з цього вікна.</translation>
+    </message>
+    <message>
+        <source>%1 changed since editing started. The pending edits are still open.</source>
+        <translation>%1 змінено після початку редагування. Незбережені зміни досі відкриті.</translation>
+    </message>
+    <message>
+        <source>Write access to %1 is required to save the shared source.</source>
+        <translation>Щоб зберегти спільне джерело, потрібен доступ на запис до %1.</translation>
+    </message>
+    <message>
+        <source>Discarded the pending edits to %1.</source>
+        <translation>Незбережені зміни в %1 відкинуто.</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>Завершити</translation>
+    </message>
+    <message>
+        <source>Save the pending changes to %1?</source>
+        <translation>Зберегти незбережені зміни в %1?</translation>
+    </message>
+    <message>
+        <source>Saving the shared source affects other assemblies that link it.</source>
+        <translation>Збереження спільного джерела вплине на інші складання, які його пов’язують.</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Відкинути</translation>
+    </message>
+    <message>
+        <source>&amp;Continue Editing</source>
+        <translation>&amp;Продовжити редагування</translation>
     </message>
     <message>
         <source>Taking %1</source>
@@ -36206,30 +37398,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Не вдалося застосувати до %1 зміни, зроблені на місці: %2</translation>
     </message>
     <message>
-        <source>%1 has changes made in place that are not saved yet; Save writes them to %2.</source>
-        <translation>У %1 є незбережені зміни, зроблені на місці. Команда «Зберегти» запише їх до %2.</translation>
-    </message>
-    <message>
-        <source>Edit in Place of %1 finished: nothing changed.</source>
-        <translation>Редагування %1 на місці завершено. Змін немає.</translation>
-    </message>
-    <message>
-        <source>%1 is not saved: %2</source>
-        <translation>%1 не збережено: %2</translation>
-    </message>
-    <message>
-        <source>Save the changes made in place to %1?</source>
-        <translation>Зберегти зміни, зроблені на місці, у %1?</translation>
-    </message>
-    <message>
-        <source>%1 is edited in place in %2. Your changes to it will be lost if you don&apos;t save them.</source>
-        <translation>%1 редагується на місці в %2. Якщо ви не збережете зміни, їх буде втрачено.</translation>
-    </message>
-    <message>
-        <source>They were made in %1. Your changes will be lost if you don&apos;t save them.</source>
-        <translation>Зміни зроблено в %1. Якщо ви їх не збережете, зміни буде втрачено.</translation>
-    </message>
-    <message>
         <source>%1 is edited in place in %2. Finish there to edit it here again.</source>
         <translation>%1 редагується на місці в %2. Спочатку завершіть роботу там, щоб знову редагувати тут.</translation>
     </message>
@@ -36242,30 +37410,6 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>%1 не звільнено: %2</translation>
     </message>
     <message>
-        <source>The changes made in place to %1 were not saved. The assembly keeps what it took from them as one step, which Undo takes back.</source>
-        <translation>Зміни %1, зроблені на місці, не збережено. Складання зберігає застосовані зміни як один крок, який можна скасувати командою «Скасувати дію».</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own: the changes made in place are not saved over it.</source>
-        <translation>%1 відкрито у власній вкладці. Зміни, зроблені на місці, не перезапишуть відкриту модель.</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own.</source>
-        <translation>%1 відкрито у власній вкладці.</translation>
-    </message>
-    <message>
-        <source>%1 changed on disk after it was edited in place.</source>
-        <translation>Файл %1 змінився на диску після редагування на місці.</translation>
-    </message>
-    <message>
-        <source>The changes made to it in place in %1 are not saved over the design of its tab. Don&apos;t Save drops them; %1 keeps what it took from them.</source>
-        <translation>Зміни, зроблені на місці в %1, не перезапишуть модель у її вкладці. Команда «Не зберігати» відкине зміни. У %1 залишаться зміни, які вже застосовано.</translation>
-    </message>
-    <message>
-        <source>Overwrite writes the changes made in place in %1 over what the file has now.</source>
-        <translation>Команда «Перезаписати» запише зміни, зроблені на місці в %1, поверх поточного вмісту файла.</translation>
-    </message>
-    <message>
         <source>%1 has changes made in place to %2 that are not saved yet: try again when %1 is done computing.</source>
         <translation>У %1 є незбережені зміни %2, зроблені на місці. Повторіть після завершення обчислення %1.</translation>
     </message>
@@ -36274,12 +37418,12 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Зберегти зміни, зроблені на місці, у %1 перед відкриттям?</translation>
     </message>
     <message>
-        <source>They were made in %1 and are not saved yet. If you don&apos;t save them, %2 opens as it was saved, and %1 keeps what it took from them.</source>
-        <translation>Зміни зроблено в %1 і ще не збережено. Якщо їх не зберегти, відкриється остання збережена версія %2, а в %1 залишаться зміни, які вже застосовано.</translation>
-    </message>
-    <message>
         <source>Save the design first: its links are followed from its folder.</source>
         <translation>Спочатку збережіть модель. Посилання використовують шлях від її каталогу.</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
+        <translation>Редагується спільне джерело %1. Його збереження вплине на інші складання, які його пов’язують.</translation>
     </message>
     <message>
         <source>Could not read the linked design: %1</source>
@@ -36714,10 +37858,6 @@ Inserts the saved design.</source>
         <translation>Додає вибірку зі сталим обхватом інструмента заготовкою</translation>
     </message>
     <message>
-        <source>Adds clearing of what a bigger tool left in an area</source>
-        <translation>Додає вибірку залишку матеріалу в області після більшого інструмента</translation>
-    </message>
-    <message>
         <source>Adds clearing of the stock round the bodies, level by level</source>
         <translation>Додає пошарову вибірку заготовки навколо тіл</translation>
     </message>
@@ -36786,6 +37926,10 @@ Inserts the saved design.</source>
         <translation>Для верстата цього установу ще немає інструментів. Додайте їх у вікні «Верстати й інструменти…».</translation>
     </message>
     <message>
+        <source>Adds clearing of what earlier cutting left in an area</source>
+        <translation>Додає вибірку залишку матеріалу в області після попередньої обробки</translation>
+    </message>
+    <message>
         <source>Choose a tool of the setup&apos;s machine.</source>
         <translation>Виберіть інструмент верстата для цього установу.</translation>
     </message>
@@ -36818,6 +37962,18 @@ Inserts the saved design.</source>
         <translation>Для цієї операції потрібна кінцева фреза з плоским торцем або заокругленими кутами. Виберіть її у полі «Інструмент».</translation>
     </message>
     <message>
+        <source>The setup&apos;s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools….</source>
+        <translation>Верстат установу не має інструмента, більшого за вибраний у полі «Інструмент». Додайте більший інструмент, який раніше обробив цю область, у вікні «Верстати й інструменти…».</translation>
+    </message>
+    <message>
+        <source>Choose the Bigger Tool: the larger tool that cleared the area before this one.</source>
+        <translation>Виберіть «Більший інструмент»: інструмент, який раніше обробив цю область.</translation>
+    </message>
+    <message>
+        <source>The Bigger Tool must be larger than the Tool: choose a larger one.</source>
+        <translation>«Більший інструмент» має бути більшим за «Інструмент». Виберіть більший.</translation>
+    </message>
+    <message>
         <source>%1 reaches the picked floor at %2.</source>
         <translation>%1 сягає вказаного дна на %2.</translation>
     </message>
@@ -36836,6 +37992,14 @@ Inserts the saved design.</source>
     <message>
         <source>A sketch text cannot be an outline: in its sketch, Explode Text in the text&apos;s context menu turns it into sketch curves to pick.</source>
         <translation>Текст ескізу не може бути контуром. Команда «Перетворити текст на криві» в контекстному меню тексту перетворює його на криві ескізу, які можна вибрати.</translation>
+    </message>
+    <message>
+        <source>Enter a valid X, Y, and Z position in machine coordinates.</source>
+        <translation>Введіть коректне положення X, Y і Z у координатах верстата.</translation>
+    </message>
+    <message>
+        <source>Choose the operation the rest machining follows.</source>
+        <translation>Виберіть операцію, після якої потрібно обробити залишки матеріалу.</translation>
     </message>
     <message>
         <source>Pick the holes: points, vertices, round edges or holes&apos; faces.</source>
@@ -36880,6 +38044,14 @@ Inserts the saved design.</source>
     <message>
         <source>Stepover</source>
         <translation>Бічний крок</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement</source>
+        <translation>Максимальний кут охоплення</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement must be more than 0° and less than 180°.</source>
+        <translation>«Максимальний кут охоплення» має бути більшим за 0° і меншим за 180°.</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -36934,6 +38106,482 @@ Inserts the saved design.</source>
         <translation>Кут B</translation>
     </message>
     <message>
+        <source>%1 to %2 by region</source>
+        <translation>%1–%2 залежно від області</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s cutting values</source>
+        <translation>Авто: режими різання інструмента</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s flute length</source>
+        <translation>Авто: довжина різальної частини інструмента</translation>
+    </message>
+    <message>
+        <source>Auto: the width the tool&apos;s end cuts flat</source>
+        <translation>Авто: ширина плоскої частини торця інструмента</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the width the tool&apos;s end cuts flat</source>
+        <translation>Авто: %1 % ширини плоскої частини торця інструмента</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s diameter</source>
+        <translation>Авто: діаметр інструмента</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the tool&apos;s diameter</source>
+        <translation>Авто: %1 % діаметра інструмента</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s top</source>
+        <translation>Авто: верх заготовки</translation>
+    </message>
+    <message>
+        <source>Auto: the setup&apos;s safe height</source>
+        <translation>Авто: безпечна висота установу</translation>
+    </message>
+    <message>
+        <source>Auto: %1 above the top</source>
+        <translation>Авто: на %1 вище верху</translation>
+    </message>
+    <message>
+        <source>Auto: the clearance height</source>
+        <translation>Авто: висота безпечного переміщення</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the picks</source>
+        <translation>Авто: глибина вибраної геометрії</translation>
+    </message>
+    <message>
+        <source>Auto: each region to its own floor</source>
+        <translation>Авто: кожна область до власного дна</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the chosen operation&apos;s areas</source>
+        <translation>Авто: глибина областей вибраної операції</translation>
+    </message>
+    <message>
+        <source>Auto: each of the chosen operation&apos;s areas to its own floor</source>
+        <translation>Авто: кожна область вибраної операції до власного дна</translation>
+    </message>
+    <message>
+        <source>Auto: the picked floor</source>
+        <translation>Авто: вибране дно</translation>
+    </message>
+    <message>
+        <source>Auto: the bottom of the blind holes</source>
+        <translation>Авто: дно глухих отворів</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, to cut the outline out</source>
+        <translation>Авто: низ заготовки, щоб вирізати контур</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, as this saved operation keeps it</source>
+        <translation>Авто: низ заготовки, як збережено в цій операції</translation>
+    </message>
+    <message>
+        <source>Auto: the top of the bodies</source>
+        <translation>Авто: верх тіл</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom</source>
+        <translation>Авто: низ заготовки</translation>
+    </message>
+    <message>
+        <source>%1 (My Post, cannot be read)</source>
+        <translation>%1 (власний постпроцесор, не вдається прочитати)</translation>
+    </message>
+    <message>
+        <source>%1 (My Post)</source>
+        <translation>%1 (власний постпроцесор)</translation>
+    </message>
+    <message>
+        <source>As the setup says</source>
+        <translation>Як задано в установі</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Вимкнено</translation>
+    </message>
+    <message>
+        <source>Save as My Post</source>
+        <translation>Зберегти як власний постпроцесор</translation>
+    </message>
+    <message>
+        <source>The post&apos;s name in the controller lists</source>
+        <translation>Назва постпроцесора у списках контролерів</translation>
+    </message>
+    <message>
+        <source>Comments in the program, whatever the setup says</source>
+        <translation>Коментарі в програмі незалежно від налаштувань установу</translation>
+    </message>
+    <message>
+        <source>Line numbers in the program, whatever the setup says</source>
+        <translation>Номери рядків у програмі незалежно від налаштувань установу</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in millimeters</source>
+        <translation>Кількість десяткових знаків довжин у програмі в міліметрах</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in inches</source>
+        <translation>Кількість десяткових знаків довжин у програмі в дюймах</translation>
+    </message>
+    <message>
+        <source>Where the tool goes before a tool change</source>
+        <translation>Куди переміщується інструмент перед зміною інструмента</translation>
+    </message>
+    <message>
+        <source>The tape mark and the program&apos;s number, {number} and {name}</source>
+        <translation>Мітка стрічки й номер програми, {number} і {name}</translation>
+    </message>
+    <message>
+        <source>The modes, written again after manual G-code</source>
+        <translation>Режими, які записуються повторно після ручного G-коду</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>Режими</translation>
+    </message>
+    <message>
+        <source>The lines of the program&apos;s header</source>
+        <translation>Рядки заголовка програми</translation>
+    </message>
+    <message>
+        <source>Header</source>
+        <translation>Заголовок</translation>
+    </message>
+    <message>
+        <source>The turret&apos;s index: {station}, {offset}, {station2}, {offset2}</source>
+        <translation>Індексація револьверної головки: {station}, {offset}, {station2}, {offset2}</translation>
+    </message>
+    <message>
+        <source>Tool change</source>
+        <translation>Зміна інструмента</translation>
+    </message>
+    <message>
+        <source>As the lathe says</source>
+        <translation>Як задано для токарного верстата</translation>
+    </message>
+    <message>
+        <source>By G30</source>
+        <translation>За G30</translation>
+    </message>
+    <message>
+        <source>A rapid to the setup&apos;s change position</source>
+        <translation>Швидке переміщення в положення зміни, задане в установі</translation>
+    </message>
+    <message>
+        <source>Change position</source>
+        <translation>Положення зміни</translation>
+    </message>
+    <message>
+        <source>The block that goes to the tool change position by G30</source>
+        <translation>Блок, що переводить у положення зміни інструмента за G30</translation>
+    </message>
+    <message>
+        <source>G30 block</source>
+        <translation>Блок G30</translation>
+    </message>
+    <message>
+        <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
+        <translation>Рядки зміни пристроєм зміни інструментів контролера: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>The lines of a change by hand: {tool}, {name}</source>
+        <translation>Рядки ручної зміни: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>Manual tool change</source>
+        <translation>Ручна зміна інструмента</translation>
+    </message>
+    <message>
+        <source>G28</source>
+        <translation>G28</translation>
+    </message>
+    <message>
+        <source>G30</source>
+        <translation>G30</translation>
+    </message>
+    <message>
+        <source>A rapid to a machine position</source>
+        <translation>Швидке переміщення в положення в координатах верстата</translation>
+    </message>
+    <message>
+        <source>The machine position X Y Z in millimeters</source>
+        <translation>Положення X Y Z у координатах верстата, у міліметрах</translation>
+    </message>
+    <message>
+        <source>Machine position</source>
+        <translation>Положення в координатах верстата</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s clockwise start code</source>
+        <translation>Код запуску шпинделя за годинниковою стрілкою</translation>
+    </message>
+    <message>
+        <source>The spindle on clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>Увімкнення шпинделя за годинниковою стрілкою: {rpm}; порожньо: у постпроцесора немає такої команди</translation>
+    </message>
+    <message>
+        <source>Spindle clockwise</source>
+        <translation>Шпиндель за годинниковою</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s counter-clockwise start code</source>
+        <translation>Код запуску шпинделя проти годинникової стрілки</translation>
+    </message>
+    <message>
+        <source>The spindle on counter-clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>Увімкнення шпинделя проти годинникової стрілки: {rpm}; порожньо: у постпроцесора немає такої команди</translation>
+    </message>
+    <message>
+        <source>Spindle counter-clockwise</source>
+        <translation>Шпиндель проти годинникової</translation>
+    </message>
+    <message>
+        <source>The code that stops the spindle</source>
+        <translation>Код зупинки шпинделя</translation>
+    </message>
+    <message>
+        <source>Spindle stop</source>
+        <translation>Зупинка шпинделя</translation>
+    </message>
+    <message>
+        <source>A constant spindle speed: {rpm}, {m} (the start code)</source>
+        <translation>Стала частота обертання шпинделя: {rpm}, {m} (код запуску)</translation>
+    </message>
+    <message>
+        <source>Constant speed</source>
+        <translation>Стала частота</translation>
+    </message>
+    <message>
+        <source>A constant surface speed: {speed}, {limit}, {m} (the start code)</source>
+        <translation>Стала швидкість різання: {speed}, {limit}, {m} (код запуску)</translation>
+    </message>
+    <message>
+        <source>Constant surface speed</source>
+        <translation>Стала швидкість різання</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s limit before a surface speed: {rpm}; empty: in its block</source>
+        <translation>Обмеження шпинделя перед швидкістю різання: {rpm}; порожньо: у її блоці</translation>
+    </message>
+    <message>
+        <source>Spindle limit</source>
+        <translation>Обмеження шпинделя</translation>
+    </message>
+    <message>
+        <source>The lines that stop the spindle</source>
+        <translation>Рядки зупинки шпинделя</translation>
+    </message>
+    <message>
+        <source>The spindle command waits for the speed</source>
+        <translation>Команда шпинделя чекає на швидкість</translation>
+    </message>
+    <message>
+        <source>No dwell for the spindle&apos;s spin-up after it starts</source>
+        <translation>Без витримки на розгін шпинделя після запуску</translation>
+    </message>
+    <message>
+        <source>The code that turns the coolant off</source>
+        <translation>Код вимкнення охолодження</translation>
+    </message>
+    <message>
+        <source>Coolant off</source>
+        <translation>Охолодження вимкнено</translation>
+    </message>
+    <message>
+        <source>Flood coolant on; empty: the post has no such command</source>
+        <translation>Увімкнення поливу; порожньо: у постпроцесора немає такої команди</translation>
+    </message>
+    <message>
+        <source>Flood coolant</source>
+        <translation>Полив</translation>
+    </message>
+    <message>
+        <source>Mist coolant on; empty: the post has no such command</source>
+        <translation>Увімкнення аерозольного охолодження; порожньо: у постпроцесора немає такої команди</translation>
+    </message>
+    <message>
+        <source>Mist coolant</source>
+        <translation>Аерозольне охолодження</translation>
+    </message>
+    <message>
+        <source>Air blast on; empty: the post has no such command</source>
+        <translation>Увімкнення обдуву повітрям; порожньо: у постпроцесора немає такої команди</translation>
+    </message>
+    <message>
+        <source>Air blast</source>
+        <translation>Обдув повітрям</translation>
+    </message>
+    <message>
+        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>Пауза {seconds} на розгін шпинделя; порожньо: без витримки</translation>
+    </message>
+    <message>
+        <source>Dwell</source>
+        <translation>Витримка</translation>
+    </message>
+    <message>
+        <source>The lowest tool number the tool change takes</source>
+        <translation>Найменший номер інструмента, який приймає зміна інструмента</translation>
+    </message>
+    <message>
+        <source>The highest tool number the tool change takes</source>
+        <translation>Найбільший номер інструмента, який приймає зміна інструмента</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>до</translation>
+    </message>
+    <message>
+        <source>Tool numbers</source>
+        <translation>Номери інструментів</translation>
+    </message>
+    <message>
+        <source>Per tool where a header line is {tool_table}: {tool}, {name}, {radius}</source>
+        <translation>Для кожного інструмента там, де рядок заголовка — {tool_table}: {tool}, {name}, {radius}</translation>
+    </message>
+    <message>
+        <source>Tool table</source>
+        <translation>Таблиця інструментів</translation>
+    </message>
+    <message>
+        <source>Where a header line is {probe}: {work_offset}, {work_offset_number}</source>
+        <translation>Там, де рядок заголовка — {probe}: {work_offset}, {work_offset_number}</translation>
+    </message>
+    <message>
+        <source>Probe the work zero</source>
+        <translation>Промацати нуль деталі</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in millimeters, always written</source>
+        <translation>Коментарі перед заголовком програми в міліметрах, записуються завжди</translation>
+    </message>
+    <message>
+        <source>Notices in mm</source>
+        <translation>Примітки в mm</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in inches, always written</source>
+        <translation>Коментарі перед заголовком програми в дюймах, записуються завжди</translation>
+    </message>
+    <message>
+        <source>Notices in inches</source>
+        <translation>Примітки в дюймах</translation>
+    </message>
+    <message>
+        <source>One work zero, set in the controller</source>
+        <translation>Один нуль деталі, заданий у системі керування</translation>
+    </message>
+    <message>
+        <source>Refuses a setup whose work offset is not G54</source>
+        <translation>Відхиляє установ, зміщення робочих координат якого не G54</translation>
+    </message>
+    <message>
+        <source>The lines that end the program</source>
+        <translation>Рядки, що завершують програму</translation>
+    </message>
+    <message>
+        <source>Program end</source>
+        <translation>Кінець програми</translation>
+    </message>
+    <message>
+        <source>The lines after the program&apos;s end</source>
+        <translation>Рядки після кінця програми</translation>
+    </message>
+    <message>
+        <source>Footer</source>
+        <translation>Кінцівка</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Коментарі</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Номери рядків</translation>
+    </message>
+    <message>
+        <source>The first line number</source>
+        <translation>Перший номер рядка</translation>
+    </message>
+    <message>
+        <source>First line number</source>
+        <translation>Перший номер рядка</translation>
+    </message>
+    <message>
+        <source>The step between two line numbers</source>
+        <translation>Крок між двома номерами рядків</translation>
+    </message>
+    <message>
+        <source>Line number step</source>
+        <translation>Крок номерів рядків</translation>
+    </message>
+    <message>
+        <source>Decimals in mm</source>
+        <translation>Десяткові знаки в mm</translation>
+    </message>
+    <message>
+        <source>Decimals in inches</source>
+        <translation>Десяткові знаки в дюймах</translation>
+    </message>
+    <message>
+        <source>A decimal point in every number</source>
+        <translation>Десяткова крапка в кожному числі</translation>
+    </message>
+    <message>
+        <source>Writes 10. for ten, as some controls read whole numbers</source>
+        <translation>Записує десять як 10., бо деякі системи керування читають цілі числа інакше</translation>
+    </message>
+    <message>
+        <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
+        <translation>Постпроцесор є копією: оновлення MitCad не змінюють того, що він записує. Значення у фігурних дужках підставляються під час запису програми. Рядок у круглих дужках є коментарем.</translation>
+    </message>
+    <message>
+        <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
+        <translation>Уведіть положення в координатах верстата трьома числами в міліметрах: X Y Z.</translation>
+    </message>
+    <message>
+        <source>Line %1:</source>
+        <translation>Рядок %1:</translation>
+    </message>
+    <message>
+        <source>More lines changed than are shown here.</source>
+        <translation>Змінено більше рядків, ніж показано тут.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>Ця версія MitCad записує програму %1 інакше, ніж під час попередньої постобробки, з тих самих траєкторій і параметрів: змінено %n рядок.</numerusform>
+            <numerusform>Ця версія MitCad записує програму %1 інакше, ніж під час попередньої постобробки, з тих самих траєкторій і параметрів: змінено %n рядки.</numerusform>
+            <numerusform>Ця версія MitCad записує програму %1 інакше, ніж під час попередньої постобробки, з тих самих траєкторій і параметрів: змінено %n рядків.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>Ця версія MitCad записує програму %1 інакше, ніж під час постобробки %2, з тих самих траєкторій і параметрів: змінено %n рядок.</numerusform>
+            <numerusform>Ця версія MitCad записує програму %1 інакше, ніж під час постобробки %2, з тих самих траєкторій і параметрів: змінено %n рядки.</numerusform>
+            <numerusform>Ця версія MitCad записує програму %1 інакше, ніж під час постобробки %2, з тих самих траєкторій і параметрів: змінено %n рядків.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>Ця версія MitCad записує програму %1 інакше, ніж під час попередньої постобробки, з тих самих траєкторій і параметрів. Програма надто довга, щоб показати змінені рядки.</translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>Ця версія MitCad записує програму %1 інакше, ніж під час постобробки %2, з тих самих траєкторій і параметрів. Програма надто довга, щоб показати змінені рядки.</translation>
+    </message>
+    <message>
+        <source>Write Anyway…</source>
+        <translation>Усе одно записати…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>Обчислити</translation>
     </message>
@@ -36964,6 +38612,14 @@ Inserts the saved design.</source>
     <message>
         <source>Edits the design&apos;s CNC machines and their tool libraries</source>
         <translation>Редагує верстати ЧПК проєкту та їхні бібліотеки інструментів</translation>
+    </message>
+    <message>
+        <source>Machine Library…</source>
+        <translation>Бібліотека верстатів…</translation>
+    </message>
+    <message>
+        <source>Your own CNC machines and their tools: create, edit, import and delete them</source>
+        <translation>Ваші власні верстати з ЧПК та їхні інструменти: створення, редагування, імпорт і видалення</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -37000,10 +38656,6 @@ Inserts the saved design.</source>
     <message>
         <source>Work Zero</source>
         <translation>Нуль деталі</translation>
-    </message>
-    <message>
-        <source>Where X, Y and Z are zero for the machine</source>
-        <translation>Точка, де X, Y і Z дорівнюють нулю для верстата</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -37092,6 +38744,34 @@ Inserts the saved design.</source>
     <message>
         <source>This saved operation uses the stock bottom while Bottom is empty.</source>
         <translation>Ця збережена операція використовує низ заготовки, поки «Дно» порожнє.</translation>
+    </message>
+    <message>
+        <source>Could not generate every toolpath.</source>
+        <translation>Не вдалося обчислити всі траєкторії інструмента.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) failed: the Browser marks each with its reason.</source>
+        <translation>
+            <numerusform>Не вдалося виконати %n операцію. «Дерево моделі» позначає кожну з причиною.</numerusform>
+            <numerusform>Не вдалося виконати %n операції. «Дерево моделі» позначає кожну з причиною.</numerusform>
+            <numerusform>Не вдалося виконати %n операцій. «Дерево моделі» позначає кожну з причиною.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) could not be computed.</source>
+        <translation>
+            <numerusform>Не вдалося обчислити %n установ.</numerusform>
+            <numerusform>Не вдалося обчислити %n установи.</numerusform>
+            <numerusform>Не вдалося обчислити %n установів.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>Зберегти як власний постпроцесор…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>Копіює постпроцесор контролера у ваш власний постпроцесор, який оновлення ніколи не змінюють</translation>
     </message>
     <message>
         <source>Millimeters</source>
@@ -37218,14 +38898,6 @@ Inserts the saved design.</source>
         <translation>Плоскі грані або профілі ескізу, які обмежують переміщення центра інструмента. Без вибору — заготовка</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Авто</translation>
-    </message>
-    <message>
-        <source>From the tool</source>
-        <translation>Від інструмента</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>Установ</translation>
     </message>
@@ -37270,10 +38942,6 @@ Inserts the saved design.</source>
         <translation>Більший інструмент</translation>
     </message>
     <message>
-        <source>The tool that cleared the area before</source>
-        <translation>Інструмент, яким раніше знято матеріал у цій області</translation>
-    </message>
-    <message>
         <source>Adaptive clearing</source>
         <translation>Адаптивне чорнове фрезерування</translation>
     </message>
@@ -37304,10 +38972,6 @@ Inserts the saved design.</source>
     <message>
         <source>Depths</source>
         <translation>Глибини</translation>
-    </message>
-    <message>
-        <source>Stock top</source>
-        <translation>Верх заготовки</translation>
     </message>
     <message>
         <source>The depth of each peck; empty: from the tool</source>
@@ -37354,6 +39018,10 @@ Inserts the saved design.</source>
         <translation>Довжина заготовки-прутка від його торця в бік патрона замість нижнього припуску</translation>
     </message>
     <message>
+        <source>Where the program&apos;s coordinates are zero in the design</source>
+        <translation>Місце в моделі, де координати програми дорівнюють нулю</translation>
+    </message>
+    <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>Вершина, точка або центр колового ребра. На токарному верстаті також плоска грань, перпендикулярна до осі</translation>
     </message>
@@ -37370,12 +39038,52 @@ Inserts the saved design.</source>
         <translation>Обточує деталь з іншого торця, як після її перевертання в патроні</translation>
     </message>
     <message>
+        <source>Set the work zero&apos;s machine position</source>
+        <translation>Задати положення нуля деталі на верстаті</translation>
+    </message>
+    <message>
+        <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
+        <translation>Використовує координати нуля деталі на верстаті для перевірки ходу осей і заборонених зон</translation>
+    </message>
+    <message>
+        <source>Machine X</source>
+        <translation>X верстата</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s X coordinate on the machine</source>
+        <translation>Координата X нуля деталі на верстаті</translation>
+    </message>
+    <message>
+        <source>Machine Y</source>
+        <translation>Y верстата</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Y coordinate on the machine</source>
+        <translation>Координата Y нуля деталі на верстаті</translation>
+    </message>
+    <message>
+        <source>Machine Z</source>
+        <translation>Z верстата</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Z coordinate on the machine</source>
+        <translation>Координата Z нуля деталі на верстаті</translation>
+    </message>
+    <message>
         <source>Spun target</source>
         <translation>Тіло обертання як ціль</translation>
     </message>
     <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>Обточує тіла до форми, утвореної обертанням навколо осі. Елементи під іншими кутами залишаються для фрезерування</translation>
+    </message>
+    <message>
+        <source>This setup cannot be machined yet: %1</source>
+        <translation>Цей установ ще не можна обробити: %1</translation>
+    </message>
+    <message>
+        <source>%1 cannot be machined yet: %2</source>
+        <translation>%1 ще не можна обробити: %2</translation>
     </message>
     <message>
         <source>Where the lathe&apos;s live tool cuts: the part&apos;s face, its diameter, or a plane with the Y axis</source>
@@ -37400,6 +39108,26 @@ Inserts the saved design.</source>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Інструмент верстата, вибраного для установу, яким виконується ця операція</translation>
+    </message>
+    <message>
+        <source>Rest From</source>
+        <translation>Залишки після</translation>
+    </message>
+    <message>
+        <source>What left the material to clean up</source>
+        <translation>Що залишило матеріал для доробки</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Операція</translation>
+    </message>
+    <message>
+        <source>The earlier operation of the setup whose cut is cleaned up</source>
+        <translation>Попередня операція установу, після якої доробляються залишки</translation>
+    </message>
+    <message>
+        <source>The larger tool that cleared the area before this one</source>
+        <translation>Більший інструмент, який раніше обробив цю область</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -37440,6 +39168,14 @@ Inserts the saved design.</source>
     <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>Відстань між рядами або петлями. Порожнє поле — частка діаметра</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>The largest arc of the tool&apos;s edge in the material; empty: 45°</source>
+        <translation>Найбільша дуга різальної кромки інструмента в матеріалі. Якщо поле порожнє: 45°</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
@@ -37526,10 +39262,6 @@ Inserts the saved design.</source>
         <translation>Редагувати операцію ЧПК</translation>
     </message>
     <message>
-        <source>Could not generate every toolpath. %1</source>
-        <translation>Не вдалося обчислити всі траєкторії інструмента. %1</translation>
-    </message>
-    <message>
         <source>The machine check found a problem. %1</source>
         <translation>Перевірка верстата виявила проблему. %1</translation>
     </message>
@@ -37540,6 +39272,10 @@ Inserts the saved design.</source>
             <numerusform>Створено %n траєкторії інструмента.</numerusform>
             <numerusform>Створено %n траєкторій інструмента.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Travel and keep-out checks were skipped where work zero has no machine position.</source>
+        <translation>Перевірки ходу осей і заборонених зон пропущено там, де для нуля деталі не задано положення на верстаті.</translation>
     </message>
     <message>
         <source>Could not simulate %1: %2</source>
@@ -37574,6 +39310,20 @@ Inserts the saved design.</source>
         <translation>Одиниці</translation>
     </message>
     <message>
+        <source>%1 (not available)</source>
+        <translation>%1 (недоступно)</translation>
+    </message>
+    <message>
+        <source>Could not copy the post of %1:
+%2</source>
+        <translation>Не вдалося скопіювати постпроцесор %1:
+%2</translation>
+    </message>
+    <message>
+        <source>Saved the post as %1. A machine writes with it once Machines and Tools… makes it its controller.</source>
+        <translation>Постпроцесор збережено як %1. Верстат записуватиме ним програми, щойно у вікні «Верстати й інструменти…» його буде вибрано контролером верстата.</translation>
+    </message>
+    <message>
         <source>Post…</source>
         <translation>Постобробка…</translation>
     </message>
@@ -37588,6 +39338,10 @@ Inserts the saved design.</source>
 %2</translation>
     </message>
     <message>
+        <source>Did not write the program of %1.</source>
+        <translation>Програму %1 не записано.</translation>
+    </message>
+    <message>
         <source>G-code for %1 (*.%2)</source>
         <translation>G-код для %1 (*.%2)</translation>
     </message>
@@ -37598,6 +39352,14 @@ Inserts the saved design.</source>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
         <translation>Записано програму %1 у %2. Ручний G-код у ній не симулювався й не зчитувався назад.</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.</source>
+        <translation>Програму %1 записано в %2. Її траєкторії інструмента змінилися після останньої постобробки.</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its controller, units or post settings changed since it was last posted.</source>
+        <translation>Програму %1 записано в %2. Її контролер, одиниці або налаштування постобробки змінилися після останньої постобробки.</translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2.</source>
@@ -38924,6 +40686,14 @@ Inserts the saved design.</source>
         <translation>Замінює компонент іншою моделлю або компонентом і зберігає його з’єднання</translation>
     </message>
     <message>
+        <source>Message History</source>
+        <translation>Історія повідомлень</translation>
+    </message>
+    <message>
+        <source>Shows the messages of this session, the newest first</source>
+        <translation>Показує повідомлення поточного сеансу, найновіші першими</translation>
+    </message>
+    <message>
         <source>&amp;Macro</source>
         <translation>&amp;Макрос</translation>
     </message>
@@ -39240,6 +41010,26 @@ Inserts the saved design.</source>
         <translation> Правила моделі виключають грані та площини %1.</translation>
     </message>
     <message>
+        <source>Enable assembly-level sketches and machining in Design Policy first.</source>
+        <translation>Спочатку ввімкніть ескізи та обробку на рівні складання в правилах моделі.</translation>
+    </message>
+    <message>
+        <source>Assembly Modeling</source>
+        <translation>Моделювання складання</translation>
+    </message>
+    <message>
+        <source>Enable sketches and machining in %1?</source>
+        <translation>Увімкнути ескізи та обробку в %1?</translation>
+    </message>
+    <message>
+        <source>These operations belong to this assembly. Linked source designs keep their own geometry.</source>
+        <translation>Ці операції належать цьому складанню. Пов’язані вихідні моделі зберігають власну геометрію.</translation>
+    </message>
+    <message>
+        <source>&amp;Enable</source>
+        <translation>&amp;Увімкнути</translation>
+    </message>
+    <message>
         <source>Sketch: %1, %2, %3, %4; %5.</source>
         <translation>Ескіз: %1, %2, %3, %4; %5.</translation>
     </message>
@@ -39288,6 +41078,10 @@ Inserts the saved design.</source>
         <translation>Відкриття %1…</translation>
     </message>
     <message>
+        <source>Use Save Source to save %1, or finish Edit in Place to save the assembly.</source>
+        <translation>Щоб зберегти %1, скористайтеся командою «Зберегти джерело», а щоб зберегти складання, завершіть «Редагувати на місці».</translation>
+    </message>
+    <message>
         <source>Finish Edit in Place first: Save writes %1.</source>
         <translation>Спочатку завершіть редагування на місці. Команда «Зберегти» записує %1.</translation>
     </message>
@@ -39304,10 +41098,26 @@ Inserts the saved design.</source>
         <translation>Збереження скасовано.</translation>
     </message>
     <message>
+        <source>Could not verify the current version and edit lock of %1.</source>
+        <translation>Не вдалося перевірити поточну версію та блокування редагування %1.</translation>
+    </message>
+    <message>
+        <source>%1 changed since it was opened. The pending edits are still open.</source>
+        <translation>%1 змінено після відкриття. Незбережені зміни досі відкриті.</translation>
+    </message>
+    <message>
+        <source>Could not preserve the current contents of %1.</source>
+        <translation>Не вдалося зберегти поточний вміст %1.</translation>
+    </message>
+    <message>
         <source>Could not save %1:
 %2</source>
         <translation>Не вдалося зберегти %1:
 %2</translation>
+    </message>
+    <message>
+        <source>Could not restore %1 after its version was refused. %2</source>
+        <translation>Не вдалося відновити %1 після відхилення його версії. %2</translation>
     </message>
     <message>
         <source>Save changes to %1?</source>
@@ -39342,6 +41152,14 @@ Inserts the saved design.</source>
     <message>
         <source>%1 in place in %2</source>
         <translation>%1 на місці в %2</translation>
+    </message>
+    <message>
+        <source>&amp;Save Source %1</source>
+        <translation>&amp;Зберегти джерело %1</translation>
+    </message>
+    <message>
+        <source>Save Source %1 with &amp;Description…</source>
+        <translation>Зберегти джерело %1 з &amp;описом…</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -39900,6 +41718,14 @@ Inserts the saved design.</source>
         <translation>Експортовано контур %1 до %2 (у %3).</translation>
     </message>
     <message>
+        <source>On the bed: %1</source>
+        <translation>На платформі: %1</translation>
+    </message>
+    <message>
+        <source>Lay Flat: %1</source>
+        <translation>Покласти на грань: %1</translation>
+    </message>
+    <message>
         <source>Material: %1</source>
         <translation>Матеріал: %1</translation>
     </message>
@@ -40348,8 +42174,36 @@ Inserts the saved design.</source>
         <translation>Нова модель у вибраній папці поточного проєкту або модель без назви</translation>
     </message>
     <message>
+        <source>Quick New</source>
+        <translation>Швидке створення</translation>
+    </message>
+    <message>
+        <source>Creates a Hybrid, Assembly or Component design</source>
+        <translation>Створює гібридну модель, модель складання або компонента</translation>
+    </message>
+    <message>
         <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
         <translation>%1 прибрано з панелі «Проєкти». Папка залишилася без змін. Щоб повернути проєкт, виберіть «Відкрити проєкт» або «Додати наявну папку проєкту».</translation>
+    </message>
+    <message>
+        <source>Choose a design preset.</source>
+        <translation>Виберіть попереднє налаштування моделі.</translation>
+    </message>
+    <message>
+        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component starts in a local modeling component with outgoing links disabled.</source>
+        <translation>Гібридний варіант дозволяє всі операції моделювання. Складання починається з кореня лише з компонентами. Компонент починається в локальному компоненті моделювання з вимкненими вихідними зв’язками.</translation>
+    </message>
+    <message>
+        <source>&amp;Hybrid</source>
+        <translation>&amp;Гібридний</translation>
+    </message>
+    <message>
+        <source>&amp;Assembly</source>
+        <translation>&amp;Складання</translation>
+    </message>
+    <message>
+        <source>&amp;Component</source>
+        <translation>&amp;Компонент</translation>
     </message>
     <message>
         <source>The new design&apos;s name:</source>
@@ -40724,6 +42578,22 @@ Delete all the same? Those changes are lost.</source>
         <translation>Компонент з інтернету</translation>
     </message>
     <message>
+        <source>The web browser could not be started: Windows gives its version as older than Windows 10, and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; your designs and the rest of MitCad are not affected.</source>
+        <translation>Не вдалося запустити вебпереглядач: Windows повідомляє версію, старішу за Windows 10, а вебпереглядачу потрібна Windows 10 або новіша. Навчальні матеріали та Компонент з інтернету недоступні; ваші проєкти та решта MitCad працюють як зазвичай.</translation>
+    </message>
+    <message>
+        <source>It is the component of this build of MitCad, which MitCad does not replace: build the web browser component again.</source>
+        <translation>Це компонент цієї збірки MitCad, і MitCad його не замінює: зберіть компонент вебпереглядача знову.</translation>
+    </message>
+    <message>
+        <source>MitCad is checking for a newer one already. Open the tutorial again in a moment.</source>
+        <translation>MitCad уже шукає новіший компонент. За мить відкрийте урок знову.</translation>
+    </message>
+    <message>
+        <source>This build of MitCad has no release key to verify a download with.</source>
+        <translation>У цій збірці MitCad немає ключа випуску для перевірки завантаження.</translation>
+    </message>
+    <message>
         <source>Tutorials</source>
         <translation>Навчальні матеріали</translation>
     </message>
@@ -40738,8 +42608,8 @@ Delete all the same? Those changes are lost.</source>
 %1</translation>
     </message>
     <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>Цей навчальний матеріал не належить до власних навчальних матеріалів MitCad, а цей компонент вебпереглядача застарілий для безпечного показу таких матеріалів. MitCad автоматично оновить його, коли з’явиться новіша версія. Пізніше перезапустіть MitCad і тоді відкрийте навчальний матеріал.</translation>
+        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely.</source>
+        <translation>Цей урок не входить до власних уроків MitCad, а цей компонент вебпереглядача застарів, щоб безпечно показувати такі уроки.</translation>
     </message>
     <message>
         <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, and this computer does not allow that: it lets programs make no user namespaces and has no sandbox helper installed. MitCad&apos;s own tutorials open as before.</source>
@@ -40800,10 +42670,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Component from Web needs MitCad&apos;s web browser component (the Chromium Embedded Framework %1), a download of %2. Download it now?</source>
         <translation>Для команди «Компонент з інтернету» потрібен компонент вебпереглядача MitCad (Chromium Embedded Framework %1). Розмір завантаження: %2. Завантажити його зараз?</translation>
-    </message>
-    <message>
-        <source>Downloading the web browser component…</source>
-        <translation>Завантаження компонента вебпереглядача…</translation>
     </message>
     <message>
         <source>The web browser component was updated; MitCad uses it from its next start.</source>
@@ -41102,16 +42968,20 @@ Delete all the same? Those changes are lost.</source>
         <translation>Задайте крок різьби.</translation>
     </message>
     <message>
-        <source>Thread Diameter</source>
-        <translation>Діаметр різьби</translation>
+        <source>X1 Start Diameter</source>
+        <translation>X1 Початковий діаметр</translation>
     </message>
     <message>
-        <source>Thread Start</source>
-        <translation>Початок різьби</translation>
+        <source>X2 End Diameter</source>
+        <translation>X2 Кінцевий діаметр</translation>
     </message>
     <message>
-        <source>Thread End</source>
-        <translation>Кінець різьби</translation>
+        <source>Z Start</source>
+        <translation>Z початку</translation>
+    </message>
+    <message>
+        <source>Z End</source>
+        <translation>Z кінця</translation>
     </message>
     <message>
         <source>Thread Depth</source>
@@ -41164,6 +43034,22 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Limit X</source>
         <translation>Межа X</translation>
+    </message>
+    <message>
+        <source>As X1</source>
+        <translation>Як X1</translation>
+    </message>
+    <message>
+        <source>1:16 from X1</source>
+        <translation>1:16 від X1</translation>
+    </message>
+    <message>
+        <source>From the pitch</source>
+        <translation>За кроком</translation>
+    </message>
+    <message>
+        <source>Not known for this insert</source>
+        <translation>Невідомо для цієї пластини</translation>
     </message>
     <message>
         <source>Point %1 X</source>
@@ -41310,8 +43196,12 @@ Delete all the same? Those changes are lost.</source>
         <translation>Дно канавки. Також можна задати її початкову й кінцеву координати Z</translation>
     </message>
     <message>
-        <source>The threaded face; or give the thread&apos;s diameter, start and end</source>
-        <translation>Грань із різьбою. Також можна задати діаметр, початок і кінець різьби</translation>
+        <source>The threaded face: it fills Z Start, Z End and X1</source>
+        <translation>Грань із різьбою: заповнює «Z початку», «Z кінця» і X1</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
+        <translation>Глибина нарізання різьби за радіусом. Порожнє поле — за стандартом різьби або кроком</translation>
     </message>
     <message>
         <source>A tool on the lathe&apos;s turret</source>
@@ -41374,16 +43264,36 @@ Delete all the same? Those changes are lost.</source>
         <translation>Місце відрізання деталі в координаті Z деталі</translation>
     </message>
     <message>
+        <source>Standard</source>
+        <translation>Стандарт</translation>
+    </message>
+    <message>
         <source>Thread</source>
         <translation>Різьба</translation>
     </message>
     <message>
-        <source>The thread&apos;s lead per turn</source>
-        <translation>Хід різьби за один оберт</translation>
+        <source>A standard thread from the thread table fills Pitch and X1</source>
+        <translation>Стандартна різьба з таблиці різьб заповнює «Крок різьби» і X1</translation>
     </message>
     <message>
-        <source>The major diameter outside, the minor in a bore; empty: from the face</source>
-        <translation>Більший діаметр зовнішньої різьби або менший діаметр різьби в отворі. Якщо поле порожнє, береться з грані</translation>
+        <source>Size</source>
+        <translation>Розмір</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size: it fills Pitch and X1 and keeps the Z</source>
+        <translation>Розмір різьби: заповнює «Крок різьби» і X1 та не змінює Z</translation>
+    </message>
+    <message>
+        <source>The crest at Z Start: the major diameter, or the bore; empty: from the face</source>
+        <translation>Вершина профілю на «Z початку»: зовнішній діаметр або діаметр отвору. Порожнє поле — за гранню</translation>
+    </message>
+    <message>
+        <source>The crest at Z End; empty: a taper pipe thread&apos;s 1:16 from X1, else X1</source>
+        <translation>Вершина профілю на «Z кінця». Порожнє поле — для конічної трубної різьби 1:16 від X1, інакше X1</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s lead per turn</source>
+        <translation>Хід різьби за один оберт</translation>
     </message>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
@@ -41392,10 +43302,6 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
         <translation>Кінець різьби з боку патрона. Якщо поле порожнє, береться з грані</translation>
-    </message>
-    <message>
-        <source>How deep the thread is cut on its radius; empty: from the pitch</source>
-        <translation>Глибина різьби в радіальному напрямку. Якщо поле порожнє, обчислюється за кроком</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -41953,6 +43859,54 @@ Delete all the same? Those changes are lost.</source>
         <translation>Редагувати матеріали…</translation>
     </message>
     <message>
+        <source>On the bed</source>
+        <translation>На платформі</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Автоматично</translation>
+    </message>
+    <message>
+        <source>Face picked with Lay Flat</source>
+        <translation>Грань, вибрана командою «Покласти на грань»</translation>
+    </message>
+    <message>
+        <source>Another direction</source>
+        <translation>Інший напрямок</translation>
+    </message>
+    <message>
+        <source>Bottom down</source>
+        <translation>Низом донизу</translation>
+    </message>
+    <message>
+        <source>Top down</source>
+        <translation>Верхом донизу</translation>
+    </message>
+    <message>
+        <source>Front down</source>
+        <translation>Переднім боком донизу</translation>
+    </message>
+    <message>
+        <source>Back down</source>
+        <translation>Заднім боком донизу</translation>
+    </message>
+    <message>
+        <source>Left side down</source>
+        <translation>Лівим боком донизу</translation>
+    </message>
+    <message>
+        <source>Right side down</source>
+        <translation>Правим боком донизу</translation>
+    </message>
+    <message>
+        <source>Not used: %1. The export lays the body on a flat face of its own choice.</source>
+        <translation>Не використовується: %1. Експорт кладе тіло на плоску грань, яку вибирає сам.</translation>
+    </message>
+    <message>
+        <source>How the body lies on the print bed; a side stays down when options change the body</source>
+        <translation>Як тіло лежить на платформі друку. Вибраний бік лишається внизу, коли параметри змінюють тіло</translation>
+    </message>
+    <message>
         <source>Make: %1</source>
         <translation>Виготовлення: %1</translation>
     </message>
@@ -41999,6 +43953,18 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Add a printer or process setting to %1, starting from the value it prints with now</source>
         <translation>Додає налаштування принтера або процесу для %1, використовуючи поточне значення друку як початкове</translation>
+    </message>
+    <message>
+        <source>Lay Flat</source>
+        <translation>Покласти на грань</translation>
+    </message>
+    <message>
+        <source>Print %1 lying on the selected face</source>
+        <translation>Друкувати %1, поклавши на вибрану грань</translation>
+    </message>
+    <message>
+        <source>Select a flat face of %1 to lay it on</source>
+        <translation>Виберіть плоску грань тіла %1, на яку його покласти</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
@@ -44334,8 +46300,8 @@ Click for this session&apos;s messages.</source>
         <translation>&amp;Складання</translation>
     </message>
     <message>
-        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components. Assembly: components only. Component and Assembly refuse sketch attachment in both directions, except a component&apos;s first sketch, and allow references.</source>
-        <translation>Гібридний (типово): дозволено все. Компонент: дозволено ескізи й операції. Складання: лише компоненти. Компонент і Складання забороняють прив’язування ескізів в обох напрямах, крім першого ескізу компонента, і дозволяють посилання.</translation>
+        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components only, with assembly-level modeling available on request.</source>
+        <translation>Гібридний (типово): дозволено все. Компонент: ескізи та операції, без компонентів, вихідні посилання та прив’язку першого ескізу вимкнено. Складання: лише компоненти, моделювання на рівні складання доступне на запит.</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -51766,6 +53732,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Не вдалося перевірити обліковий запис: %1</translation>
     </message>
     <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the newest part of it as context. Older messages did not fit and were left out.</source>
+        <translation>%1 не зміг продовжити попередню розмову, тому розпочато нову з найновішою її частиною як контекстом. Старіші повідомлення не вмістилися й були пропущені.</translation>
+    </message>
+    <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the earlier messages as context.</source>
+        <translation>%1 не зміг продовжити попередню розмову, тому розпочато нову з попередніми повідомленнями як контекстом.</translation>
+    </message>
+    <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
         <translation>%1 вимкнено. Увімкніть його в розділі «Вихідні з’єднання» меню помічника.</translation>
     </message>
@@ -51931,6 +53905,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>%1 wants to export to %2.</source>
         <translation>%1 хоче експортувати в %2.</translation>
+    </message>
+    <message>
+        <source>%1 wants to insert the circuit board %2.</source>
+        <translation>%1 хоче вставити друковану плату %2.</translation>
     </message>
     <message>
         <source>%1 wants to make a new design beside this one.</source>
@@ -52426,6 +54404,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>End cap plates</source>
         <translation>Пластини торцевих кришок</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Панелі</translation>
     </message>
     <message>
         <source>Property keys, separated by commas: Mark, Pset_WallCommon/FireRating, Mass</source>
@@ -54743,8 +56725,12 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Claude Desktop недоступний для цієї системи</translation>
     </message>
     <message>
-        <source>ChatGPT or Codex was not found on this computer</source>
-        <translation>ChatGPT або Codex не знайдено на цьому комп’ютері</translation>
+        <source>Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app</source>
+        <translation>Щоб користуватися MitCad, почніть новий сеанс Codex: виконайте codex у терміналі або відкрийте застосунок Codex</translation>
+    </message>
+    <message>
+        <source>Codex disconnected: run codex in a terminal or open the Codex app to start a new session</source>
+        <translation>Codex від’єднано: щоб почати новий сеанс, виконайте codex у терміналі або відкрийте застосунок Codex</translation>
     </message>
     <message>
         <source>%1 was not found on this computer</source>
@@ -54759,16 +56745,8 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Розпочніть новий сеанс Claude Code, щоб використовувати MitCad</translation>
     </message>
     <message>
-        <source>Restart ChatGPT or start a new Codex session to use MitCad</source>
-        <translation>Перезапустіть ChatGPT або розпочніть новий сеанс Codex, щоб використовувати MitCad</translation>
-    </message>
-    <message>
         <source>Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session</source>
         <translation>Підключіть MitCad у Claude Code повторно (/mcp › mitcad › Reconnect) або почніть новий сеанс</translation>
-    </message>
-    <message>
-        <source>Restart ChatGPT or Codex, or start a new session</source>
-        <translation>Перезапустіть ChatGPT або Codex, або розпочніть новий сеанс</translation>
     </message>
     <message>
         <source>Ready to connect %1</source>

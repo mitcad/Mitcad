@@ -28,7 +28,8 @@ namespace mitcad::render {
 
 // What the process does when an exception escapes a guarded thread: told
 // the words for the user ("there was not enough memory to render") and
-// the exception's own text for the log. It must end the process; the
+// for the log the exception's own text with the thread's note and the
+// host memory (threadFailureDetail). It must end the process; the
 // guard calls abort() if it returns.
 using ThreadFailureHandler = void (*)(const char* words, const char* detail);
 
@@ -51,5 +52,38 @@ const char* threadFailureWords(const std::exception_ptr& error, char* detail, st
 
 // The worker's exit status after a guarded thread failed (EX_SOFTWARE).
 constexpr int kThreadFailureExit = 70;
+
+// What a failure's log line records besides the exception (mitcad#2686:
+// the reports of a GPU worker that stopped had no device, no stage and no
+// memory figures). The detail the handler gets is the exception's type
+// and text, then the failed thread's note, then the computer's memory.
+//
+// The calling thread's note: the render device and the renderer's stage
+// it reached, copied (cut to kThreadNoteSize - 1 bytes). The renderer
+// notes it from its callbacks on the thread, while memory is still there.
+constexpr std::size_t kThreadNoteSize = 256;
+void noteThreadStage(const char* stage);
+
+// Figures that change while the stage stays (the renderer's memory in
+// use), written at the failure itself into `text` (`size` bytes) from
+// `context`. It must not allocate. Per thread, like the note; none: only
+// the note.
+using ThreadNoteWriter = void (*)(const void* context, char* text, std::size_t size);
+void setThreadNoteWriter(ThreadNoteWriter writer, const void* context);
+
+// The calling thread's note and its writer's figures ("render device CPU;
+// stage Updating Scene; ..."), empty when nothing was noted. Allocates
+// nothing.
+void threadNote(char* text, std::size_t size);
+
+// The computer's memory for the log: "host memory 2048 MiB free of 16384
+// MiB" and on Windows also the commit (what the heap can still reserve),
+// empty where the system does not say. Allocates nothing.
+void hostMemoryText(char* text, std::size_t size);
+
+// The failure's whole detail as the handler gets it: the exception's
+// (threadFailureWords), then the thread's note and the host memory, each
+// after "; " when present. Returns the words. Allocates nothing.
+const char* threadFailureDetail(const std::exception_ptr& error, char* detail, std::size_t size);
 
 } // namespace mitcad::render

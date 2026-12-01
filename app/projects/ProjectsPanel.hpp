@@ -141,7 +141,8 @@ public:
   // free among the folder's rows and on disk, picked once a read under way
   // has finished (mitcad#1268); the panel is shown for it (Host::
   // showForNaming).
-  void startNewDesign(const QString& root, const QString& folder);
+  void startNewDesign(const QString& root, const QString& folder,
+                      const QString& preset = QStringLiteral("hybrid"));
   void startNewFolder(const QString& root, const QString& folder);
   // Closes an open name editor without taking the name (Esc); false when
   // none is open.
@@ -205,7 +206,7 @@ public:
 signals:
   void openRequested(const QString& path);
   // `path` relative to the project at `root`.
-  void newDesignRequested(const QString& root, const QString& path);
+  void newDesignRequested(const QString& root, const QString& path, const QString& preset);
   void newFolderRequested(const QString& root, const QString& path);
   // A rename (in place) or a drag: a design or a folder moves.
   void moveRequested(const QString& root, const QString& from, const QString& to, bool folder);
@@ -257,11 +258,13 @@ private:
     QString parent; // the folder it is in (relative)
     QString from;   // a rename: the path it had
     QTreeWidgetItem* item = nullptr;
+    QString preset;
   };
   struct Pending {
     bool folder = false;
     QString root;
     QString parent;
+    QString preset;
   };
 
   void startRead();
@@ -303,7 +306,7 @@ private:
   // false (the row expands).
   bool settingsOnDoubleClick(QTreeWidgetItem* item);
 
-  void startNew(bool folder, const QString& root, const QString& parent);
+  void startNew(bool folder, const QString& root, const QString& parent, const QString& preset = QString());
   void startRename(QTreeWidgetItem* item);
   // Opens the name editor on the row once the event loop is back, then
   // logs `line` and the editor's state ("Projects panel: name editor on
@@ -420,6 +423,7 @@ private:
     QString from; // a rename's
     bool folder = false;
     bool file = false; // another file's rename (mitcad#2204)
+    QString preset;
   };
   Request m_request; // the panel's last name request, until it is answered
   bool m_hasRequest = false;

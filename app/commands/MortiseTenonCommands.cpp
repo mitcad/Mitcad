@@ -4,7 +4,10 @@
 // body, larger by the clearance; square corners, or rounded by a tool's
 // diameter. Offsets left at 0 are left out (the tenon is centred). A
 // Count above 1 spaces that many tenons, each with its mortise, between a
-// Start Offset and an End Offset along the end face (mitcad#1063).
+// Start Offset and an End Offset along the end face (mitcad#1063). The two
+// bodies may be in components of their own, timber members Build placed
+// side by side (mitcad#2825): the feature goes into the component that
+// holds both and names each body's occurrence path from it.
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
@@ -79,10 +82,14 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
                  QStringLiteral("6 mm")).withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The cutter that rounds the mortise's corners"))
           .withVisible(rounded),
+      // An edit's component (mitcad#2825).
+      partsComponentInput(),
   };
   def.enabled = [&context] { return context.queryArray(QStringLiteral("bodies")).size() > 1; };
+  // Into the component that holds both bodies (mitcad#2825).
+  def.addOptions = intoPartsComponent(context, QStringLiteral("face"), QStringLiteral("mortise_body"));
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& context) {
     Built result;
     const SelectionItem& face = state.items(QStringLiteral("face")).first();
     const SelectionItem& other = state.items(QStringLiteral("mortise_body")).first();
@@ -90,15 +97,24 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
       return Built::failure(QObject::tr("The mortise goes into another body than the tenon's."),
                             QStringLiteral("mortise_body"));
     }
-    // The feature reads both bodies in its own component (no links).
-    if (other.occurrence != face.occurrence) {
-      return Built::failure(QObject::tr("Pick both bodies in the same component."), QStringLiteral("mortise_body"));
+    // Both bodies where their occurrences place them, in the component
+    // that holds both (mitcad#2825): timber members Build placed side by
+    // side, each in a component of its own.
+    const PartsPlacement placement = partsPlacement(face, other, state, context);
+    if (!placement.error.isEmpty()) {
+      return Built::failure(placement.error, QStringLiteral("mortise_body"));
     }
     const QJsonObject ref = face.reference().toObject();
     QJsonObject d{{QStringLiteral("type"), QStringLiteral("mortise_tenon")},
                   {QStringLiteral("body"), ref.value(QStringLiteral("body"))},
                   {QStringLiteral("face"), ref.value(QStringLiteral("face"))},
                   {QStringLiteral("mortise_body"), other.owner}};
+    if (!placement.first.isEmpty()) {
+      d.insert(QStringLiteral("body_occurrence"), placement.first);
+    }
+    if (!placement.second.isEmpty()) {
+      d.insert(QStringLiteral("mortise_occurrence"), placement.second);
+    }
     const auto value = [&](const char* key) {
       d.insert(QString::fromLatin1(key), state.expression(QString::fromLatin1(key)));
     };
@@ -145,6 +161,8 @@ CommandDef mortiseTenonCommand(const CommandContext& context) {
                                        {QStringLiteral("face"), feature.value(QStringLiteral("face"))}},
                            context)});
     state.setItems(QStringLiteral("mortise_body"), bodiesOf({feature.value(QStringLiteral("mortise_body"))}));
+    loadPartsPlacement(feature, state, context, QStringLiteral("face"), "body_occurrence",
+                       QStringLiteral("mortise_body"), "mortise_occurrence");
     for (const char* key : {"width", "thickness", "length", "offset_width", "offset_thickness", "clearance",
                             "tool_diameter", "start_offset", "end_offset"}) {
       loadValue(state, QString::fromLatin1(key), feature.value(QLatin1String(key)), feature, context);

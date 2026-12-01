@@ -576,6 +576,30 @@ curved edges", 100 cross-drilled posts in a 10 by 10 grid (400 faces,
 exact algorithm 297 s, the quick path 0.2 s. A move or a redraw of the
 sheet takes the view from the cache either way.
 
+**Edges on each other in the view** (mitcad#2871, GitHub #923): the
+exact algorithm intersects the lines of the view's edges with each
+other, and two edges on B-splines whose lines lie on each other along a
+stretch cost it far more than a crossing. A reported railing (13 bodies,
+about a hundred faces, 26 edges on B-splines: an edge work far below the
+limit above) seen from the Front, along its posts, ran past the kernel's
+300 s limit and left the sheet blank: the edges where the handrail's
+notches meet the posts lie on the posts' round faces, which that view
+sees edge on, and with the posts' own cut edges they all lie on the
+posts' circles. So a view also takes the quick path when more than 8
+pairs of edges on curves other than lines and conics have lines that
+lie on each other (`overlapping_edges` in `geometry/src/drawing.cpp`:
+each such edge sampled in 64 chords, two of the seven points at the
+eighths of one edge within 0.01 mm beyond the chord's sagitta of the
+other's line; the trace's `overlapping-pairs=`, a `+` when it stopped
+counting past the limit), and every body with such an edge counts as
+slow alone in the body-by-body choice. A pair or two, as a symmetrical
+part's halves give seen square to the plane they mirror each other in,
+keep the exact algorithm. mitcad#1033's columns of posts behind each
+other are such pairs too. `test_drawing`'s "the quick path for edges on
+each other" builds a railing of that shape: its Front view is quick,
+the posts' circles arcs and the handrail's outline whole; the posts
+alone and the handrail from above stay exact.
+
 ## Pipes that pass through themselves (mitcad#1788)
 
 `MITCAD_TRACE_PIPE_FOLDS=1` prints a line per stage of a pipe or sweep the

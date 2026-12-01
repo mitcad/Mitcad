@@ -224,6 +224,10 @@ pub enum Source {
     /// A slicer's 3MF project or preset file (print settings, mitcad#640).
     #[serde(rename = "3mf")]
     ThreeMf,
+    /// A linked printed circuit board's file (`.kicad_pcb`, mitcad#2648):
+    /// its footprints' reference, value and properties, which follow the
+    /// file when it is read again.
+    Pcb,
 }
 
 impl Source {
@@ -237,6 +241,7 @@ impl Source {
             Self::Library => "library",
             Self::Computed => "computed",
             Self::ThreeMf => "3mf",
+            Self::Pcb => "pcb",
         }
     }
 
@@ -250,6 +255,7 @@ impl Source {
             Self::Library,
             Self::Computed,
             Self::ThreeMf,
+            Self::Pcb,
         ]
         .into_iter()
         .find(|s| s.as_str() == name)

@@ -3,6 +3,7 @@
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/ManipulatorOverlay.hpp
 # check-all sources: app/framework/ViewHintPlace.hpp app/framework/FloatingLayout.cpp app/view/ModeBanner.cpp
 # check-all sources: app/commands/BuildCommands.cpp app/OcctViewer.cpp
+# check-all sources: app/framework/CommandSession.cpp
 # Where a command's view hint is drawn (mitcad#2190), through the real UI
 # with Build's Profile and a synthetic profile made here (mitcad-cli; no
 # supplier's files):
@@ -11,7 +12,10 @@
 #   - Floating: the first part's hint, and the corner hint of a placement
 #     turned at a profile's end ("A corner: Miter Shared miters both
 #     components on the bisector"), below the rows floating over the view's
-#     top ("Floating cards: ... floating rows bottom N"), not under them.
+#     top ("Floating cards: ... floating rows bottom N"), not under them;
+#   - in both layouts, after a placement, the wait for the next profile's
+#     side or end as guidance with Place off, not as a failure, and a
+#     valid target placing the next one (mitcad#2819).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-hint-place-test.sh
@@ -109,6 +113,16 @@ hint_below_rows() {
   [ "$top" -ge "$rows" ] || ui_fail "$1: the hint at y $top is under the floating rows (bottom $rows)"
   echo "ok   $1: the hint below the rows over the view (y $top, rows end at $rows)"
 }
+# waits_for_next DESCRIPTION: after a placement, the wait for the next
+# profile's side or end is guidance, not a failure, and Place stays off
+# until the click (mitcad#2819).
+waits_for_next() {
+  ui_expect_new "Inspect Profile: asks: Click a profile's side or end." "$1: the next pick asked for"
+  ui_expect_new "Inspect Profile: OK off while it asks" "$1: Place off while it waits"
+  ! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Profile: failed: " ||
+    ui_fail "$1: the wait for the next pick shown as a failure"
+  echo "ok   $1: no failure while it waits"
+}
 
 ui_start_display
 
@@ -125,6 +139,15 @@ read -r _ _ _ vy _ _ <<< "$area"
 top=$(hint_top)
 [ "$top" -eq $((vy + 16)) ] || ui_fail "Docked: the hint at y $top, not 16 px below the view's top ($vy)"
 echo "ok   Docked: the hint 16 px below the view's top (y $top)"
+ui_step "60 mm long"                       ui_type_in "Panel Profile input length" "60"
+ui_mark
+ui_step "standing (Z)"                     ui_click_logged "Panel Profile input axis=z"
+ui_expect_new "; along z" "Docked: the preview standing on its end"
+ui_mark
+ui_step "Place without a pick (Enter)"     ui_key Return
+ui_expect_new "Placed Profile 20 test as " "Docked: placed at the origin by Enter" 30
+ui_expect_new "View hint Profile: Click a profile's side or end" "Docked: the view's hint for the next one"
+waits_for_next "Docked"
 ui_step "Close (Escape)"                   ui_key Escape
 ui_crashed && ui_fail "the application crashed"
 ui_stop_app
@@ -148,6 +171,7 @@ ui_expect_new "Placed Profile 20 test as " "placed at the origin by Enter" 30
 B1=$(placed_body)
 [ -n "$B1" ] || ui_fail "no body of the first profile"
 ui_expect_new "View hint Profile: Click a profile's side or end" "the view's hint for the next one"
+waits_for_next "Floating"
 ui_step "fit the view (F6)"                ui_key F6
 ui_step "Profile's pick again"             ui_click_logged "Panel Profile input at"
 TOP0=$(faces_of "$B1" ":end_b" | head -1)
@@ -165,6 +189,12 @@ ui_step "a click near an edge of the end"  xdotool mousemove $TURN click 1
 ui_expect_new "BUILD end click: edge towards " "a click near an edge turns the part"
 ui_expect_new "View hint Profile: A corner: Miter Shared miters both components on the bisector" "the corner's hint"
 hint_below_rows "Floating, the corner's hint"
+# The valid target made the panel ready again: the next profile is placed
+# (mitcad#2819), and the one after it waits for its pick again.
+ui_mark
+ui_step "Place the second (Enter)"         ui_key Return
+ui_expect_new "Placed Profile 20 test as " "the second profile placed at the corner" 30
+waits_for_next "Floating, after the second"
 ui_step "Close (Escape)"                   ui_key Escape
 ui_crashed && ui_fail "the application crashed"
 

@@ -69,13 +69,18 @@ The state line names the next step, and its button does it:
 - The assistant's own next step: **Approve MitCad in Claude Desktop, then
   start a new chat** with **Open in Claude Desktop again** (which runs the
   setup again), or, with no button, **Start a new Claude Code session to
-  use MitCad** or **Restart ChatGPT or start a new Codex session to use
-  MitCad**. This means the settings exist, not that the assistant is
+  use MitCad** or **Start a new Codex session to use MitCad: run codex in
+  a terminal or open the Codex app**. This means the settings exist, not
+  that the assistant is
   running. Repeating a setup changes nothing and makes no new backup.
   After an assistant disconnects in this run of MitCad, its line explains
   how to reconnect: **Reconnect MitCad in Claude Code (/mcp › mitcad ›
-  Reconnect) or start a new session**, or **Restart ChatGPT or Codex, or
-  start a new session**. The assistant indicator opens this dialog on the
+  Reconnect) or start a new session**, or **Codex disconnected: run codex
+  in a terminal or open the Codex app to start a new session**. The
+  Codex lines name the clients that read Codex's settings and start the
+  local connection; ChatGPT's chat window does not, also in ChatGPT's
+  desktop app, and restarting it does not connect (mitcad#2823). The
+  assistant indicator opens this dialog on the
   last chosen assistant even with no connection.
 - **✓ Connected: *assistant*** with **Disconnect**: shown only after the
   MCP initialization handshake completes, and only for the chosen
@@ -138,8 +143,10 @@ The state line names the next step, and its button does it:
   settings file actually used by a desktop client with another location.
   A Codex CLI is used when available, including the desktop client's
   bundled CLI. Otherwise MitCad updates the selected TOML file directly,
-  without a separate CLI installation. Restart the desktop client or start
-  a new CLI conversation after setup.
+  without a separate CLI installation. After setup, start a new Codex
+  session: run `codex` in a terminal on this computer or open the Codex
+  app. The choice's tooltip says the same: **The Codex CLI or the Codex
+  app on this computer; ChatGPT's chat window cannot connect**.
 - **Other:** the button is **Copy configuration**: the generic
   `mcpServers` JSON with the installed executable path, to add through
   that client's supported setup interface.
@@ -455,6 +462,7 @@ The live catalogue has these tools:
 - `model_query`
 - `model_command`
 - `model_export`
+- `model_insert_board` (a circuit board from its `.kicad_pcb` file in a folder for designs, linked with its components, mitcad#2648; the only file import of this connection)
 - `model_reference` (the command reference in parts, as in headless
   mode; [Look up the reference](#look-up-the-reference))
 - `model_render` (a picture of the design, as in headless mode;
@@ -603,7 +611,7 @@ without `bodies` over more than 1000 pairs adds a `warning` to its answer
 the client's
 `notifications/cancelled` with that call's `requestId` cancels the
 computation as the progress dialog's Cancel does, also inside a fillet,
-chamfer, shell, offset, sweep, loft or healing whose geometry kernel call
+chamfer, shell, offset, sweep, loft, modelled thread or healing whose geometry kernel call
 does not return (mitcad#1922). The call answers at once with its error,
 `the computation was canceled`, and the design is as it was before the
 call. Such a feature whose kernel call runs longer than the kernel's time
@@ -838,6 +846,7 @@ A new bridge can connect again to the same document. `--workspace`,
 | `model_query` | `document`, `query` | `document`. Native JSON in `result`. |
 | `model_command` | `document`, `command` (an object or an array). Optional `timeline` (`changed` default, `full`, `none`). | `document`, `applied`, native `result`, `failed_features`, `state`, `changes` (with `full` `timeline` and `bodies` instead). For an array also `ran`, `results`, `stopped_at`. In a sketch, also `sketch`. Refer to the command arrays above and [failed features](#transport-errors-and-limits). |
 | `model_export` | `document`, `path` (a new file in a folder for designs, or an existing one with `overwrite`), `format`. Optional `bodies`, `sketch`, `flat_pattern`, `drawing`, `refinement`, `overwrite` (default false), and the print plates and print bed fields (`plates`, `plate`, `dialect`, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`, `occurrence`, `occurrences`, `whole`), as in headless mode; each file a `file_per_plate` writes is in a folder for designs, new unless `overwrite` is true. | `document`, `path`, `exported`, native export `result`. |
+| `model_insert_board` | `document` (optional), `path` (a `.kicad_pcb` file in a folder for designs), optional `holes`, `copper`, `silkscreen`, `name`, as in headless mode; its 3D models are read only from the folders for designs. One undo step labelled (agent). | `document`, `path`, native `result`. |
 | `model_reference` | As in headless mode: none, or one of `section`, `query`, `command`, `feature`, `search`; optional `offset` and `extended`. | As in headless mode ([Look up the reference](#look-up-the-reference)). The protocol answers it, without the document. |
 | `model_render` | As in headless mode, without `quality` and its fields (fast only); `document` optional; `path` a new `.png` file (`.svg` with `format: "svg"`) in a folder for designs. | As in headless mode ([Preview images](#preview-images-model_render)): the same picture as the headless server's for the same design and arguments. |
 | `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). | `document`, `path`, `saved`, `status`, `state`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
@@ -1415,6 +1424,7 @@ required.
 | `model_query` | `document`, `query` (a native JSON object) | `document`, native JSON in `result` |
 | `document_save` | `document`, `path`, `overwrite` (default false) | `document`, canonical `path`, saved `state` |
 | `model_export` | `document`, `path`, `format`. Optional `overwrite` (default false: an existing file is refused). Optional `bodies` (an array of names or UIDs). Optional `sketch`. For DXF, `flat_pattern`. For a drawing, `drawing`. For STL, OBJ, 3MF and USDZ, `refinement`. For 3MF, `plates`, `plate`, `dialect`, `occurrences`, `whole`; on the print bed of 3MF, STL or OBJ, `on_bed`, `center`, `drop`, `auto_orient`, `bed_face`, `spacing`; for USDZ, `print_colors` (mitcad#1596); for the bodies' formats, `occurrence`. Refer to the text below the table. | `document`, canonical `path`, native export `result` |
+| `model_insert_board` | `document`, `path` (a `.kicad_pcb` file in the workspace). Optional `holes` (`all` default, `mounting`, `none`), `copper`, `silkscreen` (default false), `name`. The board is linked with its footprints as components (`insert_board`, commands.md "Circuit boards from .kicad_pcb files"); its 3D models are read only from the workspace, a box of its courtyard standing for one outside it (mitcad#2648). | `document`, canonical `path`, native `result` |
 | `model_reference` | None, or one of `section`, `query`, `command`, `feature`, `search`. Optional `offset` and `extended` (the whole section instead of the brief one). Refer to [Look up the reference](#look-up-the-reference). | The contents and the permitted names, or one part of the reference, at most 64 kB of text |
 | `model_render` | `document`. Optional `view`, `projection`, `fit`, `bodies`, `hidden`, `size`, `edges`, `background`, `path`, `overwrite`, `max_bytes`, `colors`, `highlight`, `section`, `explode`, `print_colors`, `views`, `format` and `hidden_edges` ([Line art](#line-art-as-svg)), `quality` (`"raytrace"` with `samples`, `time_limit_s`, `denoise`: [Ray-traced pictures](#ray-traced-pictures)). Refer to [Preview images](#preview-images-model_render). | An MCP image block (PNG) after the text: `camera`, `width`, `height`, `bytes`, `bodies`, `timing_ms`, `warnings`, ...; with `views` an image block per view and `views`. With `format: "svg"` no image block: the SVG's text in `svg` and its `paths` |
 

@@ -12,6 +12,15 @@ use mitcad_model_api::DocumentApi;
 
 use super::{command, query, router};
 
+// The values of an operation's empty fields for its panel, on this plate
+// (mitcad#2813).
+#[path = "operation_auto_2813_tests.rs"]
+mod operation_auto_2813_tests;
+// A Chosen Operation rest without areas: the chosen operation's Auto
+// Bottom (mitcad#2915).
+#[path = "rest_auto_bottom_2915_tests.rs"]
+mod rest_auto_bottom_2915_tests;
+
 const TOP: &str = "F1:top";
 const FLOOR: &str = "F2:bottom";
 const HOLE: &str = "F3:side0";

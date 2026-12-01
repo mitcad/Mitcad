@@ -110,7 +110,9 @@ echo "--- 4. The view's picture has no watermark"
 shot() {
   (cd "$WORK" && "$UI_APP" --chrome=docked --no-recovery --demo --screenshot "$WORK/$1.png" > "$WORK/$1.log" 2>&1) ||
     { tail -5 "$WORK/$1.log"; ui_fail "the screenshot run ($1) failed"; }
-  file "$WORK/$1.png" | grep -q 'PNG image data, [1-9]' || ui_fail "no screenshot ($1)"
+  local width height
+  read -r width height <<< "$(ui_png_size "$WORK/$1.png")"
+  [ "${width:-0}" -gt 0 ] && [ "${height:-0}" -gt 0 ] || ui_fail "no screenshot ($1)"
 }
 shot off
 grep -q "^Version watermark hidden: preference" "$WORK/off.log" || ui_fail "the watermark was not off in the run without it"

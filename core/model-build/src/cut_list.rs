@@ -153,6 +153,8 @@ pub struct CutList {
     pub timber: Option<TimberTotals>,
     /// The end caps' plates (mitcad#2243).
     pub plates: Vec<PlateRow>,
+    /// The panels, by their size as cut (mitcad#2604).
+    pub sheets: Vec<crate::wood_list::SheetRow>,
 }
 
 /// The document's BUILD methods of this block, as an extension trait
@@ -613,12 +615,16 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                 row.members.push(cap.member);
             }
         }
+        // The panels, by their size as cut (mitcad#2604).
+        let (sheets, sheet_parts) = crate::wood_list::sheet_rows(self, &quantities);
+        cut.extend(sheet_parts);
         CutList {
             rows,
             stock,
             cut,
             timber,
             plates: plates.into_values().collect(),
+            sheets,
         }
     }
 }

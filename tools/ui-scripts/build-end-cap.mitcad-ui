@@ -33,6 +33,10 @@ wait-log '^Pick places:' 20
 click-view-point 20,0,20
 wait-log '^Inspect End Cap: 1 end\(s\): C1 a 40x40; outward .*; 0 problem\(s\); 2 end labels$' 30
 wait-idle
+# Frame the tube in the free view once the preview has moved the command
+# card. At smaller window heights the old framing puts the B click under it.
+command view.fit
+wait-idle
 mark
 click-view-point 580,0,20
 wait-log '^Inspect End Cap: 2 end\(s\): C1 a 40x40, C1 b 40x40; outward .*; 0 problem\(s\); 2 end labels$' 30
@@ -53,6 +57,10 @@ expect-near ${length} 600
 mark
 click-logged '^Panel End Cap input ends at '
 wait-log '^Pick places:' 20
+# The card can move again when the repeatable command resets its inputs.
+command view.fit
+wait-idle
+mark
 click-view-point 580,0,20
 wait-log '^Inspect End Cap: 1 end\(s\): C1 b 40x40 \(changed\); outward .*; 0 problem\(s\); 2 end labels$' 30
 wait-idle

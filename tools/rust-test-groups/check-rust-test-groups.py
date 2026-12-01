@@ -31,7 +31,9 @@ module of another platform counts as declared).
       `cmake -DLIST=... -P core/cargo-tests.cmake -- names <file>` writes
       them). A test of a test binary `<file>` before may be the test
       `<file>::<test>` of a group binary after (the file became a module
-      of the group), or the same test of the same binary. Prints the test
+      of the group), or the same test of the same binary, or the same test
+      of a binary of the same kind in a package that only the build after
+      has (a crate split by topic into new crates). Prints the test
       binaries per kind before and after, and each test that is missing
       or new; exits 1 when one is.
   check-rust-test-groups.py --self-test
@@ -369,6 +371,14 @@ def compare(before, after):
     by_name = collections.defaultdict(set)
     for (package, kind, target, name) in left:
         by_name[(package, kind, name)].add(target)
+    # A crate split into new crates (mitcad#2867): the packages that only
+    # the build after has, by kind and test name.
+    old_packages = {package for (package, _, _) in before}
+    moved = collections.defaultdict(set)
+    for (package, kind, target, name) in left:
+        if package not in old_packages:
+            moved[(kind, name)].add((package, target))
+    unmatched = []
     missing = []
     total = 0
     for (package, kind, target), names in sorted(before.items()):
@@ -384,9 +394,21 @@ def compare(before, after):
                 if key is None and left[(package, kind, target, name)] > 0:
                     key = (package, kind, target, name)
                 if key is None:
-                    missing.append(f"{package}\t{kind} {target}\t{name}")
+                    unmatched.append((package, kind, target, name))
                 else:
                     left[key] -= 1
+    # What its own package and binary no longer have may be the same test in
+    # a package new after, the crate split from its own.
+    for (package, kind, target, name) in unmatched:
+        key = None
+        for (new_package, new_target) in sorted(moved.get((kind, name), ())):
+            if left[(new_package, kind, new_target, name)] > 0:
+                key = (new_package, kind, new_target, name)
+                break
+        if key is None:
+            missing.append(f"{package}\t{kind} {target}\t{name}")
+        else:
+            left[key] -= 1
     new = sorted(f"{p}\t{k} {t}\t{n}" for (p, k, t, n), c in left.items() for _ in range(c))
     for line in missing:
         lines.append(f"missing after: {line}")
@@ -462,6 +484,17 @@ def self_test():
     if same or not any("missing after: p\ttest two\tt" in line for line in lines) \
             or not any("new after: p\ttest grp\ttwo::extra" in line for line in lines):
         failures.append(f"a lost and a new test are not reported: {lines}")
+    # A crate split into a new crate: its moved tests are found there, but
+    # not in a crate the build before already had.
+    before = names([("s", "lib mitcad_s", "a_tests::x"), ("s", "lib mitcad_s", "b_tests::y"),
+                    ("s", "lib mitcad_s", "c_tests::z"), ("o", "lib mitcad_o", "o_tests::w")])
+    after = names([("s", "lib mitcad_s", "a_tests::x"), ("s-b", "lib mitcad_s_b", "b_tests::y"),
+                   ("o", "lib mitcad_o", "o_tests::w"), ("o", "lib mitcad_o", "c_tests::z")])
+    lines, same = compare(before, after)
+    if same or not any("missing after: s\tlib mitcad_s\tc_tests::z" in line for line in lines) \
+            or not any("new after: o\tlib mitcad_o\tc_tests::z" in line for line in lines) \
+            or any("b_tests::y" in line for line in lines):
+        failures.append(f"tests moved to a new crate are not matched as such: {lines}")
     for failure in failures:
         print(f"self-test: {failure}")
     if failures:

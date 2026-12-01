@@ -2,6 +2,10 @@
 #include "mitcad/geometry/path_sweep.hpp"
 
 #include <algorithm>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <gp_Vec2d.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -40,6 +44,7 @@
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Vec.hxx>
+#include <gp_XYZ.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepFill_Edge3DLaw.hxx>
 #include <BRepFill_ShapeLaw.hxx>
@@ -176,6 +181,47 @@ gp_Pnt center_of(const Bnd_Box& box) {
   double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
   box.Get(x0, y0, z0, x1, y1, z1);
   return gp_Pnt((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
+}
+
+// Crossings of the profile's plane this near the profiles alike are equally
+// near (a micrometre).
+constexpr double kEquallyNear = 1.0e-3;
+
+// The arc length of the profile on the path (mitcad#2836): where the path
+// crosses the profile's plane nearest to the profiles themselves (their
+// faces; 0 inside them), the first along the path of crossings equally
+// near (a helix through a profile taller than its pitch, or passing beside
+// it on either side, crosses the plane twice as near; the middle of the
+// profiles' bounds would choose between them by the profile's shape), or
+// the path's point nearest to the middle of the profiles' bounds where it
+// does not cross the plane.
+double profile_on_path(const Spine& path, const gp_Pln& plane, const std::vector<detail::SweepFace>& faces) {
+  const gp_Pnt middle = center_of(box_of(faces));
+  const std::vector<double> found = path.crossings(plane, 1e-9 * std::max(1.0, path.length()));
+  if (found.empty()) {
+    return path.nearest(middle);
+  }
+  if (found.size() == 1) {
+    return found.front();
+  }
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const detail::SweepFace& face : faces) {
+    builder.Add(compound, face.face);
+  }
+  std::vector<double> gaps;
+  for (const double s : found) {
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(path.point(s)).Vertex(), compound);
+    gaps.push_back(distance.IsDone() && distance.NbSolution() > 0 ? distance.Value() : path.point(s).Distance(middle));
+  }
+  const double least = *std::min_element(gaps.begin(), gaps.end());
+  for (std::size_t i = 0; i < found.size(); ++i) {
+    if (gaps[i] <= least + kEquallyNear) {
+      return found[i];
+    }
+  }
+  return found.front();
 }
 
 // The farthest point of the profiles' outer loops from `center`.
@@ -1187,6 +1233,61 @@ TopoDS_Compound binormal_support(const TopoDS_Wire& wire, const gp_Dir& binormal
   return support;
 }
 
+// How far the tangent of a closed path in no plane must keep from the axis
+// the path winds round (the sine of the angle between them) for a section
+// with corners to keep its angle to that axis all round (mitcad#2863).
+constexpr double kWindingClearance = 0.2;
+
+// (mitcad#2863) The axis a whole closed path in no plane winds round: the
+// direction of the loop's vector area (half the sum of p x dp over it),
+// where the path is smooth where its curves meet (and where it closes) and
+// its tangent keeps clear of that axis all round (kWindingClearance). Swept
+// with the axis as a fixed binormal (`binormal_support`), each frame
+// depends on the tangent alone (the tangent, the level normal axis x
+// tangent and the axis made square to the tangent), so a section with
+// corners comes back to itself where the path closes and its sides meet
+// there; along the corrected Frenet frame it comes back turned about the
+// path. None for any other path.
+std::optional<gp_Dir> winding_axis(const Spine& spine) {
+  const double length = spine.length();
+  if (!spine.closed() || spine.plane_normal() || length <= Precision::Confusion()) {
+    return std::nullopt;
+  }
+  const int edges = spine.edge_count();
+  for (int i = 0; i < edges; ++i) {
+    const gp_Dir out = spine.edge_tangent(i, spine.edge_length(i));
+    const gp_Dir in = spine.edge_tangent((i + 1) % edges, 0.0);
+    if (out.Angle(in) > kBinormalKink) {
+      return std::nullopt;
+    }
+  }
+  constexpr std::size_t kStations = 1024;
+  std::vector<gp_XYZ> points;
+  points.reserve(kStations);
+  gp_XYZ centre(0.0, 0.0, 0.0);
+  for (std::size_t i = 0; i < kStations; ++i) {
+    points.push_back(spine.point(length * static_cast<double>(i) / static_cast<double>(kStations)).XYZ());
+    centre += points.back();
+  }
+  centre /= static_cast<double>(kStations);
+  gp_XYZ area(0.0, 0.0, 0.0);
+  for (std::size_t i = 0; i < kStations; ++i) {
+    area += (points[i] - centre).Crossed(points[(i + 1) % kStations] - centre);
+  }
+  // (A loop that encloses next to nothing round any axis: a figure of eight.)
+  if (area.Modulus() <= 1.0e-6 * length * length) {
+    return std::nullopt;
+  }
+  const gp_Dir axis(area);
+  for (std::size_t i = 0; i < kStations; ++i) {
+    const gp_Dir tangent = spine.tangent(length * (static_cast<double>(i) + 0.5) / static_cast<double>(kStations));
+    if (gp_Vec(tangent).Crossed(gp_Vec(axis)).Magnitude() < kWindingClearance) {
+      return std::nullopt;
+    }
+  }
+  return axis;
+}
+
 // The faces of a sweep's guide surfaces (every piece of each name).
 std::vector<TopoDS_Face> guide_faces(const std::vector<GuideFace>& guide) {
   std::vector<TopoDS_Face> faces;
@@ -1246,6 +1347,255 @@ std::vector<double> overlap_cuts(const Spine& spine, double reach) {
   return cuts;
 }
 
+// Guided sweeps along a helix (mitcad#2836).
+
+// How far a path may run from a helix to be swept as one, mm (the swept
+// surfaces' tolerance).
+constexpr double kOnHelix = 1.0e-4;
+// How far (radians) the frame of the guide surfaces' normal may turn from
+// the frame the screw motion carries along, for the sweep to be that
+// motion: the profile's points move less than a thousandth of their
+// distance from the path. (A thread's B-spline flank gave its normal
+// 1.6e-4 rad off along a crest: 0.9 micrometres at the profile's reach.)
+constexpr double kScrewFrame = 1.0e-3;
+// The turns of a piece of a sweep along a helix that passes over itself,
+// at most (as the helix feature's pieces, kSpineTurns: every face winds
+// less than half way round the axis, which the booleans fusing the pieces
+// need).
+constexpr double kHelixPiece = 1.0 / 3.0;
+
+// A helix: the point at arc length s of a path is its point at 0 turned
+// `turn` s radians about `axis` (right hand; negative for a left-handed
+// helix) and moved `rise` s along it.
+struct PathHelix {
+  gp_Ax1 axis;
+  double radius = 0.0;
+  double turn = 0.0;
+  double rise = 0.0;
+};
+
+// The screw motion of the helix from arc length `from` to `to`.
+gp_Trsf helix_motion(const PathHelix& helix, double from, double to) {
+  gp_Trsf turn;
+  turn.SetRotation(helix.axis, helix.turn * (to - from));
+  gp_Trsf rise;
+  rise.SetTranslation(gp_Vec(helix.axis.Direction()) * (helix.rise * (to - from)));
+  return rise * turn;
+}
+
+// The helix the path runs along within `tolerance`, if it does (a helix
+// of any pitch, a circle's arc too): the tangents of a helix all make one
+// angle with its axis, so the differences between them lie square to it;
+// its points seen along the axis lie on a circle about it, and their
+// turn and rise grow in proportion to the arc length.
+std::optional<PathHelix> path_helix(const Spine& spine, double tolerance) {
+  const double length = spine.length();
+  const int n = std::max(256, 64 * spine.edge_count());
+  std::vector<gp_Pnt> points;
+  std::vector<gp_Vec> tangents;
+  for (int i = 0; i <= n; ++i) {
+    const double s = length * i / n;
+    points.push_back(spine.point(s));
+    tangents.emplace_back(spine.tangent(s));
+  }
+  const gp_Vec& t0 = tangents.front();
+  std::size_t far = 0;
+  for (std::size_t i = 1; i < tangents.size(); ++i) {
+    if ((tangents[i] - t0).Magnitude() > (tangents[far] - t0).Magnitude()) {
+      far = i;
+    }
+  }
+  const gp_Vec spread = tangents[far] - t0;
+  if (spread.Magnitude() < 1.0e-3) {
+    return std::nullopt;
+  }
+  gp_Vec across;
+  for (const gp_Vec& t : tangents) {
+    const gp_Vec normal = spread.Crossed(t - t0);
+    if (normal.Magnitude() > across.Magnitude()) {
+      across = normal;
+    }
+  }
+  if (across.Magnitude() < 1.0e-6) {
+    return std::nullopt;
+  }
+  gp_Dir axis(across);
+  if (t0.Dot(gp_Vec(axis)) < 0.0) {
+    axis.Reverse();
+  }
+  const double slope = t0.Dot(gp_Vec(axis));
+  for (const gp_Vec& t : tangents) {
+    if (std::abs(t.Dot(gp_Vec(axis)) - slope) > 1.0e-4) {
+      return std::nullopt;
+    }
+  }
+  // The circle through the points seen along the axis (least squares of
+  // x^2 + y^2 + d x + e y + f = 0).
+  const gp_Dir e1 = detail::any_normal(axis);
+  const gp_Dir e2 = axis.Crossed(e1);
+  const gp_Pnt origin = points.front();
+  gp_Mat normal_matrix(0, 0, 0, 0, 0, 0, 0, 0, 0);
+  gp_XYZ right(0, 0, 0);
+  for (const gp_Pnt& p : points) {
+    const gp_Vec v(origin, p);
+    const gp_XYZ row(v.Dot(gp_Vec(e1)), v.Dot(gp_Vec(e2)), 1.0);
+    const double b = -(row.X() * row.X() + row.Y() * row.Y());
+    for (int r = 1; r <= 3; ++r) {
+      for (int c = 1; c <= 3; ++c) {
+        normal_matrix.SetValue(r, c, normal_matrix.Value(r, c) + row.Coord(r) * row.Coord(c));
+      }
+    }
+    right += row * b;
+  }
+  if (std::abs(normal_matrix.Determinant()) <= gp::Resolution()) {
+    return std::nullopt;
+  }
+  const gp_XYZ solved = right.Multiplied(normal_matrix.Inverted());
+  const double cx = -solved.X() / 2.0;
+  const double cy = -solved.Y() / 2.0;
+  const double squared = cx * cx + cy * cy - solved.Z();
+  if (squared <= 0.0) {
+    return std::nullopt;
+  }
+  PathHelix helix;
+  helix.radius = std::sqrt(squared);
+  const gp_Pnt center = origin.Translated(gp_Vec(e1) * cx + gp_Vec(e2) * cy);
+  helix.axis = gp_Ax1(center, axis);
+  // The turn about the axis (unwrapped) and the rise along it.
+  double angle = 0.0;
+  double previous = 0.0;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const gp_Vec v(center, points[i]);
+    const double now = std::atan2(v.Dot(gp_Vec(e2)), v.Dot(gp_Vec(e1)));
+    if (i > 0) {
+      angle += std::remainder(now - previous, kTwoPi);
+    }
+    previous = now;
+  }
+  helix.turn = angle / length;
+  helix.rise = gp_Vec(points.front(), points.back()).Dot(gp_Vec(axis)) / length;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const double s = length * static_cast<double>(i) / n;
+    if (points[i].Distance(points.front().Transformed(helix_motion(helix, 0.0, s))) > tolerance) {
+      return std::nullopt;
+    }
+  }
+  return helix;
+}
+
+// How far the pieces' swept sides may lie from the analytic surfaces they
+// are taken as, mm (the pieces' approximation tolerance; the helix
+// feature's kSweepExact).
+constexpr double kScrewExact = 1.0e-6;
+// The fuzzy value of the pieces' fuse, mm: the caps at the ends have their
+// edges on the cylinders the next turn's sides lie on, which the exact fuse
+// resolved now into a valid solid, now into a cap whose wire crossed
+// itself, as the swept path came in a micrometre apart.
+constexpr double kScrewFuzzy = 1.0e-5;
+
+// The pieces of a sweep along a helix fused into one solid, the face pairs
+// intersected on all cores. The faces of one surface stay apart: merged,
+// the turns' sides on one cylinder became one face winding round the axis
+// several times, which does not check valid.
+ShapePtr fused_turns(const std::vector<ShapePtr>& parts) {
+  if (parts.size() == 1) {
+    return parts.front();
+  }
+  BRepAlgoAPI_Fuse fuse;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(parts.front()->occt());
+  NCollection_List<TopoDS_Shape> tools;
+  for (std::size_t i = 1; i < parts.size(); ++i) {
+    tools.Append(parts[i]->occt());
+  }
+  fuse.SetArguments(arguments);
+  fuse.SetTools(tools);
+  fuse.SetNonDestructive(true);
+  fuse.SetRunParallel(true);
+  fuse.SetFuzzyValue(kScrewFuzzy);
+  detail::build(fuse);
+  if (!fuse.IsDone() || fuse.HasErrors()) {
+    throw std::runtime_error("the sweep: the turns could not be fused");
+  }
+  detail::FaceNamer namer(fuse.Shape());
+  for (const ShapePtr& part : parts) {
+    namer.carry(fuse, *part);
+  }
+  return namer.shape();
+}
+
+// The guided sweep along a helix whose guide surfaces turn with it (screw
+// surfaces about its axis: a thread's flank guiding a sweep along the
+// thread): every frame that the screw motion carries along moves the
+// profile alike, so the sweep is the profile moved by the screw motion
+// (mitcad#2836). Where it passes over itself it is built as the helix
+// feature's overlapping turns are: in pieces of at most kHelixPiece turns
+// along the exact helix, each from the profile moved by the motion to its
+// start, with the axis as the fixed binormal, and the pieces fused. (Swept
+// in pieces along the path with the guide surfaces' normal, each piece
+// fitted on its own, the turns over each other lay on their cylinders a
+// fraction of a micrometre apart, and a thread's six turns took 230 s to
+// fuse into an invalid solid.) `at`: the profile's arc length along the
+// path; `first`, `last`: the caps' names by face.
+ShapePtr screwed_sweep(const PathHelix& helix, const Spine& path, double at,
+                       const std::vector<detail::SweepFace>& faces,
+                       const std::vector<std::pair<NameList, NameList>>& caps) {
+  const double length = path.length();
+  const double turns = std::abs(helix.turn) * length / kTwoPi;
+  const int count = std::max(1, static_cast<int>(std::ceil(turns / kHelixPiece - 1.0e-9)));
+  const gp_Dir axis = helix.axis.Direction();
+  // On the unrolled cylinder the helix is a line: `turn` radians and
+  // `rise` mm per mm of the path.
+  const gp_Vec2d slope(helix.turn, helix.rise);
+  const gp_Pnt start = path.point(0.0);
+  const gp_Vec offset(helix.axis.Location(), start);
+  const double height = offset.Dot(gp_Vec(axis));
+  const gp_Vec radial = offset - gp_Vec(axis) * height;
+  if (radial.Magnitude() <= Precision::Confusion()) {
+    throw std::invalid_argument("the helix of the path has no radius");
+  }
+  const gp_Ax3 axes(helix.axis.Location().Translated(gp_Vec(axis) * height), axis, gp_Dir(radial));
+  const occ::handle<Geom_Surface> surface = new Geom_CylindricalSurface(axes, helix.radius);
+  const occ::handle<Geom2d_Line> line = new Geom2d_Line(gp_Pnt2d(0.0, 0.0), gp_Dir2d(slope));
+  PipeMode mode;
+  mode.kind = PipeMode::Kind::Binormal;
+  mode.binormal = axis;
+  std::vector<ShapePtr> parts;
+  for (int k = 0; k < count; ++k) {
+    const double from = length * k / count;
+    const double to = length * (k + 1) / count;
+    BRepBuilderAPI_MakeEdge edge(line, surface, from * slope.Magnitude(), to * slope.Magnitude());
+    if (!edge.IsDone()) {
+      throw std::runtime_error("the helix of the path could not be built");
+    }
+    TopoDS_Edge piece = edge.Edge();
+    const int samples = std::max(32, static_cast<int>(std::ceil(turns / count * 32.0)));
+    BRepLib::BuildCurves3d(piece, 1.0e-7, GeomAbs_C1, 14, samples);
+    const TopoDS_Wire spine = BRepBuilderAPI_MakeWire(piece).Wire();
+    const gp_GTrsf motion(helix_motion(helix, at, from));
+    for (std::size_t f = 0; f < faces.size(); ++f) {
+      const std::vector<NamedWire> loops = detail::face_loops(faces[f].face, faces[f].edges);
+      const ShapePtr outer =
+          detail::pipe_shell(moved(loops.front(), motion, false), spine, mode, k == 0 ? caps[f].first : NameList{},
+                             k == count - 1 ? caps[f].second : NameList{}, 1.0e-6);
+      std::vector<ShapePtr> holes;
+      for (std::size_t l = 1; l < loops.size(); ++l) {
+        holes.push_back(detail::pipe_shell(moved(loops[l], motion, false), spine, mode, {}, {}, 1.0e-6));
+      }
+      ShapePtr part = detail::with_holes(outer, holes, "the sweep");
+      // Sides that straight edges along the axis sweep: exact cylinders,
+      // the same surface in every turn they overlap (as B-splines each
+      // turn's lay apart within the sweep's tolerance, which the fuse
+      // intersected as nearly coincident surfaces).
+      if (ShapePtr analytic = detail::canonical_dressup(Shape(TopoDS_Shape()), *part, kScrewExact)) {
+        part = analytic;
+      }
+      parts.push_back(part);
+    }
+  }
+  return fused_turns(parts);
+}
+
 // The perpendicular sweep along guide surfaces (mitcad#157): the frames
 // follow the faces' normal, on a path on them (whose curves carry their
 // curves on the faces they lie on) or beside them (their normal at the
@@ -1293,6 +1643,29 @@ ShapePtr guided_sweep(const SweepSpec& spec, const std::vector<detail::SweepFace
     }
     return gp_Ax3(p, t, gp_Dir(across));
   };
+  // Passing over itself along a helix whose guide surfaces turn with it:
+  // the screw motion (mitcad#2836), when the faces' normal keeps its place
+  // in the frame the motion carries along wherever it is looked at.
+  if (cuts.size() > 2) {
+    if (const std::optional<PathHelix> helix = path_helix(whole, kOnHelix)) {
+      const gp_Dir normal = frame(s0).XDirection();
+      constexpr int kStations = 24;
+      bool screwed = true;
+      for (int i = 0; i <= kStations && screwed; ++i) {
+        const double s = whole.length() * i / kStations;
+        const double angle = normal.Transformed(helix_motion(*helix, s0, s)).Angle(frame(s).XDirection());
+        screwed = angle <= kScrewFrame;
+      }
+      if (screwed) {
+        std::vector<std::pair<NameList, NameList>> caps;
+        for (const detail::SweepFace& face : faces) {
+          caps.push_back(cap_order(range, detail::cap_names(spec.feature, "start", face),
+                                   detail::cap_names(spec.feature, "end", face)));
+        }
+        return screwed_sweep(*helix, whole, s0, faces, caps);
+      }
+    }
+  }
   std::vector<ShapePtr> parts;
   for (const detail::SweepFace& face : faces) {
     const auto [first, last] = cap_order(range, detail::cap_names(spec.feature, "start", face),
@@ -1412,7 +1785,7 @@ ShapePtr sweep(const SweepSpec& requested) {
                           : detail::merged(detail::region_faces(spec.feature, spec.frame, spec.regions));
     const Spine path(detail::path_wire(spec.path));
     const gp_Pln plane(spec.frame.origin, spec.frame.normal());
-    double at = path.locate(plane, center_of(box_of(faces)));
+    double at = profile_on_path(path, plane, faces);
     // A profile at an end of the path within the modelling tolerance is
     // at that end.
     if (path.point(at).Distance(path.point(0.0)) <= Precision::Confusion() &&
@@ -1659,23 +2032,6 @@ ShapePtr pipe(const PipeSpec& spec) {
   }
   return detail::run("pipe", [&] {
     const Spine path(detail::path_wire(spec.path));
-    const gp_Pnt start = path.point(0.0);
-    const gp_Dir tangent = path.tangent(0.0);
-    const std::optional<gp_Dir> plane = path.plane_normal();
-    const gp_Dir x = plane ? plane->Crossed(tangent) : detail::any_normal(tangent);
-    gp_Pnt center = start;
-    if (spec.section == PipeSection::Triangular) {
-      // A corner points along the path's plane normal (along x without a
-      // plane) and the path passes through the middle of the height: the
-      // circle's centre lies a sixth of the height towards the base.
-      const gp_Dir apex = plane ? *plane : x;
-      if (plane) {
-        angle = kPi / 2.0;
-      }
-      center = start.Translated(gp_Vec(apex) * (-spec.size / 6.0));
-    }
-    const NamedWire outer = section(spec.feature, "side", center, tangent, x, radius, corners, angle);
-    const double length = path.length();
     Range range;
     if (path.closed()) {
       range = swept_range(path, 0.0, spec.extent1, spec.extent2);
@@ -1685,13 +2041,49 @@ ShapePtr pipe(const PipeSpec& spec) {
       }
       range = swept_range(path, 0.0, spec.extent1, 0.0);
     }
-    (void)length;
     const TopoDS_Wire part = path.part(range.from, range.to);
+    PipeMode mode = detail::perpendicular_mode(path, spec.path);
+    // (mitcad#2863) A section with corners round a whole closed path in no
+    // plane keeps its angle to the axis the path winds round (a fixed
+    // binormal along the spine's copy, `binormal_support`), so that it
+    // comes back to itself where the path closes; the corrected Frenet
+    // frame can come back turned about the path there, its sides then not
+    // meeting the start's. A circle about the path closes along any frame
+    // (mitcad#2718, below).
+    TopoDS_Wire spine = part;
+    std::optional<gp_Dir> axis;
+    if (range.around && spec.section != PipeSection::Circular && mode.kind == PipeMode::Kind::CorrectedFrenet) {
+      axis = winding_axis(path);
+      if (axis) {
+        mode.kind = PipeMode::Kind::Support;
+        mode.support = binormal_support(part, *axis, spine);
+      }
+    }
+    const gp_Pnt start = path.point(0.0);
+    const gp_Dir tangent = path.tangent(0.0);
+    const std::optional<gp_Dir> plane = path.plane_normal();
+    // A square's sides follow the path's plane, or the level normal
+    // axis x tangent round a closed path winding round the axis.
+    const std::optional<gp_Dir> level = axis ? axis : plane;
+    const gp_Dir x = level ? level->Crossed(tangent) : detail::any_normal(tangent);
+    gp_Pnt center = start;
+    if (spec.section == PipeSection::Triangular) {
+      // A corner points along the path's plane normal (round a closed path
+      // winding round an axis, along the axis made square to the path;
+      // along x without either) and the path passes through the middle of
+      // the height: the circle's centre lies a sixth of the height towards
+      // the base.
+      const gp_Dir apex = axis ? tangent.Crossed(x) : plane ? *plane : x;
+      if (level) {
+        angle = kPi / 2.0;
+      }
+      center = start.Translated(gp_Vec(apex) * (-spec.size / 6.0));
+    }
+    const NamedWire outer = section(spec.feature, "side", center, tangent, x, radius, corners, angle);
     const auto caps =
         cap_order(range, {face_name(spec.feature, "start")}, {face_name(spec.feature, "end")});
     const auto& first = caps.first;
     const auto& last = caps.second;
-    const PipeMode mode = detail::perpendicular_mode(path, spec.path);
     detail::SweptProfile profile;
     profile.loops.push_back(outer);
     if (spec.thickness > 0.0) {
@@ -1699,10 +2091,12 @@ ShapePtr pipe(const PipeSpec& spec) {
     }
     profile.first = first;
     profile.last = last;
+    // (Along the spine's copy whose curves lie on the support's faces round
+    // a closed path winding round an axis, else along the part itself.)
     const auto whole = [&](const PipeMode& frame) {
-      ShapePtr result = detail::pipe_shell(outer, part, frame, first, last, kPipeTolerance, spec.corners);
+      ShapePtr result = detail::pipe_shell(outer, spine, frame, first, last, kPipeTolerance, spec.corners);
       if (profile.loops.size() > 1) {
-        const ShapePtr inner = detail::pipe_shell(profile.loops[1], part, frame, {}, {}, kPipeTolerance, spec.corners);
+        const ShapePtr inner = detail::pipe_shell(profile.loops[1], spine, frame, {}, {}, kPipeTolerance, spec.corners);
         result = detail::with_holes(result, {inner}, "the pipe");
       }
       return result;

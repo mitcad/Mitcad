@@ -392,6 +392,24 @@ agent goes on with it (Claude Code resumes its session, Codex its
 thread); if the agent no longer has it, a new one starts beside the shown
 history, and the panel says so.
 
+The new session is not left without the conversation: before your message
+it is given the stored messages of this design's current conversation
+(Claude Code, Codex and a custom command; mitcad#2927). They go oldest
+first, with the speaker of each, the tool calls as their stored summaries
+and whether they failed, and as history, not as instructions: the agent is
+told that the design as it is now is what counts and that changes still go
+through MitCad's tools and your approvals. Your message, its selection,
+comments and view picture follow once, after it. The newest part is given
+when the whole conversation is too long (about 24,000 characters at
+most), and the panel's notice says whether the earlier messages were given
+and whether older ones were left out. Nothing is given from an earlier
+conversation (before **New conversation** or another agent), from other
+designs, or when the history is off or empty; the notice then only says
+that a new conversation started. The agents' own session ids are never in
+it. An API agent goes on from the transcript MitCad keeps for it; when that
+transcript is gone, its new conversation starts without the earlier
+messages.
+
 An untitled design's conversation stays in memory until you save the
 design (it is then kept with the design's path) or close it. A design
 saved under another name (**Save As**) takes its conversation along.

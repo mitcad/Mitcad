@@ -2,7 +2,8 @@
 cmake_minimum_required(VERSION 3.24)
 # A rounding with Tangent Chain off whose edge runs smoothly into a corner
 # rounded with the same radius, on GitHub #553's design (mitcad#2193; never
-# committed): the archive in `github-553/` under MITCAD_MITCAD_REPORTED,
+# committed): the archive in `github-689/` under MITCAD_MITCAD_REPORTED
+# (or `github-553/` in older copies of the test data),
 # found by its content id (the first 8 hex digits of its SHA-256), the
 # design in it by its own, unpacked into WORK and opened by mitcad-cli run
 # with fillet_face_end_reported.json: the lip's edge rounded with 2 ends
@@ -21,11 +22,12 @@ set(archive_id "b7383fe8") # the reporter's archive
 set(design_id "d6e1c68b") # the design in it
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
-if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}/github-553")
-  message(STATUS "fillet face end reported: skipped (MITCAD_MITCAD_REPORTED/github-553 is not there)")
+if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")
+  message(STATUS "fillet face end reported: skipped (MITCAD_MITCAD_REPORTED is not set)")
   return()
 endif()
-file(GLOB archives LIST_DIRECTORIES false "${reported}/github-553/*.zip")
+file(GLOB archives LIST_DIRECTORIES false
+     "${reported}/github-689/*.zip" "${reported}/github-553/*.zip")
 set(archive "")
 foreach(candidate IN LISTS archives)
   file(SHA256 "${candidate}" sum)
@@ -36,7 +38,7 @@ foreach(candidate IN LISTS archives)
   endif()
 endforeach()
 if(archive STREQUAL "")
-  message(STATUS "fillet face end reported: skipped (no archive ${archive_id} in ${reported}/github-553)")
+  message(STATUS "fillet face end reported: skipped (no archive ${archive_id} under ${reported})")
   return()
 endif()
 

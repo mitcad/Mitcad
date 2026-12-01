@@ -9,7 +9,8 @@
 # in the Floating and the Docked layout: Surface hidden from a right-click
 # on a tab and shown again from the + after the last tab, Customize
 # Toolbar… giving Sweep a button, Reset Toolbar from a command row's menu
-# taking it away.
+# taking it away, the Assemble group on Solid (mitcad#2859) on by default,
+# used with the Assembly tab hidden and turned off there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-toolbar-tabs-test.sh
@@ -38,6 +39,10 @@ run_layout() {
   ui_expect_log 'Ribbon tab ASSEMBLY shown' "Assembly shown again ($1)"
   ui_expect_log 'Customize Toolbar SOLID: solid.sweep on' "Sweep's button from Customize Toolbar ($1)"
   ui_expect_log 'Toolbar reset: SOLID' "the Solid tab reset ($1)"
+  ui_expect_log 'Ribbon group SOLID/ASSEMBLE buttons: ' "the Assemble group on Solid by default ($1)"
+  ui_expect_log 'Ribbon group ASSEMBLY/INSERT buttons: ' "the Assembly tab's Insert group ($1)"
+  ui_expect_log 'Customize Toolbar SOLID: group SOLID/ASSEMBLE off' "the Assemble group on Solid turned off ($1)"
+  ui_expect_log 'Command New Component started' "New Component from Solid with Assembly hidden ($1)"
 }
 
 run_layout floating

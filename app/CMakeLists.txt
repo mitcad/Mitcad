@@ -1171,10 +1171,12 @@ if(BUILD_TESTING)
   # An exception that escapes Cycles' session thread (mitcad#2686: a GPU's
   # working memory that cannot be allocated, std::bad_alloc) ends the
   # worker with words and its own exit status, not abort() and a crash.
+  # The log line records the render device, the stage the renderer reached
+  # and the memory figures.
   add_test(NAME app.render_worker_thread_exception COMMAND mitcad-render --bench 64x48 --samples 2)
   set_tests_properties(app.render_worker_thread_exception PROPERTIES
     ENVIRONMENT "MITCAD_RENDER_TEST_THREAD_EXCEPTION=bad_alloc"
-    PASS_REGULAR_EXPRESSION "render-thread-failed there was not enough memory to render"
+    PASS_REGULAR_EXPRESSION "render-thread-failed there was not enough memory to render \\(std::bad_alloc: .* render device .+ stage .+ Cycles memory [0-9]+ MiB in use, peak [0-9]+ MiB.* host memory [0-9]+ MiB free of [0-9]+ MiB"
     FAIL_REGULAR_EXPRESSION "Crash report|abort")
   # Open Image Denoise's own view of the GPUs (mitcad#202): its devices,
   # then a line per GPU (none without one).
@@ -1289,6 +1291,15 @@ target_sources(mitcad PRIVATE
   webbrowser/BrowserDiagnostics.hpp
   webbrowser/TutorialPageRules.cpp
   webbrowser/TutorialPageRules.hpp)
+# Whether the component's Chromium can start on this Windows (mitcad#2802):
+# Windows' version read from kernelbase.dll's version resource, as Chromium
+# reads it, before CEF starts.
+target_sources(mitcad PRIVATE
+  webbrowser/BrowserWindowsVersion.cpp
+  webbrowser/BrowserWindowsVersion.hpp)
+if(WIN32)
+  target_link_libraries(mitcad PRIVATE version)
+endif()
 add_subdirectory(webbrowser)
 # In-app tutorials (mitcad#2012, docs/tutorials.md): the guide step shown in
 # a design window (one engine for a tutorial page's bridge and live MCP's
@@ -2578,6 +2589,10 @@ target_sources(mitcad PRIVATE
 # The cutters a milling operation's panel offers and starts with
 # (mitcad#2590): the ones its toolpath's generator takes.
 target_sources(mitcad PRIVATE cam/CamToolFit.cpp cam/CamToolFit.hpp)
+# Machines and Tools…' libraries edited in place and its tool table
+# (mitcad#2839, app/COMMANDS.md "The CNC group"): search, sort, several
+# tools copied, moved, renumbered and edited at once, tool files.
+target_sources(mitcad PRIVATE cam/CamToolTable.cpp cam/CamMachinesShared.hpp)
 # Live MCP's input tools (mitcad#1735, docs/mcp.md "Clicks, keys and
 # dialogs"): ui_click and ui_type post mouse and key events to the window,
 # ui_dialog opens a window ui_command refuses for viewing, reads it and
@@ -2728,16 +2743,23 @@ target_sources(mitcad PRIVATE sketch/TextCommands.cpp sketch/TextCommands.hpp)
 # GitHub mitcad/Mitcad#818): mitcad.exe exports NvOptimusEnablement and
 # AmdPowerXpressRequestHighPerformance, which the NVIDIA and AMD drivers
 # read to start it on the high-performance GPU; Windows' per-app Graphics
-# settings still decide over them. The ctest reads the built executable's
-# export table and checks both, with the value 1.
+# settings still decide over them. Since mitcad#2874 (GitHub
+# mitcad/Mitcad#924) the file holds 0 and the start sets them only on a
+# computer with two graphics cards, one NVIDIA or AMD, or as
+# MITCAD_GPU_PREFERENCE says (platform/GpuPreference.hpp; its decision is
+# tested in app.unit). The ctest reads the built executable's export table
+# and checks both, with the value 0 in the file.
+target_sources(mitcad PRIVATE platform/GpuPreference.cpp platform/GpuPreference.hpp)
 if(WIN32)
   target_sources(mitcad PRIVATE platform/windows/HighPerformanceGpu.cpp)
+  # The graphics cards, read through SetupAPI and the configuration manager.
+  target_link_libraries(mitcad PRIVATE setupapi cfgmgr32)
   if(BUILD_TESTING)
     add_executable(test_gpu_preference_exports tests/gpu_preference_exports.cpp)
     target_link_libraries(test_gpu_preference_exports PRIVATE mitcad_warnings)
     add_test(NAME app.windows-gpu-preference-exports COMMAND test_gpu_preference_exports $<TARGET_FILE:mitcad>)
     set_tests_properties(app.windows-gpu-preference-exports PROPERTIES
-      PASS_REGULAR_EXPRESSION "ok: NvOptimusEnablement = 1.*ok: AmdPowerXpressRequestHighPerformance = 1"
+      PASS_REGULAR_EXPRESSION "ok: NvOptimusEnablement = 0.*ok: AmdPowerXpressRequestHighPerformance = 0"
       FAIL_REGULAR_EXPRESSION "FAIL:")
   endif()
 endif()
@@ -3172,3 +3194,33 @@ target_sources(mitcad PRIVATE library/PartGridLook.cpp library/PartGridLook.hpp)
 # the view (mitcad#2809, GitHub mitcad/Mitcad#872): drawn and picked on the
 # arc's part in the view, its placed value kept.
 target_sources(mitcad PRIVATE sketch/DimensionReach.cpp sketch/DimensionReach.hpp)
+
+# Insert Board (mitcad#2648, app/COMMANDS.md "Circuit boards"): a .kicad_pcb
+# board linked with its components from Insert › Insert Board…, File ›
+# Import, File › Open and a drop; the Insert Board dialog and its log line.
+target_sources(mitcad PRIVATE files/BoardInsert.cpp files/BoardInsert.hpp files/MainWindowBoard.cpp)
+
+# Mesh bodies shaded with their sharp edges kept (mitcad#2795, GitHub
+# mitcad/Mitcad#855): a display copy of their triangles with a normal per
+# smooth group (mitcad_bridge/mesh_shading.h).
+target_sources(mitcad PRIVATE view/MeshShading.cpp view/MeshShading.hpp)
+
+# Which sketch curves and points Convert to Unlinked Sketch Geometry takes
+# (mitcad#2840, GitHub mitcad/Mitcad#906): the model's own test, read by the
+# unit test sketch_convertible.
+target_sources(mitcad PRIVATE sketch/SketchConvertible.cpp)
+
+# The Docked layout's Command dock shown for a command's panel while closed
+# (mitcad#2857, GitHub mitcad/Mitcad#918, app/COMMANDS.md "The Command dock
+# shown for a command's panel"), and closed again by OK or Cancel.
+target_sources(mitcad PRIVATE MainWindowCommandDock.cpp)
+
+# The Start page's design cards in the Cards view (mitcad#2862, GitHub
+# mitcad/Mitcad#909): the name across the top beside the pin star, a missing
+# file's warning, its location and Remove each in a place of their own.
+target_sources(mitcad PRIVATE files/StartCardLayout.cpp files/StartCardLayout.hpp)
+
+# An edited loft's ends keep what the Loft and Surface Loft panels do not
+# show (mitcad#2885, app/COMMANDS.md "Loft"), such as the imported fit of a
+# Direction end; read by the unit test loft_kept_ends.
+target_sources(mitcad PRIVATE commands/LoftEnds.cpp commands/LoftEnds.hpp)

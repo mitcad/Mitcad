@@ -255,8 +255,24 @@ void MainWindow::openTutorialInDesign(const QString& folder, const QString& page
 bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QString& folder) {
   QString componentFolder;
   QString error;
-  if (loadTutorialPageModule(component, &componentFolder, &error) == nullptr) {
+  bool tooOld = false;
+  if (loadTutorialPageModule(component, &componentFolder, &error, &tooOld) == nullptr) {
+    if (tooOld) {
+      // A component from before the tutorials' rules (mitcad#2842): stays
+      // refused, its verified update started now, before any design is made
+      // or the page left.
+      replaceTutorialBrowserComponent(component, error);
+      return false;
+    }
     return true; // showTutorialPane says why the browser could not be loaded
+  }
+  // Before a design of its own is made for it and CEF starts, where CEF's
+  // start would end MitCad (mitcad#2802, GitHub mitcad/Mitcad#867): the
+  // user's designs stay as they are.
+  if (!browserMayStartHere(tr("Tutorials"))) {
+    qInfo().noquote() << QStringLiteral("Tutorial: %1 not opened: the web browser cannot start here")
+                             .arg(QFileInfo(folder).fileName());
+    return false;
   }
   const QString id = QFileInfo(folder).fileName();
   const std::optional<InstalledTutorial> installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
@@ -289,10 +305,12 @@ bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QS
   case tutorialrules::TutorialOpening::AllowedForTest:
     return true;
   case tutorialrules::TutorialOpening::RefusedOldModule:
-    reason = tr("This tutorial does not come from MitCad's own tutorials, and this web browser component is too "
-                "old to show such tutorials safely. MitCad updates it by itself when a newer one is available; "
-                "start MitCad again later and open the tutorial then.");
-    break;
+    // A component from before the sandbox's entry point (mitcad#2679): its
+    // verified update started now (mitcad#2842).
+    replaceTutorialBrowserComponent(component,
+                                    tr("This tutorial does not come from MitCad's own tutorials, and this web "
+                                       "browser component is too old to show such tutorials safely."));
+    return false;
   case tutorialrules::TutorialOpening::RefusedNoSandbox:
     reason = isolation.sandbox == tutorialrules::BrowserSandbox::Unavailable
                  ? tr("This tutorial does not come from MitCad's own tutorials. Such tutorials open only where "
@@ -359,9 +377,16 @@ bool MainWindow::showTutorialPane(const BrowserComponentInfo& component, const Q
                                   const QString& title) {
   QString componentFolder;
   QString error;
-  const CreateTutorialPageFunction create = loadTutorialPageModule(component, &componentFolder, &error);
+  bool tooOld = false;
+  const CreateTutorialPageFunction create = loadTutorialPageModule(component, &componentFolder, &error, &tooOld);
   if (create == nullptr) {
-    sheetWarning(this, tr("Tutorials"), tr("The web browser could not be loaded:\n%1").arg(error));
+    if (tooOld) {
+      // tutorialMayOpen started its update already; any other caller does
+      // so here (mitcad#2842).
+      replaceTutorialBrowserComponent(component, error);
+    } else {
+      sheetWarning(this, tr("Tutorials"), tr("The web browser could not be loaded:\n%1").arg(error));
+    }
     return false;
   }
   // One tutorial at a time: another one replaces it.

@@ -204,6 +204,9 @@ struct FileOut<'a> {
     // Construction sets (mitcad#2514), when there are any.
     #[serde(skip_serializing_if = "<[crate::document::ConstructionSet]>::is_empty")]
     construction_sets: &'a [crate::document::ConstructionSet],
+    // Purchased items (mitcad#2913), when there are any.
+    #[serde(skip_serializing_if = "<[crate::document::PurchasedItem]>::is_empty")]
+    purchased_items: &'a [crate::document::PurchasedItem],
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -395,6 +398,10 @@ struct BodyOut<'a> {
     // The face that lies on the print bed (mitcad#731).
     #[serde(skip_serializing_if = "Option::is_none")]
     print_bed_face: Option<&'a str>,
+    // The direction down onto the print bed, in the body's own
+    // coordinates: its print orientation when it is no face (mitcad#2910).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    print_down: Option<[f64; 3]>,
     // Expressions the values above follow (mitcad#800).
     #[serde(skip_serializing_if = "Option::is_none")]
     appearance_expr: Option<&'a str>,
@@ -547,6 +554,7 @@ pub(super) fn save_with(
                         .map(|a| &a.face_appearances)
                         .filter(|faces| !faces.is_empty()),
                     print_bed_face: attributes.and_then(|a| a.print_bed_face.as_deref()),
+                    print_down: attributes.and_then(|a| a.print_down).map(|down| down.0),
                     appearance_expr: attributes.and_then(|a| a.appearance_expr.as_deref()),
                     material_expr: attributes.and_then(|a| a.material_expr.as_deref()),
                     visible_when: attributes.and_then(|a| a.visible_when.as_deref()),
@@ -637,6 +645,7 @@ pub(super) fn save_with(
         explode_views: &state.explode_views,
         drawing_book: &state.drawing_book,
         construction_sets: &state.construction_sets,
+        purchased_items: &state.purchased_items,
         statistics,
         preview,
     };
@@ -873,6 +882,9 @@ struct BodyIn {
     face_appearances: BTreeMap<String, String>,
     #[serde(default)]
     print_bed_face: Option<String>,
+    // The print orientation as a direction (mitcad#2910).
+    #[serde(default)]
+    print_down: Option<[f64; 3]>,
     // Bindings (mitcad#800).
     #[serde(default)]
     appearance_expr: Option<String>,
@@ -967,7 +979,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 56] = [
+const TOP_FIELDS: [&str; 57] = [
     "format",
     "version",
     "units",
@@ -1058,6 +1070,8 @@ const TOP_FIELDS: [&str; 56] = [
     "drawing_book",
     // Construction sets (mitcad#2514).
     "construction_sets",
+    // Purchased items (mitcad#2913).
+    "purchased_items",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -1926,6 +1940,17 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     crate::document::check_construction_sets(&construction_sets).map_err(invalid)?;
+    // Purchased items (mitcad#2913): kept as written; their expressions are
+    // worked out when they are listed, so one the parameters do not work
+    // out loads.
+    let purchased_items = array(&mut top, "purchased_items", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            serde_json::from_value::<crate::document::PurchasedItem>(value)
+                .map_err(|e| schema(format!("purchased_items[{i}]: {e}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2234,12 +2259,29 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 "bodies[{i}]: {face} is no face name in print_bed_face"
             )));
         }
+        // A direction of a length, and no face beside it (mitcad#2910).
+        let print_down = body
+            .print_down
+            .map(|down| {
+                crate::document::PrintDown::of(down).ok_or_else(|| {
+                    invalid(format!(
+                        "bodies[{i}]: print_down must be a direction with a length"
+                    ))
+                })
+            })
+            .transpose()?;
+        if print_down.is_some() && body.print_bed_face.is_some() {
+            return Err(invalid(format!(
+                "bodies[{i}]: a body has print_bed_face or print_down, not both"
+            )));
+        }
         let attributes = BodyAttributes {
             visible: body.visible,
             material: body.material,
             appearance: body.appearance,
             face_appearances: body.face_appearances,
             print_bed_face: body.print_bed_face,
+            print_down,
             appearance_expr: body.appearance_expr.filter(|t| !t.trim().is_empty()),
             material_expr: body.material_expr.filter(|t| !t.trim().is_empty()),
             visible_when: body.visible_when.filter(|t| !t.trim().is_empty()),
@@ -2466,6 +2508,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.explode_views = explode_views;
     state.drawing_book = drawing_book;
     state.construction_sets = construction_sets;
+    state.purchased_items = purchased_items;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {

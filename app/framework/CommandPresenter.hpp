@@ -110,6 +110,9 @@ public:
   virtual void setValueHint(const QString& key, const QString& hint) = 0;
   // What an empty value field shows (InputDef::autoText, mitcad#656).
   virtual void setPlaceholder(const QString& /*key*/, const QString& /*text*/) {}
+  // Where that value comes from (InputDef::autoSource, mitcad#2813): the
+  // field's tooltip; empty: the input's own tooltip again.
+  virtual void setAutoSource(const QString& /*key*/, const QString& /*source*/) {}
   // The panel's message at its level (mitcad#1040): an error or a warning
   // in its highlight box with the level's icon and word, kept until the
   // next message replaces it; hints, progress and information plain.

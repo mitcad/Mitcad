@@ -665,13 +665,19 @@ surfaces is not used.
 
 The corpus case (backup f262, item 9: a profile across a nut's thread
 swept along the crest of the mating part's thread, guided by its flank)
-now gets its inputs, links and definitions, and still falls back: the
-profile is taller than the thread's pitch, so the sweep passes over
-itself six times, and the geometry does not build it (the pipe shell
-makes a self-intersecting solid; swept in pieces, the pieces' union
-fails or loses pieces on the real thread, `sweep:
-NCollection_IndexedDataMap::FindFromKey`, invalid wires). The
-definitions take the item's time (about 50 s of the import).
+gets its inputs, links and definitions. The profile is taller than the
+thread's pitch, so the sweep passes over itself six times. It fell back
+for two reasons (mitcad#2836): the crest passes the profile's band on
+either side, equally near, so the path crosses the profile's plane twice,
+and the geometry took the crossing nearer the middle of the profile's
+bounds, a pitch from the file's (its body lay 5 mm off along the axis);
+and swept in 8 pieces along the crest with the flank's normal (3 s each)
+the pieces' fuse did not finish in the item's time (unhurried, it took
+over three minutes and gave an invalid solid). The profile now lies at
+the crossing nearest to its regions, the first along the path of equally
+near ones, and a guided sweep along a helix whose guide surfaces turn with
+it is the screw motion, built in exact pieces as the helix feature's
+overlapping turns (`commands.md`, *Guided sweeps along a helix*).
 
 `sweeps.rs` translates them with what the history settles: a profile's
 region (a sweep's sets as for extrusions; a loft's one region per

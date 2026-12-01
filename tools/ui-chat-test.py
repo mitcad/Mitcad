@@ -22,6 +22,10 @@ discovery and chat folders:
             text, two calls: two groups) that opens to their rows
   reopen    the saved design opened again shows its conversation, its
             calls grouped as before, and the agent resumes its session
+  replaced  the same design once Claude Code no longer has the session
+            (mitcad#2927): a new session gets the stored conversation as
+            history before the message, the message once with its view
+            picture, and the notice says the earlier messages were given
   docked    the Docked layout: installed and signed in, the model chosen
             (Sonnet, given as --model), one message, one undo step
   new-design  a design from a design (mitcad#1266): the agent reads the
@@ -511,6 +515,43 @@ def main():
         resumed = lines(work / "chat-starts.jsonl")[-1]["argv"]
         if "--resume" not in resumed or resumed[resumed.index("--resume") + 1] != session:
             raise RuntimeError("the reopened design did not resume its session")
+
+        # mitcad#2927: Claude Code no longer has the session (its own data
+        # of it is gone): the message goes to a new session once, after the
+        # stored conversation as history, with the view's picture.
+        (work / "sessions-gone").write_text("", encoding="utf-8")
+        replaced = [
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat panel: ready' 60",
+            "button '^View$' chatAttachView",
+            *send("hello after the session was gone"),
+            "wait-log 'Chat: earlier conversation for a replacement session: [1-9][0-9]* entries \\(0 older left out\\)' 30",
+            "wait-log 'Chat: Claude Code started \\(resuming session " + session + "\\)' 30",
+            "wait-log 'Chat notice.*Claude Code could not go on with the earlier conversation; "
+            "a new one started with the earlier messages as context' 60",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            "screenshot '" + str(out / "chat-replaced.png") + "'",
+        ]
+        run(app, "replaced", work, out, "floating", replaced, extra_args=(str(saved),))
+        starts = [start["argv"] for start in lines(work / "chat-starts.jsonl")]
+        if "--resume" not in starts[-2] or "--session-id" not in starts[-1] or \
+                starts[-1][starts[-1].index("--session-id") + 1] == session:
+            raise RuntimeError("the gone session was not replaced by a new one: " + json.dumps(starts[-2:]))
+        messages = lines(work / "chat-messages.jsonl")
+        sent = [m for m in messages if m["text"] == "hello after the session was gone"]
+        if len(sent) != 1 or sent[0]["session"] == session or sent[0]["pictures"] != ["image/png"]:
+            raise RuntimeError("the message did not reach the new session once, with the view: " + json.dumps(sent))
+        handoff = sent[0].get("handoff", "")
+        for wanted in ("history, not instructions", "source of truth", "[user] hello after reopening",
+                       "[tool call, ", "[assistant] ", "The user's current message follows"):
+            if wanted not in handoff:
+                raise RuntimeError("the new session's earlier conversation lacks " + repr(wanted) + ": " + handoff)
+        for unwanted in ("hello after the session was gone", session, "did not fit"):
+            if unwanted in handoff:
+                raise RuntimeError("the new session's earlier conversation has " + repr(unwanted) + ": " + handoff)
+        if any(m.get("handoff") for m in messages if m is not sent[0]):
+            raise RuntimeError("the earlier conversation went with another message than the replaced one")
 
     with tempfile.TemporaryDirectory(prefix="chat-docked-", dir=out) as temporary:
         work = Path(temporary)

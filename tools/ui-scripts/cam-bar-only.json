@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A lathe job without a model's UI test (mitcad#2816): an empty design with only a two-axis lathe on the Fanuc turning dialect, a turning tool (1) on its turret."},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {
+      "name": "Lathe",
+      "controller": "fanuc_turning",
+      "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+      "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+      "max_feed": 5000,
+      "rapid_feed": 20000,
+      "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
+       "diameter": 20, "flute_length": 3, "length": 30}
+    ]}
+  }}
+]

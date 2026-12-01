@@ -620,6 +620,38 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("replace_component", FileIo),
     // A fit point spline's tangent handle (mitcad#2627).
     ("sketch.set_spline_tangent", Model),
+    // Circuit boards linked from their .kicad_pcb files (mitcad#2648): both
+    // read the board file and its 3D models.
+    ("insert_board", FileIo),
+    ("set_board_options", FileIo),
+    // Posts of the user's own kept with the design and the program last
+    // posted (mitcad#2838); the library's post files are read and written
+    // by path.
+    ("cam_my_post_put", Model),
+    ("cam_my_post_delete", Model),
+    ("cam_post_record", Model),
+    ("cam_my_post_from_library", FileIo),
+    ("cam_my_post_to_library", FileIo),
+    // Trace Image: an image reference traced into a sketch's curves
+    // (mitcad#2674).
+    ("trace_image_reference", Model),
+    // Machines and Tools…' libraries edited in place, by their folders'
+    // files; several machines of the design in one step (mitcad#2839).
+    ("cam_library_put", FileIo),
+    ("cam_library_delete", FileIo),
+    ("cam_library_tool_put", FileIo),
+    ("cam_library_tool_delete", FileIo),
+    ("cam_machines_put", Model),
+    // Panel joints: BUILD panels cut and grown (mitcad#2604).
+    ("build_panel_joint", Model),
+    // A planar sketch pasted as a sketch of its own (mitcad#2904).
+    ("paste_sketch", Model),
+    // Purchased items of a design (mitcad#2913).
+    ("add_purchased_item", Model),
+    ("edit_purchased_item", Model),
+    ("remove_purchased_item", Model),
+    // A body's print orientation: a face or a direction (mitcad#2910).
+    ("set_print_orientation", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -974,6 +1006,27 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_setup_work", Model),
     // A CAM operation's Auto Bottom before it is kept (mitcad#2792).
     ("cam_auto_bottom", Model),
+    // A linked circuit board's options (mitcad#2648).
+    ("board_options", Model),
+    // Turn Threading's panel (mitcad#2782).
+    ("cam_thread_standard", Model),
+    ("cam_turn_face", Model),
+    // What a CAM operation's empty fields work out to (mitcad#2813).
+    ("cam_operation_auto", Model),
+    // The post Save as My Post starts from (mitcad#2838).
+    ("cam_my_post_template", Model),
+    // Trace Image's preview (mitcad#2674).
+    ("image_reference_trace", Model),
+    // Machines and Tools…' tool tables (mitcad#2839): a library's machine
+    // and a tool file read by their paths; the operations that use a
+    // machine's tools, tools placed on a machine and its files' texts.
+    ("cam_library_machine", FileIo),
+    ("cam_tools_read", FileIo),
+    ("cam_tool_uses", Model),
+    ("cam_tools_place", Model),
+    ("cam_tools_export", Model),
+    // Purchased items of a design (mitcad#2913).
+    ("purchased_items", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

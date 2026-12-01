@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A panel's new error scrolled into view by the panel itself
 # (mitcad#1884): a cube's Extrude edited with its Distance 0 in a
-# 1280 x 600 window, Docked and Floating, the error box and the field
+# 1280 x 660 window, Docked and Floating, the error box and the field
 # typed in within the page's view. The Linux test's shared input script
 # (tools/ui-panel-message-reveal-test.sh).
 add_test(NAME app.ui-windows-panel-message-reveal

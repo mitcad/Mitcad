@@ -263,11 +263,12 @@ impl<K: Kernel> Document<K> {
             let Some(body) = self.analysed_or_noted(uid, &tolerance, &mut results, warnings) else {
                 continue;
             };
-            // Up given, else the body's print bed face, else +Z up.
+            // Up given, else the body's print orientation (its print bed
+            // face, or its direction, mitcad#2910), else +Z up.
             let bed_face = match given {
                 Some(_) => None,
-                None => match self.print_bed_face(uid).map(|face| face.plane) {
-                    Some(Ok(plane)) => Some(plane),
+                None => match self.print_bed_down(uid) {
+                    Some(Ok(bed)) => Some(bed),
                     Some(Err(reason)) => {
                         warnings.push(format!(
                             "{} ({uid}) is printed with +Z up: its print bed face is not used ({reason})",
@@ -281,9 +282,11 @@ impl<K: Kernel> Document<K> {
             let orient = |t: &Transform| -> (Vec3, Bed) {
                 match (given, &bed_face) {
                     (Some(down), _) => (down, Bed::Lowest),
-                    (None, Some(plane)) => (
-                        unit(t.apply_vector(plane.normal())).unwrap_or(DOWN),
-                        Bed::Through(t.apply_point(plane.origin)),
+                    (None, Some(bed)) => (
+                        unit(t.apply_vector(bed.down)).unwrap_or(DOWN),
+                        // A direction lies on its lowest point.
+                        bed.through
+                            .map_or(Bed::Lowest, |point| Bed::Through(t.apply_point(point))),
                     ),
                     (None, None) => (DOWN, Bed::Lowest),
                 }

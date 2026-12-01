@@ -6,6 +6,10 @@
 //! this crate (core/model-tests/README.md).
 #![cfg(test)]
 
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
 mod drawing_annotation_tests;
 mod feature_tests;
 mod follow_up_tests;

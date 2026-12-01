@@ -142,6 +142,23 @@ public:
   // (windowed cards, which no child widget covers) it then takes its room
   // as a shown row does. Laid out at once while shown.
   void setRowHidden(QWidget* row, bool hidden, bool overlay = false);
+  // A top row that can give the orientation cube a corner (mitcad#2872,
+  // GitHub mitcad/Mitcad#916: the toolbar panel). `freeCorner` is the part
+  // of the row its contents leave free at its lower right (below its tab
+  // row, right of its groups; the row's coordinates; empty: none). When it
+  // is the lowest row shown and the cube's whole corner fits there (with
+  // kGap to the contents, nestCube in CubeNest.hpp), the cube sits there,
+  // beside the contents, instead of below the rows; `setCutout` is told
+  // the part of the row the cube keeps (the row's coordinates; empty:
+  // none), which the row leaves to the view: not painted and not taking
+  // the mouse. The cards on the upper right then start below the cube and
+  // do not move up beside it (a tall Command card scrolls), so that the
+  // cube stays in the corner. The view's free area for its other overlays
+  // still starts below the rows. Logged as "Floating cube corner: in
+  // <row> at x,y wxh" (window coordinates) or "Floating cube corner: below
+  // the rows" when it changes.
+  void setRowCubeCorner(QWidget* row, std::function<QRect()> freeCorner,
+                        std::function<void(const QRect&)> setCutout);
 
   // The height that the content of the card holding `content` may take at
   // the card's place before it scrolls: to the card below it (the timeline)
@@ -212,6 +229,10 @@ private:
     bool flush = false; // setFlushRow
     bool hidden = false;  // setRowHidden
     bool overlay = false; // setRowHidden's overlay
+    // setRowCubeCorner, and the cut-out last given to the row.
+    std::function<QRect()> freeCorner = nullptr;
+    std::function<void(const QRect&)> setCutout = nullptr;
+    QRect cutout = QRect();
   };
 
   // A top row's cards in its coordinates (the row itself without `cards`).
@@ -254,6 +275,7 @@ private:
   bool m_windowed; // the cards are windows (native glass)
   QString m_loggedCards;
   QString m_loggedGap; // "Floating view between the cards at x,y"
+  QString m_loggedCubeCorner; // "Floating cube corner: …" (mitcad#2872)
   QPointer<QWidget> m_hostWindow; // watched for moves and state changes
 
   // The left column's split (mitcad#1020): the user's heights of the cards

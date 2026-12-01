@@ -205,6 +205,11 @@ struct DocumentSnapshot {
     QString printBedFace;
     QStringList printBedFaces;
     QString printBedError;
+    // Its print orientation when it is a direction, not a face
+    // (mitcad#2910): down onto the bed in the body's own coordinates, three
+    // numbers (empty: none or a face); printBedError says why it cannot be
+    // used, as for a face.
+    QVector<double> printDown;
     // Bindings (mitcad#800): the expressions its appearance, material and
     // visibility follow (empty: none), its faces' ({face: expression}),
     // and why one gives no value.

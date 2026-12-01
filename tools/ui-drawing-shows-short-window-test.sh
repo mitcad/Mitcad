@@ -193,7 +193,7 @@ place_kept() {
   sleep 0.5
   ui_sync
   places=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
-    sed -n 's/^Drawing view 1 Shows place \(before\|after\) the rebuild: //p' | sort -u)
+    sed -n 's/^Drawing view 1 Shows place \(before\|after\) the rebuild: //p' | LC_ALL=C sort -u)
   [ "$(wc -l <<< "$places")" = 1 ] || ui_fail "$1: the list's place changed with the rebuild: $(tr '\n' ';' <<< "$places")"
   case "$places" in
   "0 unfolded,"*) ui_fail "$1: the list lost its unfolded occurrences ($places)" ;;

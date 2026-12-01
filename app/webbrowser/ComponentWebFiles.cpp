@@ -71,6 +71,11 @@ WebFileCheck checkWebFileName(const QString& fileName) {
   case FileKind::Drawing:
     return refused(Text::tr("MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).")
                        .arg(suffix));
+  // A board is linked to its file where it is (mitcad#2648).
+  case FileKind::Board:
+    return refused(Text::tr("MitCad links a circuit board to its file with Insert Board, not as a downloaded "
+                            "component (.%1).")
+                       .arg(suffix));
   case FileKind::None:
     break;
   }

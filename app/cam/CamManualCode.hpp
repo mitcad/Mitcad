@@ -55,6 +55,18 @@ int manualBlockOf(const QString& uid);
 // order; `manual_code` left out when none stays.
 QJsonObject manualCodeWithout(const QJsonObject& lathe, const QVector<int>& blocks);
 
+// A setup's (cam_setups' setup) `lathe` as the Browser's Delete leaves it
+// (mitcad#2817): without the blocks `blocks` (places in its
+// `manual_code`) and the points profiles `profiles` (their ids), so that
+// one edit of the setup takes both out and neither undoes the other. When
+// the edit comes after operations of the setup are deleted
+// (`operationsGone`, their ids in the order they go), each block that
+// followed one follows the operation before it, or comes first, as the
+// model moves it. `manual_code` and `profiles` are left out when none
+// stays.
+QJsonObject latheWithout(const QJsonObject& setup, const QVector<int>& blocks, const QVector<int>& profiles,
+                         const QVector<int>& operationsGone);
+
 // Where a block dragged in the Browser is let go (mitcad#2532), among the
 // rows of its own setup: on the setup's row (the program's start, before
 // every other block there), before or after one of the setup's operations,

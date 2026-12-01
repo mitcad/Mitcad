@@ -2,9 +2,18 @@
 # The German interface (mitcad#2653), MitCad started with --language de:
 #   1. the tabs in German, and no group caption cut;
 #   2. the command search finds a command by its English name
-#      (Preferences, Einstellungen in German);
+#      (Preferences, Einstellungen in German), and Preferences' language
+#      choice and its note shown whole;
 #   3. a model message (mitcad#1284), the model's refusal of a feature that
-#      does not exist, shown in German (model_de.ts) in plain words.
+#      does not exist, shown in German (model_de.ts) in plain words;
+#   4. the layout (mitcad#2791, as Spanish's in mitcad#2747): the Box panel,
+#      an Extrude choice and the Appearances dialog fit with their German
+#      texts;
+#   5. the toolbar's labels under the icons: every label of every tab whole,
+#      none elided (German compounds are long; the long ones have short
+#      labels, translated in the context RibbonLabel).
+# Layouts: Docked and Floating (tools/ui-language-test.sh runs it in both,
+# mitcad#2779).
 # Run by tools/ui-language-test.sh (Linux) and
 # tools/ui-windows-language-test.ps1 (Windows).
 expect-ever '^Language: de [(]--language[)]$' 30
@@ -22,6 +31,10 @@ mark
 key Return
 expect-log '^Command search chose tools.preferences$'
 focus-dialog '^Einstellungen$'
+qt-choice preferencesLanguage 'Deutsch'
+expect-widget-property preferencesLanguage currentText 'Deutsch'
+expect-widget-whole preferencesLanguage
+expect-widget-whole preferencesLanguageNote
 key Escape
 expect-dialog-gone '^Einstellungen$'
 focus-main
@@ -31,3 +44,62 @@ focus-main
 wait-idle
 model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
 expect-ever '^Message band: error ein Feature ist nicht vorhanden$' 10
+
+# 4. The translated captions and controls fit their layouts.
+command solid.box
+wait-idle
+expect-interface-size any
+key Escape
+focus-main
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+command solid.extrude
+expect-widget-property input_start currentText 'Profilebene'
+qt-choice input_start 'Versatz'
+expect-widget-property input_start currentText 'Versatz'
+expect-widget-whole input_start
+key Escape
+focus-main
+
+command solid.appearances
+focus-dialog '^Erscheinungsbilder$'
+expect-dialog-fits
+dialog-resize 700 420
+expect-dialog-fits 700 420
+expect-widget-whole appearanceClose
+button '^Schließen$'
+expect-dialog-gone '^Erscheinungsbilder$'
+
+# 5. The labels under the icons: Icons only first, then the labels, so that
+#    the ribbon logs each group's labels as it paints them (elided ones end
+#    in "…") after the mark.
+command tools.preferences.display
+focus-dialog '^Einstellungen$'
+qt-choice ribbonLabels 'Nur Symbole'
+key Return
+focus-main
+wait-idle
+
+mark
+command tools.preferences.display
+focus-dialog '^Einstellungen$'
+qt-choice ribbonLabels 'Beschriftung unter Symbolen'
+key Return
+focus-main
+wait-log '^Ribbon group SOLID/CREATE labels: Skizze, '
+wait-idle
+expect-log '^Ribbon group MANAGE/MATERIALS labels: Materialien, Darstellungen$'
+expect-log '^Ribbon group SOLID/SELECT labels: Auswahlfilter$'
+expect-log '^Ribbon group SOLID/MODIFY labels: Drück./Zieh., '
+expect-log '^Ribbon group CUT SHEET/CLOSE DRAWING labels: Schließen$'
+# The Assembly tab's wide Assemble group and its Insert group (mitcad#2859):
+# the long names have short labels.
+expect-log '^Ribbon group ASSEMBLY/ASSEMBLE labels: Komponente, Gelenk, As-built, Ursprung, Starr, Abhängigkeit, Antreiben, Animieren'
+expect-log '^Ribbon group ASSEMBLY/INSERT labels: Bibliothek, Einfügen$'
+expect-log '^Ribbon group SOLID/ASSEMBLE labels: Komponente, Gelenk, Abhängigkeit$'
+expect-no-log '^Ribbon group .* labels: .*…'
+
+# Let the next language run use its usual toolbar-label default.
+set-setting appearance/ribbonLabels ''

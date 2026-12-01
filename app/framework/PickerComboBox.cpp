@@ -5,6 +5,7 @@
 
 #include <QIcon>
 #include <QImage>
+#include <QKeyEvent>
 #include <QObject>
 #include <QPainter>
 #include <QPen>
@@ -17,6 +18,7 @@
 #include <QStyle>
 #include <QStyleOptionComboBox>
 #include <QStylePainter>
+#include <QWheelEvent>
 #include <QtLogging>
 
 #include "Appearances.hpp"
@@ -143,6 +145,27 @@ void PickerComboBox::showPopup() {
                                    }
                                  },
                                  objectName(), width());
+}
+
+void PickerComboBox::wheelEvent(QWheelEvent* event) {
+  // Not QComboBox's: it steps the closed field's choice and reports each
+  // step as chosen (mitcad#2924). Ignored, the wheel scrolls the parent.
+  event->ignore();
+}
+
+void PickerComboBox::keyPressEvent(QKeyEvent* event) {
+  const int key = event->key();
+  // Alt+Down opens the list in QComboBox; Alt+Up steps it as Up does.
+  const bool steps = (key == Qt::Key_Down && !event->modifiers().testFlag(Qt::AltModifier)) || key == Qt::Key_Up ||
+                     key == Qt::Key_PageUp || key == Qt::Key_PageDown || key == Qt::Key_Home || key == Qt::Key_End;
+  // QComboBox's search by the typed text chooses the row found.
+  const QString text = event->text();
+  const bool typed = key != Qt::Key_Space && !text.isEmpty() && text.at(0).isPrint();
+  if (steps || typed) {
+    event->ignore();
+    return;
+  }
+  MiddleElideComboBox::keyPressEvent(event); // Space, F4, Alt+Down: showPopup
 }
 
 void PickerComboBox::choose(const QString& value) {

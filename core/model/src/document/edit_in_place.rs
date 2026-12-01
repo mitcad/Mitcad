@@ -31,9 +31,7 @@
 //! When the mode ends, the holder takes the design's bodies as Update Link
 //! does, in one undo step `Edit in Place <name>`
 //! ([`Document::take_in_place_edit`]); its link records the file's digest
-//! when the design is saved, else the one it had, so that the file saved
-//! later is offered with Update, unless the holder's own Save wrote it
-//! ([`Document::link_saved_in_place`]).
+//! when the source design is saved. Pending edits stay outside the holder.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -116,9 +114,21 @@ impl<K: Kernel> Document<K> {
                 "{name} is a library part; it changes only in its library"
             )));
         }
-        if self.state.options_part(component).is_some() {
+        // A board changes in its own file (mitcad#2648).
+        if link.board.is_some() {
             return Err(invalid(format!(
-                "{name} is linked with options; change its options, or open its design"
+                "{name} is a linked circuit board; it changes in its board file, and Update Link \
+                 reads it again"
+            )));
+        }
+        if self.state.options_part(component).is_some()
+            || link
+                .tree
+                .as_ref()
+                .is_some_and(|tree| tree.options.is_some())
+        {
+            return Err(invalid(format!(
+                "{name} is linked with options; change the placement options, or open the shared source design"
             )));
         }
         if link.envelope.is_some() {
@@ -199,8 +209,6 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let mut next = self.state.clone();
-        // On a design with components the root is active (mitcad#2321).
-        next.assembly.active = ComponentUid::ROOT;
         let name = next.free_component_name(&format!("{holder} (assembly)"));
         let made = next.assembly.create(Some(&name), None);
         if let Some(c) = next.assembly.component_mut(made) {
@@ -241,6 +249,7 @@ impl<K: Kernel> Document<K> {
             feature,
             revision: self.revision,
         };
+        self.in_place_checkpoint = Some(self.checkpoint(String::new()));
         self.in_place = Some(mode.clone());
         Ok(mode)
     }
@@ -335,6 +344,28 @@ impl<K: Kernel> Document<K> {
         Ok(references.iter().map(in_place_notice).collect())
     }
 
+    /// Takes back changes made since the last explicit source save, or
+    /// since entering this mode. A lending tab keeps its earlier edits.
+    pub fn discard_in_place_changes(&mut self) -> Result<(), ModelError> {
+        let Some(checkpoint) = self.in_place_checkpoint.as_ref() else {
+            return Err(invalid("no source edit is active"));
+        };
+        let state = checkpoint.state.clone();
+        let result = self.compute(&state)?;
+        let checkpoint = self
+            .in_place_checkpoint
+            .as_ref()
+            .expect("retained checkpoint");
+        self.state = state;
+        self.revision = checkpoint.revision;
+        self.saved_revision = checkpoint.saved_revision;
+        self.undo = checkpoint.undo.clone();
+        self.redo = checkpoint.redo.clone();
+        self.preview = None;
+        self.set_result(result);
+        Ok(())
+    }
+
     /// Ends editing this design in place (mitcad#2321): the assembly
     /// around it goes from the state and from every undo and redo step,
     /// without an undo step; a design that was saved stays so. Returns
@@ -353,6 +384,7 @@ impl<K: Kernel> Document<K> {
             }
         }
         self.in_place = None;
+        self.in_place_checkpoint = None;
         Ok(changed)
     }
 
@@ -374,21 +406,11 @@ impl<K: Kernel> Document<K> {
             .is_none_or(|mode| state.assembly.component(mode.component).is_some())
     }
 
-    /// The holder takes the design edited in place (mitcad#2321): the
-    /// linked component's bodies (with its components, mitcad#2209) become
-    /// those of `source`, the design's state at the end of the mode, as
-    /// Update Link takes a file, in one undo step `Edit in Place <name>`.
-    /// `saved`: the design's file holds `source`, so the link takes the
-    /// file's digest; otherwise it keeps its own, and the file saved later
-    /// is offered with Update (or recorded by
-    /// [`Document::link_saved_in_place`]). `base` is the holder's folder
-    /// (the one it was read from when None). A design that cannot be taken
-    /// leaves the component as it was, with a line saying why.
+    /// Read the saved source into the holder in one undo step. Use the
+    /// same file contents for the geometry and the link's digest.
     pub fn take_in_place_edit(
         &mut self,
         component: ComponentUid,
-        source: &DocState,
-        saved: bool,
         base: Option<&Path>,
     ) -> Result<LinksUpdated, ModelError> {
         let link = self.in_place_link(component)?.clone();
@@ -398,19 +420,16 @@ impl<K: Kernel> Document<K> {
             .or_else(|| self.source_directory());
         let resolved = followed_link(&link.path, base.as_deref())
             .map_err(|why| invalid(format!("{name}: {}", why.problem())))?;
-        let digest = if saved {
-            let text = std::fs::read_to_string(&resolved)
-                .map_err(|e| invalid(format!("{name}: cannot read {} ({e})", link.path)))?;
-            digest(&text)
-        } else {
-            link.digest.clone()
-        };
+        let text = std::fs::read_to_string(&resolved)
+            .map_err(|e| invalid(format!("{name}: cannot read {} ({e})", link.path)))?;
         let updated_from = format!("{name} is updated from {}", link.path);
         let read = LinkRead {
             component,
-            source: Ok(source.clone()),
+            source: crate::file::load_state_at(&text, &resolved)
+                .map(|(state, _)| state)
+                .map_err(|e| invalid(e.to_string())),
             resolved: &resolved,
-            digest,
+            digest: digest(&text),
             once: false,
         };
         let mut messages = Vec::new();
@@ -441,40 +460,6 @@ impl<K: Kernel> Document<K> {
             updated: vec![component],
             messages,
         })
-    }
-
-    /// The holder's Save wrote the design it took from editing in place
-    /// (mitcad#2321): the link records the file's digest now, without an
-    /// undo step, so that the file is not offered as changed. Returns
-    /// whether the digest changed.
-    pub fn link_saved_in_place(
-        &mut self,
-        component: ComponentUid,
-        base: Option<&Path>,
-    ) -> Result<bool, ModelError> {
-        let link = self.in_place_link(component)?.clone();
-        let name = self.state.assembly.name(component);
-        let base = base
-            .map(Path::to_path_buf)
-            .or_else(|| self.source_directory());
-        let resolved = followed_link(&link.path, base.as_deref())
-            .map_err(|why| invalid(format!("{name}: {}", why.problem())))?;
-        let text = std::fs::read_to_string(&resolved)
-            .map_err(|e| invalid(format!("{name}: cannot read {} ({e})", link.path)))?;
-        let digest = digest(&text);
-        if digest == link.digest {
-            return Ok(false);
-        }
-        if let Some(l) = self
-            .state
-            .assembly
-            .component_mut(component)
-            .and_then(|c| c.link.as_mut())
-        {
-            l.digest = digest;
-        }
-        self.state_changed();
-        Ok(true)
     }
 
     /// Makes `state` the state without an undo step, computed first; a

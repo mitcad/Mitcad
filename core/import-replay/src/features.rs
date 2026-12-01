@@ -1825,6 +1825,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             (Some(Detail::Emboss(d)), _) => self.emboss(index, d),
             // Drafts (mitcad#1363).
             (Some(Detail::Draft(d)), _) => self.draft(d),
+            // Ribs and boundary patches the `.ipt` decoder read (mitcad#2790).
+            (Some(Detail::Other(m)), "RibFeature") if m.contains_key("thickness") => self.rib(m),
+            (Some(Detail::Other(m)), "BoundaryPatchFeature") if m.contains_key("profile") => {
+                self.boundary_patch(index, m)
+            }
             (_, "BaseFeature") => Err("a base feature: the file's bodies as they are".to_owned()),
             // Bodies of other documents (mitcad#324).
             (_, "DerivedContext") => self.derive(index, item),
@@ -5444,7 +5449,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 Err(e) if !named => return Err(e),
                 Ok((mut c, twins)) => {
                     c.note = Some(BY_NAME.to_owned());
-                    let chains = self.by_chains(&c);
+                    let mut chains = self.by_chains(&c);
+                    // Adjust patterns rebuild the seed operations at each
+                    // placement. Independent chains that match the stored
+                    // seed also let each placement rebuild them separately.
+                    if chains.is_some() && self.used_by_adjust_pattern() {
+                        first.extend(chains.take());
+                    }
                     first.push(c);
                     first.extend(chains);
                     // With the other edges of the sliver faces beside them
@@ -6148,8 +6159,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// The edges found by their names one tangent chain at a time (a
     /// feature per chain and set: the kernel builds some chains only one by
-    /// one, mitcad#96), when that makes more than one feature; a guess
-    /// after the edges at once.
+    /// one, mitcad#96), when that makes more than one feature.
     fn by_chains(&self, c: &Candidate) -> Option<Candidate> {
         let kernel = self.doc.kernel();
         let mut defs = Vec::new();

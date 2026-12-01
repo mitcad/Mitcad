@@ -613,7 +613,7 @@ impl<K: Kernel> Document<K> {
                     op.depths.bottom = Some(CamValue::Number(bottom));
                 }
             }
-            let milled = self.cam_compute_with(setup, &sf, machine, &op, None)?;
+            let milled = self.cam_compute_with(setup, &sf, machine, &op, None, &[])?;
             return Ok(Self::live_program_op(machine, &op, side, milled.program));
         }
         match place {
@@ -646,7 +646,7 @@ impl<K: Kernel> Document<K> {
                         op.depths.bottom = Some(CamValue::Number(bottom));
                     }
                 }
-                let milled = self.cam_compute_with(setup, &sf, machine, &op, None)?;
+                let milled = self.cam_compute_with(setup, &sf, machine, &op, None, &[])?;
                 Ok(Self::live_program_op(
                     machine,
                     &op,
@@ -752,7 +752,8 @@ impl<K: Kernel> Document<K> {
                     bodies_top: stock,
                     safe_z: stock + safe,
                 };
-                let milled = self.cam_compute_with(setup, &sf, machine, &op, Some(outlines))?;
+                let milled =
+                    self.cam_compute_with(setup, &sf, machine, &op, Some(outlines), &[])?;
                 Ok(Self::live_program_op(
                     machine,
                     &op,
@@ -961,16 +962,26 @@ impl<K: Kernel> Document<K> {
             0.5
         };
         let sf = self.live_face_frame(setup, tf)?;
-        let bodies = self.cam_setup_bodies(setup)?;
-        let mesh = self.cam_work_mesh(&bodies, &sf, 0.05)?;
-        let sim = turn::simulate_solid(
+        // The part to compare with: the bodies' mesh, or in a setup
+        // without bodies (mitcad#2816) the section it is turned to (`tf`
+        // carries the points profiles followed, `turn_target_part`)
+        // revolved (an empty mesh would count the whole bar as left).
+        let mesh = if tf.bar_only {
+            None
+        } else {
+            let bodies = self.cam_setup_bodies(setup)?;
+            Some(self.cam_work_mesh(&bodies, &sf, 0.05)?)
+        };
+        let target = match &mesh {
+            Some(mesh) => turn::SolidTarget::Mesh(mesh),
+            None => turn::SolidTarget::Section(&tf.part),
+        };
+        let sim = turn::simulate_solid_against(
             &tf.part,
             program,
-            z_min,
-            step,
-            finest,
-            SOLID_CUBES,
-            Some(&mesh),
+            (z_min, step),
+            (finest, SOLID_CUBES),
+            Some(target),
         );
         let surface = sim.voxels.mesh();
         let vertices: Vec<f64> = surface

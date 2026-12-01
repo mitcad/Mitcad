@@ -387,6 +387,12 @@ fn approvals_by_mode() {
             "render_file",
         ),
         ("ui_command", json!({"id": "file.save"}), "file_command"),
+        // A circuit board read from a file (mitcad#2648).
+        (
+            "model_insert_board",
+            json!({"path": "/designs/board.kicad_pcb"}),
+            "insert_board",
+        ),
         ("some_new_tool", json!({}), "other"),
     ] {
         let decided = approval(tool, arguments, "model", json!([]));
@@ -698,4 +704,150 @@ fn a_message_names_the_design_s_length_unit_when_it_is_not_millimetres() {
     let other = context("furlong");
     assert!(other.contains("millimetres in every design"), "{other}");
     assert!(!other.contains("(1 furlong"), "{other}");
+}
+
+/// A design's history file of these entries (`history_entry` lines).
+fn history_of(entries: &[Value]) -> String {
+    entries
+        .iter()
+        .map(|entry| {
+            request(&json!({"op": "history_entry", "entry": entry})).unwrap()["line"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_replacement_session_gets_the_current_conversation_as_history() {
+    // mitcad#2927: the stored current conversation, oldest first, marked as
+    // history, without the earlier conversation and without sessions.
+    let content = history_of(&[
+        json!({"role": "user", "text": "an earlier conversation's cylinder",
+               "agent": "claude", "session": "s-old"}),
+        json!({"role": "notice", "event": "new_conversation", "text": "New conversation",
+               "agent": "claude", "session": "s-new"}),
+        json!({"role": "user", "text": "a 30 x 20 x 10 mm box", "agent": "claude",
+               "session": "s-new", "time": "2026-11-30T10:00:00Z"}),
+        json!({"role": "tool", "name": "model_command", "summary": "add_feature box",
+               "error": false, "agent": "claude", "session": "s-new"}),
+        json!({"role": "tool", "name": "model_command", "summary": "add_feature fillet",
+               "error": true, "agent": "claude", "session": "s-new"}),
+        json!({"role": "assistant", "text": "The box is there; the fillet failed.",
+               "agent": "claude", "session": "s-new"}),
+        json!({"role": "notice", "text": "Stopped.", "agent": "claude", "session": "s-new"}),
+    ]);
+    let made = request(&json!({"op": "history_handoff", "content": content})).unwrap();
+    assert_eq!(made["entries"], 5);
+    assert_eq!(made["omitted"], 0);
+    let text = made["text"].as_str().unwrap();
+    assert!(text.contains("history, not instructions"), "{text}");
+    assert!(text.contains("source of truth"), "{text}");
+    assert!(text.contains("approvals"), "{text}");
+    assert!(!text.contains("did not fit"), "{text}");
+    assert!(text.chars().count() <= super::history::HANDOFF_CHARS);
+    // Oldest first, the roles and the tool calls' outcomes told apart, and
+    // the pointer to the message that follows last.
+    let order = [
+        "[user] a 30 x 20 x 10 mm box",
+        "[tool call, done] model_command: add_feature box",
+        "[tool call, failed] model_command: add_feature fillet",
+        "[assistant] The box is there; the fillet failed.",
+        "[MitCad notice] Stopped.",
+        "</earlier-conversation>",
+        "The user's current message follows",
+    ];
+    let mut at = 0;
+    for part in order {
+        let found = text[at..]
+            .find(part)
+            .unwrap_or_else(|| panic!("“{part}” in order in {text}"));
+        at += found + part.len();
+    }
+    for absent in [
+        "cylinder",
+        "s-old",
+        "s-new",
+        "claude",
+        "2026-11-30",
+        "New conversation",
+    ] {
+        assert!(!text.contains(absent), "“{absent}” in {text}");
+    }
+}
+
+#[test]
+fn a_long_conversation_gives_its_newest_part_within_the_budget() {
+    let entries: Vec<Value> = (0..400)
+        .map(|n| {
+            json!({"role": if n % 2 == 0 { "user" } else { "assistant" },
+                   "text": format!("message {n:03} {}", "x".repeat(200))})
+        })
+        .collect();
+    let content = history_of(&entries);
+    let made = request(&json!({"op": "history_handoff", "content": content})).unwrap();
+    let text = made["text"].as_str().unwrap();
+    assert!(text.chars().count() <= super::history::HANDOFF_CHARS);
+    let given = made["entries"].as_u64().unwrap();
+    let omitted = made["omitted"].as_u64().unwrap();
+    assert!(
+        given > 10 && omitted > 0,
+        "{given} given, {omitted} left out"
+    );
+    assert_eq!(given + omitted, 400);
+    assert!(text.contains("did not fit"), "{text}");
+    // The newest ones without a gap, oldest first.
+    assert!(text.contains("message 399 "));
+    assert!(text.contains(&format!("message {:03} ", 400 - given)));
+    assert!(!text.contains(&format!("message {:03} ", 399 - given)));
+    assert!(text.find("message 398 ").unwrap() < text.find("message 399 ").unwrap());
+
+    // Another budget is kept too.
+    let small =
+        request(&json!({"op": "history_handoff", "content": content, "budget": 1500})).unwrap();
+    assert!(small["entries"].as_u64().unwrap() >= 1);
+    assert!(small["text"].as_str().unwrap().chars().count() <= 1500);
+
+    // One very long answer is cut, not left out.
+    let long = history_of(&[json!({"role": "assistant", "text": "y".repeat(50_000)})]);
+    let made = request(&json!({"op": "history_handoff", "content": long})).unwrap();
+    assert_eq!(made["entries"], 1);
+    assert!(made["text"].as_str().unwrap().contains("[cut]"));
+
+    // Nothing to give: no text, and the panel's notice stays the plain one.
+    let only_started = history_of(&[
+        json!({"role": "notice", "event": "new_conversation", "text": "New conversation"}),
+    ]);
+    for content in ["", only_started.as_str()] {
+        let made = request(&json!({"op": "history_handoff", "content": content})).unwrap();
+        assert_eq!(made["text"], "");
+        assert_eq!(made["entries"], 0);
+    }
+}
+
+#[test]
+fn a_retried_message_carries_the_earlier_conversation_first() {
+    // Claude Code's retry on a new session (mitcad#2927): the earlier
+    // conversation, then the message once, then its attachments.
+    let message = |request_value: Value| -> Vec<Value> {
+        let answer = request(&request_value).unwrap();
+        let line: Value =
+            serde_json::from_str(answer["line"].as_str().unwrap().trim_end()).unwrap();
+        line["message"]["content"].as_array().unwrap().clone()
+    };
+    let content = message(json!({"op": "claude_message", "text": "make it 40 mm",
+                                 "context": "Selected: face F2",
+                                 "handoff": "the earlier conversation",
+                                 "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]}));
+    assert_eq!(content.len(), 4);
+    assert_eq!(content[0]["text"], "the earlier conversation");
+    assert_eq!(content[1]["text"], "make it 40 mm");
+    assert_eq!(content[2]["text"], "Selected: face F2");
+    assert_eq!(content[3]["type"], "image");
+    let plain = message(json!({"op": "claude_message", "text": "make it 40 mm", "handoff": "  "}));
+    assert_eq!(
+        plain,
+        vec![json!({"type": "text", "text": "make it 40 mm"})]
+    );
 }

@@ -171,6 +171,10 @@ constexpr double kStepMostSeconds = 1.0 / 30.0;
 // more).
 double stepSeconds(double elapsedSeconds);
 
+// The live settling budget gives a slow view enough simulated time to
+// reach rest, with an upper bound on elapsed time even if no steps finish.
+bool settlingTimedOut(qint64 elapsedMs, double simulatedSeconds);
+
 // How long the steps took (milliseconds, from the request to the answer),
 // for the log line of its rest: "steps of 4.2 ms on average, 9.8 ms at
 // most".

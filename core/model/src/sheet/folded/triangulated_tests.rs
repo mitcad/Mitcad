@@ -15,7 +15,13 @@
 //! side by side, a square-to-round built of planes and cones laid flat in
 //! one strip (the planes' grids built from their edges), and the outline of
 //! a strip mixing a face cut out of its surface with an ordinary face; the
-//! edges' lengths against the faces' within the stated deviation.
+//! edges' lengths against the faces' within the stated deviation. Since
+//! mitcad#2600: rails meeting inside one face between its rungs found, and
+//! the two fans split where they meet also 1 mm behind their faces. Since
+//! mitcad#2883: a point that is an end of the side it is laid from lies
+//! exactly there, and the square-to-round's outline has each tip once.
+//! Since mitcad#2935: a triangle's tip one point also behind the faces
+//! where the cones beside it differ from it a little there.
 
 use super::*;
 
@@ -834,6 +840,32 @@ fn rails_meeting_between_the_ends_split_the_strip_into_two_fans() {
         (area - first - second).abs() <= 1e-6 * area,
         "{area} {first} {second}"
     );
+    // Its material is a region of each fan (mitcad#2600): the outline's two
+    // lobes, each through the point once, their areas the outline's.
+    let parts = lobes(outline);
+    assert_eq!(parts.len(), 2);
+    for part in &parts {
+        let at_p = part.iter().filter(|q| flat_distance(**q, p) < 1e-9).count();
+        assert_eq!(at_p, 1, "{part:?}");
+        assert!(!crosses_itself(part));
+    }
+    let parts_area: f64 = parts
+        .iter()
+        .map(|part| polygon_area(&closed_loop(part.clone())))
+        .sum();
+    assert!(
+        (parts_area - area).abs() <= 1e-6 * area.abs(),
+        "{parts_area} {area}"
+    );
+    // A strip that does not touch itself is its one lobe.
+    let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    assert_eq!(lobes(&square), [square.to_vec()]);
+    // 1 mm behind the faces (mitcad#2600): behind the point each fan's
+    // normals are its own, so the points 1 mm behind it lie apart; the
+    // rails still meet there as on the faces, and the strip is split there.
+    let behind = lay_flat(&faces, 1.0, false, 0.0).expect("laid flat 1 mm behind");
+    assert_eq!(behind.pinches, [strips]);
+    assert!(behind.edges < 0.2, "{}", behind.edges);
 }
 
 /// The corner `k` of a square-to-round's square, 2 A wide, counter-clockwise
@@ -1057,6 +1089,64 @@ fn a_square_to_round_of_planes_and_cones_lies_flat_in_one_strip() {
         );
     }
     assert!(!crosses_itself(&layout.outline));
+    // Each touch point and each corner is one point of the outline
+    // (mitcad#2883): no edge of it is a mere step aside, which the kernel
+    // takes for no edge when it builds the blank.
+    let shortest = shortest_side(&layout.outline);
+    assert!(shortest > 0.1, "{shortest}");
+}
+
+/// The shortest side of a closed polygon.
+fn shortest_side(points: &[[f64; 2]]) -> f64 {
+    let n = points.len();
+    (0..n)
+        .map(|i| flat_distance(points[i], points[(i + 1) % n]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn a_point_at_an_end_of_the_laid_side_lies_there() {
+    // mitcad#2883: the third point of a triangle that is one of the two
+    // points laid already (a triangle's tip, where a rail is one point
+    // along a face) lies exactly there, not up to 2 µm beside it as the
+    // rounding of `ac² - x²` put it in about one case of twenty; any
+    // other triangle keeps its sides' lengths.
+    let normal = [0.0, 0.0, 1.0];
+    for i in 0..400 {
+        let t = i as f64;
+        let a = [
+            50.0 * (0.37 * t).sin(),
+            50.0 * (0.53 * t + 1.0).cos(),
+            30.0 * (0.71 * t).sin(),
+        ];
+        let b = [
+            40.0 * (0.29 * t + 2.0).cos(),
+            45.0 * (0.61 * t).sin(),
+            35.0 * (0.43 * t + 0.5).cos(),
+        ];
+        let ab = distance(a, b);
+        let turn = 0.83 * t;
+        let fa = [100.0 * (0.11 * t).cos(), 100.0 * (0.17 * t).sin()];
+        let fb = [fa[0] + ab * turn.cos(), fa[1] + ab * turn.sin()];
+        let at_b = place([fa, fb], [a, b, b], normal).expect("placed");
+        assert!(flat_distance(at_b, fb) <= 1e-9, "{i}: {at_b:?} {fb:?}");
+        let at_a = place([fa, fb], [a, b, a], normal).expect("placed");
+        assert!(flat_distance(at_a, fa) <= 1e-9, "{i}: {at_a:?} {fa:?}");
+        let c = [
+            20.0 * (0.19 * t).cos(),
+            25.0 * (0.23 * t + 1.5).sin(),
+            -10.0 + 15.0 * (0.31 * t).cos(),
+        ];
+        let at_c = place([fa, fb], [a, b, c], normal).expect("placed");
+        assert!(
+            (flat_distance(fa, at_c) - distance(a, c)).abs() <= 1e-9,
+            "{i}"
+        );
+        assert!(
+            (flat_distance(fb, at_c) - distance(b, c)).abs() <= 1e-9,
+            "{i}"
+        );
+    }
 }
 
 #[test]
@@ -1130,4 +1220,128 @@ fn a_strip_of_a_cut_out_face_and_an_ordinary_face_has_one_outline() {
         ];
         assert!(inside(middle, &[layout.outline.as_slice()]), "{fold:?}");
     }
+}
+
+/// One face whose rails cross at `u = m` (mitcad#2600): a straight first
+/// rail along x and a curved second one through it there, joined by
+/// straight lines.
+fn crossing_rails(m: f64) -> impl Fn(f64, f64) -> V3 {
+    move |u, v| {
+        let (x, d) = (-80.0 + 160.0 * u, u - m);
+        lerp([x, 0.0, 0.0], [x, 20.0 * d + 10.0 * d * d, 60.0 * d], v)
+    }
+}
+
+#[test]
+fn rails_meeting_inside_a_face_between_its_rungs_are_found() {
+    let along = 4 * FINE;
+    let o = Orientation {
+        transpose: false,
+        reverse_along: false,
+        reverse_across: false,
+    };
+    let at = |m: f64| {
+        let grid = sampled(&crossing_rails(m), along, ACROSS, true);
+        rails_meet_between_rungs(oriented(&grid, o))
+    };
+    // Between two lines across (0.3 of 32 lines is 9.6): the lines before
+    // and after point apart.
+    assert_eq!(at(0.3), Some(9));
+    // On a line that is no rung (5 of 32; a rung every FINE-th line).
+    assert_eq!(at(5.0 / along as f64), Some(5));
+    // On a rung (8 of 32): the strip is split into two fans there.
+    assert_eq!(at(0.25), None);
+    // Seen the other way along, the same place counted from the other end.
+    let back = Orientation {
+        reverse_along: true,
+        ..o
+    };
+    let grid = sampled(&crossing_rails(0.3), along, ACROSS, true);
+    assert_eq!(rails_meet_between_rungs(oriented(&grid, back)), Some(22));
+    // Fans meeting where they start or end are none of it.
+    for f in [fan, first_fan, second_fan] {
+        let grid = sampled(&f, along, ACROSS, true);
+        assert_eq!(rails_meet_between_rungs(oriented(&grid, o)), None);
+    }
+}
+
+/// The side `k` of a square-to-round as its die-formed triangle: from the
+/// side (`v` 0) to its touch point on the circle (`v` 1), one point there.
+fn side_triangle(k: usize, u: f64, v: f64) -> V3 {
+    lerp(
+        lerp(square_corner(k), square_corner(k + 1), u),
+        touch_point(k),
+        v,
+    )
+}
+
+#[test]
+fn a_triangles_tip_is_one_point_behind_it_where_the_faces_beside_it_differ_a_little() {
+    // mitcad#2935: a corner's cone, a side's triangle and the next
+    // corner's cone in one strip, 1 mm behind the faces on the cones'
+    // convex side (the material outside). The cones' normals along the
+    // line they share with the triangle are turned 2e-6 from the
+    // triangle's (as the kernel's faces of a die-formed transition give
+    // them), so the points 1 mm behind the triangle's tip at its two rungs
+    // lie 2 µm apart: shared out along the face, the tip was a line of
+    // steps of 0.25 µm, just over the sheet's tolerance, which the outline
+    // kept as sides and the kernel's blank left open. The tip is one point.
+    let o = Orientation {
+        transpose: false,
+        reverse_along: false,
+        reverse_across: false,
+    };
+    let (cone_strips, side_strips) = (8, 8);
+    let tilted = |mut grid: SheetFaceGrid, column: usize, dz: f64| {
+        for row in 0..=grid.rows {
+            let n = &mut grid.normals[row * (grid.columns + 1) + column];
+            *n = scale(add(*n, [0.0, 0.0, dz]), 1.0 / norm(add(*n, [0.0, 0.0, dz])));
+        }
+        grid
+    };
+    let first = sampled(
+        &|u, v| corner_cone(1, u, v),
+        cone_strips * FINE,
+        ACROSS,
+        false,
+    );
+    let first = tilted(first, cone_strips * FINE, 2e-6);
+    let side = sampled(
+        &|u, v| side_triangle(1, u, v),
+        side_strips * FINE,
+        ACROSS,
+        false,
+    );
+    let last = sampled(
+        &|u, v| corner_cone(2, u, v),
+        cone_strips * FINE,
+        ACROSS,
+        false,
+    );
+    let last = tilted(last, 0, -2e-6);
+    let faces = [oriented(&first, o), oriented(&side, o), oriented(&last, o)];
+    let layout = lay_flat(&faces, 1.0, false, 0.0).expect("laid flat 1 mm behind");
+    assert!(layout.pinches.is_empty());
+    let (s0, s1) = layout.spans[1];
+    assert_eq!(s1 - s0, side_strips);
+    let tip = layout.flat[2 * s0 + 1];
+    for s in s0..=s1 {
+        let off = flat_distance(layout.flat[2 * s + 1], tip);
+        assert!(off <= 1e-9, "station {s}: {off}");
+    }
+    let once = layout
+        .outline
+        .iter()
+        .filter(|p| flat_distance(**p, tip) <= 1e-6)
+        .count();
+    assert_eq!(once, 1);
+    let shortest = shortest_side(&layout.outline);
+    assert!(shortest > 0.1, "{shortest}");
+    assert!(!crosses_itself(&layout.outline));
+    assert!(layout.edges < 0.5, "{}", layout.edges);
+    // Behind a cone's tip at the square's corner the normals turn: the
+    // rail there is an arc, not one point.
+    let (c0, c1) = layout.spans[0];
+    let arc = rail(&layout, (c0, c1), 0);
+    assert!(arc > 0.5, "{arc}");
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Gear Drive (mitcad#2608; app/COMMANDS.md, BUILD › PROFILE, "Gear Drive";
-// commands.md, "Gear Drive"): a planetary set, a gear train, a rack and
-// pinion or a bevel pair placed as one drive, its moving members
-// components on joints with motion links that keep the teeth in mesh. The
+// Gear Drive (mitcad#2608, mitcad#2827; app/COMMANDS.md, BUILD › PROFILE,
+// "Gear Drive"; commands.md, "Gear Drive"): a planetary set, a gear train,
+// a rack and pinion, a bevel pair or a worm drive placed as one drive, its
+// moving members components on joints with motion links that keep the
+// teeth in mesh, optionally in a housing with a bore at each shaft. The
 // drive goes where Place On puts it (PlaceInputs.hpp: a plane or a face at
 // a point, or a shaft's axis), its first gear (the sun, the first gear of
 // a train, the pinion, the first bevel gear) about the placement's axis;
@@ -13,8 +14,9 @@
 // and taken back, CommandDef::previewAsNew) and OK makes it in one undo
 // step (`add_gear_drive`). With a member of a drive (or the drive's
 // component) selected before the command, the panel opens on that drive:
-// its definition in the inputs, no placement, and OK makes it again in
-// place (`edit_gear_drive`).
+// its definition in the inputs, no placement, and OK changes it in place
+// (`edit_gear_drive`: the members, joints and links it still has keep
+// their ids).
 #include "BuildGearDriveCommand.hpp"
 
 #include <cmath>
@@ -49,10 +51,12 @@ const QString kPlanetary = QStringLiteral("planetary");
 const QString kTrain = QStringLiteral("gear_train");
 const QString kRack = QStringLiteral("rack_pinion");
 const QString kBevel = QStringLiteral("bevel_pair");
+const QString kWorm = QStringLiteral("worm_drive");
 const cmd::Choices kTypes = {{kPlanetary, QStringLiteral("Planetary")},
                              {kTrain, QStringLiteral("Gear Train")},
                              {kRack, QStringLiteral("Rack and Pinion")},
-                             {kBevel, QStringLiteral("Bevel Pair")}};
+                             {kBevel, QStringLiteral("Bevel Pair")},
+                             {kWorm, QStringLiteral("Worm Drive")}};
 const QString kRing = QStringLiteral("ring");
 const QString kSun = QStringLiteral("sun");
 const QString kCarrier = QStringLiteral("carrier");
@@ -63,8 +67,8 @@ const cmd::Choices kFixedMembers = {{kRing, QStringLiteral("Ring")},
 [[maybe_unused]] constexpr const char* kChoiceLabels[] = {
     QT_TRANSLATE_NOOP("Choice", "Planetary"), QT_TRANSLATE_NOOP("Choice", "Gear Train"),
     QT_TRANSLATE_NOOP("Choice", "Rack and Pinion"), QT_TRANSLATE_NOOP("Choice", "Bevel Pair"),
-    QT_TRANSLATE_NOOP("Choice", "Ring"), QT_TRANSLATE_NOOP("Choice", "Sun"),
-    QT_TRANSLATE_NOOP("Choice", "Carrier")};
+    QT_TRANSLATE_NOOP("Choice", "Worm Drive"),      QT_TRANSLATE_NOOP("Choice", "Ring"),
+    QT_TRANSLATE_NOOP("Choice", "Sun"),             QT_TRANSLATE_NOOP("Choice", "Carrier")};
 const cmd::Choices kPressureAngles = {{QStringLiteral("20"), QStringLiteral("20") + QChar(0x00B0)},
                                       {QStringLiteral("14.5"), QStringLiteral("14.5") + QChar(0x00B0)},
                                       {QStringLiteral("25"), QStringLiteral("25") + QChar(0x00B0)}};
@@ -90,6 +94,17 @@ const QString kShaftAngle = QStringLiteral("shaft_angle");
 const QString kBore = QStringLiteral("bore");
 const QString kBacklash = QStringLiteral("backlash");
 const QString kContactSet = QStringLiteral("contact_set");
+// A worm drive (mitcad#2827).
+const QString kStarts = QStringLiteral("starts");
+const QString kWheelTeeth = QStringLiteral("wheel_teeth");
+const QString kLeadAngle = QStringLiteral("lead_angle");
+const QString kWormLength = QStringLiteral("worm_length");
+const QString kLeftHanded = QStringLiteral("left_handed");
+const QString kWormBore = QStringLiteral("worm_bore");
+// The housing (mitcad#2827).
+const QString kHousing = QStringLiteral("housing");
+const QString kHousingWall = QStringLiteral("housing_wall");
+const QString kHousingClearance = QStringLiteral("housing_clearance");
 // The drive the panel opened on: {"component", "name"}; empty for a new
 // drive.
 const QString kEditing = QStringLiteral("editing");
@@ -117,6 +132,10 @@ cmd::PlacePanel placePanel() {
 // value field is refused unless it has one.
 QString noBore(const CommandState&, const CommandContext&) { return QObject::tr("None"); }
 QString asManyAsThePinion(const CommandState&, const CommandContext&) { return QObject::tr("As many as the pinion"); }
+QString diameterFactorTen(const CommandState&, const CommandContext&) { return QObject::tr("For a diameter factor of 10"); }
+QString enoughToEngage(const CommandState&, const CommandContext&) { return QObject::tr("Long enough to engage"); }
+QString twiceTheModule(const CommandState&, const CommandContext&) { return QObject::tr("Twice the module, at least 3 mm"); }
+QString theModule(const CommandState&, const CommandContext&) { return QObject::tr("The module, at least 1 mm"); }
 
 // The teeth typed in order ("20, 40, 30"); empty when one does not read
 // as a number.
@@ -170,12 +189,17 @@ DriveFields driveOf(const CommandState& state) {
   if (!pressure.isEmpty() && pressure != QStringLiteral("20")) {
     out.drive.insert(kPressure, pressure.toDouble() * kDegree);
   }
-  if (type != kBevel && state.checked(kHelical)) {
+  if (type != kBevel && type != kWorm && state.checked(kHelical)) {
     need(kHelix, QObject::tr("Type the helix angle."));
   }
   optional(kBacklash);
   if (state.checked(kContactSet)) {
     out.drive.insert(kContactSet, true);
+  }
+  if (state.checked(kHousing)) {
+    out.drive.insert(kHousing, true);
+    optional(kHousingWall);
+    optional(kHousingClearance);
   }
   if (type == kPlanetary) {
     need(kSunTeeth, QObject::tr("Type the teeth of the sun."));
@@ -219,6 +243,16 @@ DriveFields driveOf(const CommandState& state) {
     const double shaft = state.value(kShaftAngle);
     if (std::isfinite(shaft) && std::abs(shaft - 90.0 * kDegree) > 1e-9) {
       out.drive.insert(kShaftAngle, shaft);
+    }
+  } else if (type == kWorm) {
+    need(kStarts, QObject::tr("Type the starts of the worm."));
+    need(kWheelTeeth, QObject::tr("Type the teeth of the wheel."));
+    optional(kLeadAngle);
+    optional(kWormLength);
+    optional(kBore);
+    optional(kWormBore);
+    if (state.checked(kLeftHanded)) {
+      out.drive.insert(kLeftHanded, true);
     }
   }
   return out;
@@ -342,6 +376,15 @@ void loadDrive(const QJsonObject& found, CommandState& state, const CommandConte
   count(kPinionTeeth, drive.value(kPinionTeeth));
   count(kRackTeeth, drive.value(kRackTeeth));
   angle(kShaftAngle, drive.value(kShaftAngle));
+  count(kStarts, drive.value(kStarts));
+  count(kWheelTeeth, drive.value(kWheelTeeth));
+  angle(kLeadAngle, drive.value(kLeadAngle));
+  length(kWormLength);
+  length(kWormBore);
+  state.setChecked(kLeftHanded, drive.value(kLeftHanded).toBool());
+  state.setChecked(kHousing, drive.value(kHousing).toBool());
+  length(kHousingWall);
+  length(kHousingClearance);
   qInfo().noquote() << QStringLiteral("Gear Drive opened on %1 (%2)").arg(name, type);
 }
 
@@ -385,6 +428,11 @@ QStringList noteLines(const QString& type, const QJsonObject& values, const Comm
     lines << QObject::tr("Ratio %1 : 1, pitch angles %2 and %3")
                  .arg(ratioText(ratio), angleOf(angles.at(0).toDouble()), angleOf(angles.at(1).toDouble()));
     lines << QObject::tr("Cone distance %1").arg(lengthOf(values, "cone_distance", model));
+  } else if (type == kWorm) {
+    lines << QObject::tr("Ratio %1 : 1, the worm driving the wheel").arg(ratioText(ratio));
+    lines << QObject::tr("Center distance %1, lead angle %2")
+                 .arg(lengthOf(values, "centre_distance", model),
+                      angleOf(values.value(QStringLiteral("lead_angle")).toDouble()));
   }
   return lines;
 }
@@ -406,11 +454,11 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
   def.id = QStringLiteral("build.gear_drive");
   def.name = QObject::tr("Gear Drive");
   def.icon = QStringLiteral("gear");
-  def.tooltip = QObject::tr("Places a planetary set, gear train, rack and pinion or bevel pair");
+  def.tooltip = QObject::tr("Places gears that turn together, on joints with motion links");
   def.keywords = {QStringLiteral("planetary"), QStringLiteral("epicyclic"), QStringLiteral("gear train"),
                   QStringLiteral("gearbox"),   QStringLiteral("reducer"),   QStringLiteral("rack"),
                   QStringLiteral("pinion"),    QStringLiteral("bevel"),     QStringLiteral("transmission"),
-                  QStringLiteral("build")};
+                  QStringLiteral("worm"),      QStringLiteral("housing"),   QStringLiteral("build")};
   // The drive's bodies previewed as new ones; OK makes it in one undo step.
   def.sketchCommand = true;
   def.previewAsNew = true;
@@ -423,12 +471,15 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
   const auto train = [](const CommandState& s) { return isType(s, kTrain); };
   const auto rack = [](const CommandState& s) { return isType(s, kRack); };
   const auto bevel = [](const CommandState& s) { return isType(s, kBevel); };
+  const auto worm = [](const CommandState& s) { return isType(s, kWorm); };
+  const auto housed = [](const CommandState& s) { return s.checked(kHousing); };
   def.inputs += {
       choiceInput(kType, QObject::tr("Type"), kTypes, kPlanetary)
           .withChoiceIcons({{kPlanetary, QStringLiteral("gear-ring")},
                             {kTrain, QStringLiteral("gear-spur")},
                             {kRack, QStringLiteral("gear-rack")},
-                            {kBevel, QStringLiteral("gear-bevel")}}),
+                            {kBevel, QStringLiteral("gear-bevel")},
+                            {kWorm, QStringLiteral("gear-helical")}}),
       valueInput(kModule, QObject::tr("Module"), ValueKind::Length, QStringLiteral("2 mm"))
           .withStepMinimum(0.0, true)
           .withExactDefault(),
@@ -467,15 +518,34 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withVisible(bevel),
       valueInput(kShaftAngle, QObject::tr("Shaft Angle"), ValueKind::Angle, QStringLiteral("90") + QChar(0x00B0))
           .withVisible(bevel),
+      // A worm drive (mitcad#2827): the face width is the wheel's.
+      valueInput(kStarts, QObject::tr("Starts"), ValueKind::Unitless, QStringLiteral("1"))
+          .withTooltip(QObject::tr("The worm's threads, 1 to 8"))
+          .withVisible(worm),
+      valueInput(kWheelTeeth, QObject::tr("Wheel Teeth"), ValueKind::Unitless, QStringLiteral("30"))
+          .withVisible(worm),
+      valueInput(kLeadAngle, QObject::tr("Lead Angle"), ValueKind::Angle, QString())
+          .withTooltip(QObject::tr("Empty: for a worm 10 modules across"))
+          .withAuto(diameterFactorTen)
+          .withVisible(worm),
+      valueInput(kWormLength, QObject::tr("Worm Length"), ValueKind::Length, QString())
+          .withTooltip(QObject::tr("Empty: long enough for the wheel's teeth"))
+          .withAuto(enoughToEngage)
+          .withVisible(worm),
       // The teeth's profile.
       choiceInput(kPressure, QObject::tr("Pressure Angle"), kPressureAngles, QStringLiteral("20"))
           .withHeading(QObject::tr("Profile")),
       checkInput(kHelical, QObject::tr("Helical teeth"), false)
           .withTooltip(QObject::tr("The hands are set so that every mesh works"))
-          .withVisible([](const CommandState& s) { return !isType(s, kBevel); }),
+          .withVisible([](const CommandState& s) { return !isType(s, kBevel) && !isType(s, kWorm); }),
       valueInput(kHelix, QObject::tr("Helix Angle"), ValueKind::Angle, QStringLiteral("20") + QChar(0x00B0))
           .withStepMinimum(0.0, true)
-          .withVisible([](const CommandState& s) { return !isType(s, kBevel) && s.checked(kHelical); }),
+          .withVisible([](const CommandState& s) {
+            return !isType(s, kBevel) && !isType(s, kWorm) && s.checked(kHelical);
+          }),
+      checkInput(kLeftHanded, QObject::tr("Left-handed"), false)
+          .withTooltip(QObject::tr("The worm and the wheel left-handed"))
+          .withVisible(worm),
       valueInput(kBacklash, QObject::tr("Backlash"), ValueKind::Length, QStringLiteral("0 mm"))
           .withStepMinimum(0.0),
       // Bores: empty for none.
@@ -492,9 +562,24 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withTooltip(QObject::tr("Empty: no bore"))
           .withAuto(noBore)
           .withHeading(QObject::tr("Bores"))
-          .withVisible([](const CommandState& s) { return isType(s, kTrain) || isType(s, kRack); }),
+          .withVisible([](const CommandState& s) { return isType(s, kTrain) || isType(s, kRack) || isType(s, kWorm); }),
+      valueInput(kWormBore, QObject::tr("Worm Bore"), ValueKind::Length, QString())
+          .withTooltip(QObject::tr("Empty: no bore"))
+          .withAuto(noBore)
+          .withVisible(worm),
       checkInput(kContactSet, QObject::tr("Contact set"), false)
           .withTooltip(QObject::tr("Motions stop where the teeth would pass through each other")),
+      // The housing (mitcad#2827).
+      checkInput(kHousing, QObject::tr("Housing"), false)
+          .withTooltip(QObject::tr("A closed casing round the gears, a bore at each shaft"))
+          .withHeading(QObject::tr("Housing")),
+      valueInput(kHousingWall, QObject::tr("Wall Thickness"), ValueKind::Length, QString())
+          .withAuto(twiceTheModule)
+          .withVisible(housed),
+      valueInput(kHousingClearance, QObject::tr("Clearance"), ValueKind::Length, QString())
+          .withTooltip(QObject::tr("Between the casing's inside and the gears"))
+          .withAuto(theModule)
+          .withVisible(housed),
   };
 
   // A member of a drive selected before the command: the panel opens on
@@ -556,7 +641,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
     }
     QStringList lines = noteLines(state.choice(kType), values, model);
     if (editing(state)) {
-      lines.prepend(QObject::tr("%1: OK makes its components again")
+      lines.prepend(QObject::tr("%1: OK changes it in place")
                         .arg(state.object(kEditing).value(QStringLiteral("name")).toString()));
     }
     return lines.join(QLatin1Char('\n'));

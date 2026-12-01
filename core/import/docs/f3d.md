@@ -291,7 +291,8 @@ Tests: `build::settings::tests` (`mitcad-f3d-design`: the unit system the
 settings refer to, the named views' cameras), `tests::upright_tests`
 (`mitcad-import`, mock kernel: a Y-up block stands on Z up in inches, a
 Z-up one and a referred document are not turned), Reorient Design's own
-in `reorient_tests` (a base feature without bodies, a Move Face), and the
-ctest `cli.f3d_reported_house` (a reported Y-up design in inches under
-`MITCAD_MITCAD_REPORTED`, skipped without it: its unit, the turn, and its
-occurrences placed as the file places them, turned).
+in `reorient_tests` (a base feature without bodies, a Move Face). The
+diagnosis script `tools/cli/f3d-reported-house-test.py` (a reported Y-up
+design in inches under `MITCAD_MITCAD_REPORTED`; no ctest since
+mitcad#2845) reports its unit, the turn, and its occurrences placed as the
+file places them, turned.

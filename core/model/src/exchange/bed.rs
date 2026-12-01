@@ -109,7 +109,9 @@ pub const DEFAULT_PLATE: [f64; 2] = [256.0, 256.0];
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OnBed {
     /// The body whose print bed face lies on the bed, and the face (as it
-    /// was assigned); None when the bodies are written as they are.
+    /// was assigned; empty when the body's print orientation is a
+    /// direction, mitcad#2910); None when the bodies are written as they
+    /// are.
     pub face: Option<(BodyUid, String)>,
     /// What moved the bodies after their placements in the design: the
     /// turn of the face down, then the move of the lowest point onto the
@@ -164,7 +166,8 @@ pub struct BedObject {
 
 /// A print bed face a piece kept as assembled could lie on (mitcad#857):
 /// the body, the occurrence path of the placement (None for a body that is
-/// not placed) and the face as it was assigned.
+/// not placed) and the face as it was assigned (empty for a direction,
+/// mitcad#2910).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BedChoice {
     pub body: BodyUid,
@@ -172,8 +175,10 @@ pub struct BedChoice {
     pub face: String,
 }
 
-/// A bed face where a placement puts it: the body, the face as assigned,
-/// its outward normal turned by the placement, and the placement's path.
+/// A bed face where a placement puts it: the body, the face as assigned
+/// (empty for a print orientation that is a direction, mitcad#2910), its
+/// outward normal (or the direction) turned by the placement, and the
+/// placement's path.
 type Down = (BodyUid, String, Vec3, Option<Vec<OccurrenceUid>>);
 
 /// Whether a chosen bed face (a body and the path of its placement, empty
@@ -410,18 +415,20 @@ impl<K: Kernel> Document<K> {
             if !self.printed_body(uid) {
                 continue;
             }
-            let Some(bed) = self.print_bed_face(uid) else {
+            // Its print orientation (mitcad#2910): a bed face, or a
+            // direction (an empty face name).
+            let Some(bed) = self.print_bed_down(uid) else {
                 continue;
             };
-            match bed.plane {
-                Ok(plane) => {
-                    let normal = plane.normal();
+            match bed {
+                Ok(bed) => {
+                    let face = bed.face.unwrap_or_default();
                     let at = paths(uid);
                     for (k, placement) in placements(uid).into_iter().enumerate() {
-                        let turned = placement.apply_vector(normal);
+                        let turned = placement.apply_vector(bed.down);
                         if let Some(unit) = mitcad_vec3::unit(turned) {
                             let path = at.get(k).cloned().flatten();
-                            down.push((uid, bed.face.clone(), unit, path));
+                            down.push((uid, face.clone(), unit, path));
                         }
                     }
                 }
@@ -596,7 +603,7 @@ impl<K: Kernel> Document<K> {
         for (b, &uid) in bodies.iter().enumerate() {
             let usable = picked.contains_key(&uid)
                 && self.printed_body(uid)
-                && self.print_bed_face(uid).is_some_and(|f| f.plane.is_ok());
+                && self.print_bed_down(uid).is_some_and(|bed| bed.is_ok());
             for (k, path) in paths(uid).into_iter().enumerate() {
                 let Some(path) = path else {
                     rest.push((b, k));

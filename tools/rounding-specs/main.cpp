@@ -5,10 +5,12 @@
 // it. tools/f3d-rounding-specs-index.py --run drives it, one process per
 // spec; core/import/docs/rounding-specs.md describes the whole.
 //
-//   mitcad-rounding-specs --input SHAPE [--after SHAPE] [--describe] [--chains] fillet|chamfer
+//   mitcad-rounding-specs --input SHAPE [--after SHAPE] [--names-from SHAPE] [--locate]
+//       [--describe] [--chains] fillet|chamfer
 //       [--corners rolling|setback|chamfer|miter|blend]
 //       (--set KIND A B [chain|no-chain] [--edge NAME]... [--face NAME]...
 //        [--reference FACE] [--flip])...
+//   mitcad-rounding-specs --input SHAPE --new-faces SHAPE
 //
 // SHAPE files are the kernel's stored-result bytes (the dressup dump's
 // .shape files, with the input's face names). KIND is a fillet's
@@ -30,6 +32,17 @@
 // each end of the chain and each turn in it (its edges meeting at an
 // angle), the edges there: their angle to the chain's edge and the angle
 // between their faces at their start, middle and end (mitcad#1435).
+// --names-from SHAPE takes the --edge names on SHAPE and selects on the
+// input the edge at the same place (mitcad#2722): its box's centre and
+// size and its length nearest to those of the named edge, printed with how
+// far off it is (`placed:` lines). An input whose faces have no names (a
+// history state the file stores) gets the names `F99:import(<face>)` for
+// the run, so that a dressup of the replay's body can be run on the file's
+// own state. --locate prints only those lines, and runs nothing.
+// --new-faces SHAPE prints the faces of the input that SHAPE has not at
+// the same place (by their surface's kind and their boxes, within 0.01 mm)
+// and the box around them, and runs nothing (no type or set is needed):
+// where one history state differs from the one before it (mitcad#2722).
 
 #include <algorithm>
 #include <array>
@@ -38,16 +51,20 @@
 #include <exception>
 #include <fstream>
 #include <initializer_list>
+#include <memory>
+#include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepLProp_SLProps.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2d_Curve.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -70,10 +87,12 @@ namespace {
 namespace g = mitcad::geometry;
 
 constexpr const char* kUsage =
-    "usage: mitcad-rounding-specs --input SHAPE [--after SHAPE] [--describe] [--chains] fillet|chamfer\n"
+    "usage: mitcad-rounding-specs --input SHAPE [--after SHAPE] [--names-from SHAPE] [--locate]\n"
+    "         [--describe] [--chains] fillet|chamfer\n"
     "         [--corners rolling|setback|chamfer|miter|blend]\n"
     "         (--set KIND A B [chain|no-chain] [--edge NAME]... [--face NAME]...\n"
-    "          [--reference FACE] [--flip])...\n";
+    "          [--reference FACE] [--flip])...\n"
+    "       mitcad-rounding-specs --input SHAPE --new-faces SHAPE\n";
 
 struct UsageError : std::runtime_error {
   using std::runtime_error::runtime_error;
@@ -121,11 +140,14 @@ struct Set {
 struct Spec {
   std::string input;
   std::string after;
+  std::string names_from;
+  std::string new_faces;
   std::string type;
   std::string corners;
   std::vector<Set> sets;
   bool describe = false;
   bool chains = false;
+  bool locate = false;
 };
 
 Spec parse(const std::vector<std::string>& args) {
@@ -142,6 +164,12 @@ Spec parse(const std::vector<std::string>& args) {
       spec.input = value(i);
     } else if (arg == "--after") {
       spec.after = value(i);
+    } else if (arg == "--names-from") {
+      spec.names_from = value(i);
+    } else if (arg == "--new-faces") {
+      spec.new_faces = value(i);
+    } else if (arg == "--locate") {
+      spec.locate = true;
     } else if (arg == "--corners") {
       spec.corners = value(i);
     } else if (arg == "--set") {
@@ -179,7 +207,7 @@ Spec parse(const std::vector<std::string>& args) {
       throw UsageError("unknown argument " + arg);
     }
   }
-  if (spec.input.empty() || spec.type.empty() || spec.sets.empty()) {
+  if (spec.input.empty() || (spec.new_faces.empty() && (spec.type.empty() || spec.sets.empty()))) {
     throw UsageError("an input, a type and a set are needed");
   }
   return spec;
@@ -401,6 +429,148 @@ void chains(const Spec& spec, const g::Shape& body) {
   }
 }
 
+// Where an edge lies, independent of where its curve starts (a circle's
+// seam may be elsewhere on another body): its tight box and its length.
+struct EdgePlace {
+  gp_Pnt centre;
+  gp_Vec size;
+  double length = 0.0;
+};
+
+EdgePlace place_of(const TopoDS_Edge& edge) {
+  Bnd_Box box;
+  BRepBndLib::AddOptimal(edge, box, false, false);
+  EdgePlace place;
+  if (box.IsVoid()) {
+    return place;
+  }
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  place.centre = gp_Pnt((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
+  place.size = gp_Vec(x1 - x0, y1 - y0, z1 - z0);
+  place.length = GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(edge));
+  return place;
+}
+
+// How far apart two places are, in mm: the centres', the sizes' and the
+// lengths' differences together.
+double place_distance(const EdgePlace& a, const EdgePlace& b) {
+  return a.centre.Distance(b.centre) + (a.size - b.size).Magnitude() + std::abs(a.length - b.length);
+}
+
+// The input with names on its faces, where none of them has one (a
+// history state the file stores): `F99:import(<face index>)`.
+g::ShapePtr named(const g::ShapePtr& input) {
+  for (int f = 0; f < input->face_count(); ++f) {
+    if (!input->face_names(f).empty()) {
+      return input;
+    }
+  }
+  std::vector<g::Shape::NamedFace> faces;
+  for (int f = 0; f < input->face_count(); ++f) {
+    faces.push_back({input->face(f), {"F99:import(" + std::to_string(f) + ")"}});
+  }
+  return std::make_shared<g::Shape>(input->occt(), faces);
+}
+
+// The sets' edges named on `from` selected on `body` at the same places
+// (--names-from): each name replaced by the name of the body's edge whose
+// place is nearest, printed with how far off it is.
+void select_by_place(Spec& spec, const g::Shape& from, const g::Shape& body) {
+  std::vector<EdgePlace> places;
+  places.reserve(static_cast<std::size_t>(body.edge_count()));
+  for (int e = 0; e < body.edge_count(); ++e) {
+    places.push_back(BRep_Tool::Degenerated(body.edge(e)) ? EdgePlace{} : place_of(body.edge(e)));
+  }
+  for (Set& s : spec.sets) {
+    for (std::string& name : s.edges) {
+      const std::vector<int> found = from.find_edges(name);
+      if (found.empty()) {
+        std::printf("placed: %s not on the names' shape\n", name.c_str());
+        continue;
+      }
+      const EdgePlace want = place_of(from.edge(found.front()));
+      int best = -1;
+      double off = 0.0;
+      for (int e = 0; e < body.edge_count(); ++e) {
+        if (places[static_cast<std::size_t>(e)].length <= 0.0) {
+          continue;
+        }
+        const double d = place_distance(want, places[static_cast<std::size_t>(e)]);
+        if (best < 0 || d < off) {
+          best = e;
+          off = d;
+        }
+      }
+      std::printf("placed: %s at (%.4f, %.4f, %.4f) length %.4f -> e%d %s off %.6g mm\n", name.c_str(),
+                  want.centre.X(), want.centre.Y(), want.centre.Z(), want.length, best,
+                  best < 0 ? "-" : body.edge_name(best).c_str(), off);
+      if (best >= 0) {
+        name = body.edge_name(best);
+      }
+    }
+  }
+}
+
+// The faces of `body` that `before` has not at the same place (the same
+// kind of surface, both box corners within 0.01 mm) and the box around
+// them (--new-faces): where a history state differs from the one before.
+void print_new_faces(const g::Shape& body, const g::Shape& before) {
+  const auto boxes = [](const g::Shape& s) {
+    std::vector<int> all(static_cast<std::size_t>(s.face_count()));
+    std::iota(all.begin(), all.end(), 0);
+    return g::face_bounding_boxes(s, all);
+  };
+  const auto kinds = [](const g::Shape& s) {
+    std::vector<std::string> out;
+    for (int f = 0; f < s.face_count(); ++f) {
+      out.push_back(surface_of(s.face(f)));
+    }
+    return out;
+  };
+  const std::vector<g::BoundingBox> mine = boxes(body);
+  const std::vector<g::BoundingBox> old = boxes(before);
+  const std::vector<std::string> my_kinds = kinds(body);
+  const std::vector<std::string> old_kinds = kinds(before);
+  Bnd_Box all;
+  int count = 0;
+  for (std::size_t i = 0; i < mine.size(); ++i) {
+    const g::BoundingBox& b = mine[i];
+    if (b.empty) {
+      continue;
+    }
+    bool found = false;
+    for (std::size_t j = 0; j < old.size() && !found; ++j) {
+      found = !old[j].empty && old_kinds[j] == my_kinds[i] && b.min.Distance(old[j].min) <= 0.01 &&
+              b.max.Distance(old[j].max) <= 0.01;
+    }
+    if (found) {
+      continue;
+    }
+    ++count;
+    all.Add(b.min);
+    all.Add(b.max);
+    std::printf("new face f%zu %s box (%.4f, %.4f, %.4f) - (%.4f, %.4f, %.4f)\n", i, my_kinds[i].c_str(),
+                b.min.X(), b.min.Y(), b.min.Z(), b.max.X(), b.max.Y(), b.max.Z());
+  }
+  std::printf("new faces: %d of %d (the state before has %d)\n", count, body.face_count(), before.face_count());
+  if (!all.IsVoid()) {
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double z0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double z1 = 0.0;
+    all.Get(x0, y0, z0, x1, y1, z1);
+    std::printf("new faces box: (%.4f, %.4f, %.4f) - (%.4f, %.4f, %.4f)\n", x0, y0, z0, x1, y1, z1);
+  }
+}
+
 g::ShapePtr run(const Spec& spec, const g::Shape& body) {
   const std::string feature = "S";
   if (spec.type == "fillet") {
@@ -468,7 +638,18 @@ int main(int argc, char** argv) {
     return 2;
   }
   try {
-    const g::ShapePtr input = read_shape(spec.input);
+    g::ShapePtr input = read_shape(spec.input);
+    if (!spec.new_faces.empty()) {
+      print_new_faces(*input, *read_shape(spec.new_faces));
+      return 0;
+    }
+    if (!spec.names_from.empty()) {
+      input = named(input);
+      select_by_place(spec, *read_shape(spec.names_from), *input);
+      if (spec.locate) {
+        return 0;
+      }
+    }
     if (spec.describe) {
       describe(spec, *input);
     }

@@ -1085,3 +1085,205 @@ fn drafts_come_in_about_their_neutral_plane() {
         assert_eq!(def["plane"]["face"], bottom.to_string(), "{def}");
     }
 }
+
+/// A one-face offset (mitcad#2716) comes in as MitCad's `offset_face` on
+/// the face the file names, by the file's distance parameter, its inputs
+/// read: the faces and the distance are decoded fields, the faces found
+/// as Move Face finds its own. A reference among them that is not a face
+/// leaves the inputs not fully accounted for.
+#[test]
+fn a_one_face_offset_comes_in_with_its_inputs_read() {
+    let kernel = || TestKernel {
+        face_listing: true,
+        ..TestKernel::default()
+    };
+    let base = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(kernel());
+    import_design(
+        &mut reference,
+        &timeline_dump(base.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let side = reference.bodies()[0]
+        .shape
+        .faces
+        .iter()
+        .find(|f| f.role == "side")
+        .cloned()
+        .expect("a side face");
+    let face = json!({"kind": "face", "objectType": "BRepFace",
+        "geometry": {"type": "Plane"}, "point_on_face": face_point(&side).map(|x| x / 10.0),
+        "_f3d": {"recipe": "bounded_face"}});
+    let run = |faces: Vec<Value>| {
+        let mut items = base.clone();
+        items.push(json!({"index": 2, "name": "OffsetFaces1",
+            "objectType": "OffsetFacesFeature",
+            "detail": {"inputFaces": faces, "distance": param("d5", "2 mm", 0.2, "mm")}}));
+        let mut doc = Document::new(kernel());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        let query = json!({"query": "feature", "uid": "F3"}).to_string();
+        let def = doc
+            .query(&query)
+            .ok()
+            .and_then(|a| serde_json::from_str::<Value>(&a).ok())
+            .map(|a| a["def"].clone())
+            .filter(|d| d["type"] == "offset_face");
+        (report, def)
+    };
+
+    let (report, def) = run(vec![face.clone()]);
+    let item = report
+        .items
+        .iter()
+        .find(|i| i.name == "OffsetFaces1")
+        .unwrap();
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read));
+    let def = def.expect("an offset face");
+    assert_eq!(def["body"], "F2.b0", "{def}");
+    assert_eq!(def["faces"], json!([side.to_string()]), "{def}");
+    assert_eq!(def["distance"], "d5", "{def}");
+
+    // With a reference that is not a face beside it: the face is still
+    // offset, but its inputs are not all accounted for.
+    let body = json!({"kind": "body", "objectType": "BRepBody",
+        "_f3d": {"producer": 1, "body_index": 0}});
+    let (report, def) = run(vec![face, body]);
+    let item = report
+        .items
+        .iter()
+        .find(|i| i.name == "OffsetFaces1")
+        .unwrap();
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.input_provenance, Some(InputProvenance::Unknown));
+    assert_eq!(
+        def.expect("an offset face")["faces"],
+        json!([side.to_string()])
+    );
+}
+
+/// A draft whose faces turn each about its own fixed edge (the `.ipt`
+/// decoder's `_ipt_fixed_edges`, mitcad#2834: fixed edges at several
+/// heights) comes in as MitCad's draft with `fixed_edges`, each face's edge
+/// in the faces' order, its inputs read; edges that do not match the faces
+/// one for one are not translated.
+#[test]
+fn drafts_about_fixed_edges_come_in_with_each_face_s_edge() {
+    let kernel = || TestKernel {
+        face_listing: true,
+        edge_points: true,
+        ..TestKernel::default()
+    };
+    let base = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(kernel());
+    import_design(
+        &mut reference,
+        &timeline_dump(base.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let shape = shapes(&reference)[0].clone();
+    let sides: Vec<_> = shape
+        .faces
+        .iter()
+        .filter(|f| f.role == "side")
+        .cloned()
+        .collect();
+    // Each side's edge at the top for the first, at the bottom for the
+    // second.
+    let edge_on = |face: &mitcad_model::FaceName, role: &str| {
+        shape
+            .edges
+            .iter()
+            .find(|(a, b)| (a == face && b.role == role) || (b == face && a.role == role))
+            .cloned()
+            .expect("an edge of the side")
+    };
+    let (first, second) = (sides[0].clone(), sides[1].clone());
+    let edges = [edge_on(&first, "end"), edge_on(&second, "start")];
+    let face = |f: &mitcad_model::FaceName| {
+        json!({"kind": "face", "objectType": "BRepFace", "geometry": {"type": "Plane"},
+               "point_on_face": face_point(f).map(|x| x / 10.0),
+               "_f3d": {"recipe": "bounded_face"}})
+    };
+    let edge = |(a, b): &(mitcad_model::FaceName, mitcad_model::FaceName)| {
+        json!({"kind": "edge", "objectType": "BRepEdge", "length": 0.1,
+               "mid_point": edge_point(a, b).map(|x| x / 10.0)})
+    };
+    let run = |fixed: Value| {
+        let mut items = base.clone();
+        items.push(
+            json!({"index": 2, "name": "Draft1", "objectType": "DraftFeature", "detail": {
+            "inputFaces": [face(&first), face(&second)],
+            "plane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
+            "isTangentChain": true, "_ipt_flip": false, "_ipt_fixed_edges": fixed,
+            "draftDefinition": {"_type": "AngleExtentDefinition",
+                                "angle": param("d7", "5 deg", 5f64.to_radians(), "deg")}}}),
+        );
+        let dump = dump(json!({
+            "schema": "mitcad-f3d-dump", "schema_version": 2,
+            "source": {"mode": "f3d_stream", "file": "test.f3d"},
+            "parameters": {"model": [
+                {"name": "d2", "expression": "10 mm", "value": 1.0, "unit": "mm"},
+                {"name": "d3", "expression": "0.0 deg", "value": 0.0, "unit": "deg"},
+                {"name": "d7", "expression": "5 deg", "value": 5f64.to_radians(), "unit": "deg"}
+            ]},
+            "timeline": {"items": items}
+        }));
+        let mut doc = Document::new(kernel());
+        let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
+        let query = json!({"query": "feature", "uid": "F3"}).to_string();
+        let def = doc
+            .query(&query)
+            .ok()
+            .and_then(|a| serde_json::from_str::<Value>(&a).ok())
+            .map(|a| a["def"].clone())
+            .filter(|d| d["type"] == "draft");
+        (report, def)
+    };
+
+    let (report, def) = run(json!([edge(&edges[0]), edge(&edges[1])]));
+    let item = report.items.iter().find(|i| i.name == "Draft1").unwrap();
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.input_provenance, Some(InputProvenance::Read));
+    let def = def.expect("a draft");
+    assert_eq!(
+        def["faces"],
+        json!([first.to_string(), second.to_string()]),
+        "{def}"
+    );
+    let name = |(a, b): &(mitcad_model::FaceName, mitcad_model::FaceName)| {
+        mitcad_model::EdgeName::new(a.clone(), b.clone()).to_string()
+    };
+    assert_eq!(
+        def["fixed_edges"],
+        json!([name(&edges[0]), name(&edges[1])]),
+        "{def}"
+    );
+    assert_eq!(def["plane"], "xy", "{def}");
+
+    // One edge for two faces: not translated.
+    let (report, def) = run(json!([edge(&edges[0])]));
+    let item = report.items.iter().find(|i| i.name == "Draft1").unwrap();
+    assert_ne!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert!(
+        item.note
+            .as_deref()
+            .is_some_and(|n| n.contains("fixed edges were not decoded")),
+        "{}",
+        report.text()
+    );
+    assert!(def.is_none());
+}

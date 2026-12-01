@@ -15,7 +15,10 @@ use super::dispatch::named_enum;
 use mitcad_model::Document;
 use mitcad_model::cam::engine::{self, Units};
 use mitcad_model::cam::library::CamLibrary;
-use mitcad_model::cam::{CamMachine, CamOperationInput, CamSetupInput, CamToolInput, SetupRef};
+use mitcad_model::cam::tool_files::ToolRenumber;
+use mitcad_model::cam::{
+    CamMachine, CamOperationInput, CamSetupInput, CamTool, CamToolInput, SetupRef,
+};
 use mitcad_model::kernel::Kernel;
 
 named_enum! {
@@ -101,6 +104,80 @@ named_enum! {
             #[serde(default)]
             as_id: Option<String>,
         },
+        // Posts of the user's own and the program last posted
+        // (mitcad#2838, `core/model/src/document/cam/my_post.rs`).
+        "cam_my_post_put" => MyPostPut {
+            /// The post's id in the design (`my:<id>` names it).
+            id: String,
+            /// The post as its file holds it (`cam_my_post_template`'s).
+            post: Value,
+        },
+        "cam_my_post_delete" => MyPostDelete {
+            id: String,
+        },
+        "cam_my_post_from_library" => MyPostFromLibrary {
+            /// `user` or `project`.
+            library: String,
+            id: String,
+            #[serde(default)]
+            project: Option<String>,
+        },
+        "cam_my_post_to_library" => MyPostToLibrary {
+            id: String,
+            /// `user` or `project`.
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+        },
+        "cam_post_record" => PostRecord {
+            setup: SetupRef,
+            /// `cam_post`'s `record` with the `text` written and the `date`.
+            record: Box<mitcad_model::cam::PostRecord>,
+        },
+        // Machines and Tools…' libraries edited in place: their files
+        // written, the design not changed (no undo step); several machines
+        // of the design in one undo step (mitcad#2839).
+        "cam_library_put" => LibraryPut {
+            /// `user` or `project`.
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            machine: Box<CamMachine>,
+            /// Refused when the library has a machine of its id.
+            #[serde(default)]
+            new: bool,
+        },
+        "cam_library_delete" => LibraryDelete {
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            id: String,
+        },
+        "cam_library_tool_put" => LibraryToolPut {
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            /// The library machine's id.
+            machine: String,
+            tool: Box<CamToolInput>,
+        },
+        "cam_library_tool_delete" => LibraryToolDelete {
+            library: String,
+            #[serde(default)]
+            project: Option<String>,
+            machine: String,
+            number: u32,
+        },
+        "cam_machines_put" => MachinesPut {
+            machines: Vec<CamMachine>,
+            /// Tools given another number: the operations follow them.
+            #[serde(default)]
+            renumbered: Vec<ToolRenumber>,
+            /// Numbers whose waiting operations (no tool has the number)
+            /// take the tool renumbered to it: asked first.
+            #[serde(default)]
+            take_waiting: Vec<u32>,
+        },
     }
 }
 
@@ -114,6 +191,21 @@ pub(super) struct SetupWorkQuery {
     /// Its fields as `cam_setup_add` or `cam_setup_edit` takes them.
     #[serde(default)]
     changes: Box<CamSetupInput>,
+}
+
+/// The `cam_operation_auto` query (mitcad#2813).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct OperationAutoQuery {
+    /// The setup the operation is in, or goes into.
+    setup: SetupRef,
+    /// The operation edited; a new one when left out.
+    #[serde(default)]
+    operation: Option<u32>,
+    /// Its fields as `cam_operation_add` or `cam_operation_edit` takes
+    /// them (a new one's with its `kind` and `tool`).
+    #[serde(default)]
+    changes: Box<CamOperationInput>,
 }
 
 /// The `cam_operations` query.
@@ -276,7 +368,203 @@ pub(super) fn run_cam_command<K: Kernel>(
             )?;
             json!({"path": path.display().to_string(), "version": version})
         }
+        CamCommand::MyPostPut { id, post } => {
+            let (controller, version) = doc.put_cam_my_post(&id, &post)?;
+            json!({"controller": controller, "version": version})
+        }
+        CamCommand::MyPostDelete { id } => {
+            doc.delete_cam_my_post(&id)?;
+            json!({})
+        }
+        CamCommand::MyPostFromLibrary {
+            library: from,
+            id,
+            project,
+        } => {
+            let controller = doc.copy_cam_my_post_from_library(
+                library(&from)?,
+                &id,
+                project.as_deref().map(Path::new),
+            )?;
+            json!({"controller": controller})
+        }
+        CamCommand::MyPostToLibrary {
+            id,
+            library: to,
+            project,
+        } => {
+            let path = doc.save_cam_my_post_to_library(
+                &id,
+                library(&to)?,
+                project.as_deref().map(Path::new),
+            )?;
+            json!({"path": path.display().to_string()})
+        }
+        CamCommand::PostRecord { setup, record } => {
+            doc.record_cam_post(&setup, *record)?;
+            json!({})
+        }
+        CamCommand::LibraryPut {
+            library: to,
+            project,
+            machine,
+            new,
+        } => {
+            let (path, version) = doc.put_cam_library_machine(
+                library(&to)?,
+                project.as_deref().map(Path::new),
+                &machine,
+                new,
+            )?;
+            json!({"path": path.display().to_string(), "version": version})
+        }
+        CamCommand::LibraryDelete {
+            library: from,
+            project,
+            id,
+        } => {
+            doc.delete_cam_library_machine(
+                library(&from)?,
+                project.as_deref().map(Path::new),
+                &id,
+            )?;
+            json!({})
+        }
+        CamCommand::LibraryToolPut {
+            library: to,
+            project,
+            machine,
+            tool,
+        } => {
+            let (tool, version) = doc.put_cam_library_tool(
+                library(&to)?,
+                project.as_deref().map(Path::new),
+                &machine,
+                &tool,
+            )?;
+            json!({"tool": tool, "version": version})
+        }
+        CamCommand::LibraryToolDelete {
+            library: from,
+            project,
+            machine,
+            number,
+        } => {
+            let version = doc.delete_cam_library_tool(
+                library(&from)?,
+                project.as_deref().map(Path::new),
+                &machine,
+                number,
+            )?;
+            json!({"version": version})
+        }
+        CamCommand::MachinesPut {
+            machines,
+            renumbered,
+            take_waiting,
+        } => {
+            let ids: Vec<String> = machines.iter().map(|m| m.id.clone()).collect();
+            doc.put_cam_machines(machines, &renumbered, &take_waiting)?;
+            json!({"machines": ids})
+        }
     })
+}
+
+/// The `cam_library_machine` query (mitcad#2839).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LibraryMachineQuery {
+    /// `user` or `project`.
+    library: String,
+    id: String,
+    #[serde(default)]
+    project: Option<String>,
+}
+
+/// The `cam_library_machine` query: a library's machine whole.
+pub(super) fn library_machine<K: Kernel>(
+    doc: &Document<K>,
+    query: &LibraryMachineQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_library_machine_json(
+        library(&query.library)?,
+        &query.id,
+        query.project.as_deref().map(Path::new),
+    )?)
+}
+
+/// The `cam_tool_uses` query (mitcad#2839).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ToolUsesQuery {
+    /// The design's machine (its id).
+    machine: String,
+}
+
+/// The `cam_tool_uses` query.
+pub(super) fn tool_uses<K: Kernel>(doc: &Document<K>, query: &ToolUsesQuery) -> Value {
+    doc.cam_tool_uses_json(&query.machine)
+}
+
+/// The `cam_tools_read` query (mitcad#2839).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ToolsReadQuery {
+    /// A tools file, a machine file, a tool library's JSON or `.tools`.
+    path: String,
+}
+
+/// The `cam_tools_read` query.
+pub(super) fn tools_read<K: Kernel>(
+    doc: &Document<K>,
+    query: &ToolsReadQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_tools_read_json(Path::new(&query.path))?)
+}
+
+/// The `cam_tools_place` query (mitcad#2839).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ToolsPlaceQuery {
+    /// The machine the tools go to, whole, as it is now.
+    machine: Box<CamMachine>,
+    tools: Vec<CamTool>,
+    /// Numbers not to give: those operations use that no tool has.
+    #[serde(default)]
+    reserved: Vec<u32>,
+}
+
+/// The `cam_tools_place` query.
+pub(super) fn tools_place<K: Kernel>(doc: &Document<K>, query: ToolsPlaceQuery) -> Value {
+    doc.cam_tools_place_json(*query.machine, query.tools, &query.reserved)
+}
+
+/// The `cam_tools_export` query (mitcad#2839).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ToolsExportQuery {
+    machine: Box<CamMachine>,
+    /// The tools, in this order; all when left out.
+    #[serde(default)]
+    numbers: Option<Vec<u32>>,
+    /// `csv`, `tsv`, `tools` or `machine`.
+    format: String,
+    /// A machine file's version (a library's machine's); 1 when left out.
+    #[serde(default)]
+    version: Option<u32>,
+}
+
+/// The `cam_tools_export` query.
+pub(super) fn tools_export<K: Kernel>(
+    doc: &Document<K>,
+    query: &ToolsExportQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_tools_export_json(
+        &query.machine,
+        query.numbers.as_deref(),
+        &query.format,
+        query.version.unwrap_or(1),
+    )?)
 }
 
 /// The `cam_setup_work` query.
@@ -285,6 +573,15 @@ pub(super) fn setup_work<K: Kernel>(
     query: SetupWorkQuery,
 ) -> Result<Value, ApiError> {
     Ok(doc.cam_setup_work_json(query.setup.as_ref(), *query.changes)?)
+}
+
+/// The `cam_operation_auto` query: what an operation's empty fields work
+/// out to (the operation panels' Auto values, mitcad#2813).
+pub(super) fn operation_auto<K: Kernel>(
+    doc: &Document<K>,
+    query: OperationAutoQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_operation_auto_json(&query.setup, query.operation, *query.changes)?)
 }
 
 /// The `cam_operations` query.
@@ -311,6 +608,28 @@ pub(super) fn points_path<K: Kernel>(
     Ok(doc.cam_points_path_json(&query.setup, &query.points)?)
 }
 
+/// The `cam_turn_face` query (mitcad#2782): a face picked for Turn
+/// Threading, outside or in a bore, on the main spindle or the
+/// sub-spindle.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TurnFaceQuery {
+    setup: SetupRef,
+    input: mitcad_model::cam::CamInput,
+    #[serde(default)]
+    inside: bool,
+    #[serde(default)]
+    sub_spindle: bool,
+}
+
+/// The `cam_turn_face` query.
+pub(super) fn turn_face<K: Kernel>(
+    doc: &Document<K>,
+    query: &TurnFaceQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_turn_face_json(&query.setup, &query.input, query.inside, query.sub_spindle)?)
+}
+
 /// The `cam_post` query.
 pub(super) fn post<K: Kernel>(doc: &Document<K>, query: &PostQuery) -> Result<Value, ApiError> {
     Ok(doc.cam_post_json(&query.setup, query.dialect.as_deref(), query.units)?)
@@ -322,16 +641,46 @@ pub(super) fn library_json<K: Kernel>(doc: &Document<K>, query: &LibraryQuery) -
 }
 
 /// The `cam_dialects` query: the dialects MitCad writes, `{id, label,
-/// extension}`, the lathe dialects with `lathe: true` (mitcad#1869).
-pub(super) fn dialects() -> Value {
+/// extension}`, the lathe dialects with `lathe: true` (mitcad#1869), then
+/// the design's posts of the user's own (`my:<id>`, `my_post: true`,
+/// mitcad#2838). A dialect that probes the work zero when the setup asks
+/// has `probes_work_zero: true` (mitcad#2880: MillenniumOS and the posts of
+/// the user's own with lines for it).
+pub(super) fn dialects<K: Kernel>(doc: &Document<K>) -> Value {
     let mut dialects: Vec<Value> = engine::dialects()
         .iter()
-        .map(|d| json!({"id": d.id(), "label": d.label(), "extension": d.extension()}))
+        .map(|d| {
+            let mut value = json!({"id": d.id(), "label": d.label(), "extension": d.extension()});
+            if d.probes_work_zero() {
+                value["probes_work_zero"] = json!(true);
+            }
+            value
+        })
         .collect();
     dialects.extend(engine::turning::turning_dialects().iter().map(
         |d| json!({"id": d.id(), "label": d.label(), "extension": d.extension(), "lathe": true}),
     ));
+    dialects.extend(doc.cam_my_post_dialects());
     json!({"dialects": dialects})
+}
+
+/// The `cam_my_post_template` query (mitcad#2838).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct MyPostTemplateQuery {
+    /// A built-in dialect's id, or a post of the user's own (`my:<id>`).
+    dialect: String,
+    /// The copy's name; `My <label>` when left out.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// The `cam_my_post_template` query.
+pub(super) fn my_post_template<K: Kernel>(
+    doc: &Document<K>,
+    query: &MyPostTemplateQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_my_post_template_json(&query.dialect, query.name.as_deref())?)
 }
 
 /// The `cam_simulate` query (mitcad#1013, phase 3): a setup's program cut

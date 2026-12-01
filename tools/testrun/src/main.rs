@@ -3,9 +3,9 @@
 
 use std::process::ExitCode;
 
-use mitcad_testrun::concurrency;
 use mitcad_testrun::options::{self, USAGE};
 use mitcad_testrun::runner::Runner;
+use mitcad_testrun::{cluster, concurrency, queue, remote};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,6 +20,29 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // A cluster node's side of a test the runner started there, a command
+    // to run on a node, or the nodes that take work now (mitcad#2843).
+    if options.node_exec {
+        return ExitCode::from(remote::node_exec());
+    }
+    if let (Some(address), Some(log)) = (&options.on_node, &options.log) {
+        return ExitCode::from(remote::on_node(address, log, &options.command));
+    }
+    if options.cluster_nodes {
+        print!("{}", cluster::nodes_command(&options));
+        return ExitCode::SUCCESS;
+    }
+    // The cluster's test queue (mitcad#2906): the service, whether it
+    // answers, and the check script's UI entries.
+    if options.serve {
+        return ExitCode::from(queue::serve(&options));
+    }
+    if options.queue_ping {
+        return ExitCode::from(queue::ping_command(&options));
+    }
+    if options.queue_ui.is_some() || options.queue_done {
+        return ExitCode::from(queue::ui_command(&options));
+    }
     // The UI entries at once, the learnt rooms, or check-all's UI runs to
     // learn the rooms from.
     if options.ui_cap || options.ui_rooms || options.record_ui.is_some() {

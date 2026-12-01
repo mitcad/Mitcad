@@ -35,6 +35,7 @@ use mitcad_vec3::distance;
 
 // The curves' plain geometry, below the model (mitcad#777).
 use super::geom_ref::PathRef;
+use super::sheet_edges::OpeningEdgesRef;
 use super::spatial_path::SpatialPath;
 use super::{CheckContext, EvalContext, FeatureDef, References, SketchDef, SketchOutput, is_false};
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
@@ -290,6 +291,61 @@ impl SketchCurves {
         Ok((frame, self.curves_on(ctx, &frame)?))
     }
 
+    /// Whether these are curves of a 3D sketch and one or more of the
+    /// listed ones do not lie in its sketch plane (mitcad#2829): what only
+    /// a surface extrusion along a direction of its own takes, each curve
+    /// where it lies ([`Self::curves`]; `chain` then adds the curves joined
+    /// at the sketch's joints in space). A listed reference curve
+    /// (mitcad#2856) is taken where its source lies, so it counts as out of
+    /// the plane wherever it is.
+    pub(crate) fn leaves_plane<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<bool, String> {
+        let Some(FeatureDef::SpatialSketch(def)) = ctx.env.feature(self.sketch).map(|f| &f.def)
+        else {
+            return Ok(false);
+        };
+        if self
+            .curves
+            .iter()
+            .any(|id| def.curve(*id).is_some_and(|c| c.is_reference()))
+        {
+            return Ok(true);
+        }
+        let output = ctx.sketch(self.sketch)?;
+        Ok(self
+            .curves
+            .iter()
+            .any(|id| !output.solved.curves.contains_key(id)))
+    }
+
+    /// The curves a surface extrusion along a direction of its own
+    /// extrudes where they lie (mitcad#2829, [`Self::leaves_plane`]): a 3D
+    /// sketch's listed curves in the component's coordinates, its listed
+    /// reference curves too (mitcad#2856: each its source's curve), then
+    /// with `chain` those joined to them at the sketch's joints.
+    pub(crate) fn in_space<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<Vec<PathCurve>, String> {
+        let (_, pieces) =
+            super::spatial_path::wall_set(ctx, self.sketch, &self.curves, self.chain)?;
+        Ok(pieces)
+    }
+
+    /// [`Self::check_in_plane`] for a surface extrusion along a direction
+    /// of its own (mitcad#2856): a 3D sketch's listed reference curves are
+    /// taken too, each extruded where its source's curve lies.
+    pub fn check_in_space(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if let Ok(entry) = ctx.feature(self.sketch)
+            && let FeatureDef::SpatialSketch(def) = &entry.def
+        {
+            return super::spatial_path::check_wall_curves(def, &self.curves, &entry.name);
+        }
+        self.check_in_plane(ctx)
+    }
+
     /// [`Self::in_plane`] with the sketch placed by `frame` (its own frame
     /// moved, as a pattern's copy moves it). A 3D sketch's curves out of
     /// its sketch plane are refused, naming the sketch (mitcad#1550).
@@ -517,7 +573,14 @@ impl CurvePath {
             // In order along it already, by the sketch's joints.
             Self::Spatial(path) => return path.resolve(ctx),
             Self::Sketch(curves) => curves.curves(ctx)?.1,
-            Self::Path(PathRef::Edges { body, edges }) => edge_curves(ctx, *body, edges)?,
+            Self::Path(PathRef::Edges {
+                body,
+                edges,
+                openings,
+            }) => {
+                let shape = ctx.body(*body)?;
+                return resolve_edges_on(ctx, *body, &shape, edges, openings);
+            }
             Self::Path(PathRef::SketchCurve { sketch, curve, .. }) => {
                 let curves = SketchCurves {
                     sketch: *sketch,
@@ -784,29 +847,45 @@ pub fn take_fillet_arcs(
     changed
 }
 
-/// The curves of a body's edges, in the order listed.
-fn edge_curves<K: Kernel>(
-    ctx: &mut EvalContext<'_, K>,
-    body: BodyUid,
-    edges: &[EdgeName],
-) -> Result<Vec<PathCurve>, String> {
-    let shape = ctx.body(body)?;
-    edge_curves_of(ctx, body, &shape, edges)
-}
-
 /// A path of edges of `shape`, the shape of `body` as the caller reads it
 /// (a body of another component moved into the feature's coordinates,
-/// mitcad#161), joined as [`CurvePath::resolve`] joins them.
+/// mitcad#161), joined as [`CurvePath::resolve`] joins them: the named
+/// edges, then the free edges of the openings (mitcad#2820), named after
+/// the faces they bound as a loft's section of edges names them.
 pub(crate) fn resolve_edges_on<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,
     shape: &K::Shape,
     edges: &[EdgeName],
+    openings: &[OpeningEdgesRef],
 ) -> Result<Vec<PathCurve>, String> {
-    chain(edge_curves_of(ctx, body, shape, edges)?)
+    use super::sheet_edges::FreeEdgePieces;
+    let mut pieces = if edges.is_empty() {
+        Vec::new()
+    } else {
+        edge_curves_of(ctx, body, shape, edges)?
+    };
+    if !openings.is_empty() {
+        // Free edges are a surface body's boundary.
+        ctx.require_surfaces(body, shape)?;
+        let free = super::sheet_edges::free_edge_pieces(ctx, body, shape, openings).map_err(
+            |e| match e {
+                FreeEdgePieces::NoEdges => {
+                    "the path's openings pick no free edges of the body".to_owned()
+                }
+                FreeEdgePieces::Unnamed => {
+                    "a free edge of the path bounds a face without a name".to_owned()
+                }
+                FreeEdgePieces::Failed(e) => e,
+            },
+        )?;
+        pieces.extend(free);
+    }
+    chain(pieces)
 }
 
-/// [`edge_curves`] of a given shape of the body.
+/// The curves of a body's edges in the order listed, on a given shape of
+/// the body.
 pub(crate) fn edge_curves_of<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,

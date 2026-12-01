@@ -237,6 +237,22 @@ public:
   // no workspace), logged as "Ribbon panel hidden (Start)" and "Ribbon
   // panel shown".
   QList<QWidget*> panelRowParts() const;
+  // setPanel: the corner the panel's contents leave free at its lower
+  // right (mitcad#2872, GitHub mitcad/Mitcad#916): below the tab row,
+  // right of the shown tab's groups (and their », with the groups' row's
+  // margin), to the ribbon's right and bottom edges, in the ribbon's
+  // coordinates; empty without the panel, while its groups' row is hidden
+  // or when the groups fill the row. FloatingLayout::setRowCubeCorner
+  // nests the orientation cube there when it fits.
+  QRect panelFreeCorner() const;
+  // setPanel: the part of the panel left to the view (mitcad#2872: the
+  // orientation cube's corner beside the groups; empty: none, the whole
+  // panel as before). The card is not painted there (it then ends left of
+  // it below the tab row) and the ribbon does not take the mouse there.
+  // Logged as "Ribbon panel cut out: x,y wxh" or "Ribbon panel cut out:
+  // none" when it changes.
+  void setPanelCutout(const QRect& cutout);
+  QRect panelCutout() const { return m_panelCutout; }
 
   // The workspaces of the toolbar panel (setPanel, mitcad#1990): DESIGN
   // (SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD and MANAGE), MAKE (MAKE_PRINT,
@@ -674,6 +690,7 @@ private:
   QString m_guideWorkspace;                  // setGuideWorkspace
   QPointer<QWidget> m_search;                // the search field in the panel
   std::vector<std::pair<QString, QRect>> m_panelParts; // as last told
+  QRect m_panelCutout; // setPanelCutout (mitcad#2872)
   ToolbarPins m_pins;         // mitcad#1001
   std::function<bool(const QString&)> m_navigationBarPinned; // mitcad#1589
   bool m_quickAccessEntries = false;                         // setQuickAccessEntries

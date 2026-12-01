@@ -53,6 +53,9 @@ wait-idle
 click-logged '^Panel Patch input whole_opening at '
 wait-log '^Patch: Whole Opening = off$' 10
 wait-idle
+# Fit with the command panel in place so it cannot cover the slanted edge.
+command view.fit
+wait-idle
 # The top free edge (its middle at x 11.318849, z 10) and the slanted one
 # (its middle at x 45.733373, z 5), in the view.
 mark

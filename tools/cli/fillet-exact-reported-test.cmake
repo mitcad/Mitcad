@@ -21,8 +21,13 @@ cmake_minimum_required(VERSION 3.24)
 # builds what the two build. GitHub #667's (`github-667/`, mitcad#2419): the
 # corner of a handle's hole beside a straight stretch 0.104 wide, tangent to
 # the hole's round end, rounded with 3 mm: the ball takes the stretch away
-# and rolls on over the round end, the volume exact. Skipped when the folder
-# or every archive is not there.
+# and rolls on over the round end, the volume exact. GitHub #845's
+# (`github-845/`, mitcad#2768): a thin fin's root on a concave hub rounded
+# with 0.0625 in, previewed and added: the root turns into the fin's tip
+# where the wall meets the tip's arc at a crease of 1.76 degrees, and the
+# rounding runs on along the tip's root to its end face (OCCT port patch
+# 2768), the volume that of the same body rounded by OCCT alone. Skipped
+# when the folder or every archive is not there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P fillet-exact-reported-test.cmake
 
@@ -49,7 +54,8 @@ set(cases
   "github-536:-:4eacad45:fillet_exact_reported536.json" # the same edges in one
   "github-566:7e2ab5e2:f225bd10:fillet_exact_reported566.json" # the back edge rounded past its end faces
   "github-566:2b8580b9:2d7fda11:fillet_exact_reported566b.json" # the back edge bevelled past them
-  "github-667:8e0858c4:a1bd64bd:fillet_exact_reported667.json") # a hole's corner past a narrow stretch (mitcad#2419)
+  "github-667:8e0858c4:a1bd64bd:fillet_exact_reported667.json" # a hole's corner past a narrow stretch (mitcad#2419)
+  "github-845:eae2f2a3:aecab313:fillet_exact_reported845.json") # a fin's root over a crease of its wall (mitcad#2768)
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")

@@ -1405,14 +1405,36 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         .unwrap();
         let candidates = importer.translate_op(kind, &item).unwrap();
         let objects: Vec<&Value> = candidates.iter().map(|c| &c.defs[0]["objects"]).collect();
-        assert_eq!(
-            objects,
-            [
-                &json!({"type": "features", "features": [inner.to_string()]}),
-                &json!({"type": "features", "features": [extrusion.to_string()]})
-            ],
-            "{kind}"
-        );
+        let mut expected = vec![
+            json!({"type": "features", "features": [inner.to_string()]}),
+            json!({"type": "features", "features": [extrusion.to_string()]}),
+        ];
+        // A rectangular pattern also tries the inner pattern's other
+        // element, its features as that element placed them (mitcad#2722,
+        // as a path pattern does, mitcad#2710).
+        if kind == "RectangularPatternFeature" {
+            expected.push(json!({"type": "features", "features": [inner.to_string()]}));
+        }
+        assert_eq!(objects, expected.iter().collect::<Vec<_>>(), "{kind}");
+        if kind == "RectangularPatternFeature" {
+            let last = &candidates[2];
+            assert_eq!(last.defs[0]["inner_elements"], json!([1]), "{kind}");
+            assert_eq!(last.input_provenance, InputProvenance::Inferred, "{kind}");
+            assert_eq!(
+                last.note.as_deref(),
+                Some(
+                    "the features of one element of the pattern it copies, as that element \
+                     placed them, once at each copy (checked against the history)"
+                ),
+                "{kind}"
+            );
+        } else {
+            assert!(
+                candidates
+                    .iter()
+                    .all(|c| c.defs[0].get("inner_elements").is_none())
+            );
+        }
         assert_ne!(
             candidates[0].input_provenance,
             InputProvenance::Inferred,
@@ -1687,6 +1709,105 @@ fn a_path_pattern_of_a_pattern_copies_the_element_the_file_copies() {
     assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
     assert_eq!(item.verified, Some(true), "{}", report.text());
     let found = def(&doc, &item.features[0]);
+    assert_eq!(found["inner_elements"], json!([1]), "{found}");
+    assert_eq!(found["objects"], read["objects"], "{found}");
+    assert_eq!(
+        item.input_provenance,
+        Some(InputProvenance::Inferred),
+        "{}",
+        report.text()
+    );
+}
+
+#[test]
+fn a_rectangular_pattern_of_a_pattern_copies_the_element_the_file_copies() {
+    // mitcad#2722: as mitcad#2710's path pattern, a design of an older
+    // build patterns an earlier pattern in a row and copies at each copy
+    // only the features of the inner pattern's second element (30 mm along
+    // x), not its originals; the history holds those copies only.
+    let items = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+        json!({"index": 2, "name": "R-Pattern1", "objectType": "RectangularPatternFeature",
+        "detail": {
+            "inputEntities": [{"kind": "feature", "objectType": "ExtrudeFeature",
+                               "name": "Extrude1", "timeline_index": 1}],
+            "patternEntityType": "FeaturesPatternType",
+            "directionOne": [1.0, 0.0, 0.0],
+            "quantityOne": {"kind": "parameter", "value": 2.0, "unit": ""},
+            "distanceOne": {"kind": "parameter", "value": 3.0, "unit": "cm"}
+        }}),
+        json!({"index": 3, "name": "R-Pattern2", "objectType": "RectangularPatternFeature",
+        "detail": {
+            "inputEntities": [{"kind": "feature", "objectType": "RectangularPatternFeature",
+                               "name": "R-Pattern1", "timeline_index": 2}],
+            "patternEntityType": "FeaturesPatternType",
+            "directionOne": [0.0, 1.0, 0.0],
+            "quantityOne": {"kind": "parameter", "value": 2.0, "unit": ""},
+            "distanceOne": {"kind": "parameter", "value": 2.0, "unit": "cm"}
+        }}),
+    ];
+    let built = |n: usize| {
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items[..n].to_vec()),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    // Without the history: the pattern of the whole inner pattern, as
+    // read.
+    let (mut reference, report) = built(4);
+    assert_eq!(
+        report.items[3].outcome,
+        Outcome::Parametric,
+        "{}",
+        report.text()
+    );
+    let uid: mitcad_model::FeatureUid = report.items[3].features[0].parse().unwrap();
+    let def = |doc: &Document<TestKernel>, uid: &str| -> Value {
+        serde_json::from_str::<Value>(
+            &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                .unwrap(),
+        )
+        .unwrap()["def"]
+            .clone()
+    };
+    let read = def(&reference, &uid.to_string());
+    assert_eq!(read["type"], "rectangular_pattern", "{read}");
+    assert!(read.get("inner_elements").is_none(), "{read}");
+    let all = shapes(&reference);
+    // The file's state: the copies of the inner pattern's element 1 only.
+    let mut file = read.clone();
+    file["inner_elements"] = json!([1]);
+    reference
+        .edit_feature(uid, &serde_json::from_value(file).unwrap())
+        .unwrap();
+    assert_ne!(all, shapes(&reference));
+    let mut geometry = TestGeometry {
+        states: vec![
+            Vec::new(),
+            shapes(&built(2).0),
+            shapes(&built(3).0),
+            shapes(&reference),
+        ],
+        items: HashMap::from([(1, 1), (2, 2), (3, 3)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &timeline_dump(items.clone()),
+        &mut geometry,
+        &Options::default(),
+    );
+    let item = &report.items[3];
+    assert_eq!(item.outcome, Outcome::Parametric, "{}", report.text());
+    assert_eq!(item.verified, Some(true), "{}", report.text());
+    let found = def(&doc, &item.features[0]);
+    assert_eq!(found["type"], "rectangular_pattern", "{found}");
     assert_eq!(found["inner_elements"], json!([1]), "{found}");
     assert_eq!(found["objects"], read["objects"], "{found}");
     assert_eq!(

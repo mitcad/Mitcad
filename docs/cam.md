@@ -227,6 +227,33 @@ copies the tools its setups use, so a design machines the same after the
 library changes. Holders are a cylinder for now (the spindle's nose in
 the machine model); holders of their own come with the 3D phase.
 
+### Tool tables and files
+
+Machines and Tools… works on a design's machines or, as *Machine
+Library*, on your library's or the project's (mitcad#2839, GitHub
+mitcad/Mitcad#902): a library's machines are edited in place
+(`cam_library_put`, `cam_library_delete`, `cam_library_tool_put`,
+`cam_library_tool_delete`; a new version of the machine's file each,
+nothing of a design changes), and designs that copied a machine keep
+their copy. Where tools go is the model's (`core/model/src/cam/tool_files.rs`,
+`place_tools`): a tool keeps its number when it is free on the machine
+and within its slots (a lathe's turret stations, else 1 to 999), else
+it takes the next free one above; lathe tools go onto lathes, milling
+tools onto mills and onto lathes with live tools, a live holder is
+dropped on a mill. Operations name their tool by number, so a number an
+operation still uses after its tool went away (`cam_tool_uses`'
+`missing`) is never given to another tool by a copy, a paste or an
+import; a renumber in a design takes the operations along
+(`cam_machines_put`'s `renumbered`, one undo step with the tools) and is
+refused where an operation that does not follow uses the new number,
+unless the user agreed (`take_waiting`). Files: MitCad's tools file
+(`{"format": "mitcad-cam-tools", "version": 1, "machine", "lathe",
+"tools"}`, also the clipboard's), a machine file as a library keeps one
+with the machine's `id`, a CSV table in millimetres, degrees, rpm and
+mm/min, and the milling-tool records of a tool library exported as JSON
+(a `data` array) or a `.tools` zip of it, read with what is not read
+named (`cam_tools_read`).
+
 ## Machine model
 
 A machine (`Machine`) is JSON, kept in the user's machine library and
@@ -248,21 +275,24 @@ copied into the project with the setups that use it:
   its joints at the axes' positions) come with the simulation phase;
 - `tool_changer` (below) and `park`, where the spindle goes at the end.
 
-The setup's **placement** says where the work offset is on the machine
-(the machine position of the work zero), as the operator sets it up; the
-check then knows where every move is in machine coordinates.
+The setup's optional **placement** gives the machine coordinates of
+work zero as the operator sets it up. The work coordinate system places
+that same zero in the design.
 
-The **check** (`machine::check`) finds what the machine cannot do: a
-spindle speed outside its range, a feed above its maximum, the gauge line
-beyond the travel, the tool (a cylinder of its radius and length) or the
-nose (a cylinder above it) inside a zone. Moves are sampled at most a
-quarter of the tool's radius apart (1 mm at most). A rapid between
-operations that use the same tool follows the posted path, up first on a
-rise and across first on a descent. The check reports it on the operation
-that the rapid enters. At the start and after a tool change, the first
-move is checked at its known endpoint. Each finding says what in words
-(`"Contour 1: the tool runs into the front clamp."`), with the operation's
-index and the point for the view.
+The **check** for an assigned milling machine reports spindle speeds
+outside its range and feeds above its maximum. When the setup has a
+placement, it also checks if the gauge line goes beyond its travel or if
+the tool (a cylinder of its radius and length) or the nose (a cylinder
+above it) enters a keep-out zone. Generate and the toolpath query report
+when travel and keep-out checks are skipped because placement is
+missing. Moves are sampled at most a quarter of the tool's radius apart
+(1 mm at most). A rapid between operations that use the same tool
+follows the posted path, up first on a rise and across first on a
+descent. The check reports it on the operation that the rapid enters. At
+the start and after a tool change, the first move is checked at its known
+endpoint. Each finding describes the problem in words
+(`"Contour 1: the tool runs into the front clamp."`) and identifies the
+operation. Spatial findings also give the point for the view.
 
 ## Tool changers
 
@@ -464,6 +494,18 @@ operation will cut to, such as `Auto (-4 mm)` for a pocket's floor or
 `Auto (-10 mm)` for a cut-out (a saved operation's stock bottom until it
 is switched), and `Auto` alone when the picks give no depth.
 
+The other empty fields show their values the same way (mitcad#2813, the
+query `cam_operation_auto`, which also gives Bottom for every milling
+operation): *Auto (−4 mm)*, *Auto (2.4 mm)*, *Auto (18000)*,
+in the design's unit, with where the value comes from as the field's
+tooltip (*Auto: the picked floor*, *Auto: 40 % of the width the tool's
+end cuts flat*). The values come from the code the toolpath is computed
+with and follow the setup, the tool, the picks and the values typed;
+a field that cannot be worked out yet (Bottom with nothing picked) says
+plain *Auto*. A pocket whose regions lie at different depths shows their
+range (*Auto (−8 mm to −4 mm by region)*): each region is cut to its own
+floor.
+
 ### Entries, tabs and leads
 
 - **Entry** (`Entry`, contours, pockets, adaptive clearing, rest
@@ -498,7 +540,10 @@ facing replaces its loops or rows by a path that keeps the tool's load
 even. The engagement is measured as the material each stretch of one
 tool radius removes against a straight cut at that engagement
 (`acos(1 - e / r)` for a cut `e` deep), so a short sharp turn does not
-count as much as a whole stretch of it.
+count as much as a whole stretch of it. The model's Adaptive Clearing
+operation sets it with its kind's `max_engagement` (the panel's Maximum
+Engagement, empty: 45; mitcad#2824); it has no stepover, nor has Rest
+Machining, and a stepover an older design saved with them is not used.
 
 - **Pockets:** a helix opens the middle of each part (the point farthest
   from its walls); with a plunge or a ramp entry (or a helix that does
@@ -558,6 +603,41 @@ it never entered. Each stretch is lengthened a radius at both ends into
 what is cleared. A part the bigger tool missed that is wider than twice
 the smaller tool's diameter keeps its middle: clear it with a pocket of
 its own.
+
+**From earlier operations** (mitcad#2821): the bigger tool's reach is an
+assumption; Rest Machining can instead follow what was actually cut.
+Its source (`source` of the `rest` kind) is **Bigger Tool** (the above;
+the default, what older files have, written without a source),
+**Previous Operations** (every earlier operation of its setup that is
+not suppressed, in order) or **Chosen Operation** (one earlier operation
+of its setup, by its id). For the last two the model computes those
+operations' toolpaths, cuts them into the setup's stock with the stock
+simulation's height map (`stock::simulate`, a grid an eighth of the
+smallest of their tools' and this tool's diameters apart, at most a
+million nodes), and the engine's `rest_from_stock` (`RestStockOp`) cuts
+the region's pocket loops for the smaller tool at each level only along
+the stretches where the tool meets material the stock still has above
+that level (more than 0.01 mm, `REST_TOLERANCE`) inside the region, less
+the stock to leave and half the grid's step along its outlines. Each
+stretch is lengthened a radius at both ends, nearest first, with the
+operation's entry. So corners, a smaller or shallower roughing and
+material away from the walls are cut, and what was cleared is not cut
+again; with nothing left the operation has no moves.
+
+- Its areas and depths stay its own (the cleanup limits); a Chosen
+  Operation's areas are the rest's when it has none (the panel picks them
+  when the operation is chosen); its panel's Auto Bottom is then the
+  floor of those areas, the depth the toolpath cuts to (mitcad#2915,
+  `cam_operation_auto`'s `followed_picks`).
+- Refused in words, with no clearance assumed instead: no operation
+  chosen, the chosen one suppressed, deleted, after the rest, in another
+  setup or the rest itself; no earlier operation (Previous Operations);
+  an operation followed that fails; a lathe (prior setups and lathes are
+  outside these sources).
+- Out of date: the fingerprint takes the followed operations' own
+  fingerprints in order with their ids (editing, moving, suppressing or
+  deleting one, or its model changing), the source's refusal, and the
+  stock body's version and placement.
 
 ### 3-axis machining
 
@@ -776,7 +856,122 @@ Drilling is written as moves; there is no end command (`M30` is skipped).
 
 A new dialect is a struct implementing `PostProcessor` in
 `core/cam/src/post/`, listed in `dialects()`, with a golden test of the
-shared two-operation program in `post/tests.rs`.
+shared two-operation program in `post/tests.rs`. A dialect that changes
+what it writes updates its copy in `my_post::mill::template_of` (or
+`turn::template_of`) in the same change: the test
+`every_copy_writes_as_its_dialect` (`every_turning_copy_writes_as_its_dialect`)
+fails until it does, and posts of your own saved before keep what they
+wrote.
+
+### Posts of your own
+
+mitcad#2838 (GitHub mitcad/Mitcad#895): a post the user trusts stays as
+it is whatever later releases change in the built-in dialects, and a
+repeat post that comes out different says so before it writes.
+
+- **Save as My Post…** (Post Process, and Edit Machine's Controller since
+  mitcad#2880) copies the chosen controller's post
+  into data (`mitcad_cam::my_post::MyPost`): every line the dialect writes
+  of its own as G-code with values in braces, filled in as the program is
+  written. A milling post holds its start, header, tool change blocks
+  (the controller's changer, a manual change's first tool and every later
+  one), the move to the tool change position (none, `G28`, `G30` or a
+  rapid to a machine position, Z first), the tool length offset, the
+  pause, the spindle, coolant and dwell commands, the park, the program's
+  end and a footer, its comment style, the drilling cycles it writes,
+  comments and line numbers on or off whatever the setup says, the first
+  line number and the step, and the decimals of lengths and feeds with an
+  optional decimal point in every number. A turning post holds its start
+  (`O{number} ({name})`), modes, header, the tool change block (the
+  station and the offset number, in two digits as `{station2}`), the
+  length offset, how the tool list names a tool, the move to the change
+  position (as the lathe says, by its G30 block, or a rapid), the spindle,
+  coolant and feed codes, the end, comments, line numbers and the
+  decimals; the control it writes for (a Fanuc lathe control or LinuxCNC)
+  brings its cycles, live tools, threads and sub-spindle as revision 1 of
+  the posts wrote them, and the program is read back as that control
+  reads it. A line in parentheses is a comment, left out with comments
+  off (so is a comment inside a line); `%` alone is a tape mark.
+- The copy is written by `my_post`'s own code from its data, never by the
+  dialect it was copied from, so a later revision of the built-in
+  dialect does not change it. The parts every post shares stay MitCad's:
+  the moves and their modal words, the notice that CAM is highly
+  experimental (written whatever the post says), the checks. A post file
+  has a `revision` (what its data means and how the frozen parts write,
+  `POST_REVISION`); a later MitCad that changes either writes a higher
+  revision and keeps writing the earlier ones.
+- The design keeps the posts its machines use (`cam.posts`, as their
+  files hold them) and a machine's controller names one as `my:<id>`; the
+  user's and the project's libraries keep them as files,
+  `cam/posts/<id>.json`, and a machine taken from a library brings the
+  post it names. Each save that changes a post counts its `version` up.
+- Refused in words before anything is written, the machine's controller
+  kept as it is: a post the design does not keep, one a newer MitCad
+  saved or with settings this MitCad does not know, one of the other kind
+  of machine, a value in braces its part does not have, a line with a
+  character a controller does not read or a tape mark inside it, and what
+  the post has no command for (mist coolant on a post without one). The
+  setup's and the machine's other checks stay as they are.
+- Copied today: every milling dialect (grbl, grblHAL, RepRapFirmware,
+  MillenniumOS, Mach3, Mach4, LinuxCNC, the Carvera and the Carvera Air
+  with their tool number range, Estlcam) and the four lathe dialects.
+  For MillenniumOS and Estlcam (mitcad#2880) a milling post also holds,
+  each left out of its file when not used so that the other copies stay
+  as an earlier MitCad reads them: a **tool table** (`tool_table`, written
+  once per tool of the program where a header line is `{tool_table}`,
+  with `{tool}`, `{name}`, `{name_q}`, `{length}`, `{diameter}` and
+  `{radius}`: MillenniumOS' `M4000 P{tool} R{radius} S"{name_q}"`), the
+  **probing of the work zero** (`probe`, written where a header line is
+  `{probe}` when the setup asks for it, with `{work_offset}` and
+  `{work_offset_number}`: `G6600 W{work_offset_number}`; a post without
+  these lines refuses a setup that asks, and `cam_dialects` marks the
+  posts that probe so that the setup's *Probe the work zero first* shows
+  for them), **one work zero** (`one_work_zero`: a setup with another
+  work offset than G54 is refused in words, as Estlcam's controller has
+  one) and **notices by the units** (`notices_mm`, `notices_inch`:
+  comment texts before the header, written even with comments off, such
+  as which units Estlcam must be set to). A tool table or probing
+  without its header line is refused in words. The equivalence test
+  (`every_copy_writes_as_its_dialect`) posts both copies against their
+  dialects over the changers, units, options, coolants, probing and
+  another work offset.
+- **The post editor** (*Save as My Post*) shows every part of a post:
+  besides the header, the tool change blocks, the change position, the
+  end, comments, line numbers and the number format (mitcad#2838), the
+  spindle codes (clockwise and counter-clockwise, empty when the post has
+  none, the stop, and on a mill whether the spindle command waits for the
+  speed; on a lathe the constant speed and surface speed blocks and the
+  spindle's limit), the coolant codes (off, flood, mist, air blast; empty:
+  none), and on a mill the dwell, the tool number range (from, to; *No
+  limit*), the tool table, the probing, the notices by the units and one
+  work zero (mitcad#2880). Save as My Post is in Post Process and beside
+  Edit Machine's Controller, where the post kept is chosen as the
+  machine's controller (a machine library's window writes it to that
+  library too).
+
+**The program last posted.** Post Process keeps the program it wrote to
+a file for each setup in the design (`cam.posted`): its text (up to
+2 MB; a longer one by its fingerprint), the day, the MitCad that wrote
+it, and the fingerprints of the computed program (the toolpaths with
+their tools, speeds and the setup's program data) and of the posting
+choices (the controller, the units, the setup's post settings, the
+machine and a post of your own as kept). A repeat post compares with
+it: the same text writes at once; the same program and choices with
+another text (a post that writes differently, after an update) shows the
+changed lines first, with *Write Anyway…* and *Cancel*; other toolpaths
+or other choices write at once and say so. The record is advanced only
+after a file is written: Cancel, a canceled file dialog and a failed
+write leave the file and the record as they were. It is no input of the
+toolpaths: recording leaves them up to date.
+
+Tests of the comparison: `core/model-tests/cam/src/my_post_2838_tests.rs`
+(the model's states) and the Linux UI test
+`tools/ui-cam-post-compare-test.sh` (mitcad#2880): a post of your own
+made from Edit Machine and posted once, the stored program then replaced
+by one the test controls with the computed program's and choices'
+fingerprints (`cam_post_record`; editing the post itself changes the
+choices), the dialog's changed lines, Cancel writing nothing and keeping
+the stored program, Write Anyway… writing it and advancing the record.
 
 ## Simulation and checks
 
@@ -792,7 +987,12 @@ shared two-operation program in `post/tests.rs`.
   `MITCAD_GRBL_SIM`) and grblHAL's simulator (streamed as a sender
   does, ctest `core.cam_grblhal_sim`, `MITCAD_GRBLHAL_SIM`; a run fails
   when the simulator makes no progress for a minute, not for its length
-  on a loaded machine, mitcad#2773): every line
+  on a loaded machine, mitcad#2773; the end is read when the machine is
+  idle, its planner empty and its stepper at the planner's last target:
+  a simulated stepper that ran dry on a loaded host and left the last
+  segments in its buffer, which grblHAL's cycle start does not run
+  without a planner block, is started with a jog of one step and back,
+  mitcad#2931): every line
   accepted, no alarm, no realtime character, a hold per manual change on
   grbl, and the path's end and extents within the G-code's rounding, the
   controllers' arc chords and their resolution (32-bit floats; 1000
@@ -1066,7 +1266,13 @@ lathe".
   the axis and the work zero as given (the design's Z and origin when
   left out), the bar's diameter and length required; its roughings and
   finishes need a profile, and the simulation compares with the last
-  finish's profile of each side (`turn_target_part`). The query
+  finish's profile of each side (`turn_target_part`; a bore profile
+  continued by the tube's own bore to the part's back), in 3D too: with
+  no part mesh the cubes are compared with that section revolved
+  (`SolidTarget::Section`, `Voxels::section_masks`, mitcad#2816), a cube
+  within half a cube of its surface counting neither as left nor as a
+  gouge. A bar no longer than its top margin, or a work zero at the
+  part's back, is refused saying what to change. The query
   `cam_points_path` gives the panel's drawing (commands.md, "CAM: Points
   profiles for turning").
 - **Points profiles edited, copied and shown** (mitcad#2767,
@@ -1077,6 +1283,12 @@ lathe".
   the shown profiles of the shown setups through `cam_points_path` in
   the setup's work frame (commands.md, "CAM: Points profiles edited,
   copied and shown").
+- **Points profiles deleted** (mitcad#2817, `check_profiles_kept`): a
+  setup edit that takes out a profile operations of the setup follow is
+  refused before anything changes, naming the profile and every such
+  operation. The Browser's Delete takes profiles and blocks of manual
+  G-code of one setup out by one edit of the setup (commands.md, "CAM:
+  Points profiles deleted").
 - **Operations:** facing (passes along X from outside the stock to the
   centre), roughing (passes along Z at most the depth of cut deep,
   backing off at 45 degrees, then once along the contour leaving the
@@ -1085,7 +1297,14 @@ lathe".
   with pecks), parting off (a plunge to the axis with pecks), threading
   (passes the square root of their number deep, none shallower than the
   smallest, then the finishing passes, as G76 takes them; radial infeed
-  in the written-out moves).
+  in the written-out moves). A tapered thread (X2 at Z End not X1,
+  mitcad#2782) follows its cone in every pass, the run-in too, written as
+  moves, the tool coming away along X clear of the larger end before it
+  goes back along Z. A standard thread of the thread table sets the depth
+  left out by its form (60-degree, Whitworth, NPT, trapezoidal) with a
+  partial-profile insert's tip correction, and a taper pipe thread's X2
+  left out (1:16 from the X1 in use over the Z span in use); without one
+  the depth stays the 60-degree rule of the pitch.
 - **The spindle:** a constant surface speed (G96, m/min) under a limit
   (G50), or a constant speed (G97); threading always at a constant
   speed. Feeds are per revolution (G99).
@@ -1156,9 +1375,10 @@ the order LinuxCNC's own `lathe-fanucy` sample configuration reads (its
 wear row from the T number divided by 100, the tool from what is left
 over). Both write two digits each; a station or offset number outside 1
 to 99 is refused before anything is written. A tool without an offset
-number of its own takes its station's (`T0303`): the machine's tools in
-a design have none of their own yet, so both orders write the same word
-for them. The program is the LinuxCNC dialect's in every other line
+number of its own takes its station's (`T0303`); a lathe tool's
+**Offset Number** in Machines and Tools (Edit Tool…, 1 to 99, mitcad#2828)
+gives it one, written by every turning dialect: `T0313` on Fanuc,
+`T3 M6 G43 H13` on LinuxCNC, `T0313 M6` or `T1303 M6` with the remap. The program is the LinuxCNC dialect's in every other line
 (motion, G33 threads, `G30` with `change_g30`, the spindle restarted
 after each change); the tool list names the tools by the same word; no
 G43 follows, whatever the tool length offset setting says, because the
@@ -1925,7 +2145,10 @@ operations and machines":
 | `cam_generate` | Computes the toolpaths and records each operation's input fingerprint; gives per operation its state, cut length, time and error, per setup the machine check. |
 | `cam_machine_put`, `cam_machine_delete`, `cam_tool_put`, `cam_tool_delete` | The design's machines with their tool libraries. |
 | `cam_machine_from_library`, `cam_machine_to_library` | Copies between the design and the user's or the project's machine library. |
-| `cam_setups`, `cam_operations` (queries) | The setups with their work frames and the operations' states (up to date, out of date, not generated, suppressed). |
+| `cam_library_put`, `cam_library_delete`, `cam_library_tool_put`, `cam_library_tool_delete`, `cam_library_machine` (query) | A library's machines and tools edited in place (mitcad#2839, [Tool tables and files](#tool-tables-and-files)). |
+| `cam_machines_put` | Several of the design's machines in one undo step, the operations following renumbered tools. |
+| `cam_tool_uses`, `cam_tools_place`, `cam_tools_read`, `cam_tools_export` (queries) | The operations a machine's tools have, tools placed on a machine, a tool file read, the texts of tool and machine files. |
+| `cam_setups`, `cam_operations` (queries) | The setups with their work frames and the operations' states (up to date, out of date, not generated, suppressed, failed with its error while the last Generate's failure holds for its inputs, mitcad#2841). |
 | `cam_toolpaths` (query) | A setup's toolpaths computed now, in work coordinates, with the machine check. |
 | `cam_post` (query) | A setup's G-code with its dialect and units (or others), with the file extension. |
 | `cam_machines`, `cam_dialects`, `cam_library` (queries) | The design's machines, the dialects, the library's machines. |
@@ -1950,6 +2173,12 @@ api's rules: a message in words.
 - The **browser** shows a *CAM* folder with the setups and their
   operations (state: up to date, out of date, failed, suppressed); a
   double click edits the operation in its command panel.
+- A setup that cannot be machined (its `work`'s `error`: a bar too short
+  or too thin, no spindle axis, a stock that misses the axis's plane)
+  is said in the model's words while *New Setup* or its edit is open (a
+  warning under the inputs from `cam_setup_work`, OK still enabled) and
+  after OK in the message band with the setup's name, besides its red
+  Browser row (mitcad#2837; `tools/ui-cam-setup-warning-test.sh`).
 - Command panels pick faces, edges and sketch regions in the view, with
   the tool from the library (only the cutters the operation's generator
   takes, mitcad#2590: `app/cam/CamToolFit.hpp`) and the values of the
@@ -2128,6 +2357,8 @@ Phase 1 left on this branch, then phase 2:
 - [x] Adaptive (constant engagement) clearing on cavalier_contours'
       booleans.
 - [x] Rest clean-up at the corners for a smaller tool after a bigger one.
+- [x] Rest machining from the stock as earlier operations of the setup,
+      or a chosen one, cut it (mitcad#2821).
 - [ ] Rest material between pocket loops at sharp corners (a check that
       reports what the stepover leaves, then corner clean-up moves).
 - [x] Canned drilling cycles (G81, G83) where the dialect has them, as a

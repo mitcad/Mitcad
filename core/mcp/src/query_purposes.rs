@@ -810,7 +810,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "cam_setup_work",
-        "Gives the work zero, axes and stock a new or edited CAM setup would have with the fields given, or why those fields would be refused, without changing the design.",
+        "Gives the work zero, axes and stock a new or edited CAM setup would have with the fields given, or why those fields would be refused or could not be machined, without changing the design.",
     ),
     (
         "cam_points_path",
@@ -819,6 +819,48 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "cam_auto_bottom",
         "Gives the depth a milling contour or drilling operation cuts to with its Bottom left empty, and where that depth comes from, before the operation is added or changed.",
+    ),
+    (
+        "board_options",
+        "Gives the options a circuit board linked from its board file is read with: which holes are drilled, whether its copper and silkscreen are bodies, and the file it follows.",
+    ),
+    (
+        "cam_thread_standard",
+        "Gives a standard thread's numbers for lathe threading, outside or in a bore: its form, pitch, diameters at both ends and the depth the toolpath takes, without changing the design.",
+    ),
+    (
+        "cam_turn_face",
+        "Gives where a face picked for lathe threading lies in a lathe setup's work coordinates: its start and end along the axis and its diameter, without changing the design.",
+    ),
+    (
+        "cam_operation_auto",
+        "Gives the values a new or edited milling operation takes for its empty fields, such as its heights, bottom, step down, feeds and stepover, with where each comes from, without changing the design.",
+    ),
+    (
+        "cam_my_post_template",
+        "Gives a post of your own to start from: a built-in dialect copied as it writes today, with an id the design does not use, or one of the design's posts of your own.",
+    ),
+    (
+        "image_reference_trace",
+        "Tells which lines, arcs, circles and splines tracing an image reference into a sketch would make, and the traced paths, without changing anything.",
+    ),
+    // Machines and Tools' tool tables (mitcad#2839).
+    (
+        "cam_tool_uses",
+        "Lists the CAM operations that cut with a machine's tools, with the tool number each uses, and the numbers they use that no tool of the machine has.",
+    ),
+    (
+        "cam_tools_place",
+        "Gives a CAM machine with tools added as they would be, each keeping its number when free or taking the next free one, and the tools the machine cannot take with the reasons, without changing the design.",
+    ),
+    (
+        "cam_tools_export",
+        "Gives the text of a file of a CAM machine's tools: a CSV or tab-separated table in millimetres, a MitCad tools file, or the machine file with its tools.",
+    ),
+    // Purchased items of a design (mitcad#2913).
+    (
+        "purchased_items",
+        "Lists the purchased items of the design, or of a component inserted with options, with the quantity and length their parameters give or why they give none.",
     ),
 ];
 

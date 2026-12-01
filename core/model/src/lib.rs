@@ -239,6 +239,8 @@ pub use document::TransferDestination;
 pub mod drawing;
 // Gears: spur, helical, herringbone, ring, rack and bevel (mitcad#472).
 pub use kernel::{GearConeSpec, GearStep, GearSweepSpec};
+// Crown gears' teeth lofted through sections (mitcad#2607).
+pub use kernel::{GearLoftSection, GearLoftSpec};
 // Typed property sets on components, occurrences and bodies (mitcad#496).
 pub use document::PropertyTypeChange;
 pub use mitcad_model_base::properties;
@@ -304,6 +306,8 @@ mod parameters_csv_tests;
 // A body's print bed face, which the 3D print export turns down onto the
 // plate (mitcad#731).
 pub use document::PrintBedFace;
+// A body's print orientation as a direction (mitcad#2910).
+pub use document::{PrintBedDown, PrintDown, PrintOrientation};
 // Types of the document's methods that other crates name (mitcad#811).
 pub use document::{Folder, Isolated, PlaneShape, PurgeChange, SketchPlaneChange};
 // Image references: images placed on planes and faces (mitcad#782), and
@@ -543,4 +547,18 @@ pub use document::{InterferenceAnalysis, InterferenceBody};
 // Thickness Analysis kept in the document (mitcad#2639).
 pub use document::{
     LimitSource, ThicknessAnalysis, ThicknessLimits, ThicknessScale, check_thickness_limits,
+};
+// The kernel inputs of a pattern's fillet and chamfer copies that fail, for
+// the import's failure dump (mitcad#2722).
+pub mod dressup_record;
+// Printed circuit boards linked from their .kicad_pcb files (mitcad#2648).
+pub use document::{BoardInsert, BoardInserted, is_board_path};
+// Trace Image: an image reference traced into a sketch's curves, its
+// pixels decoded and traced below the model (mitcad#2674).
+pub use document::{ImageTrace, TraceMode, TraceOutcome, TracePreview, TraceRegion, TraceSettings};
+pub use mitcad_image_trace as image_trace;
+// Purchased items of a design: quantities and lengths by expressions of its
+// parameters, listed by the bill of materials (mitcad#2913).
+pub use document::{
+    EvaluatedItem, MAX_PURCHASED_QUANTITY, PurchasedItem, PurchasedItemEdit, PurchasedRow,
 };

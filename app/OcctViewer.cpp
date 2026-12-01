@@ -44,6 +44,7 @@
 #include "view/SectionHatch.hpp"
 #include "view/ViewCube.hpp"
 #include "view/ViewEdges.hpp"
+#include "view/MeshShading.hpp"
 #include "view/ViewTessellation.hpp"
 #include "view/TexturedBody.hpp"
 #include "view/ViewPaintLayer.hpp"
@@ -1193,12 +1194,17 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
                                       const std::vector<BodyDisplay::FaceLook>& faceLooks, VisualStyle visual,
                                       const QColor& paper, bool sectioned,
                                       const std::shared_ptr<const ViewEdges>& edges,
+                                      const std::shared_ptr<const MeshShading>& meshShading,
                                       const std::array<double, 2>& grainOffset) {
   const TopoDS_Shape& shape = named.occt();
-  // Its lines from the copies of its edges where it has them (mitcad#1633).
-  const auto object = [&shape, &edges]() -> occ::handle<AIS_Shape> {
+  // Its lines from the copies of its edges where it has them (mitcad#1633);
+  // a mesh body shaded with its sharp edges kept (mitcad#2795).
+  const auto object = [&shape, &edges, &meshShading]() -> occ::handle<AIS_Shape> {
     if (edges) {
       return new FineEdges<AIS_Shape>(edges, shape);
+    }
+    if (meshShading) {
+      return new ShadedMeshBody(meshShading, shape);
     }
     return new AIS_Shape(shape);
   };
@@ -1350,9 +1356,10 @@ occ::handle<AIS_Shape> makeBody(const geometry::Shape& named, BodyDisplay::Style
                                 const std::vector<BodyDisplay::FaceLook>& faceLooks, VisualStyle visual,
                                 const QColor& paper, bool sectioned,
                                 const std::shared_ptr<const ViewEdges>& edges,
+                                const std::shared_ptr<const MeshShading>& meshShading,
                                 const std::array<double, 2>& grainOffset) {
-  occ::handle<AIS_Shape> body =
-      makeBodyObject(named, style, color, appearance, faceLooks, visual, paper, sectioned, edges, grainOffset);
+  occ::handle<AIS_Shape> body = makeBodyObject(named, style, color, appearance, faceLooks, visual, paper, sectioned,
+                                               edges, meshShading, grainOffset);
   if (!drawerMeshes(named)) {
     body->Attributes()->SetAutoTriangulation(false);
   }
@@ -3034,6 +3041,33 @@ void OcctViewer::showBody(BodyEntry& entry) {
     // face that a split left.
     entry.edges = same ? same : std::make_shared<const ViewEdges>(shape, partners, entry.shape.get());
   }
+  // A mesh body's display copy with its sharp edges kept (mitcad#2795,
+  // view/MeshShading.hpp), in every style: made once for its shape, and
+  // shared by its other places.
+  if (geometry::body_kind(shape) != geometry::BodyKind::Mesh) {
+    entry.meshShading.reset();
+  } else if (!entry.meshShading || !entry.meshShading->source().IsSame(shape)) {
+    entry.meshShading.reset();
+    for (const auto& [key, other] : m_bodies) {
+      if (&other != &entry && other.meshShading && other.meshShading->source().IsSame(shape)) {
+        entry.meshShading = other.meshShading;
+        break;
+      }
+    }
+    if (!entry.meshShading) {
+      entry.meshShading = MeshShading::of(shape);
+      if (entry.meshShading) {
+        // For the UI tests: how the mesh is drawn.
+        qDebug().noquote() << QStringLiteral("View mesh shading %1: %2 nodes drawn as %3 vertices, %4 triangles, "
+                                             "%5 without area left out")
+                                  .arg(QString::fromStdString(entry.uid))
+                                  .arg(entry.meshShading->nodes())
+                                  .arg(entry.meshShading->vertices())
+                                  .arg(entry.meshShading->triangles())
+                                  .arg(entry.meshShading->leftOut());
+      }
+    }
+  }
   // The component palette shows no textures (mitcad#2186). Each placed
   // body its own part of the images laid along the grain (mitcad#2605), by
   // its key as the render scene names it.
@@ -3041,7 +3075,7 @@ void OcctViewer::showBody(BodyEntry& entry) {
   entry.object = makeBody(*entry.shape, inactive || seeThrough ? BodyDisplay::Style::Ghost : entry.style, color,
                          componentColors ? nullptr : &entry.appearance,
                          componentColors ? std::vector<BodyDisplay::FaceLook>{} : entry.faceLooks,
-                         m_visualStyle, m_paper, entry.sectioned, entry.edges, grainOffset);
+                         m_visualStyle, m_paper, entry.sectioned, entry.edges, entry.meshShading, grainOffset);
   if (const auto* textured = dynamic_cast<const TexturedBody*>(entry.object.get())) {
     // For the UI tests (mitcad#2186): which bodies the view draws with
     // textures, and (mitcad#2605) each one's grain offset.
@@ -7644,7 +7678,7 @@ bool OcctViewer::runViewOperation(const QString& operation, const std::function<
 
 QRectF OcctViewer::cubeArea() const {
   const int area = cubeAreaSize();
-  return QRectF(width() - m_overlayInsets.right() - area, m_overlayInsets.top(), area, area);
+  return QRectF(width() - m_cubeInsets.right() - area, m_cubeInsets.top(), area, area);
 }
 
 bool OcctViewer::isCubeScale(int percent) {
@@ -7702,7 +7736,7 @@ void OcctViewer::logCubeCorner() {
   // upper left and the arrows' middles from the cube's middle, and how far
   // apart the nearest two of the home button and the arrows are (below 0:
   // they overlap).
-  const QPoint middle(width() - m_overlayInsets.right() - cubeOffset(), m_overlayInsets.top() + cubeOffset());
+  const QPoint middle(width() - m_cubeInsets.right() - cubeOffset(), m_cubeInsets.top() + cubeOffset());
   std::vector<QRect> buttons{m_homeButton->geometry()};
   QStringList arrows;
   for (const auto& [id, arrow] : m_cubeArrows) {
@@ -7860,7 +7894,7 @@ void OcctViewer::applyCubePlacement() {
   const double scale = m_cubeRatio * m_cubeScale / 100.0;
   sizeViewCube(*m_orientationCube, m_cubeBaseSize * scale);
   m_orientationCube->SetFontHeight(m_cubeBaseFont * scale);
-  m_orientationCube->SetTransformPersistence(cubePersistence(m_cubeRatio, cubeOffset(), m_overlayInsets));
+  m_orientationCube->SetTransformPersistence(cubePersistence(m_cubeRatio, cubeOffset(), m_cubeInsets));
   if (displayed) {
     m_context->Display(m_orientationCube, 0, 0, false);
   }
@@ -7909,16 +7943,21 @@ void OcctViewer::setBadgeWidth(int width) {
   }
 }
 
-void OcctViewer::setOverlayInsets(const QMargins& insets) {
-  if (insets == m_overlayInsets) {
+void OcctViewer::setOverlayInsets(const QMargins& insets, const QMargins& cube) {
+  if (insets == m_overlayInsets && cube == m_cubeInsets) {
     return;
   }
   m_overlayInsets = insets;
-  qDebug().noquote() << QStringLiteral("View overlay insets %1 %2 %3 %4")
-                            .arg(insets.left())
-                            .arg(insets.top())
-                            .arg(insets.right())
-                            .arg(insets.bottom());
+  m_cubeInsets = cube;
+  QString line = QStringLiteral("View overlay insets %1 %2 %3 %4")
+                     .arg(insets.left())
+                     .arg(insets.top())
+                     .arg(insets.right())
+                     .arg(insets.bottom());
+  if (cube.top() != insets.top() || cube.right() != insets.right()) {
+    line += QStringLiteral(", cube %1 %2").arg(cube.top()).arg(cube.right()); // nested (mitcad#2872)
+  }
+  qDebug().noquote() << line;
   applyCubePlacement();
   placeHomeButton();
   placeCubeArrows();
@@ -7936,8 +7975,8 @@ void OcctViewer::placeHomeButton() {
     return;
   }
   // At the cube's upper left, at the cube's size (mitcad#2071).
-  m_homeButton->move(width() - m_overlayInsets.right() - cubeOffset() - cubeScaled(73),
-                     m_overlayInsets.top() + cubeScaled(9));
+  m_homeButton->move(width() - m_cubeInsets.right() - cubeOffset() - cubeScaled(73),
+                     m_cubeInsets.top() + cubeScaled(9));
   m_homeButton->raise();
   const QPoint at = mapTo(window(), m_homeButton->geometry().center());
   qDebug().noquote() << QStringLiteral("View home at %1,%2").arg(at.x()).arg(at.y());
@@ -7946,7 +7985,7 @@ void OcctViewer::placeHomeButton() {
 void OcctViewer::placeCubeArrows() {
   // Around the cube's middle (cubeOffset from the corner), at the cube's
   // size (mitcad#2071).
-  const QPoint middle(width() - m_overlayInsets.right() - cubeOffset(), m_overlayInsets.top() + cubeOffset());
+  const QPoint middle(width() - m_cubeInsets.right() - cubeOffset(), m_cubeInsets.top() + cubeOffset());
   for (const auto& [id, arrow] : m_cubeArrows) {
     QPoint at(0, -70); // ccw
     if (id == QStringLiteral("up")) {
@@ -11194,6 +11233,7 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
     m_dragItem.reset();
     m_dragRefused = false;
     m_windowPick = false;
+    ResetPreviousMoveTo();
     m_clickPosition = m_pressPosition;
     m_clickDoubleClick = m_pressDoubleClick;
     const Aspect_VKeyFlags flags = viewFlags(m_pressModifiers);
@@ -11225,6 +11265,9 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
       decideWindowByBounds();
     } else {
       setShiftHeld(keys.testFlag(Qt::ShiftModifier), false);
+      // Picking aids or a scene update can clear the detected owner
+      // without changing the last hover pixel. Resolve the click again.
+      ResetPreviousMoveTo();
       m_clickPosition = event->position();
       m_clickDoubleClick = m_pressDoubleClick;
     }

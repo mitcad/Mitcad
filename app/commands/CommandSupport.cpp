@@ -1787,4 +1787,128 @@ QJsonArray assemblyComponents(const QJsonObject& components) {
   return found;
 }
 
+// ---------------------------------------------------------------------------
+// Two parts in components of their own (mitcad#2825)
+
+namespace {
+
+const QString kPartsComponent = QStringLiteral("component");
+
+// An occurrence path's uids ("O1/O4"); none for the root's empty path.
+QStringList pathSteps(const QString& path) {
+  return path.isEmpty() ? QStringList() : path.split(QLatin1Char('/'));
+}
+
+// The path of `path` from the occurrence `prefix` places (both from the
+// root); none when `path` is not inside it.
+std::optional<QString> pathBelow(const QString& path, const QString& prefix) {
+  if (prefix.isEmpty()) {
+    return path;
+  }
+  if (path == prefix) {
+    return QString();
+  }
+  if (path.startsWith(prefix + QLatin1Char('/'))) {
+    return path.mid(prefix.size() + 1);
+  }
+  return std::nullopt;
+}
+
+} // namespace
+
+PartsPlacement partsPlacement(const SelectionItem& first, const SelectionItem& second, const CommandState& state,
+                              const CommandContext& context) {
+  PartsPlacement placement;
+  // The occurrence paths that place the component: an edit's every one,
+  // a new feature's the one both picks share.
+  QStringList prefixes;
+  const QString kept = state.text(kPartsComponent);
+  if (!kept.isEmpty()) {
+    placement.component = kept;
+    if (kept == QStringLiteral("C0")) {
+      prefixes << QString();
+    } else {
+      eachOccurrence(context, [&kept, &prefixes](const QJsonObject& node, const QString& path) {
+        if (str(node, "component") == kept) {
+          prefixes << path;
+        }
+      });
+    }
+  } else {
+    const QStringList a = pathSteps(first.occurrence);
+    const QStringList b = pathSteps(second.occurrence);
+    QStringList shared;
+    for (int i = 0; i < a.size() && i < b.size() && a.at(i) == b.at(i); ++i) {
+      shared << a.at(i);
+    }
+    const QString prefix = shared.join(QLatin1Char('/'));
+    placement.component = occurrenceComponent(prefix, context);
+    prefixes << prefix;
+  }
+  for (const QString& prefix : prefixes) {
+    const auto firstPath = pathBelow(first.occurrence, prefix);
+    const auto secondPath = pathBelow(second.occurrence, prefix);
+    if (!placement.component.isEmpty() && firstPath && secondPath) {
+      placement.first = *firstPath;
+      placement.second = *secondPath;
+      return placement;
+    }
+  }
+  placement.component.clear();
+  placement.error = kept.isEmpty() ? QObject::tr("Pick both parts again: one is no longer in the design.")
+                                   : QObject::tr("Pick both parts inside the component the joint is in.");
+  return placement;
+}
+
+InputDef partsComponentInput() {
+  return textInput(kPartsComponent, kPartsComponent).withVisible([](const CommandState&) { return false; });
+}
+
+std::function<void(QJsonObject&, const CommandState&)> intoPartsComponent(
+    const CommandContext& context, const QString& firstInput, const QString& secondInput,
+    std::function<bool(const CommandState&)> applies) {
+  return [&context, firstInput, secondInput, applies](QJsonObject& command, const CommandState& state) {
+    if ((applies && !applies(state)) || state.items(firstInput).isEmpty() || state.items(secondInput).isEmpty()) {
+      return;
+    }
+    const PartsPlacement placement =
+        partsPlacement(state.items(firstInput).first(), state.items(secondInput).first(), state, context);
+    if (placement.error.isEmpty()) {
+      command.insert(QStringLiteral("component"), placement.component);
+    }
+  };
+}
+
+void loadPartsPlacement(const QJsonObject& feature, CommandState& state, const CommandContext& context,
+                        const QString& firstInput, const char* firstPath, const QString& secondInput,
+                        const char* secondPath) {
+  if (!feature.contains(QStringLiteral("uid"))) {
+    return;
+  }
+  QString component = QStringLiteral("C0");
+  QString prefix;
+  try {
+    component = context
+                    .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                  {QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}})
+                    .value(QStringLiteral("component"))
+                    .toString(QStringLiteral("C0"));
+    prefix = firstOccurrencePath(componentsOf(context), component);
+  } catch (const std::exception&) {
+    // The root's then.
+  }
+  state.setText(kPartsComponent, component);
+  // Each pick where the feature's component is first placed, down its path.
+  const auto place = [&](const QString& input, const char* key) {
+    const QString path = str(feature, key);
+    Selection items = state.items(input);
+    for (SelectionItem& item : items) {
+      item.occurrence = prefix.isEmpty() ? path : (path.isEmpty() ? prefix : prefix + QLatin1Char('/') + path);
+    }
+    state.setItems(input, items);
+  };
+  place(firstInput, firstPath);
+  place(secondInput, secondPath);
+}
+
 } // namespace mitcad::cmd

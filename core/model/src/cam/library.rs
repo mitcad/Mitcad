@@ -95,6 +95,10 @@ struct MachineFile {
     format: String,
     #[serde(default)]
     version: u32,
+    /// The machine's id in a file exported from Machines and Tools…
+    /// (mitcad#2839); a library's file is named by its id and has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     machine: Machine,
     #[serde(default)]
     tools: CamToolLibrary,
@@ -149,12 +153,55 @@ pub fn machine_text(machine: &CamMachine, version: u32) -> String {
     let file = MachineFile {
         format: MACHINE_FORMAT.to_owned(),
         version,
+        id: None,
         machine: machine.machine.clone(),
         tools: machine.tools.clone(),
     };
     let mut text = serde_json::to_string_pretty(&file).expect("a machine file always serializes");
     text.push('\n');
     text
+}
+
+/// A machine file to take elsewhere (Machines and Tools…' Export ›
+/// Machine to File…, mitcad#2839): as a library keeps it, with the
+/// machine's id and the library's version (1 for a design's machine).
+pub fn exported_machine_text(machine: &CamMachine, version: u32) -> String {
+    let file = MachineFile {
+        format: MACHINE_FORMAT.to_owned(),
+        version: version.max(1),
+        id: Some(machine.id.clone()),
+        machine: machine.machine.clone(),
+        tools: machine.tools.clone(),
+    };
+    let mut text = serde_json::to_string_pretty(&file).expect("a machine file always serializes");
+    text.push('\n');
+    text
+}
+
+/// A machine file read back from anywhere (Import › Machine from File…):
+/// the machine checked as `cam_machine_put` checks it, under the id the
+/// file names, else `fallback_id`, and its version.
+pub fn parse_machine_file(
+    value: serde_json::Value,
+    fallback_id: &str,
+) -> Result<(u32, CamMachine), String> {
+    let file: MachineFile = serde_json::from_value(value)
+        .map_err(|_| "The machine file is damaged or of another kind.".to_owned())?;
+    if file.format != MACHINE_FORMAT {
+        return Err("The file is not a machine file.".to_owned());
+    }
+    let id = file
+        .id
+        .filter(|id| valid_id(id))
+        .unwrap_or_else(|| fallback_id.to_owned());
+    let machine = CamMachine {
+        id,
+        machine: file.machine,
+        tools: file.tools,
+        origin: None,
+    };
+    machine.check()?;
+    Ok((file.version, machine))
 }
 
 /// The machines of a library folder, and what could not be read. Links
@@ -227,4 +274,96 @@ pub fn write_machine(
     crate::file::write_atomically(&path, machine_text(machine, version).as_bytes())
         .map_err(|e| format!("The machine file cannot be written: {e}"))?;
     Ok((path, version))
+}
+
+// Posts of the user's own (mitcad#2838): one file per post,
+// `cam/posts/<id>.json`, beside the machines, as a design keeps it
+// (`mitcad_cam::my_post`); its id is its file name.
+
+/// The posts' folder in a library.
+pub const POSTS_DIR: &str = "cam/posts";
+
+/// A post of the user's own in a library.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LibraryPost {
+    pub library: CamLibrary,
+    pub id: String,
+    pub path: PathBuf,
+    pub post: mitcad_cam::MyPost,
+}
+
+/// The posts of a library folder, and what could not be read (in words).
+/// Links are not followed; files larger than [`MAX_FILE`] are left out.
+pub fn read_posts(library: CamLibrary, folder: &Path) -> (Vec<LibraryPost>, Vec<String>) {
+    let mut posts = Vec::new();
+    let mut problems = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder.join(POSTS_DIR)) else {
+        return (posts, problems);
+    };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(id) = name.strip_suffix(".json") else {
+            continue;
+        };
+        if !valid_id(id) || !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        if !entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE) {
+            problems.push(format!("{}: {name} is too large", library.id()));
+            continue;
+        }
+        match std::fs::read_to_string(entry.path())
+            .map_err(|e| e.to_string())
+            .and_then(|text| mitcad_cam::MyPost::parse_text(&text))
+        {
+            Ok(post) => posts.push(LibraryPost {
+                library,
+                id: id.to_owned(),
+                path: entry.path(),
+                post,
+            }),
+            Err(e) => problems.push(format!("{}: {name}: {e}", library.id())),
+        }
+    }
+    (posts, problems)
+}
+
+/// Writes a post of the user's own into a library folder as `id`, as it
+/// is (its version is the post's own); returns the file.
+pub fn write_post(folder: &Path, id: &str, post: &mitcad_cam::MyPost) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err("A post's id is 1 to 64 letters, digits, underscores or hyphens.".to_owned());
+    }
+    let dir = folder.join(POSTS_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("The library folder cannot be made: {e}"))?;
+    let path = dir.join(format!("{id}.json"));
+    let mut text = serde_json::to_string_pretty(post).expect("a post always serializes");
+    text.push('\n');
+    crate::file::write_atomically(&path, text.as_bytes())
+        .map_err(|e| format!("The post file cannot be written: {e}"))?;
+    Ok(path)
+}
+
+/// Whether a library folder has a machine file of `id`.
+pub fn has_machine(folder: &Path, id: &str) -> bool {
+    valid_id(id)
+        && folder
+            .join(MACHINES_DIR)
+            .join(format!("{id}.json"))
+            .is_file()
+}
+
+/// Takes a machine's file out of a library folder (Machines and Tools…'s
+/// library window, mitcad#2839); the designs that copied it keep their
+/// copies.
+pub fn remove_machine(folder: &Path, id: &str) -> Result<(), String> {
+    if !has_machine(folder, id) {
+        return Err("The library has no such machine.".to_owned());
+    }
+    std::fs::remove_file(folder.join(MACHINES_DIR).join(format!("{id}.json")))
+        .map_err(|e| format!("The machine file cannot be removed: {e}"))
 }

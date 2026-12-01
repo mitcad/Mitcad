@@ -82,6 +82,34 @@ pub struct TurnOutput {
     /// dialect's default) and how far the control may blend corners (mm).
     pub tool_length_offset: Option<bool>,
     pub arc_tolerance: f64,
+    /// The decimals of lengths and feeds per revolution
+    /// ([`TurningPost::digits`], mitcad#2838).
+    digits: TurnDigits,
+}
+
+/// How many decimals a turning program's lengths (and diameters) and its
+/// feeds per revolution (and leads) get, in millimetres and in inches
+/// (mitcad#2838). Every built-in dialect writes the default; a post of
+/// the user's own ([`crate::my_post`]) may choose. Numbers keep their
+/// decimal point always.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnDigits {
+    pub length_mm: usize,
+    pub length_inch: usize,
+    pub per_rev_mm: usize,
+    pub per_rev_inch: usize,
+}
+
+impl Default for TurnDigits {
+    fn default() -> Self {
+        TurnDigits {
+            length_mm: 3,
+            length_inch: 4,
+            per_rev_mm: 4,
+            per_rev_inch: 6,
+        }
+    }
 }
 
 impl TurnOutput {
@@ -102,7 +130,19 @@ impl TurnOutput {
             lead_word: 'F',
             tool_length_offset: settings.tool_length_offset,
             arc_tolerance: settings.arc_tolerance,
+            digits: TurnDigits::default(),
         }
+    }
+
+    /// The decimals of lengths and feeds per revolution (see
+    /// [`TurningPost::digits`]).
+    pub fn set_digits(&mut self, digits: TurnDigits) {
+        self.digits = digits;
+    }
+
+    /// Whether comments are written ([`TurnOutput::comment`]).
+    pub fn comments_on(&self) -> bool {
+        self.comments
     }
 
     /// Writes threading moves as `code` with their lead in `word`: `F`
@@ -156,9 +196,9 @@ impl TurnOutput {
     /// A length (mm) in the program's units.
     pub fn len(&self, mm: f64) -> String {
         if self.inches {
-            decimal(mm / 25.4, 4)
+            decimal(mm / 25.4, self.digits.length_inch)
         } else {
-            decimal(mm, 3)
+            decimal(mm, self.digits.length_mm)
         }
     }
 
@@ -170,9 +210,9 @@ impl TurnOutput {
     /// A feed per revolution (mm/rev) or a lead in the program's units.
     pub fn per_rev(&self, mm: f64) -> String {
         if self.inches {
-            decimal(mm / 25.4, 6)
+            decimal(mm / 25.4, self.digits.per_rev_inch)
         } else {
-            decimal(mm, 4)
+            decimal(mm, self.digits.per_rev_mm)
         }
     }
 
@@ -474,6 +514,16 @@ pub trait TurningPost {
     /// (the operation's name goes before it); none when they fit.
     fn tool_refusal(&self, _tool: &TurningTool) -> Option<String> {
         None
+    }
+    // Posts of the user's own (mitcad#2838, `crate::my_post`).
+    /// The block to the tool change position by the controller's own G30
+    /// as text ([`Self::change_by_g30`] for the built-in dialects).
+    fn change_block(&self) -> String {
+        self.change_by_g30().to_owned()
+    }
+    /// The decimals of lengths and feeds per revolution.
+    fn digits(&self) -> TurnDigits {
+        TurnDigits::default()
     }
 }
 
@@ -1332,7 +1382,7 @@ fn manual_block(
 /// writes its motion and both axes.
 fn to_change(out: &mut TurnOutput, dialect: &dyn TurningPost, program: &TurningProgram) {
     if program.change_g30 {
-        out.line(dialect.change_by_g30());
+        out.line(dialect.change_block());
         out.forget();
     } else {
         out.motion(&TurnMove::Rapid {
@@ -1394,6 +1444,7 @@ pub fn turning_post(
         }
     }
     let mut out = TurnOutput::new(settings);
+    out.set_digits(dialect.digits());
     let (thread_code, lead_word) = dialect.thread_words();
     out.set_thread_words(thread_code, lead_word);
     dialect.start(&mut out, program);

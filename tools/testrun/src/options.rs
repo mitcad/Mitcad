@@ -9,6 +9,11 @@ Usage: mitcad-testrun --build DIR [--measure | --schedule] [options]
        mitcad-testrun --ui-cap [--ui-max N] [--profiles FILE]
        mitcad-testrun --ui-rooms [--profiles FILE]
        mitcad-testrun --record-ui FILE [--ui-max N] [--profiles FILE]
+       mitcad-testrun --cluster-nodes [--cluster DIR]
+       mitcad-testrun --on-node ADDRESS --log FILE -- COMMAND [ARGS...]
+       mitcad-testrun --serve [--cluster DIR] [--queue-socket FILE] [--queue-state FILE]
+       mitcad-testrun --queue-ping [--queue-socket FILE]
+       mitcad-testrun --queue-ui FILE [--queue-host ADDRESS...] [--ui-max N] [--queue-done]
 
 Runs the build tree's ctests, each as its own `ctest -R ^name$`, measures
 each (wall and CPU time, peak memory, the kind of result) and keeps the
@@ -99,6 +104,12 @@ Options:
   --default-wall SECS   (default 60)
   --disk-floor SIZE     no test starts below this free disk (default 10G)
   --no-cgroup           Linux: no systemd scopes (rusage only)
+  --built-beside NAME   the test's work already runs beside this run (the
+                        check script's crates' test build, started with the
+                        build step; repeatable): it is predicted light, so
+                        that it starts at once and waits for that work
+                        without holding memory for it, and its run is not
+                        recorded in its profile
 
 A release gate's full run (mitcad#1822):
   --release-passed DIR  the folder of the release gates' passes, outside
@@ -110,7 +121,66 @@ A release gate's full run (mitcad#1822):
                         last passed in, and the passes of this run are kept
   --release-tag TAG     this gate's release and RC (0.63.0-rc1), kept with
                         its passes (needed with --release-passed)
-  --all-geometry        runs every geometry* test (their passes are kept)";
+  --all-geometry        runs every geometry* test (their passes are kept)
+
+Cluster nodes (mitcad#2843; Linux, --schedule):
+  --cluster DIR         the cluster's folder (default: MITCAD_CLUSTER); while
+                        its switch DIR/enabled exists and DIR/nodes.txt
+                        lists nodes (ip mac hostname seen) that answer, tests
+                        that fit a node also run on the nodes over ssh (the
+                        build tree at the same path); otherwise as without
+  --no-cluster          runs everything here, whatever the switch says
+  --no-node ADDRESS     leaves that node (address or name) out of this run,
+                        for the caller's own work there (the check script's
+                        UI tests beside its ctest step; repeatable)
+  --node-reserve SIZE   the memory each node keeps for itself (default 2G)
+  --local-first         the machine of the run first, the nodes only for what
+                        does not start here (default: the nodes first, this
+                        machine for what cannot go to a node or what no node
+                        takes now; also MITCAD_CLUSTER_LOCAL_FIRST=1)
+  --cluster-nodes     prints the nodes that take work now (address and
+                        name, tab-separated, a line each; nothing with the
+                        switch off); runs nothing
+  --on-node ADDRESS     runs the command after -- on that node in this
+                        folder with this environment, its output into
+                        --log FILE, and exits with its status, or 75 when
+                        the node was lost (run it elsewhere then)
+
+One test queue for the cluster (mitcad#2906; Unix):
+  --serve               runs the queue: a service that places the ready
+                        entries of every check that asks it on the nodes
+                        (--cluster, else MITCAD_CLUSTER) and this machine,
+                        the oldest check's first; its state in
+                        --queue-state FILE (default: state/queue.json in
+                        the cluster's folder, else beside the socket)
+  --queue               a --schedule run places its tests through the queue
+                        (and runs them itself, as without it); without an
+                        answer it schedules them on its own
+  --no-queue            never through the queue
+  --queue-socket FILE   the queue's socket (default: MITCAD_TEST_QUEUE, else
+                        ~/.cache/mitcad/mitcad-testrun-queue.sock)
+  --queue-check ID      the check the run belongs to (default:
+                        MITCAD_QUEUE_CHECK, else the build folder), and
+  --queue-since SECS    since when it runs, seconds since 1970 (default:
+                        MITCAD_QUEUE_SINCE, else now): the oldest check's
+                        entries are placed first
+  --queue-pid PID       the client's process (default: the runner's own):
+                        its entries go when it has ended
+  --queue-ping          prints the queue's line; exit 3 when it does not
+                        answer
+  --queue-ui FILE       places the check script's UI entries: the file's
+                        lines (tab-separated) 'ready NAME SECONDS ROOM HERE
+                        RERUN' and 'running NAME HOST ROOM RERUN'; prints
+                        'NAME<TAB>HOST' for each to start now (host 'local'
+                        or a node as --queue-host named it); exit 3 when
+                        the queue does not answer
+  --queue-host ADDRESS  a node the UI entries may use (repeatable)
+  --queue-done          with --queue-ui: the UI step has ended
+  --cargo-messages DIR  the folder where a cargo test build beside the run
+                        writes its messages (MITCAD_CARGO_MESSAGES of
+                        core/cargo-tests.cmake; repeatable): the crates'
+                        tests start as their crate's test binaries are
+                        linked";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -250,6 +320,53 @@ pub struct Options {
     pub release_passed: Option<PathBuf>,
     pub release_tag: Option<String>,
     pub all_geometry: bool,
+    /// The cluster's folder (`cluster::folder`), unless `--no-cluster`.
+    pub cluster: Option<PathBuf>,
+    pub no_cluster: bool,
+    /// The memory each node keeps for itself.
+    pub node_reserve: u64,
+    /// The old placement (mitcad#2870): this machine first, a node only
+    /// when nothing more starts here (`cluster::local_first`).
+    pub local_first: bool,
+    /// Prints the nodes that take work; runs nothing.
+    pub cluster_nodes: bool,
+    /// The node's side of a test on a node (`remote::node_exec`).
+    pub node_exec: bool,
+    /// `--on-node`: the node, the log and the command (`remote::on_node`).
+    pub on_node: Option<String>,
+    pub log: Option<PathBuf>,
+    pub command: Vec<String>,
+    /// `--built-beside`: tests whose work the caller runs beside the run
+    /// (check-all's crates' test build started with the build step,
+    /// mitcad#2886): predicted light, their runs not recorded.
+    pub built_beside: Vec<String>,
+    /// `--no-node`: the cluster nodes (address or name) the caller keeps
+    /// for its own work (check-all's UI tests beside the ctest step,
+    /// mitcad#2886).
+    pub no_nodes: Vec<String>,
+    /// The cluster's test queue (mitcad#2906, `queue`): `--serve` runs it,
+    /// `--queue` places this run's tests through it, `--no-queue` never;
+    /// `--queue-ping` asks whether it answers, `--queue-ui` places the
+    /// check script's UI entries (`--queue-done`: its UI step has ended).
+    pub serve: bool,
+    pub queue: bool,
+    pub no_queue: bool,
+    pub queue_ping: bool,
+    pub queue_ui: Option<PathBuf>,
+    pub queue_done: bool,
+    /// The queue's socket (`queue::socket_path`) and its state file.
+    pub queue_socket: Option<PathBuf>,
+    pub queue_state: Option<PathBuf>,
+    /// The check a client belongs to, since when it runs, its process,
+    /// and the nodes the check script's UI step may use.
+    pub queue_check: Option<String>,
+    pub queue_since: Option<u64>,
+    pub queue_pid: Option<u32>,
+    pub queue_hosts: Vec<String>,
+    /// `--cargo-messages`: folders where a cargo test build beside the run
+    /// writes its messages (`crates`), so that the crates' tests start as
+    /// their binaries are linked.
+    pub cargo_messages: Vec<PathBuf>,
 }
 
 impl Default for Options {
@@ -291,6 +408,30 @@ impl Default for Options {
             release_passed: None,
             release_tag: None,
             all_geometry: false,
+            cluster: None,
+            no_cluster: false,
+            node_reserve: crate::cluster::DEFAULT_RESERVE,
+            local_first: false,
+            cluster_nodes: false,
+            node_exec: false,
+            on_node: None,
+            log: None,
+            command: Vec::new(),
+            built_beside: Vec::new(),
+            no_nodes: Vec::new(),
+            serve: false,
+            queue: false,
+            no_queue: false,
+            queue_ping: false,
+            queue_ui: None,
+            queue_done: false,
+            queue_socket: None,
+            queue_state: None,
+            queue_check: None,
+            queue_since: None,
+            queue_pid: None,
+            queue_hosts: Vec::new(),
+            cargo_messages: Vec::new(),
         }
     }
 }
@@ -348,6 +489,11 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let name = arg.as_str();
+        // `--on-node`'s command: everything after it.
+        if name == "--" {
+            o.command = it.by_ref().cloned().collect();
+            break;
+        }
         let mut value = || {
             it.next()
                 .map(String::as_str)
@@ -395,11 +541,47 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--release-passed" => o.release_passed = Some(PathBuf::from(value()?)),
             "--release-tag" => o.release_tag = Some(value()?.to_owned()),
             "--all-geometry" => o.all_geometry = true,
+            "--cluster" => o.cluster = Some(PathBuf::from(value()?)),
+            "--no-cluster" => o.no_cluster = true,
+            "--node-reserve" => o.node_reserve = parse_size(value()?)?,
+            "--local-first" => o.local_first = true,
+            "--cluster-nodes" => o.cluster_nodes = true,
+            "--node-exec" => o.node_exec = true,
+            "--on-node" => o.on_node = Some(value()?.to_owned()),
+            "--log" => o.log = Some(PathBuf::from(value()?)),
+            "--built-beside" => o.built_beside.push(value()?.to_owned()),
+            "--no-node" => o.no_nodes.push(value()?.to_owned()),
+            "--serve" => o.serve = true,
+            "--queue" => o.queue = true,
+            "--no-queue" => o.no_queue = true,
+            "--queue-ping" => o.queue_ping = true,
+            "--queue-ui" => o.queue_ui = Some(PathBuf::from(value()?)),
+            "--queue-done" => o.queue_done = true,
+            "--queue-socket" => o.queue_socket = Some(PathBuf::from(value()?)),
+            "--queue-state" => o.queue_state = Some(PathBuf::from(value()?)),
+            "--queue-check" => o.queue_check = Some(value()?.to_owned()),
+            "--queue-since" => o.queue_since = Some(number(value()?, name)?),
+            "--queue-pid" => o.queue_pid = Some(number(value()?, name)?),
+            "--queue-host" => o.queue_hosts.push(value()?.to_owned()),
+            "--cargo-messages" => o.cargo_messages.push(PathBuf::from(value()?)),
             _ => return Err(format!("unknown option {name}")),
         }
     }
-    // --ui-cap and --record-ui read and write only the profiles.
-    let profiles_only = o.ui_cap || o.ui_rooms || o.record_ui.is_some();
+    if o.on_node.is_some() && (o.log.is_none() || o.command.is_empty()) {
+        return Err("--on-node needs --log FILE and a command after --".into());
+    }
+    // --ui-cap and --record-ui read and write only the profiles; the
+    // cluster's commands need no build tree either.
+    let profiles_only = o.ui_cap
+        || o.ui_rooms
+        || o.record_ui.is_some()
+        || o.cluster_nodes
+        || o.node_exec
+        || o.on_node.is_some()
+        || o.serve
+        || o.queue_ping
+        || o.queue_ui.is_some()
+        || o.queue_done;
     o.build = match build {
         Some(build) => build,
         None if profiles_only => PathBuf::new(),
@@ -568,5 +750,103 @@ mod tests {
         assert_eq!(o.profiles, Some(PathBuf::from("p.json")));
         assert!(parse(&args("--build b --ui-max 0")).is_err());
         assert!(parse(&args("--ui-max 3")).is_err());
+    }
+
+    #[test]
+    fn the_cluster_options_parse() {
+        let o = parse(&args("--build b --schedule")).unwrap();
+        assert!(o.cluster.is_none() && !o.no_cluster);
+        assert_eq!(o.node_reserve, 2 << 30);
+        let o = parse(&args("--build b --schedule --cluster /c --node-reserve 3G")).unwrap();
+        assert_eq!(o.cluster, Some(PathBuf::from("/c")));
+        assert_eq!(o.node_reserve, 3 << 30);
+        assert!(parse(&args("--build b --no-cluster")).unwrap().no_cluster);
+        // The nodes first unless --local-first (mitcad#2870).
+        assert!(!o.local_first);
+        assert!(
+            parse(&args("--build b --schedule --local-first"))
+                .unwrap()
+                .local_first
+        );
+        // The cluster's commands need no build tree.
+        assert!(parse(&args("--cluster-nodes")).unwrap().cluster_nodes);
+        assert!(parse(&args("--node-exec")).unwrap().node_exec);
+        let o = parse(&args(
+            "--on-node 192.0.2.5 --log ui.log -- timeout 60 bash -c --log",
+        ))
+        .unwrap();
+        assert_eq!(o.on_node.as_deref(), Some("192.0.2.5"));
+        assert_eq!(o.log, Some(PathBuf::from("ui.log")));
+        // Everything after -- is the command, options included.
+        assert_eq!(o.command, args("timeout 60 bash -c --log"));
+        assert!(parse(&args("--on-node 192.0.2.5 -- true")).is_err());
+        assert!(parse(&args("--on-node 192.0.2.5 --log x")).is_err());
+    }
+
+    #[test]
+    fn the_tests_built_beside_parse() {
+        // check-all's crates' test builds started with the build step
+        // (mitcad#2886): repeatable, none by default.
+        assert!(
+            parse(&args("--build b --schedule"))
+                .unwrap()
+                .built_beside
+                .is_empty()
+        );
+        let o = parse(&args(
+            "--build b --schedule --built-beside core.cargo_build --built-beside core.cargo_build_release",
+        ))
+        .unwrap();
+        assert_eq!(
+            o.built_beside,
+            args("core.cargo_build core.cargo_build_release")
+        );
+        assert!(parse(&args("--build b --built-beside")).is_err());
+    }
+
+    #[test]
+    fn the_nodes_kept_out_parse() {
+        // The check script's UI tests' nodes beside the ctest step
+        // (mitcad#2886): repeatable, none by default.
+        assert!(
+            parse(&args("--build b --schedule"))
+                .unwrap()
+                .no_nodes
+                .is_empty()
+        );
+        let o = parse(&args(
+            "--build b --schedule --no-node 10.0.0.1 --no-node node-c",
+        ))
+        .unwrap();
+        assert_eq!(o.no_nodes, args("10.0.0.1 node-c"));
+        assert!(parse(&args("--build b --no-node")).is_err());
+    }
+
+    #[test]
+    fn the_queues_options_parse() {
+        // The service and its questions need no build tree (mitcad#2906).
+        assert!(parse(&args("--serve --queue-socket q.sock")).unwrap().serve);
+        assert!(parse(&args("--queue-ping")).unwrap().queue_ping);
+        let o = parse(&args(
+            "--queue-ui ui.tsv --queue-host 10.0.0.1 --queue-host 10.0.0.2 --queue-check c --queue-since 100 --queue-pid 7",
+        ))
+        .unwrap();
+        assert_eq!(o.queue_ui, Some(PathBuf::from("ui.tsv")));
+        assert_eq!(o.queue_hosts, args("10.0.0.1 10.0.0.2"));
+        assert_eq!(o.queue_check.as_deref(), Some("c"));
+        assert_eq!((o.queue_since, o.queue_pid), (Some(100), Some(7)));
+        let o = parse(&args(
+            "--build b --schedule --queue --cargo-messages m1 --cargo-messages m2",
+        ))
+        .unwrap();
+        assert!(o.queue && !o.no_queue);
+        assert_eq!(
+            o.cargo_messages,
+            vec![PathBuf::from("m1"), PathBuf::from("m2")]
+        );
+        assert!(parse(&args("--build b --no-queue")).unwrap().no_queue);
+        assert!(parse(&args("--queue-since soon")).is_err());
+        // A run still needs its build tree.
+        assert!(parse(&args("--schedule --queue")).is_err());
     }
 }

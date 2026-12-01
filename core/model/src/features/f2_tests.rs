@@ -1078,3 +1078,58 @@ fn offset_face_tangent_chain_reaches_the_kernel_and_stays_out_of_old_files() {
     assert_eq!(loaded.state(), b.doc.state());
     assert_eq!(loaded.to_json(), json);
 }
+
+/// A draft about fixed edges (mitcad#2834): each face turns about its own
+/// edge, at the top for one and at the bottom for the other; the kernel
+/// gets them in the faces' order, and the definition keeps them. One edge
+/// per face, one angle.
+#[test]
+fn drafts_about_fixed_edges_take_one_edge_per_face() {
+    let mut b = block();
+    let bottom = EdgeName::new(
+        side(b.extrude, 1, 1),
+        FaceName::start(b.extrude, b.region.clone()),
+    );
+    let edges = json!([top_edge(b.extrude, 1, &b.region, 0), bottom]);
+    let faces = json!([side(b.extrude, 1, 0), side(b.extrude, 1, 1)]);
+    let plane = json!({"body": b.body, "face": top(&b)});
+    for (extra, expected) in [
+        (
+            json!({"fixed_edges": [top_edge(b.extrude, 1, &b.region, 0)]}),
+            "one fixed edge for each drafted face",
+        ),
+        (
+            json!({"fixed_edges": edges, "symmetric": true}),
+            "has one angle",
+        ),
+        (
+            json!({"fixed_edges": edges, "angle2": 0.2}),
+            "has one angle",
+        ),
+    ] {
+        let mut value = json!({"type": "draft", "body": b.body, "faces": faces,
+                               "plane": plane, "angle": 0.1});
+        for (k, v) in extra.as_object().unwrap() {
+            value[k] = v.clone();
+        }
+        let error = add!(b, value).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+    let draft = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "faces": faces, "plane": plane,
+               "angle": 0.1, "fixed_edges": edges}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, draft), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.1,fixed 2)"),
+        "{}",
+        history(&b, b.body)
+    );
+    let json = b.doc.to_json();
+    assert_eq!(json.to_string().matches("fixed_edges").count(), 1);
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
+}

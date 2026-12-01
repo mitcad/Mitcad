@@ -242,6 +242,15 @@ mod boundary_2551_tests;
 pub mod spline_tangents;
 #[cfg(test)]
 mod spline_tangents_2627_tests;
+// Extend to Meet with projected picks, named by their order, and their
+// conversion (mitcad#2840).
+#[cfg(test)]
+mod meet_projected_2840_tests;
+// Trace Image: traced paths fitted into lines, arcs, circles and splines
+// (mitcad#2674).
+pub mod trace_fit;
+#[cfg(test)]
+mod trace_fit_2674_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;

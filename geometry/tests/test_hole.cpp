@@ -468,6 +468,41 @@ void test_print_bridging() {
   CHECK(throws_with([&] { hole_tool(wrong); }, "for every hole"));
 }
 
+// A hole that ends on its target (mitcad#2834): down from the top to a
+// plane tilted 10 degrees that the axis meets 5 mm above the bottom. Its
+// end face lies on the plane (no wedge left under it), and the volume is
+// the cylinder's to the axis' height, the plane rising as much on one side
+// as it falls on the other.
+void test_follow_target() {
+  const ShapePtr body = block();
+  HoleSpec spec = at_top(8);
+  spec.extent = HoleExtent::Target;
+  spec.follow_target = true;
+  const gp_Dir tilted(std::sin(10 * kDegree), 0, std::cos(10 * kDegree));
+  Target plane;
+  plane.plane = gp_Pln(gp_Pnt(30, 20, 5), tilted);
+  spec.target = plane;
+  const ShapePtr tool = hole_tool(spec);
+  CHECK(faces_named(*tool, "F3:hole0.tip") == 1 && faces_named(*tool, "F3:hole0.wall") == 1);
+  CHECK(face_plane(*tool, "F3:hole0.tip").Axis().Direction().IsParallel(tilted, 1e-9));
+  CHECK(near(cut_volume(body, spec), 48000 - kPi * 16 * 15));
+  // A counterbore keeps its floor; the hole still ends on the plane.
+  spec.type = HoleType::Counterbore;
+  spec.counterbore_diameter = 12;
+  spec.counterbore_depth = 4;
+  CHECK(near(cut_volume(body, spec), 48000 - kPi * (16 * 11 + 36 * 4)));
+  // Round and straight holes only, up to a plane or a planar face.
+  HoleSpec wrong = spec;
+  wrong.taper = 2 * kDegree;
+  CHECK(throws_with([&] { hole_tool(wrong); }, "round and straight"));
+  wrong = spec;
+  Target to_body;
+  to_body.kind = Target::Kind::Body;
+  to_body.body = body;
+  wrong.target = to_body;
+  CHECK(throws_with([&] { hole_tool(wrong); }, "a plane or a planar face"));
+}
+
 } // namespace
 
 void hole_tests() {
@@ -479,6 +514,7 @@ void hole_tests() {
   guarded("test_print_shapes", test_print_shapes);
   guarded("test_nut_pockets", test_nut_pockets);
   guarded("test_print_bridging", test_print_bridging);
+  guarded("test_follow_target", test_follow_target);
 }
 
 } // namespace test

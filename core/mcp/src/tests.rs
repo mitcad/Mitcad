@@ -287,6 +287,7 @@ fn discovery_contains_typed_tools_without_unimplemented_capabilities() {
             "model_command",
             "document_save",
             "model_export",
+            "model_insert_board",
             "model_reference",
             "model_render"
         ]
@@ -652,6 +653,7 @@ fn live_catalog_has_only_supported_tools_and_live_handles() {
             "model_query",
             "model_command",
             "model_export",
+            "model_insert_board",
             "model_reference",
             "model_render",
             "document_save",
@@ -2667,7 +2669,7 @@ fn the_instructions_arrive_whole_and_the_moved_rules_are_in_their_tools() {
         "model_command: undoes with Ctrl+Z",
         // Handles, closing and disconnecting.
         "document_list: Handles become invalid when their document is closed or replaced",
-        "document_list: File imports and closing are not available through this connection",
+        "document_list: File imports other than model_insert_board (a circuit board) and closing are not available through this connection",
         "document_list: Disconnecting leaves the application's document open, including unsaved",
         // A failed feature stays in the timeline (mitcad#1481).
         "model_command: stays in the timeline",

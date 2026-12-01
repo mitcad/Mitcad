@@ -21,3 +21,5 @@ mitcad-3mf = { path = "../../3mf" }
 mitcad-zip = { path = "../../zip" }
 # The print colours of a USDZ export read back (mitcad#1596).
 mitcad-usdz = { path = "../../usdz" }
+# The api's commands for the mock kernel, compiled there once (mitcad#2867).
+mitcad-model-tests-support = { path = "../support" }

@@ -46,7 +46,7 @@ EOF
 selected() { tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Selected: " | tail -1; }
 
 # curves_of line: the sketch curves a "Selected:" line names, sorted.
-curves_of() { grep -oE 'sketch curve c[0-9]+ of F1' <<< "$1" | sed 's/sketch curve \(c[0-9]*\) of F1/\1/' | sort -u | tr '\n' ' '; }
+curves_of() { grep -oE 'sketch curve c[0-9]+ of F1' <<< "$1" | sed 's/sketch curve \(c[0-9]*\) of F1/\1/' | LC_ALL=C sort -u | tr '\n' ' '; }
 
 # click_line A|B|C [button]: a click on the line's point at x = 20.
 click_line() {
@@ -83,7 +83,7 @@ expect_selected() {
 }
 
 # sorted curve...: the curves as curves_of gives them.
-sorted() { printf '%s\n' "$@" | sort -u | tr '\n' ' '; }
+sorted() { printf '%s\n' "$@" | LC_ALL=C sort -u | tr '\n' ' '; }
 
 # preference on|off: Click adds to the selection in sketches switched in
 # Preferences > Sketch (Alt+A), then OK.

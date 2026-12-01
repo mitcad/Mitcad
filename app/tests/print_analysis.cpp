@@ -97,10 +97,12 @@ void definitionTests() {
       {{QStringLiteral("type"), QStringLiteral("print")}, {QStringLiteral("bodies"), bodies}});
   CHECK(bare.overhang && same(bare.angle, 45.0) && bare.thinWall && bare.estimate && !bare.pricePerKg);
 
-  // The queries: -Z down without a bed face, the bed face with one.
+  // The queries: neither a direction nor a bed face without a bed face
+  // (the model takes a body's print orientation when it is a direction,
+  // else -Z, mitcad#2910), the bed face with one.
   const QJsonObject overhangs = mitcad::printOverhangsQuery(def);
   CHECK(overhangs.value(QStringLiteral("query")).toString() == QStringLiteral("print_overhangs"));
-  CHECK(overhangs.value(QStringLiteral("down")).toArray() == (QJsonArray{0.0, 0.0, -1.0}));
+  CHECK(!overhangs.contains(QStringLiteral("down")));
   CHECK(!overhangs.contains(QStringLiteral("bed_face")) && same(overhangs.value(QStringLiteral("angle")).toDouble(), 45.0));
   const QJsonObject onFace = mitcad::printOverhangsQuery(s.def(bodies, face));
   CHECK(onFace.value(QStringLiteral("bed_face")).toObject() == face && !onFace.contains(QStringLiteral("down")));

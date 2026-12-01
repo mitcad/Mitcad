@@ -55,9 +55,35 @@ With patch 2418 before this one, as in MitCad's port, the result is valid:
 the Offset Face of the four faces builds, 23801.198 mm3 (MitCad's measure),
 as does the torus with Tangent Chain, which grows to the same four faces.
 
+## 2459: a local extension for the torus's remaining wall
+
+Offsetting just the large inner torus leaves a curved wall beside the
+sloped band and three steps at tangent seams. The wall to remove is
+narrow but spans a half circle. Defeaturing extended all its neighbours
+by the wall's bounding-box diagonal (74.59 mm on the reported design).
+The extended faces crossed distant parts of the body, so MakerVolume
+failed to keep the original body and the opposite planar face.
+
+For one B-spline wall beside a single moved torus, Offset Face lets OCCT
+try an extension of at most three times the offset distance first. The
+neighbours are still trimmed on their own surfaces. OCCT must account for
+the remaining faces and remove the wall. If the attempt fails or makes an
+invalid shape, the original extension is tried with the same checks.
+
+The torus-only test's reference comes from the cross section of the ring
+before and after the move. For each height, use the smaller of the radial
+extent of the swept band and the torus. The torus radius is 20.01 mm plus
+the horizontal coordinate of its section circle, with minor radius 12.99
+mm before and 10.99 mm after. Above the moved torus the tangent step has
+constant radius 20.01 mm. Integrate half of pi times the difference of the
+squared radial extents over height to obtain the added volume of
+2630.491674 mm3. The swept band's conical fit is within 3.06 micrometres.
+The existing volume comparison tolerance is retained.
+
 ## Reports and tests
 
 - The cli test on the reported design and the lab cases:
-  [opencascade-patch-tests.md, section 2457](opencascade-patch-tests.md#2457).
+  [section 2457](opencascade-patch-tests.md#2457) and
+  [section 2459](opencascade-patch-tests.md#2459).
 - Report for OCCT: the reported body (not public) is the reproduction; a
   synthetic one is still to be found.

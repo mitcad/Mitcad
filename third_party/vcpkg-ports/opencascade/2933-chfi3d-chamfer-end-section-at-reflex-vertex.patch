@@ -1,0 +1,584 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and fillets: an OnSame end whose opposite contact meets the face
+at the end nowhere is closed by the blend's end section (mitcad#2933).
+
+At an OnSame end (the blend's contact on its face Fad leaves that face
+across the edge Ep it shares, at the vertex, with the face at the end Fv),
+PerformOneCorner cuts the blend with Fv's surface where the contact on the
+other face Fop crosses it (IntersUpdateOnSame, also on the surface's
+untrimmed prolongation). Where it crosses it nowhere, the corner threw
+"OneCorner : bouchon non ecrit" (cap not written, Standard_NotImplemented).
+That is the start face of a prism (10 mm) of a line from (-9, -9) to
+(14, -8), an arc of radius 12 about (14, 4) round to (2, 4), an arc of
+radius 5 about (-3, 4) to (0, 0) and an arc of radius 9 about (0, -9) back
+to (-9, -9), its edge along the radius 9 arc chamfered alone by 1 or 2: at
+(0, 0), a reflex corner, the wall of the radius 5 arc (concave from the
+solid) curves back over the bevel. Its cylinder comes no nearer to the
+arc's centre than 8.34 mm, so the bevel's contact circle on the start face
+(radius 8 at 1 mm, 7 at 2 mm) never reaches it; at 0.5 mm (radius 8.5) it
+does, and that size built.
+
+ChFi3d_CapAtEndSection closes such an end with the blend's end section:
+the blend runs to its section through its point B on Ep, the opposite
+contact's point A on that section taken on the blend's iso (the contact
+runs on past the vertex there, OnSame's extension), and a plane through
+Ep's line and A closes it: a triangle (a corner stripe) from the section to
+the vertex, on Fop from A to the vertex and along Ep from B to the vertex,
+the latter on Fv, where it takes the place of Ep's part below B (which the
+blend's contact leaving Fad at B drops); the spine's edge goes from the
+vertex on, as at an end section at a vertex. Only where Ep is a line
+through the vertex, Fop a plane, the blend's contacts isos of its surface
+and its end section in that plane (a chamfer along an edge of a planar
+face, at a straight edge of the face at the end); otherwise the corner
+throws as before. ChFi3d_FilDS takes a corner stripe ending in a vertex,
+without a spine.
+
+The chamfer of the radius 9 arc's edge alone builds valid at 1, 1.5, 2 and
+3 mm, removing the wedge from the section through the vertex to the line's
+wall: 5671.381, 5663.184, 5652.059 and 5621.828 mm3 (the prism
+5678.181 mm3); 0.5 mm keeps its cut on the radius 5 arc's cylinder. The
+same edge rounded alone with radius 1 or 2 failed the same way; it builds
+valid now too (5675.220 and 5666.660 mm3).
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 614053f..42de1e4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5110,33 +5110,41 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+         else
+         {
+           isVertex1 = isVertex2 = true; // caution...
+-          // The edge is removed from spine starting on this vertex.
+-          TopoDS_Edge Arcspine = spine->Edges(1);
+-          BoutdeVtx            = V1.Vertex();
+-          int IArcspine        = DStr.AddShape(Arcspine);
+-          int IVtx             = CorDat->IndexFirstPointOnS1();
++          // (A corner ending in a vertex, ChFi3d_CapAtEndSection: no spine.)
++          if (spine.IsNull())
++          {
++            BoutdeVtx = V1.Vertex();
++          }
++          else
++          {
++            // The edge is removed from spine starting on this vertex.
++            TopoDS_Edge Arcspine = spine->Edges(1);
++            BoutdeVtx            = V1.Vertex();
++            int IArcspine        = DStr.AddShape(Arcspine);
++            int IVtx             = CorDat->IndexFirstPointOnS1();
+ 
+-          TopAbs_Orientation OVtx = TopAbs_FORWARD;
++            TopAbs_Orientation OVtx = TopAbs_FORWARD;
+ 
+-          bool aOnSpine = false;
+-          for (ex.Init(Arcspine.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
+-          {
+-            if (BoutdeVtx.IsSame(ex.Current()))
++            bool aOnSpine = false;
++            for (ex.Init(Arcspine.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
+             {
+-              OVtx     = ex.Current().Orientation();
+-              aOnSpine = true;
+-              break;
++              if (BoutdeVtx.IsSame(ex.Current()))
++              {
++                OVtx     = ex.Current().Orientation();
++                aOnSpine = true;
++                break;
++              }
++            }
++            // (A blend ending in a point at a vertex of its own, no vertex of
++            // the spine: the edges there are cut where it was made.)
++            if (aOnSpine)
++            {
++              OVtx          = TopAbs::Reverse(OVtx);
++              double parVtx = BRep_Tool::Parameter(BoutdeVtx, Arcspine);
++              occ::handle<TopOpeBRepDS_CurvePointInterference> interfv =
++                ChFi3d_FilVertexInDS(OVtx, IArcspine, IVtx, parVtx);
++              DStr.ChangeShapeInterferences(IArcspine).Append(interfv);
+             }
+-          }
+-          // (A blend ending in a point at a vertex of its own, no vertex of
+-          // the spine: the edges there are cut where it was made.)
+-          if (aOnSpine)
+-          {
+-            OVtx          = TopAbs::Reverse(OVtx);
+-            double parVtx = BRep_Tool::Parameter(BoutdeVtx, Arcspine);
+-            occ::handle<TopOpeBRepDS_CurvePointInterference> interfv =
+-              ChFi3d_FilVertexInDS(OVtx, IArcspine, IVtx, parVtx);
+-            DStr.ChangeShapeInterferences(IArcspine).Append(interfv);
+           }
+         }
+       }
+@@ -5747,7 +5755,8 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+         TopAbs_Orientation OVtx = TopAbs_FORWARD;
+         BoutdeVtx               = V3.Vertex();
+ 
+-        while (NumEdge <= spine->NbEdges() && !Trouve)
++        // (A corner ending in a vertex, ChFi3d_CapAtEndSection: no spine.)
++        while (!spine.IsNull() && NumEdge <= spine->NbEdges() && !Trouve)
+         {
+           Arcspine = spine->Edges(NumEdge);
+           for (ex.Init(Arcspine.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More() && (!Trouve);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 8951ef6..1034354 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -91,6 +91,9 @@
+ #include <GeomLib.hxx>
+ #include <GeomProjLib.hxx>
+ #include <gp_Lin.hxx>
++#include <gp_Pln.hxx>
++#include <gp_Ax3.hxx>
++#include <Geom_Line.hxx>
+ #include <GeomAPI_ExtremaCurveCurve.hxx>
+ #include <GeomAPI_IntCS.hxx>
+ #include <Geom_Plane.hxx>
+@@ -8615,6 +8618,426 @@ static bool ChFi3d_EndOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_Segment2d
++// purpose  : The straight 2d curve from P0 to P1 with the parameters of a
++//           3d segment of length L (degree 1).
++//=======================================================================
++
++static occ::handle<Geom2d_Curve> ChFi3d_Segment2d(const gp_Pnt2d& P0, const gp_Pnt2d& P1, const double L)
++{
++  NCollection_Array1<gp_Pnt2d> aPoles(1, 2);
++  NCollection_Array1<double>   aKnots(1, 2);
++  NCollection_Array1<int>      aMults(1, 2);
++  aPoles(1) = P0;
++  aPoles(2) = P1;
++  aKnots(1) = 0.;
++  aKnots(2) = L;
++  aMults(1) = 2;
++  aMults(2) = 2;
++  return new Geom2d_BSplineCurve(aPoles, aKnots, aMults, 1);
++}
++
++//=======================================================================
++// function : ChFi3d_CapAtEndSection
++// purpose  : An OnSame end of a stripe whose opposite contact (on Fop)
++//           meets the face at the end nowhere, not even on its surface's
++//           prolongation: a chamfer along a convex arc ending at a reflex
++//           corner against a concave wall that curves back over the bevel,
++//           the wall's cylinder staying between the bevel's contacts. The
++//           blend then runs to its end section, from its point B on the
++//           edge Ep of its face Fad with the face at the end to its point A
++//           inside Fop, and a plane through Ep's line and A closes it: a
++//           triangle (a corner stripe) from that section to the vertex V,
++//           on Fop from A to V and along Ep from B to V on the face at the
++//           end Fv. Only where Ep is a line through V, Fop a plane, the
++//           blend's contacts isos of its surface and its end section in
++//           that plane. Returns the corner, or null with nothing changed.
++//=======================================================================
++
++static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtEndSection(TopOpeBRepDS_DataStructure&         DStr,
++                                                         const occ::handle<ChFiDS_Stripe>&   stripe,
++                                                         const occ::handle<ChFiDS_SurfData>& Fd,
++                                                         const bool                          isfirst,
++                                                         const TopoDS_Vertex&                Vtx,
++                                                         const int                           IFadArc,
++                                                         const TopoDS_Face&                  Fad,
++                                                         const TopoDS_Face&                  Fop,
++                                                         const TopoDS_Face&                  Fv,
++                                                         const double                        tolapp3d)
++{
++  occ::handle<ChFiDS_Stripe> aNone;
++  const int                  IFopArc = 3 - IFadArc;
++  const ChFiDS_CommonPoint&  CPad    = Fd->Vertex(isfirst, IFadArc);
++  if (!CPad.IsOnArc() || CPad.IsVertex() || Fd->IsOnCurve(1) || Fd->IsOnCurve(2) || Fd->Surf() <= 0)
++  {
++    return aNone;
++  }
++  const TopoDS_Edge& Ep = CPad.Arc();
++  TopoDS_Vertex      aV1, aV2;
++  TopExp::Vertices(Ep, aV1, aV2);
++  if (BRep_Tool::Degenerated(Ep) || !(Vtx.IsSame(aV1) || Vtx.IsSame(aV2)) || BRep_Tool::IsClosed(Ep, Fad))
++  {
++    return aNone;
++  }
++  const BRepAdaptor_Curve aCEp(Ep);
++  TopoDS_Face             FopF = Fop;
++  FopF.Orientation(TopAbs_FORWARD);
++  const BRepAdaptor_Surface aBFop(FopF, false);
++  if (aCEp.GetType() != GeomAbs_Line || aBFop.GetType() != GeomAbs_Plane)
++  {
++    return aNone;
++  }
++  const double tolP = 10. * tolapp3d;
++  // A: the opposite contact's point on the blend's section through B (the
++  // contacts isos of the blend's surface, the sections the other isos; the
++  // opposite contact may run on past the vertex, OnSame's extension).
++  const ChFiDS_FaceInterference& FiAd = Fd->Interference(IFadArc);
++  const ChFiDS_FaceInterference& FiOp = Fd->Interference(IFopArc);
++  if (FiAd.PCurveOnSurf().IsNull() || FiAd.PCurveOnFace().IsNull() || FiOp.PCurveOnSurf().IsNull()
++      || FiOp.PCurveOnFace().IsNull() || FiOp.LineIndex() <= 0 || DStr.Curve(FiOp.LineIndex()).Curve().IsNull())
++  {
++    return aNone;
++  }
++  const occ::handle<Geom_Surface>& S  = DStr.Surface(Fd->Surf()).Surface();
++  const double                     tB = FiAd.Parameter(isfirst);
++  gp_Pnt2d                         uvB;
++  gp_Vec2d                         dB;
++  FiAd.PCurveOnSurf()->D1(tB, uvB, dB);
++  const bool alongU = std::abs(dB.Y()) <= 1.e-9 * dB.Magnitude();
++  const bool alongV = std::abs(dB.X()) <= 1.e-9 * dB.Magnitude();
++  const occ::handle<Geom2d_Curve>& pcOp = FiOp.PCurveOnSurf();
++  const double   ta0 = std::min(FiOp.FirstParameter(), FiOp.LastParameter());
++  const double   ta1 = std::max(FiOp.FirstParameter(), FiOp.LastParameter());
++  const gp_Pnt2d q0 = pcOp->Value(ta0), q1 = pcOp->Value(ta1);
++  if (dB.Magnitude() <= gp::Resolution() || alongU == alongV
++      || (alongU ? std::abs(q0.Y() - q1.Y()) : std::abs(q0.X() - q1.X())) > Precision::PConfusion())
++  {
++    return aNone;
++  }
++  const gp_Pnt2d                uvA = alongU ? gp_Pnt2d(uvB.X(), q0.Y()) : gp_Pnt2d(q0.X(), uvB.Y());
++  Geom2dAPI_ProjectPointOnCurve aPrA(uvA, pcOp, ta0, ta1);
++  if (aPrA.NbPoints() == 0 || aPrA.LowerDistance() > 1.e-6)
++  {
++    return aNone;
++  }
++  const double   tA    = aPrA.LowerDistanceParameter();
++  const gp_Pnt   PA    = DStr.Curve(FiOp.LineIndex()).Curve()->Value(tA);
++  const gp_Pnt2d uvFA  = FiOp.PCurveOnFace()->Value(tA);
++  const gp_Pnt   PB    = CPad.Point();
++  const gp_Pnt   PV    = BRep_Tool::Pnt(Vtx);
++  {
++    // (A inside Fop.)
++    BRepClass_FaceClassifier aCl(FopF, uvFA, Precision::Confusion());
++    if (aCl.State() != TopAbs_IN || PA.Distance(S->Value(uvA.X(), uvA.Y())) > tolP)
++    {
++      return aNone;
++    }
++  }
++  const gp_Lin aLin(PV, aCEp.Line().Direction());
++  if (PA.Distance(PV) <= tolP || PB.Distance(PV) <= tolP || aLin.Distance(PB) > tolP || aLin.Distance(PA) <= tolP)
++  {
++    return aNone;
++  }
++  // The cap's plane: Ep's line and A; its normal Nout towards the blend
++  // (the side its contacts come from), out of the solid.
++  gp_Vec aN = gp_Vec(aLin.Direction()).Crossed(gp_Vec(PV, PA));
++  if (aN.Magnitude() <= gp::Resolution())
++  {
++    return aNone;
++  }
++  gp_Dir Nout(aN);
++  {
++    const occ::handle<Geom_Curve>& Cop = DStr.Curve(FiOp.LineIndex()).Curve();
++    const double t1 = FiOp.Parameter(!isfirst);
++    const gp_Vec aIn(PA, Cop->Value(tA + 0.1 * (t1 - tA)));
++    const double aSide = aIn.Dot(gp_Vec(Nout));
++    if (std::abs(aSide) <= tolP)
++    {
++      return aNone;
++    }
++    if (aSide < 0.)
++    {
++      Nout.Reverse();
++    }
++  }
++  // The blend's end section, an iso of its surface between its two end
++  // points, lies in that plane.
++  gp_Pnt2d uvS[2], uvF[2];
++  gp_Pnt   PS[2];
++  uvS[IFadArc - 1] = uvB;
++  uvF[IFadArc - 1] = FiAd.PCurveOnFace()->Value(tB);
++  PS[IFadArc - 1]  = PB;
++  uvS[IFopArc - 1] = uvA;
++  uvF[IFopArc - 1] = uvFA;
++  PS[IFopArc - 1]  = PA;
++  const bool isoU = std::abs(uvS[0].X() - uvS[1].X()) <= Precision::PConfusion();
++  const bool isoV = std::abs(uvS[0].Y() - uvS[1].Y()) <= Precision::PConfusion();
++  if (isoU == isoV)
++  {
++    return aNone;
++  }
++  const gp_Pln aPlnN(PV, Nout);
++  for (int j = 0; j <= 8; j++)
++  {
++    const gp_Pnt2d aUV(uvS[0].XY() + (uvS[1].XY() - uvS[0].XY()) * (j / 8.));
++    if (aPlnN.Distance(S->Value(aUV.X(), aUV.Y())) > tolP)
++    {
++      return aNone;
++    }
++  }
++  // The cap's surface: that plane, its normal to the outside as the
++  // blend's is (the blend's normal at side 1's contact against its face's
++  // outward normal there).
++  bool blendOut = true;
++  {
++    gp_Pnt p;
++    gp_Vec du, dv;
++    S->D1(uvS[0].X(), uvS[0].Y(), p, du, dv);
++    const gp_Vec              nS = du.Crossed(dv);
++    const TopoDS_Face         F1 = TopoDS::Face(DStr.Shape(Fd->Index(1)));
++    const BRepAdaptor_Surface BF(F1, false);
++    BF.D1(uvF[0].X(), uvF[0].Y(), p, du, dv);
++    gp_Vec nF = du.Crossed(dv);
++    if (F1.Orientation() == TopAbs_REVERSED)
++    {
++      nF.Reverse();
++    }
++    blendOut = nS.Dot(nF) > 0.;
++  }
++  const gp_Dir aCapN = blendOut ? Nout : Nout.Reversed();
++  gp_Dir       aXDir(gp_Vec(PV, PA));
++  aXDir = gp_Dir(gp_Vec(aCapN).Crossed(gp_Vec(aXDir)).Crossed(gp_Vec(aCapN)));
++  const gp_Pln                  aCapPln(gp_Ax3(PV, aCapN, aXDir));
++  const occ::handle<Geom_Plane> Scap  = new Geom_Plane(aCapPln);
++  const auto                    onCap = [&](const gp_Pnt& P) {
++    double u = 0., v = 0.;
++    ElSLib::Parameters(aCapPln, P, u, v);
++    return gp_Pnt2d(u, v);
++  };
++
++  // The cut: the end section, the blend's iso from side 1's point to side
++  // 2's (in the cap's plane, as checked above).
++  occ::handle<Geom_Curve> aIso = isoU ? S->UIso(uvS[0].X()) : S->VIso(uvS[0].Y());
++  double                  c0   = isoU ? uvS[0].Y() : uvS[0].X();
++  double                  c1   = isoU ? uvS[1].Y() : uvS[1].X();
++  gp_Dir2d                aIsoDir(isoU ? 0. : 1., isoU ? 1. : 0.);
++  if (c0 > c1)
++  {
++    c0      = aIso->ReversedParameter(c0);
++    c1      = aIso->ReversedParameter(c1);
++    aIso    = aIso->Reversed();
++    aIsoDir = aIsoDir.Reversed();
++  }
++  if (aIso.IsNull() || c1 - c0 <= Precision::PConfusion())
++  {
++    return aNone;
++  }
++  const occ::handle<Geom_Curve>   Ccut = new Geom_TrimmedCurve(aIso, c0, c1);
++  const occ::handle<Geom2d_Curve> PcS =
++    new Geom2d_Line(gp_Pnt2d(uvS[0].XY() - aIsoDir.XY() * c0), aIsoDir);
++  const occ::handle<Geom2d_Curve> PcCap  = GeomProjLib::Curve2d(Ccut, c0, c1, Scap);
++  const double                    tolcut = tolapp3d;
++  if (PcCap.IsNull())
++  {
++    return aNone;
++  }
++  const double p1 = c0, p2 = c1;
++  if (Ccut->Value(p1).Distance(PS[0]) > tolP || Ccut->Value(p2).Distance(PS[1]) > tolP)
++  {
++    return aNone;
++  }
++
++  // The cap's sides, in the stripe's direction (from V at its first end,
++  // to V at its last), straight: on Fop from A, its edge there oriented
++  // with the rest of Fop on its left; and from B along Ep, on the face at
++  // the end Fv, where it takes the place of Ep's part from V to B (which
++  // goes with the blend's contact leaving Fad at B), oriented as Ep there.
++  occ::handle<Geom_Curve>   Cs[2];
++  occ::handle<Geom2d_Curve> PcF[2], PcC[2];
++  TopAbs_Orientation        Et[2] = {TopAbs_FORWARD, TopAbs_FORWARD};
++  for (int s = 1; s <= 2; s++)
++  {
++    const gp_Pnt& P  = PS[s - 1];
++    const gp_Pnt& P0 = isfirst ? PV : P;
++    const gp_Pnt& P1 = isfirst ? P : PV;
++    const double  L  = P0.Distance(P1);
++    Cs[s - 1]        = new Geom_TrimmedCurve(new Geom_Line(P0, gp_Dir(gp_Vec(P0, P1))), 0., L);
++    PcC[s - 1]       = ChFi3d_Segment2d(onCap(P0), onCap(P1), L);
++    gp_Pnt2d uvP, uvV;
++    if (s == IFopArc)
++    {
++      const gp_Pln aPlnOp = aBFop.Plane();
++      double       u = 0., v = 0.;
++      ElSLib::Parameters(aPlnOp, P, u, v);
++      uvP.SetCoord(u, v);
++      ElSLib::Parameters(aPlnOp, PV, u, v);
++      uvV.SetCoord(u, v);
++      // (The rest of Fop lies beyond the cap, away from the blend.)
++      const gp_Vec   aK(Nout.Reversed());
++      const gp_Vec2d aKuv(aK.Dot(gp_Vec(aPlnOp.XAxis().Direction())), aK.Dot(gp_Vec(aPlnOp.YAxis().Direction())));
++      const gp_Vec2d aDuv = isfirst ? gp_Vec2d(uvV, uvP) : gp_Vec2d(uvP, uvV);
++      Et[s - 1]           = aDuv.Crossed(aKuv) > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++    }
++    else
++    {
++      TopoDS_Face FvF = Fv;
++      FvF.Orientation(TopAbs_FORWARD);
++      double                          f = 0., l = 0.;
++      const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(Ep, FvF, f, l);
++      if (pc.IsNull() || BRep_Tool::IsClosed(Ep, FvF))
++      {
++        return aNone;
++      }
++      const double wB = CPad.ParameterOnArc(), wV = BRep_Tool::Parameter(Vtx, Ep);
++      uvP             = pc->Value(wB);
++      uvV             = pc->Value(wV);
++      // (Straight on Fv's surface too: Ep's p-curve a line there.)
++      occ::handle<Geom2d_Curve> pcb = pc;
++      while (pcb->IsKind(STANDARD_TYPE(Geom2d_TrimmedCurve)))
++      {
++        pcb = occ::down_cast<Geom2d_TrimmedCurve>(pcb)->BasisCurve();
++      }
++      if (!pcb->IsKind(STANDARD_TYPE(Geom2d_Line)))
++      {
++        return aNone;
++      }
++      TopAbs_Orientation aOEp = TopAbs_FORWARD;
++      bool               aIn  = false;
++      for (TopExp_Explorer ex(FvF, TopAbs_EDGE); ex.More() && !aIn; ex.Next())
++      {
++        if (ex.Current().IsSame(Ep))
++        {
++          aOEp = ex.Current().Orientation();
++          aIn  = true;
++        }
++      }
++      if (!aIn)
++      {
++        return aNone;
++      }
++      // (The side runs from V to B at the first end: along Ep where B's
++      // parameter is the greater.)
++      const bool aAlong = isfirst == (wB > wV);
++      Et[s - 1]         = aAlong ? aOEp : TopAbs::Reverse(aOEp);
++    }
++    PcF[s - 1] = ChFi3d_Segment2d(isfirst ? uvV : uvP, isfirst ? uvP : uvV, L);
++  }
++  {
++    // (The side on Fop oriented as the blend's own contact there is, by the
++    // same rule: at the section the rest of Fop lies away from the spine's
++    // edge, from V towards A.)
++    const gp_Pln aPlnOp = aBFop.Plane();
++    gp_Pnt2d     p2;
++    gp_Vec2d     d2;
++    FiOp.PCurveOnFace()->D1(tA, p2, d2);
++    const gp_Vec       aK(PV, PA);
++    const gp_Vec2d     aKuv(aK.Dot(gp_Vec(aPlnOp.XAxis().Direction())), aK.Dot(gp_Vec(aPlnOp.YAxis().Direction())));
++    const double       aCross = d2.Crossed(aKuv);
++    if (std::abs(aCross) <= gp::Resolution())
++    {
++      return aNone;
++    }
++    const TopAbs_Orientation aRule = aCross > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++    if (aRule != FiOp.Transition())
++    {
++      Et[IFopArc - 1] = TopAbs::Reverse(Et[IFopArc - 1]);
++    }
++  }
++
++  // The data are complete: the stripe ends at its section, the cap added.
++  ChFiDS_CommonPoint CPV;
++  CPV.Reset();
++  CPV.SetVertex(Vtx);
++  CPV.SetPoint(PV);
++  CPV.SetTolerance(std::max(BRep_Tool::Tolerance(Vtx), tolapp3d));
++  CPV.SetParameter(CPad.Parameter());
++  {
++    // (The opposite contact ends at A, on the section.)
++    ChFiDS_CommonPoint& CPA = Fd->ChangeVertex(isfirst, IFopArc);
++    const double        aPr = CPad.Parameter();
++    CPA.Reset();
++    CPA.SetPoint(PA);
++    CPA.SetTolerance(std::max(tolcut, tolapp3d));
++    CPA.SetParameter(aPr);
++    Fd->ChangeInterference(IFopArc).SetParameter(tA, isfirst);
++  }
++  const int Icut = DStr.AddCurve(TopOpeBRepDS_Curve(Ccut, tolcut));
++  const int IA1  = ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 1), DStr);
++  const int IA2  = ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 2), DStr);
++  const int IV   = ChFi3d_IndexPointInDS(CPV, DStr);
++  stripe->SetCurve(Icut, isfirst);
++  stripe->SetParameters(isfirst, p1, p2);
++  stripe->SetIndexPoint(IA1, isfirst, 1);
++  stripe->SetIndexPoint(IA2, isfirst, 2);
++  stripe->ChangePCurve(isfirst) = PcS;
++  stripe->SetOrientation(TopAbs_FORWARD, isfirst);
++  stripe->Spine()->SetStatus(ChFiDS_FreeBoundary, isfirst);
++
++  occ::handle<ChFiDS_Stripe> corner = new ChFiDS_Stripe();
++  corner->ChangeSetOfSurfData()     = new NCollection_HSequence<occ::handle<ChFiDS_SurfData>>();
++  occ::handle<ChFiDS_SurfData> cap  = new ChFiDS_SurfData();
++  corner->ChangeSetOfSurfData()->Append(cap);
++  cap->ChangeSurf(DStr.AddSurface(TopOpeBRepDS_Surface(Scap, tolapp3d)));
++  const int IFv = DStr.AddShape(Fv);
++  cap->ChangeIndexOfS1(IFopArc == 1 ? Fd->Index(IFopArc) : IFv);
++  cap->ChangeIndexOfS2(IFopArc == 2 ? Fd->Index(IFopArc) : IFv);
++  cap->ChangeOrientation() = Fd->Orientation();
++  for (int s = 1; s <= 2; s++)
++  {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(Cs[s - 1], tolapp3d));
++    ChFiDS_FaceInterference& FI = cap->ChangeInterference(s);
++    FI.SetInterference(Ic, Et[s - 1], PcF[s - 1], PcC[s - 1]);
++    FI.SetFirstParameter(Cs[s - 1]->FirstParameter());
++    FI.SetLastParameter(Cs[s - 1]->LastParameter());
++    cap->ChangeVertex(!isfirst, s) = Fd->Vertex(isfirst, s);
++    cap->ChangeVertex(isfirst, s)  = CPV;
++  }
++  {
++    // The spine's edge goes from the vertex on (as at an end section at
++    // the vertex, ChFi3d_FilDS's singular end): no cut of an arc there
++    // separates it from the rest.
++    const occ::handle<ChFiDS_Spine>& spine = stripe->Spine();
++    const TopoDS_Edge& Arcspine = isfirst ? spine->Edges(1) : spine->Edges(spine->NbEdges());
++    const int          IArcspine = DStr.AddShape(Arcspine);
++    TopAbs_Orientation OVtx      = TopAbs_FORWARD;
++    for (TopExp_Explorer ex(Arcspine.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
++    {
++      if (Vtx.IsSame(ex.Current()))
++      {
++        OVtx = ex.Current().Orientation();
++        break;
++      }
++    }
++    DStr.ChangeShapeInterferences(IArcspine)
++      .Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(OVtx), IArcspine, IV, BRep_Tool::Parameter(Vtx, Arcspine)));
++  }
++  if (isfirst)
++  {
++    corner->ChangeLastCurve(Icut);
++    corner->ChangeLastParameters(p1, p2);
++    corner->ChangeLastPCurve() = PcCap;
++    corner->LastPCurveOrientation(TopAbs_FORWARD);
++    corner->ChangeIndexLastPointOnS1(IA1);
++    corner->ChangeIndexLastPointOnS2(IA2);
++    corner->ChangeIndexFirstPointOnS1(IV);
++    corner->ChangeIndexFirstPointOnS2(IV);
++  }
++  else
++  {
++    corner->ChangeFirstCurve(Icut);
++    corner->ChangeFirstParameters(p1, p2);
++    corner->ChangeFirstPCurve() = PcCap;
++    corner->FirstPCurveOrientation(TopAbs_FORWARD);
++    corner->ChangeIndexFirstPointOnS1(IA1);
++    corner->ChangeIndexFirstPointOnS2(IA2);
++    corner->ChangeIndexLastPointOnS1(IV);
++    corner->ChangeIndexLastPointOnS2(IV);
++  }
++  corner->SetSolidIndex(stripe->SolidIndex());
++  return corner;
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSame)
+@@ -9782,6 +10205,19 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+   }
+   else
+   { // (!inters)
++    // (OnSame, the opposite contact meeting the face at the end nowhere:
++    // the blend's end section closed by a plane through the edge of its
++    // face with the face at the end, ChFi3d_CapAtEndSection.)
++    if (onsame && !isRolledEnd && !isRolledPast && !isSliverEnd && aRideSide == 0 && !thePrepareOnSame)
++    {
++      const occ::handle<ChFiDS_Stripe> aCorner =
++        ChFi3d_CapAtEndSection(DStr, stripe, Fd, isfirst, Vtx, IFadArc, Fad, Fop, Fv, tolapp3d);
++      if (!aCorner.IsNull())
++      {
++        myListStripe.Append(aCorner);
++        return;
++      }
++    }
+     throw Standard_NotImplemented("OneCorner : bouchon non ecrit");
+   }
+   int                IShape = DStr.AddShape(Fv);

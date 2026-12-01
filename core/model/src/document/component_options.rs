@@ -541,6 +541,7 @@ impl<K: Kernel> Document<K> {
                 parts: None,
                 unlinked: Vec::new(),
                 tree: None,
+                board: None,
             });
             component.library = reference;
             if let Some(looks) = &looks {

@@ -102,7 +102,7 @@ run() {
   style_icons "$name" "$icon"
   # No label or choice of Box's panel cut at these sizes (CommandPanel's
   # "Panel Box inputs: ..." lines).
-  grep -E '^Panel [^ ]+ inputs clipped: ' "$UI_LOG" | sort -u | sed 's/^/     /' | grep . &&
+  grep -E '^Panel [^ ]+ inputs clipped: ' "$UI_LOG" | LC_ALL=C sort -u | sed 's/^/     /' | grep . &&
     ui_fail "$name: a command panel's input is clipped"
   grep -q '^Panel Box inputs: none clipped$' "$UI_LOG" || ui_fail "$name: Box's panel did not log its inputs"
   echo "ok   $name: no input of Box's panel clipped"

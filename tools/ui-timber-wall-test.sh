@@ -177,9 +177,13 @@ WALL1=$(new_bodies)
 STUDS1=$(stud_bodies)
 # After Place no ghost (mitcad#513): the panel keeps its values, Start and
 # End are empty, and nothing is previewed from the origin on top of Wall 1
-# until a click picks the next start (wall_from: previewed there).
+# until a click picks the next start (wall_from: previewed there). The
+# wait is guidance, not a failure, with Place off (mitcad#2854).
 ui_expect_new "View hint Wall: Click where the next wall starts" "the view asks where the next wall starts"
-expect_inspect Wall "failed: Click where the next wall starts." "the panel waits for the next wall's start"
+expect_inspect Wall "asks: Click where the next wall starts." "the panel waits for the next wall's start"
+ui_expect_new "Inspect Wall: OK off while it asks" "Place stays off while the panel waits"
+! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Inspect Wall: failed: " ||
+  ui_fail "the wait for the next wall's start shown as a failure"
 no_ghost Wall "frame wall " "no wall previewed at the origin on top of Wall 1 after Place"
 ui_mark
 ui_step "Enter without a click"            ui_key Return

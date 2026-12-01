@@ -472,6 +472,12 @@ pub struct MockKernel {
     /// boundary at each index of `open_boundaries` (one per face of a
     /// surface body), each bounding that boundary's face; none for others.
     pub free_edge_curves: RefCell<BTreeMap<usize, Vec<mitcad_model_base::kernel::Curve3>>>,
+    /// Counts solids (mitcad#2810: a Combine's join of bodies that do not
+    /// touch): a shape's solids are its parts (those of its parts too),
+    /// parts whose bounds meet counted as one, as a union fuses them; a
+    /// shape without parts is one. Otherwise only an emptied result is
+    /// counted ([`Kernel::solid_count`]).
+    pub counts_solids: Cell<bool>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -707,6 +713,42 @@ impl WorkerLog {
                 .insert(feature);
         }
     }
+}
+
+/// The solids of a shape as [`MockKernel::counts_solids`] counts them
+/// (mitcad#2810): its innermost parts, those whose bounds meet (within
+/// 1e-9) one solid, as a union fuses bodies that overlap or touch.
+fn fused_solids(shape: &MockShape) -> usize {
+    fn leaves<'s>(shape: &'s MockShape, out: &mut Vec<&'s MockShape>) {
+        if shape.parts.is_empty() {
+            out.push(shape);
+        } else {
+            for part in &shape.parts {
+                leaves(part, out);
+            }
+        }
+    }
+    let mut solids = Vec::new();
+    leaves(shape, &mut solids);
+    // Groups of meeting parts, each part's group by the first of it.
+    let mut group: Vec<usize> = (0..solids.len()).collect();
+    fn root(group: &[usize], mut i: usize) -> usize {
+        while group[i] != i {
+            i = group[i];
+        }
+        i
+    }
+    for i in 0..solids.len() {
+        for j in i + 1..solids.len() {
+            if let (Some(a), Some(b)) = (solids[i].bounds, solids[j].bounds)
+                && a.overlaps(&b, 1e-9)
+            {
+                let (ri, rj) = (root(&group, i), root(&group, j));
+                group[rj] = ri;
+            }
+        }
+    }
+    (0..solids.len()).filter(|&i| root(&group, i) == i).count()
 }
 
 /// An operation's result made empty ([`MockKernel::empty_results`],
@@ -1709,8 +1751,14 @@ impl Kernel for MockKernel {
         spec: &DraftSpec<'_, MockShape>,
     ) -> Result<MockShape, KernelError> {
         self.call("draft")?;
+        // Fixed edges (mitcad#2834) are marked only where there are any.
+        let fixed = if spec.fixed_edges.is_empty() {
+            String::new()
+        } else {
+            format!(",fixed {}", spec.fixed_edges.len())
+        };
         Ok(MockShape {
-            history: format!("draft({},{})", body.history, number(spec.angle)),
+            history: format!("draft({},{}{fixed})", body.history, number(spec.angle)),
             ..body.clone()
         })
     }
@@ -2545,6 +2593,11 @@ impl Kernel for MockKernel {
             HoleEnd::ThroughAll => format!("through {} bodies", spec.bodies.len()),
             HoleEnd::Target(bound) => format!(
                 "target {} offset {}",
+                describe_target(&bound.target),
+                number(bound.offset)
+            ),
+            HoleEnd::OnTarget(bound) => format!(
+                "on target {} offset {}",
                 describe_target(&bound.target),
                 number(bound.offset)
             ),
@@ -3436,6 +3489,10 @@ impl Kernel for MockKernel {
                     end.kind, end.angle, end.weight
                 );
             }
+            // A Direction end by quarters round a whole circle (mitcad#2794).
+            if end.quarters {
+                text += " quarters";
+            }
             // A Perpendicular end's face (mitcad#2345).
             if let Some(face) = face {
                 text += &format!(" face {}", face.face);
@@ -4157,6 +4214,7 @@ impl Kernel for MockKernel {
             silhouettes: self.silhouettes.clone(),
             box_booleans: self.box_booleans.clone(),
             free_edge_curves: self.free_edge_curves.clone(),
+            counts_solids: self.counts_solids.clone(),
             ..MockKernel::default()
         })
     }
@@ -5457,6 +5515,39 @@ impl Kernel for MockKernel {
         )
     }
 
+    fn gear_loft(
+        &self,
+        spec: &mitcad_model_base::kernel::GearLoftSpec<'_>,
+    ) -> Result<MockShape, KernelError> {
+        self.call("gear_loft")?;
+        self.specs.borrow_mut().push(format!(
+            "gear_loft {} sections {}",
+            spec.feature,
+            spec.sections.len()
+        ));
+        let mut points = Vec::new();
+        for section in spec.sections {
+            for segment in section.outline {
+                points.extend(
+                    mitcad_model_base::segments::sample(&segment.geometry, 4)
+                        .into_iter()
+                        .map(|p| section.frame.point(p)),
+                );
+            }
+        }
+        let loops: Vec<Vec<mitcad_model_base::segments::NamedSegment>> = spec
+            .sections
+            .first()
+            .map(|s| vec![s.outline.to_vec()])
+            .unwrap_or_default();
+        mock_gear(
+            spec.feature,
+            &loops,
+            &[spec.start_name, spec.end_name],
+            points,
+        )
+    }
+
     // Surface modelling, surface sweeps (mitcad#455): sheets are shapes
     // whose history holds ",sheet"; each call is described in `specs`.
 
@@ -6689,6 +6780,8 @@ impl Kernel for MockKernel {
     fn solid_count(&self, shape: &MockShape) -> Result<usize, KernelError> {
         if shape.history.starts_with("empty(") {
             Ok(0)
+        } else if self.counts_solids.get() {
+            Ok(fused_solids(shape))
         } else {
             Err(KernelError::Unsupported("solid counts"))
         }
@@ -8004,6 +8097,34 @@ impl Kernel for MockKernel {
             unmatched,
             unmatched_pairs: 0,
         })
+    }
+
+    // Solid offsets (mitcad#2928): `grow(<body>,<distance>)`, the bounds
+    // grown by the distance on every side, the faces as they were.
+    fn offset_solid(
+        &self,
+        _feature: FeatureUid,
+        body: &MockShape,
+        distance: f64,
+    ) -> Result<MockShape, KernelError> {
+        self.call("offset_solid")?;
+        if distance.is_nan() || distance <= 0.0 {
+            return Err(KernelError::failed(
+                "the offset distance must be greater than zero",
+            ));
+        }
+        let grow = |shape: &MockShape| MockShape {
+            history: format!("grow({},{})", shape.history, number(distance)),
+            bounds: shape.bounds.map(|b| BoundingBox {
+                min: b.min.map(|v| v - distance),
+                max: b.max.map(|v| v + distance),
+            }),
+            parts: Vec::new(),
+            ..shape.clone()
+        };
+        let mut grown = grow(body);
+        grown.parts = body.parts.iter().map(grow).collect();
+        Ok(grown)
     }
 }
 

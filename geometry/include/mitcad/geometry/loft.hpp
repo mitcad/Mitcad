@@ -74,6 +74,12 @@ struct LoftSection {
 //   leave the section along the face's normal (within 5e-7 rad), else the
 //   loft is refused in words ("rail 1 leaves the start section 36.9
 //   degrees off the face's normal; ...").
+// - Tangent with rails (mitcad#2884): each rail eased into the takeoff
+//   over the first third of the span to the next section (the rail plus
+//   delta s t (1 - 3t)^2, delta the rail's velocity turned into the
+//   takeoff's direction, as long as it, less the velocity), the rail
+//   exactly after that; so the loft leaves the section tangent at the
+//   rails too (loft_skin.cpp, commands.md).
 struct LoftEnd {
   enum class Kind { Free, Direction, Tangent, Smooth, PointSharp, PointTangent, Perpendicular };
   Kind kind = Kind::Free;
@@ -81,6 +87,13 @@ struct LoftEnd {
   double weight = 1.0;
   ShapePtr body; // Perpendicular: the body of `face`; none: the section's own face or plane
   std::string face;
+  // (mitcad#2794) Direction at a section that is one whole circle: the
+  // takeoff, and with two sections whose far one is a whole circle too and
+  // free the far end's derivative, cubic in the angle between each two of
+  // the circle's quarter points from its start, as the `.f3d` files' lofts
+  // store them (loft_skin.cpp, by_quarters). False: the fields themselves,
+  // so that round sections give a round loft.
+  bool quarters = false;
 };
 
 // Faces: side(<key>) from the edges of the first section that is not a

@@ -5,7 +5,8 @@
 # Joints between components (mitcad#55) through the real UI, on a design
 # mitcad-cli makes: Plate:1 (a 40 x 40 x 10 block, grounded), Pin:1 (a
 # 10 x 10 x 20 block at x = 100) and Cap:1 (a 10 x 10 x 5 block at y = 100):
-#   - The Assemble group on the Assembly tab (mitcad#2690), not on Solid.
+#   - The Assemble group on the Assembly tab (mitcad#2690) and on Solid
+#     (again since mitcad#2859).
 #   - Joint (the Assembly tab's button): the pin's top face onto the
 #     plate's top face, revolute,
 #     flipped, limited, at rest 30 degrees; the preview shows the pin where
@@ -162,15 +163,16 @@ animation_stopped() {
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6
-# The Assemble group on the Assembly tab (mitcad#2690, GitHub #773), none
-# on the Solid tab; New Component and Joint its buttons.
+# The Assemble group on the Assembly tab (mitcad#2690, GitHub #773) and on
+# the Solid tab (again since mitcad#2859); New Component and Joint its
+# buttons on both.
 ui_expect_log "Ribbon tab ASSEMBLY " "the Assembly tab is in the toolbar"
-grep -q "^Ribbon SOLID/ASSEMBLE at" "$UI_LOG" && ui_fail "the Solid tab still has the Assemble group"
+ui_expect_log "Ribbon SOLID/ASSEMBLE at" "the Assemble group on the Solid tab"
 ui_mark
 ui_step "the Assembly tab"               ui_click_tab ASSEMBLY
 ui_expect_new "Ribbon ASSEMBLY/ASSEMBLE at" "the Assemble group on the Assembly tab"
-ui_expect_log "Ribbon button solid.new_component at" "New Component on the Assembly tab"
-ui_expect_log "Ribbon button assemble.joint at" "Joint on the Assembly tab"
+ui_expect_new "Ribbon button solid.new_component at" "New Component on the Assembly tab"
+ui_expect_new "Ribbon button assemble.joint at" "Joint on the Assembly tab"
 
 echo "--- Joint: the pin's top face onto the plate's top face"
 ui_mark

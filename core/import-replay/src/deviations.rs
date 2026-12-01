@@ -26,7 +26,7 @@ use std::collections::{BTreeSet, HashMap};
 use mitcad_model::{BodyUid, ComponentUid, FeatureUid, Kernel};
 use serde::Serialize;
 
-use crate::history::Sig;
+use crate::history::{self, Sig};
 use crate::{Candidate, ImportKernel, Importer, geometric, trace_clock, tracing};
 
 /// Which deviating results the import keeps parametric (mitcad#379).
@@ -224,6 +224,49 @@ impl Offset {
             faces: (sig.faces as i64 + self.faces).max(0) as usize,
         }
     }
+}
+
+/// The bodies of an item's result `after` (as [`Importer::corrected`]
+/// measures them) that do not pair with its state's `target` within the
+/// bodies' tolerance ([`history::RELATIVE`]) but are near enough to lie on
+/// them within the geometric tolerance (mitcad#2879), each with the
+/// signature of the state's body it pairs with: within
+/// [`history::CONVENTIONS`], or a volume difference that a layer of the
+/// geometric tolerance over the body's area holds. Each body pairs with
+/// the nearest of the state's not paired yet (the same faces preferred, as
+/// [`history::bodies_distance`] pairs them). None when the bodies do not
+/// pair so, or every pair is within the bodies' tolerance.
+pub(crate) fn beyond_tolerance(
+    after: &[(BodyUid, Sig)],
+    target: &[Sig],
+) -> Option<Vec<(BodyUid, Sig)>> {
+    if after.len() != target.len() {
+        return None;
+    }
+    let tolerance = geometric::tolerance();
+    let mut used = vec![false; target.len()];
+    let mut beyond = Vec::new();
+    for (uid, sig) in after {
+        let (j, d) = (0..target.len())
+            .filter(|&j| !used[j])
+            .map(|j| (j, sig.distance(&target[j])))
+            .min_by(|p, q| {
+                let key =
+                    |(j, d): (usize, f64)| (d > history::EXACT || sig.faces != target[j].faces, d);
+                let (a, b) = (key(*p), key(*q));
+                a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+            })?;
+        used[j] = true;
+        if d <= history::RELATIVE {
+            continue;
+        }
+        let layer = tolerance * sig.area.max(target[j].area);
+        if d > history::CONVENTIONS && (sig.volume - target[j].volume).abs() > layer {
+            return None;
+        }
+        beyond.push((*uid, target[j]));
+    }
+    (!beyond.is_empty()).then_some(beyond)
 }
 
 /// The decoded definition of the item being replayed that built a result
@@ -651,6 +694,81 @@ impl<K: ImportKernel> Importer<'_, K> {
         }
         let old = std::mem::replace(&mut self.deviated, offsets);
         self.deviated_log.push((self.doc.undo_depth(), old));
+    }
+
+    /// The item named `name`, on bodies that carry an earlier item's
+    /// difference from the file's, gave its state `state` but for the
+    /// bodies `beyond` ([`beyond_tolerance`]: each with the signature of
+    /// the state's body it pairs with), whose measures are off by more than
+    /// the bodies' tolerance (mitcad#2879): an earlier difference within the
+    /// geometric tolerance, carried beyond that relative to a smaller
+    /// result. Each such body must lie on its body of the state within the
+    /// geometric tolerance (mitcad#224, [`geometric::body_distance`]); it
+    /// then carries its difference from it on as an [`Offset`], as after an
+    /// accepted deviation, so that the items after it and the stored
+    /// bodies at the end are compared by what they change themselves. Err
+    /// (in words, for the item's note) where one lies farther or the kernel
+    /// cannot tell. Taken back with the document
+    /// ([`Importer::undo_deviated`]).
+    pub(crate) fn carry_within_tolerance(
+        &mut self,
+        name: &str,
+        beyond: &[(BodyUid, Sig)],
+        state: usize,
+    ) -> Result<(), String> {
+        const OFF: &str = "its result comes within the file's only by its faces, and its \
+                           bodies lie farther than the geometric tolerance from the file's";
+        let current: HashMap<BodyUid, Sig> = self.current_bodies().into_iter().collect();
+        let kernel = self.doc.kernel();
+        let stored: Vec<(K::Shape, Sig)> = self
+            .oracle
+            .state(kernel, state)?
+            .iter()
+            .map(|(b, sig)| (b.shape.clone(), *sig))
+            .collect();
+        let sigs: Vec<Sig> = stored.iter().map(|(_, s)| *s).collect();
+        let tolerance = geometric::tolerance();
+        let mut used = vec![false; stored.len()];
+        let mut carried = Vec::new();
+        for (uid, paired) in beyond {
+            let (Some(ours), Some(j), Some(shape)) = (
+                current.get(uid),
+                nearest(paired, &sigs, &used),
+                crate::body_scope::shape(self.doc, *uid),
+            ) else {
+                return Err(OFF.to_owned());
+            };
+            used[j] = true;
+            match geometric::body_distance(kernel, shape, &stored[j].0) {
+                Ok(d) if d <= tolerance => {
+                    trace!("{name}: {uid} is its body of state {state} within {d:.1e} mm");
+                }
+                Ok(d) => {
+                    trace!("{name}: {uid} is {d:.1e} mm off its body of state {state}");
+                    return Err(OFF.to_owned());
+                }
+                Err(e) => {
+                    trace!("{name}: {uid} against its body of state {state}: {e}");
+                    return Err(OFF.to_owned());
+                }
+            }
+            carried.push((*uid, Offset::between(ours, &sigs[j])));
+        }
+        let mut offsets = self.deviated.clone();
+        for (uid, offset) in carried {
+            let total = match offsets.get(&uid) {
+                Some(old) => old.plus(&offset),
+                None => offset,
+            };
+            trace!(
+                "{name}: {uid} carries its difference within the geometric tolerance on: \
+                 {:+.4} mm³ from the file's body",
+                -total.volume
+            );
+            offsets.insert(uid, total);
+        }
+        self.set_deviated(offsets);
+        Ok(())
     }
 
     /// Bodies a base feature replaced carry no deviation any more.

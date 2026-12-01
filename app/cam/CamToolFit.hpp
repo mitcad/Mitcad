@@ -48,4 +48,17 @@ QJsonArray offeredTools(const QJsonArray& tools, Cutters cutters, int current);
 // is one, else the first tool that fits; empty when none fits.
 QString defaultTool(const QJsonArray& tools, const QString& type, const QString& side);
 
+// Rest Machining's Bigger Tool (mitcad#2822, GitHub mitcad/Mitcad#881):
+// whether `bigger` can be the tool whose leftovers a rest machining cut with
+// `cutter` clears, by the rest engine's check (core/cam/src/ops/rest.rs
+// `rest_paths`: a finite diameter larger than the cutter's). False when
+// either is empty.
+bool cutsBefore(const QJsonObject& bigger, const QJsonObject& cutter);
+
+// The tools Bigger Tool offers for the cutter of number `cutter`, in the
+// machine's order: those larger than it (cutsBefore), and the one of
+// `current` too when it is not (a saved operation's, kept in sight to be
+// replaced). Only `current`'s, if any, when `cutter` is not among `tools`.
+QJsonArray biggerTools(const QJsonArray& tools, int cutter, int current);
+
 } // namespace mitcad::cam

@@ -399,6 +399,13 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
       body.printBedFaces << face.toString();
     }
     body.printBedError = modelMessage(bed.value(QStringLiteral("error")).toString());
+    // The print orientation as a direction (mitcad#2910).
+    const QJsonObject orientation = b.value(QStringLiteral("print_orientation")).toObject();
+    const QJsonArray down = orientation.value(QStringLiteral("down")).toArray();
+    if (down.size() == 3) {
+      body.printDown = {down.at(0).toDouble(), down.at(1).toDouble(), down.at(2).toDouble()};
+      body.printBedError = modelMessage(orientation.value(QStringLiteral("error")).toString());
+    }
     // Bindings (mitcad#800, mitcad#809).
     body.appearanceExpr = text(b, "appearance_expr");
     body.materialExpr = text(b, "material_expr");
@@ -836,10 +843,12 @@ QJsonObject DocumentSnapshot::sheet(const QString& body) const {
 
 QString featureIcon(const QString& type) {
   static const QHash<QString, QString> icons = {
-      {QStringLiteral("sketch"), QStringLiteral("sketch")},
+      // A sketch feature's violet sheet (mitcad#2785), its own asset apart
+      // from the Create Sketch command's pencil (mitcad#2869).
+      {QStringLiteral("sketch"), QStringLiteral("sketch-feature")},
       // A 3D sketch (mitcad#1524), its own icon since a 2D sketch turns into
       // one in place (mitcad#1544).
-      {QStringLiteral("spatial_sketch"), QStringLiteral("sketch-3d")},
+      {QStringLiteral("spatial_sketch"), QStringLiteral("sketch-3d-feature")},
       {QStringLiteral("extrude"), QStringLiteral("extrude")},
       {QStringLiteral("revolve"), QStringLiteral("revolve")},
       {QStringLiteral("fillet"), QStringLiteral("fillet")},

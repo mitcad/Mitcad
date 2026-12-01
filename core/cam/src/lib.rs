@@ -50,6 +50,10 @@ pub mod turning;
 pub use turning::{Lathe, TurnPath, TurningProgram, TurningTool, turning_dialect, turning_post};
 // Cutting a nested cut sheet with a plasma torch on grbl 1.1 (mitcad#2553).
 pub mod sheet_cut;
+// Posts of the user's own and the changed lines of a repeat post
+// (mitcad#2838).
+pub mod my_post;
+pub use my_post::MyPost;
 
 /// Why an operation or a post run could not be made: `message` says it
 /// in words for the person using the app.

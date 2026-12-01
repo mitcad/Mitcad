@@ -29,6 +29,12 @@
 //! tenon larger than the end face or offset past its edge, a tenon that
 //! does not reach the mortise body.
 //!
+//! Either body may be a part placed in a component of its own, a timber
+//! member Build placed (mitcad#2825, [`placed`]): `body_occurrence` and
+//! `mortise_occurrence` are the occurrence paths from the feature's
+//! component to theirs. The tenon and the mortise are made where the
+//! design shows the parts and stay in the parts' components.
+//!
 //! With a `count` above 1 (mitcad#1063) the feature makes that many
 //! tenons, each with its mortise, spaced evenly along the face's long
 //! direction (its longest straight edge, whether or not `turned`): the
@@ -48,6 +54,8 @@
 //! same order and its bottom `end(…)`. Tenon `k` of several (from 0, from
 //! the start) has the curves `20 k` on: `c21` …, its mortise `c31` ….
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit_div};
@@ -57,7 +65,8 @@ use super::bearing_sizes::short_number;
 use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
+    is_false,
 };
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{
@@ -66,6 +75,9 @@ use crate::kernel::{
 use crate::parameters::ParamId;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
 use crate::topo::{FaceName, RegionKey, SegmentKey, TopoName};
+
+// The parts placed in components of their own (mitcad#2825).
+pub(crate) mod placed;
 
 /// The default clearance per side, mm.
 pub const DEFAULT_CLEARANCE: f64 = 0.1;
@@ -153,6 +165,14 @@ pub struct MortiseTenonDef<P = ParamId> {
     /// The last one's side from the other end; default 0.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub end_offset: Option<P>,
+    /// Where `body` is placed (mitcad#2825, [`placed`]): the occurrence
+    /// path from the feature's component to `body`'s; empty for a body of
+    /// the feature's own component.
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub body_occurrence: OccurrencePath,
+    /// Where `mortise_body` is placed, the same way.
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub mortise_occurrence: OccurrencePath,
 }
 
 impl<P> MortiseTenonDef<P> {
@@ -177,7 +197,20 @@ impl<P> MortiseTenonDef<P> {
             count: option,
             start_offset: option,
             end_offset: option,
+            body_occurrence: clone,
+            mortise_occurrence: clone,
         }
+    }
+
+    /// The occurrence paths of its parts placed in other components
+    /// (mitcad#2825).
+    pub fn paths_mut(&mut self) -> [&mut OccurrencePath; 2] {
+        [&mut self.body_occurrence, &mut self.mortise_occurrence]
+    }
+
+    /// Whether a part is placed in another component than the feature's.
+    pub fn reaches_other_components(&self) -> bool {
+        !self.body_occurrence.is_empty() || !self.mortise_occurrence.is_empty()
     }
 }
 
@@ -350,8 +383,12 @@ impl FeatureInfo for MortiseTenonDef {
 impl<K: Kernel> Evaluate<K> for MortiseTenonDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let sizes = Sizes::new(self, &mut |id| ctx.param(id))?;
-        let tenon_body = ctx.surface_body(self.body)?;
-        let mortise_body = ctx.surface_body(self.mortise_body)?;
+        // Each body where its occurrence places it, in the feature's
+        // coordinates (mitcad#2825).
+        let tenon_part = placed::part(ctx, self.body, &self.body_occurrence)?;
+        let mortise_part = placed::part(ctx, self.mortise_body, &self.mortise_occurrence)?;
+        let tenon_body = tenon_part.shape.clone();
+        let mortise_body = mortise_part.shape.clone();
         let face = ctx.face_on(self.body, &tenon_body, &self.face)?;
         let plane = ctx.kernel.face_plane(&tenon_body, &face).map_err(|_| {
             crate::notice::placed(
@@ -418,7 +455,7 @@ impl<K: Kernel> Evaluate<K> for MortiseTenonDef {
         let mortise = one_shape(ctx.kernel, mortises)?;
         // (apply_tool's words for a tool that touches none of its bodies.)
         let missed = "the mortise does not cut into any participant body";
-        let mut changes = apply_tool(
+        let cut = apply_tool(
             ctx,
             BooleanOp::Cut,
             &[(self.mortise_body, mortise_body)],
@@ -432,6 +469,9 @@ impl<K: Kernel> Evaluate<K> for MortiseTenonDef {
                 e
             }
         })?;
+        // What each part's component holds of it (mitcad#2825).
+        let mut owners = BTreeMap::new();
+        let mut changes = mortise_part.settle(ctx.kernel, cut, &mut owners)?;
         // The tenons start a little inside their body, so that they
         // overlap the body instead of touching it.
         let mut tenons = Vec::with_capacity(groups.len());
@@ -452,15 +492,17 @@ impl<K: Kernel> Evaluate<K> for MortiseTenonDef {
             tenons.push(extrude(ctx, frame, &regions, z, -delta, length + delta)?);
         }
         let tenon = one_shape(ctx.kernel, tenons)?;
-        changes.extend(apply_tool(
+        let joined = apply_tool(
             ctx,
             BooleanOp::Join,
             &[(self.body, tenon_body)],
             &tenon,
             "tenon",
-        )?);
+        )?;
+        changes.extend(tenon_part.settle(ctx.kernel, joined, &mut owners)?);
         Ok(FeatureOutput {
             changes,
+            owners,
             tool: Some(mortise),
             ..FeatureOutput::default()
         })

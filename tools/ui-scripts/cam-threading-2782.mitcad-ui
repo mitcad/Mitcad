@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# Turn Threading from the thread table and the picked face (mitcad#2782,
+# app/COMMANDS.md "Turn Threading from the thread table and the picked
+# face"), the input script of tools/ui-cam-threading-2782-test.sh, on
+# tools/ui-scripts/cam-threading-2782.json (a tube 40 mm across, 60 long,
+# with a 20 mm bore, on a lathe; its face is the work's Z 0):
+#
+#   1. The face first, then ISO metric M36x2: the face fills Z Start 0,
+#      Z End -60 and X1 40; the size fills X1 36 and Pitch 2 and keeps the
+#      face's Z; X2 straight, the depth the form's; OK, then reopened from
+#      the Browser with the same values and size;
+#   2. The size first, then the face: 1/2-14 NPT fills its pitch, its X1
+#      and its standard length from Z 0; the face then fills Z and X1 and
+#      keeps the size and the pitch; the automatic X2 1:16 from X1 over the
+#      Z span, again after Z End and X1 are edited; an explicit X2 sent as
+#      typed; Generate cuts both threads;
+#   3. A bore face on the bore side: X1 the bore's diameter.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The face first, then M36x2.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+wait-log '^CAM turning panel turn_thread: setup Setup 1, tool 1$'
+# The empty fields' placeholders follow the inputs (the panel logs each
+# change): X2 straight without a standard.
+wait-log '^Panel Threading placeholder diameter_end: Auto [(]As X1[)]$'
+mark
+click-pick 'face F1[.]b0/F1:side0'
+wait-log '^CAM thread from the face: Z 0 mm to -60 mm, X1 40 mm, X2 auto, pitch 1[.]5 mm$'
+expect-input-text z_start '^0 mm$'
+expect-input-text z_end '^-60 mm$'
+expect-input-text diameter '^40 mm$'
+mark
+qt-choice input_thread_standard 'ISO Metric profile'
+wait-log '^CAM thread from the library M[0-9.]+x[0-9.]+: '
+mark
+qt-choice input_thread_size 'M36x2'
+wait-log '^CAM thread from the library M36x2: Z 0 mm to -60 mm, X1 36 mm, X2 auto, pitch 2 mm$'
+expect-input-text z_start '^0 mm$'
+expect-input-text z_end '^-60 mm$'
+expect-input-text diameter '^36 mm$'
+expect-input-text pitch '^2 mm$'
+wait-log '^Panel Threading placeholder depth: Auto [(]1[.]2268 mm[)]$'
+expect-widget-property input_diameter_end placeholderText 'Auto (As X1)'
+expect-widget-property input_depth placeholderText 'Auto (1.2268 mm)'
+mark
+key Return
+wait-log '^CAM operation added: Threading 1 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.diameter' '^36 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.z_end' '^-60 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.0.kind.thread.designation' '^M36x2$'
+
+# Reopened: the values and the size as they were sent.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Threading 1 at '
+wait-log '^Editing CAM operation Threading 1 with Threading$'
+expect-choice-text thread_standard '^ISO Metric profile$'
+expect-choice-text thread_size '^M36x2$'
+expect-input-text z_start '^0 mm$'
+expect-input-text z_end '^-60 mm$'
+expect-input-text diameter '^36 mm$'
+expect-input-text pitch '^2 mm$'
+expect-input-text diameter_end '^$'
+wait-log '^Panel Threading placeholder diameter_end: Auto [(]As X1[)]$'
+mark
+key Escape
+wait-log 'Command Threading cancelled'
+
+# 2. The size first, then the face.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+mark
+qt-choice input_thread_standard 'ANSI Taper Pipe Threads (NPT)'
+wait-log '^CAM thread from the library [0-9/]+-[0-9]+ NPT: '
+mark
+qt-choice input_thread_size '1/2-14 NPT'
+# Its standard length from Z Start 0.
+wait-log '^CAM thread from the library 1/2-14 NPT: Z 0 mm to -13[.]55[0-9]* mm, X1 [0-9.]+ mm, X2 auto, pitch 1[.]8143 mm$'
+mark
+click-pick 'face F1[.]b0/F1:side0'
+wait-log '^CAM thread from the face: Z 0 mm to -60 mm, X1 40 mm, X2 auto, pitch 1[.]8143 mm$'
+expect-choice-text thread_size '^1/2-14 NPT$'
+# 1:16 on the diameter from X1 40 over the 60 mm span.
+wait-log '^Panel Threading placeholder diameter_end: Auto [(]43[.]75 mm[)]$'
+# An edited Z span, then an edited X1: worked out again from them.
+mark
+type-in '^Panel Threading input z_end at ' '-40 mm'
+wait-idle
+wait-log '^Panel Threading placeholder diameter_end: Auto [(]42[.]5 mm[)]$'
+expect-widget-property input_diameter_end placeholderText 'Auto (42.5 mm)'
+mark
+type-in '^Panel Threading input diameter at ' '42 mm'
+wait-idle
+wait-log '^Panel Threading placeholder diameter_end: Auto [(]44[.]5 mm[)]$'
+expect-widget-property input_diameter_end placeholderText 'Auto (44.5 mm)'
+expect-input-text pitch '^1[.]8143 mm$'
+# An explicit X2 is sent as typed.
+mark
+type-in '^Panel Threading input diameter_end at ' '43 mm'
+wait-idle
+key Return
+wait-log '^CAM operation added: Threading 2 to Setup 1$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.diameter' '^42 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.z_end' '^-40 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.diameter_end' '^43 mm$'
+expect-model-text '{"query":"cam_operations","setup":1}' 'operations.1.kind.thread.designation' '^1/2-14 NPT$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Threading 1 up_to_date, Threading 2 up_to_date$' 60
+expect-never 'CAM generate .* failed'
+
+# 3. A bore face on the bore side: X1 the bore's 20 mm.
+mark
+command make.cam_turn_thread
+wait-log '^Command Threading started'
+mark
+qt-choice input_side 'Bore'
+wait-idle
+mark
+click-pick 'face F1[.]b0/F2:side0'
+wait-log '^CAM thread from the face: Z 0 mm to -60 mm, X1 20 mm, X2 auto, pitch 1[.]5 mm$'
+expect-choice-text tool '^2: Inside thread$'
+mark
+key Escape
+wait-log 'Command Threading cancelled'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM thread face not read'

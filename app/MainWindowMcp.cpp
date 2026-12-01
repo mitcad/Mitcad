@@ -599,6 +599,50 @@ QJsonObject MainWindow::mcpExport(const QJsonObject& arguments) {
           {QStringLiteral("result"), result}};
 }
 
+QJsonObject MainWindow::mcpInsertBoard(const QJsonObject& arguments) {
+  mcpRefuseBusy();
+  // A board file from a folder for designs (mitcad#2648), linked as Insert
+  // Board links it; its 3D models are read only from those folders.
+  if (m_session || m_mode != Mode::Idle) {
+    refuse(QStringLiteral("Finish the sketch or command first (ui_command with finish ok or cancel)."));
+  }
+  if (const QString blocked = mcpBlockedReason(true); !blocked.isEmpty()) {
+    refuse(blocked);
+  }
+  QString reason;
+  const QString path =
+      mcp::agentInputPath(arguments.value(QStringLiteral("path")).toString(), {QStringLiteral("kicad_pcb")}, reason);
+  if (path.isEmpty()) {
+    refuse(reason);
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("insert_board")},
+                      {QStringLiteral("path"), path},
+                      {QStringLiteral("model_folders"), QJsonArray::fromStringList(mcp::agentFolders())}};
+  if (!m_filePath.isEmpty()) {
+    command.insert(QStringLiteral("base"), QFileInfo(m_filePath).absolutePath());
+  }
+  for (const QString& field :
+       {QStringLiteral("holes"), QStringLiteral("copper"), QStringLiteral("silkscreen"), QStringLiteral("name")}) {
+    if (arguments.contains(field)) {
+      command.insert(field, arguments.value(field));
+    }
+  }
+  const int depth = queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                        .value(QStringLiteral("undo_depth"))
+                        .toInt();
+  const QScopedValueRollback<bool> active(m_mcpRequestActive, true);
+  QJsonObject result;
+  if (!runModelCommand(command, &result)) {
+    refuse(m_lastModelError.isEmpty() ? QStringLiteral("The board was not inserted.") : m_lastModelError);
+  }
+  // Labelled (agent) in the undo text, as an agent's model commands.
+  mcpLabelAgentChange(depth);
+  qInfo().noquote() << QStringLiteral("MCP: an agent inserted the board %1").arg(path);
+  return {{QStringLiteral("document"), m_mcpDocumentId},
+          {QStringLiteral("path"), path},
+          {QStringLiteral("result"), result}};
+}
+
 QJsonObject MainWindow::mcpRender(const QJsonObject& arguments) const {
   Q_ASSERT(QThread::currentThread() == thread());
   // A read of the design at the marker (mitcad#1487), as model_query: also
@@ -668,6 +712,10 @@ QJsonObject MainWindow::mcpSave(const QJsonObject& arguments) {
   }
   if (windowReadOnly()) {
     refuse(readOnlyReason());
+  }
+  if (m_inPlaceHolder) {
+    refuse(QStringLiteral("Use Save Source in the application to save %1, or finish Edit in Place to save the assembly.")
+               .arg(QFileInfo(m_inPlaceFile).fileName()));
   }
   QString target;
   if (arguments.contains(QStringLiteral("path"))) {
@@ -1013,6 +1061,10 @@ QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& argument
   }
   if (name == QStringLiteral("model_export")) {
     return mcpExport(arguments);
+  }
+  // A circuit board linked from its file (mitcad#2648).
+  if (name == QStringLiteral("model_insert_board")) {
+    return mcpInsertBoard(arguments);
   }
   // A picture of the design, not of the view (mitcad#1487).
   if (name == QStringLiteral("model_render")) {

@@ -37,7 +37,7 @@ wait-log '^Command Align Point Cloud started' 20
 wait-idle 60
 qt-choice input_start 'Point Pairs'
 wait-log '^Align Point Cloud: Start = Point Pairs' 20
-wait-log '^Inspect Align Point Cloud: failed: Click a point of the cloud, then where it belongs on Body1; three pairs or more[.]$' 30
+wait-log '^Inspect Align Point Cloud: asks: Click a point of the cloud, then where it belongs on Body1; three pairs or more[.]$' 30
 wait-idle 60
 # The panel grew by the Point Pairs row: the points in the free area.
 command view.fit

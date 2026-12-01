@@ -20,7 +20,7 @@ use mitcad_model::notice::NoticeLevel;
 use mitcad_model::parameters::ParamId;
 use mitcad_model::print_plates::PlateTarget;
 use mitcad_model::topo::TopoName;
-use mitcad_model::{DocState, InstanceView, PrintTarget};
+use mitcad_model::{DocState, InstanceView, PrintOrientation, PrintTarget};
 
 pub(super) const RULES: &[&str] = &[
     "failed-feature",
@@ -681,7 +681,9 @@ fn printing<K: Kernel>(
             .or(first)
             .map_or(&[][..], |instance| instance.path.as_slice());
         let settings = doc.effective_print(&PrintTarget::Body(body, Some(path.to_vec())));
-        let bed = doc.print_bed_face(body);
+        // Its print orientation: a print bed face, or a direction
+        // (mitcad#2910).
+        let bed = doc.print_orientation(body);
         if !forced
             && bed.is_none()
             && doc.plate_of_body(body, Some(path)).is_none()
@@ -727,8 +729,17 @@ fn printing<K: Kernel>(
             }
             let mut request = json!({"query":name,"bodies":[body]});
             if rule == "overhang" {
-                if let Some(bed) = &bed {
-                    request["bed_face"] = json!({"body":body,"face":bed.face});
+                match &bed {
+                    Some(PrintOrientation::Face(face)) => {
+                        request["bed_face"] = json!({"body":body,"face":face});
+                    }
+                    // A direction, where the body is analysed from (its
+                    // first shown placement).
+                    Some(PrintOrientation::Down(down)) => {
+                        let placement = doc.print_placements(&[body])[0];
+                        request["down"] = json!(placement.apply_vector(*down));
+                    }
+                    None => {}
                 }
             } else {
                 request["minimum"] = json!(2.0 * nozzle);
@@ -832,7 +843,7 @@ fn no_bed_face<K: Kernel>(
     seen: &mut BTreeSet<Vec<OccurrenceUid>>,
     findings: &mut Vec<Value>,
 ) {
-    let usable = |uid: BodyUid| doc.print_bed_face(uid).is_some_and(|bed| bed.plane.is_ok());
+    let usable = |uid: BodyUid| doc.print_bed_down(uid).is_some_and(|bed| bed.is_ok());
     let plates = doc.print_plates();
     let own = PlateTarget::Body(body);
     let occurrence = if plates.iter().any(|p| p.item(&own).is_some()) {

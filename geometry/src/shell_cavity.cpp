@@ -79,17 +79,18 @@ struct Sample {
   gp_Dir normal;
 };
 
-std::vector<Sample> samples(const TopoDS_Face& face) {
+// `count` along each parameter.
+std::vector<Sample> samples(const TopoDS_Face& face, int count = kSamples) {
   std::vector<Sample> out;
   double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
   BRepTools::UVBounds(face, u1, u2, v1, v2);
   const BRepAdaptor_Surface surface(face, false);
   const double tolerance = BRep_Tool::Tolerance(face);
   BRepClass_FaceClassifier classifier;
-  for (int i = 0; i < kSamples; ++i) {
-    for (int j = 0; j < kSamples; ++j) {
-      const double u = u1 + (u2 - u1) * (i + 0.5) / kSamples;
-      const double v = v1 + (v2 - v1) * (j + 0.5) / kSamples;
+  for (int i = 0; i < count; ++i) {
+    for (int j = 0; j < count; ++j) {
+      const double u = u1 + (u2 - u1) * (i + 0.5) / count;
+      const double v = v1 + (v2 - v1) * (j + 0.5) / count;
       classifier.Perform(face, gp_Pnt2d(u, v), tolerance);
       if (classifier.State() != TopAbs_IN) {
         continue;
@@ -1259,7 +1260,12 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
 }
 
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
-                        double thickness, Shape& result) {
+                        double thickness, Shape& result, const std::map<int, double>& own) {
+  // The wall of each face: its own thickness or the shell's.
+  const auto wall_of = [&](int f) {
+    const auto it = own.find(f);
+    return it != own.end() ? it->second : thickness;
+  };
   std::vector<int> missing;
   for (int f = 0; f < body.face_count(); ++f) {
     if (removed.count(f) > 0 || body.face_names(f).empty()) {
@@ -1292,14 +1298,18 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
   }
   std::vector<std::string> solid;
   std::vector<std::string> past;
-  // The faces the wall is thinner than given beside, and how thin it gets.
+  // The faces the wall is thinner than given beside, how thin it gets, and
+  // by how much it is thinner than given (the largest given of them).
   std::vector<std::string> thinner;
   double thinnest = thickness;
+  double given = 0.0;
+  double shortfall = 0.0;
   for (int f : missing) {
+    const double wall = wall_of(f);
     bool far = !hollowed;
     for (const Sample& sample : hollowed ? samples(body.face(f)) : std::vector<Sample>()) {
       BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(sample.point).Vertex(), inner);
-      if (distance.IsDone() && distance.Value() > 2 * thickness + kTolerance) {
+      if (distance.IsDone() && distance.Value() > 2 * wall + kTolerance) {
         far = true;
         break;
       }
@@ -1307,9 +1317,11 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
     (far ? solid : past).push_back(primary_name(body, f));
     if (hollowed) {
       const double distance = nearest_faces(body.face(f), inner).first;
-      if (distance < thickness - kTolerance) {
+      if (distance < wall - kTolerance) {
         thinner.push_back(primary_name(body, f));
-        thinnest = std::min(thinnest, distance);
+        thinnest = thinner.size() == 1 ? distance : std::min(thinnest, distance);
+        given = std::max(given, wall);
+        shortfall = std::max(shortfall, wall - distance);
       }
     }
   }
@@ -1330,11 +1342,35 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
   if (!thinner.empty()) {
     std::sort(thinner.begin(), thinner.end());
     char amounts[96];
-    std::snprintf(amounts, sizeof amounts, "the wall is thinner than %g mm beside ", thickness);
+    std::snprintf(amounts, sizeof amounts, "the wall is thinner than %g mm beside ", given);
     char least[64];
-    std::snprintf(least, sizeof least, ": down to %.2f mm (%.2f mm less)", thinnest, thickness - thinnest);
+    std::snprintf(least, sizeof least, ": down to %.2f mm (%.2f mm less)", thinnest, shortfall);
     result.add_note(amounts + faces_counted(thinner) + least, face_places(thinner));
   }
+}
+
+std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int face, const std::set<int>& removed,
+                                                       double wall) {
+  if (face < 0 || face >= body.face_count() || removed.empty() || wall <= 0.0) {
+    return std::nullopt;
+  }
+  // Denser than the cavity's samples: a narrow face (a flange's top round a
+  // cone) gets points of its own.
+  constexpr int kOpeningSamples = 15;
+  Rays rays(body);
+  std::optional<WallThroughOpening> least;
+  for (const Sample& sample : samples(body.face(face), kOpeningSamples)) {
+    throw_if_cancelled();
+    const auto hit = rays.first(sample, wall);
+    if (!hit || removed.count(hit->first) == 0 || hit->second >= wall - kTolerance) {
+      continue;
+    }
+    if (!least || hit->second < least->depth) {
+      least = WallThroughOpening{hit->first, hit->second,
+                                 sample.point.Translated(gp_Vec(sample.normal) * -hit->second)};
+    }
+  }
+  return least;
 }
 
 bool shell_tracing() {

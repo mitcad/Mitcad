@@ -32,6 +32,7 @@
 #include <QtLogging>
 
 #include "../MainWindow.hpp"
+#include "MessageBand.hpp"
 
 namespace mitcad {
 namespace {
@@ -205,7 +206,7 @@ bool TestDriver::runWalkStep(const QString& name, const QStringList& a, int line
 
 // One step of closing what the walk opened, queued again in front of the
 // rest until nothing is left: a popup, a modal dialog, a window opened since
-// the walk began, the command's panel (Esc); waits while the model computes,
+// the walk began, the message history, the command's panel (Esc); waits while the model computes,
 // and from the start until notBefore. The walk's step (line) fails when the
 // command open before the walk (a sketch) has ended: Esc cannot bring it
 // back, and every command after it would wait until its own time is out
@@ -255,6 +256,20 @@ void TestDriver::walkClose(qint64 notBefore, qint64 until, int line) {
     }
   }
   auto* window = qobject_cast<MainWindow*>(m_main.data());
+  // View > Message History (mitcad#2864) opens over the view inside the
+  // window, neither a popup window nor a dialog: it stays until a click
+  // elsewhere or Esc while it has the focus, and a later click on the view
+  // where it lies would land on its rows (mitcad#2939).
+  if (window != nullptr) {
+    for (MessageHistory* history : window->findChildren<MessageHistory*>()) {
+      if (history->isVisible()) {
+        qDebug().noquote() << QStringLiteral("Walk: closes the message history");
+        history->dismiss();
+        again();
+        return;
+      }
+    }
+  }
   if (window != nullptr && window->activeCommandName() != m_walkCommand) {
     // Esc as the user cancels a command; once more each tick until it ends.
     sendKey(KeyPress{Qt::Key_Escape, Qt::NoModifier, QString()});

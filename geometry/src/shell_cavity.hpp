@@ -6,10 +6,13 @@
 // the wall stay solid. Internal to the geometry library; faceops.cpp's
 // shell falls back on it.
 
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 
 #include <GeomAbs_JoinType.hxx>
+#include <gp_Pnt.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -53,9 +56,30 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
 // under it and the body is left solid there; else the wall runs past it (a
 // rounding or a strip too small for it to follow). Where the inside of the
 // wall is nearer than the wall to some of those faces, a note says how thin
-// the wall gets beside them.
+// the wall gets beside them. A face of `own` (index into `body`: its own
+// inside thickness, mitcad#2443) is measured against that thickness, every
+// other face against `thickness` (mitcad#2698: a flange's side whose
+// inside a thicker wall of the flange's top fills is not thinner than that
+// wall, but left solid).
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
-                        double thickness, Shape& result);
+                        double thickness, Shape& result, const std::map<int, double>& own = {});
+
+// Where the inside of a face's own wall `wall` thick would lie past a
+// removed face of the body (mitcad#2914): the body under `face` (index into
+// `body`), along the face's normal into the material, ends first on a
+// removed face (an opening) nearer than the wall. `opening` is that removed
+// face (index into `body`), `depth` the least such depth of the body (the
+// wall reaches `wall - depth` through the opening there) and `at` the point
+// of the opening where it is least. None where the body is at least `wall`
+// deep under the whole face, or where it ends on a kept face first.
+struct WallThroughOpening {
+  int opening = -1;
+  double depth = 0.0;
+  gp_Pnt at;
+};
+
+std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int face, const std::set<int>& removed,
+                                                       double wall);
 
 // Whether MITCAD_SHELL_TRACE is set (mitcad#2050): the shell then writes to
 // stderr why the geometry kernel's offset failed and where the cavity

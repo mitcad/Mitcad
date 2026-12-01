@@ -649,10 +649,10 @@ void ChatController::beginAccountProbe() {
   }
   m_accountProbe = true;
   m_marker = QUuid::createUuid().toString(QUuid::Id128);
-  const ChatAgent::Start start{newSession(), false, bridge, instance, m_marker, chosenModel()};
+  const ChatAgent::Start start{newSession(), false, bridge, instance, m_marker, chosenModel(), QString()};
   setActivity(Activity::Starting);
   if (!m_agent->start(start, &reason) ||
-      !m_agent->send({QStringLiteral("Reply with OK only. Do not use tools."), QString(), {}}, &reason)) {
+      !m_agent->send({QStringLiteral("Reply with OK only. Do not use tools."), QString(), {}, QString()}, &reason)) {
     finishAccountProbe(false, reason);
     return;
   }
@@ -857,6 +857,40 @@ void ChatController::loadHistory() {
                            .arg(m_session.isEmpty() ? QString() : QStringLiteral(", session %1 to resume").arg(m_session));
 }
 
+ChatController::Handoff ChatController::buildHandoff() const {
+  if (!ChatSettings::load().history) {
+    return Handoff();
+  }
+  // This design's stored history only (an untitled one's is in memory);
+  // the chat logic takes its current conversation, without sessions.
+  const QByteArray content = m_path.isEmpty() ? m_unsaved : m_store.read(m_path);
+  if (content.isEmpty()) {
+    return Handoff();
+  }
+  const QJsonObject made = chatRequest({{QStringLiteral("op"), QStringLiteral("history_handoff")},
+                                        {QStringLiteral("content"), QString::fromUtf8(content)}});
+  Handoff handoff;
+  handoff.text = made.value(QStringLiteral("text")).toString();
+  handoff.partial = !handoff.text.isEmpty() && made.value(QStringLiteral("omitted")).toInt() > 0;
+  qInfo().noquote() << QStringLiteral("Chat: earlier conversation for a replacement session: %1 entries (%2 older left out)")
+                           .arg(made.value(QStringLiteral("entries")).toInt())
+                           .arg(made.value(QStringLiteral("omitted")).toInt());
+  return handoff;
+}
+
+QString ChatController::replacementNotice(bool given) const {
+  if (!given) {
+    return tr("%1 could not go on with the earlier conversation; a new one started.").arg(m_agent->name());
+  }
+  if (m_handoff.partial) {
+    return tr("%1 could not go on with the earlier conversation; a new one started with the newest part of it as "
+              "context. Older messages did not fit and were left out.")
+        .arg(m_agent->name());
+  }
+  return tr("%1 could not go on with the earlier conversation; a new one started with the earlier messages as context.")
+      .arg(m_agent->name());
+}
+
 void ChatController::documentChanged(const QString& documentId, const QString& path) {
   if (documentId == m_documentId) {
     if (path == m_path) {
@@ -1047,9 +1081,13 @@ bool ChatController::startAgent(QString* error) {
     m_resumable = false;
   }
   m_marker = QUuid::createUuid().toString(QUuid::Id128);
-  const ChatAgent::Start start{m_session, m_resumable, bridge, instance, m_marker, chosenModel()};
+  // Made before the waiting message is kept in the history, so that the
+  // message goes to a replacement session once, after it (mitcad#2927).
+  m_handoff = m_resumable ? buildHandoff() : Handoff();
+  const ChatAgent::Start start{m_session, m_resumable, bridge, instance, m_marker, chosenModel(), m_handoff.text};
   if (!m_agent->start(start, error)) {
     m_marker.clear();
+    m_handoff = Handoff();
     return false;
   }
   m_resuming = m_resumable;
@@ -1135,9 +1173,13 @@ void ChatController::onEvent(const QJsonObject& event) {
       m_session = session;
     }
     if (event.value(QStringLiteral("resume_failed")).toBool()) {
-      notice(tr("%1 could not go on with the earlier conversation; a new one started.").arg(m_agent->name()),
-             NoticeLevel::Warning);
+      // The adapter replaced the session itself (Codex, a custom command)
+      // and says whether the earlier conversation goes before the message.
+      notice(replacementNotice(event.value(QStringLiteral("handoff")).toBool()), NoticeLevel::Warning);
     }
+    // Resumed or replaced: the earlier conversation is the agent's now or
+    // went with the start.
+    m_handoff = Handoff();
     if (bridge != QStringLiteral("connected") && bridge != QStringLiteral("pending")) {
       const QString why = event.value(QStringLiteral("bridge_error")).toString();
       notice(tr("MitCad's tools did not start in %1: %2")
@@ -1252,15 +1294,17 @@ void ChatController::onExited(int code, const QString& errors, bool stopped) {
     closeAnswer();
     if (m_resuming && !m_sawInit && !stopped) {
       // The session could not be resumed (the agent no longer has it): a
-      // new one, and the message again.
+      // new one, and the message again, after the earlier conversation
+      // (mitcad#2927; made before the message was kept, so it is in it once).
       m_turn.active = false;
       m_session = newSession();
       m_resumable = false;
       m_resuming = false;
       setActivity(Activity::Idle);
-      notice(tr("%1 could not go on with the earlier conversation; a new one started.").arg(m_agent->name()),
-             NoticeLevel::Warning);
-      dispatch(m_inFlight.first, m_inFlight.second, true);
+      ChatAgent::Message message = m_inFlight.first;
+      message.handoff = m_handoff.text;
+      notice(replacementNotice(!message.handoff.isEmpty()), NoticeLevel::Warning);
+      dispatch(message, m_inFlight.second, true);
       return;
     }
     if (stopped) {

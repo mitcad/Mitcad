@@ -193,6 +193,17 @@ int contextMenuTests() {
   CHECK(checked.takesWholeOpenings(state) && openings.takesWholeOpenings(state) && !edges.takesWholeOpenings(state));
   state.setChecked(QStringLiteral("whole_opening"), false);
   CHECK(!checked.takesWholeOpenings(state) && openings.takesWholeOpenings(state));
+
+  // A path's input (mitcad#2820: Surface Sweep's Path, Surface Loft's
+  // Rail): takes free edges and keeps each as that single edge, whatever
+  // a Whole Opening check says.
+  InputDef path = edges;
+  path.withFreeEdges();
+  CHECK(path.takesOpenings && path.freeEdgesOnly && path.wholeOpeningCheck.isEmpty());
+  CHECK(path.accepts(edge) && path.accepts(freeEdge));
+  CHECK(!path.takesWholeOpenings(state));
+  state.setChecked(QStringLiteral("whole_opening"), true);
+  CHECK(!path.takesWholeOpenings(state));
   return failures;
 }
 MITCAD_UNIT_TEST(contextMenuTests);

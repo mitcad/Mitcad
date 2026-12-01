@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "bridge/gear.hpp"
 
+#include <cstddef>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "bridge/profile.hpp"
@@ -55,6 +58,29 @@ std::shared_ptr<geometry::Shape> gear_cone(rust::Str feature, const Frame& frame
     spec.blank.segments.push_back(to_geometry(segment));
   }
   return geometry::gear_cone(spec);
+}
+
+std::shared_ptr<geometry::Shape> gear_loft(rust::Str feature, rust::Slice<const Frame> frames,
+                                           rust::Slice<const Region> regions, rust::Str start_name,
+                                           rust::Str end_name) {
+  if (frames.size() != regions.size()) {
+    throw std::invalid_argument("a gear loft needs a frame for each section");
+  }
+  geometry::GearLoftSpec spec;
+  spec.feature = std::string(feature);
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    geometry::GearLoftSection section;
+    section.frame = to_geometry(frames[i]);
+    const geometry::Region region = region_of(regions[i]);
+    if (region.loops.empty()) {
+      throw std::invalid_argument("a gear loft's section has no loop");
+    }
+    section.outline = region.loops.front();
+    spec.sections.push_back(std::move(section));
+  }
+  spec.start_name = std::string(start_name);
+  spec.end_name = std::string(end_name);
+  return geometry::gear_loft(spec);
 }
 
 } // namespace mitcad::bridge

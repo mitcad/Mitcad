@@ -1,5 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. GitHub #803's design (mitcad#2699; opened with --open, never committed; tools/cli/three-lobes-reported-test.cmake): a rod of radius 11 (Sketch1 F1 on the XZ plane, its centre 9.352797 from the y axis; Extrude1 F2, 35.5 mm), its start rim rounded with 11 into a dome (Fillet1 F3), three copies 120 degrees apart about the y axis joined (CircularPattern1 F4), then every valley rounded with 5 (Fillet2 F5). Saved with the marker after F4. At the marker, the valley between the rod and its first copy (its straight edge and its arc between the two domes, which ends where the three domes meet) rounded with 3, Tangent Chain off: the rounding ends against the third dome. Before, it failed: the fillet is wider than the face beside its edge and would take that face away, but cannot meet the face beyond it. The volume is the body the same rounding on two lobes gives with the third joined after (geometry.fillet_valley_into_dome)."},
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #803's design (mitcad#2699; opened with --open, never committed; tools/cli/three-lobes-reported-test.cmake): a rod of radius 11 (Sketch1 F1 on the XZ plane, its centre 9.352797 from the y axis; Extrude1 F2, 35.5 mm), its start rim rounded with 11 into a dome (Fillet1 F3), three copies 120 degrees apart about the y axis joined (CircularPattern1 F4), then every valley rounded with 5 (Fillet2 F5). Saved with the marker after F4. At the marker, the valley between the rod and its first copy (its straight edge and its arc between the two domes, which ends where the three domes meet) rounded with 3, Tangent Chain off: the rounding ends against the third dome. Before, it failed: the fillet is wider than the face beside its edge and would take that face away, but cannot meet the face beyond it. The volume is the body the same rounding on two lobes gives with the third joined after (geometry.fillet_valley_into_dome). The plain body's volume is its exact one (the lobes' cross-sections integrated), held to 1e-6; the rounded body's is the same rounding of the same body built in another placement (its blend faces are splines, its volume integrated to 1e-10), held to 1e-5 (0.3 mm3 of the 50 mm3 the rounding adds)."},
   {"cmd": "set_marker", "position": 4},
   {"expect": {"bodies": 1}},
   {"expect": {"body": "F2.b0", "volume": 31496.307879, "tolerance": 1e-6}},
@@ -10,5 +10,5 @@
   {"expect": {"feature": "F6", "status": "ok"}},
   {"expect": {"query": {"query": "feature", "uid": "F6"}, "result": {"status": "ok", "level": null}}},
   {"expect": {"bodies": 1}},
-  {"expect": {"body": "F2.b0", "volume": 31546.048192, "tolerance": 1e-6}}
+  {"expect": {"body": "F2.b0", "volume": 31546.048192, "tolerance": 1e-5}}
 ]

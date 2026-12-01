@@ -384,6 +384,7 @@ bool ClaudeCodeAgent::send(const Message& message, QString* error) {
   const QJsonObject answer = chatRequest({{QStringLiteral("op"), QStringLiteral("claude_message")},
                                          {QStringLiteral("text"), message.text},
                                          {QStringLiteral("context"), message.context},
+                                         {QStringLiteral("handoff"), message.handoff},
                                          {QStringLiteral("images"), pictures}});
   if (answer.contains(QStringLiteral("error"))) {
     if (error != nullptr) {

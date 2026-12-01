@@ -10,6 +10,11 @@
 #     with a job count the memory allows (cargo_jobs below), and after it
 #     the profile's folder in CARGO_TARGET_DIR is swept of what the build
 #     did not name (sweep below; MITCAD_CARGO_SWEEP=0 turns that off).
+#     With MITCAD_CARGO_MESSAGES naming a folder, cargo's JSON messages go
+#     into <folder>/<debug|release>.json as cargo prints them, so that the
+#     test runner sees each crate's test binaries as they are linked and
+#     starts that crate's tests before the build has ended (mitcad#2906,
+#     tools/testrun/README.md "The crates' tests by crate").
 #   cmake -P cargo-tests.cmake -- sweep <debug|release> <messages file>
 #     The sweep alone (CARGO_TARGET_DIR set as for the build) with the JSON
 #     messages of a build saved in a file (cargo test --no-run
@@ -24,7 +29,10 @@
 #     binary (tests/<group>/main.rs, several files of tests as its modules,
 #     mitcad#2496) runs each of its tests in a process of its own (see
 #     below); the unit tests of a library or program run in one process,
-#     as cargo test runs them.
+#     as cargo test runs them. With MITCAD_CARGO_BINARIES naming a file
+#     (the test runner's table of the package's binaries, written while the
+#     build still runs, mitcad#2906) its lines are read instead of LIST's;
+#     so do "parts" below.
 #   cmake -DLIST=<file> -P cargo-tests.cmake -- parts <package> <filter>...
 #     Checks the parts a package's tests run in: those of each filter, and
 #     the rest (--skip of every filter). Together they must list each test
@@ -66,12 +74,18 @@ function(package_name id out)
 endfunction()
 
 # binaries(<package> <out>): the package's lines of LIST, each the folder,
-# the target and the binary separated by "|".
+# the target and the binary separated by "|"; of MITCAD_CARGO_BINARIES when
+# it names a file (the package's table the test runner wrote as soon as the
+# build had linked the package's test binaries, mitcad#2906).
 function(binaries package out)
-  if(NOT EXISTS "${LIST}")
-    message(FATAL_ERROR "${LIST} is missing: the test binaries were not built")
+  set(list_file "${LIST}")
+  if(NOT "$ENV{MITCAD_CARGO_BINARIES}" STREQUAL "" AND EXISTS "$ENV{MITCAD_CARGO_BINARIES}")
+    set(list_file "$ENV{MITCAD_CARGO_BINARIES}")
   endif()
-  file(READ "${LIST}" text)
+  if(NOT EXISTS "${list_file}")
+    message(FATAL_ERROR "${list_file} is missing: the test binaries were not built")
+  endif()
+  file(READ "${list_file}" text)
   string(REPLACE "\n" ";" lines "${text}")
   set(found)
   foreach(line IN LISTS lines)
@@ -86,7 +100,7 @@ function(binaries package out)
     endif()
   endforeach()
   if(NOT found)
-    message(FATAL_ERROR "no test binaries of ${package} in ${LIST}")
+    message(FATAL_ERROR "no test binaries of ${package} in ${list_file}")
   endif()
   set(${out} "${found}" PARENT_SCOPE)
 endfunction()
@@ -523,12 +537,29 @@ if(mode STREQUAL "build")
     endif()
   endforeach()
   cargo_jobs()
+  # The linker the configure chose for the test binaries (core/CMakeLists.txt,
+  # mitcad#2844), so that the log of a build says which one it timed.
+  if(NOT "$ENV{RUSTFLAGS}" STREQUAL "")
+    message("cargo RUSTFLAGS: $ENV{RUSTFLAGS}")
+  endif()
   string(TIMESTAMP build_started "%s" UTC)
   # Cargo's messages are JSON on standard output, its progress and the
-  # compilers' diagnostics go to standard error as usual.
-  execute_process(COMMAND "${CARGO}" test --no-run --manifest-path "${MANIFEST}" ${profile} ${packages}
-                          --message-format json-render-diagnostics
-    OUTPUT_VARIABLE messages RESULT_VARIABLE status)
+  # compilers' diagnostics go to standard error as usual. With
+  # MITCAD_CARGO_MESSAGES the messages go into a file of that folder as
+  # cargo prints them (cargo writes a line at a time; CMake gives the file to
+  # cargo as its output), read while the build runs (mitcad#2906).
+  if(NOT "$ENV{MITCAD_CARGO_MESSAGES}" STREQUAL "")
+    file(MAKE_DIRECTORY "$ENV{MITCAD_CARGO_MESSAGES}")
+    set(messages_file "$ENV{MITCAD_CARGO_MESSAGES}/${profile_folder}.json")
+    execute_process(COMMAND "${CARGO}" test --no-run --manifest-path "${MANIFEST}" ${profile} ${packages}
+                            --message-format json-render-diagnostics
+      OUTPUT_FILE "${messages_file}" RESULT_VARIABLE status)
+    file(READ "${messages_file}" messages)
+  else()
+    execute_process(COMMAND "${CARGO}" test --no-run --manifest-path "${MANIFEST}" ${profile} ${packages}
+                            --message-format json-render-diagnostics
+      OUTPUT_VARIABLE messages RESULT_VARIABLE status)
+  endif()
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "cargo test --no-run failed (${status})")
   endif()

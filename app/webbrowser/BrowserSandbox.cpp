@@ -72,6 +72,18 @@ SandboxChoice chooseLinuxSandbox(bool userNamespaces, const SetuidHelper& helper
   return choice;
 }
 
+SandboxChoice chooseMacSandbox(bool helpersSandboxed) {
+  SandboxChoice choice;
+  if (helpersSandboxed) {
+    choice.state = BrowserSandbox::On;
+    choice.how = QStringLiteral("the helper apps sandbox themselves before CEF loads");
+  } else {
+    choice.state = BrowserSandbox::Unsupported;
+    choice.how = QStringLiteral("the helper apps are built without it");
+  }
+  return choice;
+}
+
 QString sandboxWords(const SandboxChoice& choice) {
   return QStringLiteral("%1 (%2)").arg(choice.state == BrowserSandbox::On ? QStringLiteral("on") : QStringLiteral("off"),
                                        choice.how);
@@ -171,6 +183,12 @@ SandboxChoice decideLinux() {
 SandboxChoice decide() {
 #if defined(__linux__)
   return decideLinux();
+#elif defined(__APPLE__)
+#if defined(MITCAD_BROWSER_SANDBOXED_HELPERS)
+  return chooseMacSandbox(true);
+#else
+  return chooseMacSandbox(false);
+#endif
 #else
   SandboxChoice choice;
   choice.state = BrowserSandbox::Unsupported;

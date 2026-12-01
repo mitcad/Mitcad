@@ -1079,6 +1079,30 @@ impl Backend for CadBackend {
                     .map_err(|e| e.to_string())?;
                 success(json!({"document": id, "path": path, "result": parse_result(&result)?}))
             }
+            // A circuit board linked from its file in the workspace
+            // (mitcad#2648): its 3D models read only from the workspace.
+            "model_insert_board" => {
+                self.require_writable()?;
+                let id = string(arguments, "document")?;
+                let path = self.workspace.read_path(string(arguments, "path")?)?;
+                require_extension(&path, "kicad_pcb")?;
+                let mut command = json!({
+                    "cmd": "insert_board",
+                    "path": path_text(&path)?,
+                    "model_folders": [path_text(&self.workspace.root)?],
+                });
+                for field in ["holes", "copper", "silkscreen", "name"] {
+                    if let Some(value) = arguments.get(field) {
+                        command[field] = value.clone();
+                    }
+                }
+                let opened = self.document_mut(id)?;
+                let result = opened
+                    .document
+                    .command(&command.to_string())
+                    .map_err(|e| e.to_string())?;
+                success(json!({"document": id, "path": path, "result": parse_result(&result)?}))
+            }
             // The ray-traced picture (mitcad#1489), before the fast mode.
             "model_render" if raytrace::wanted(arguments) => self.raytrace(arguments),
             // A preview image (mitcad#1486): read-only, a file only when

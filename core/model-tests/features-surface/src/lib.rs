@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): surface
+//! modelling, Boundary Surface's guides, Midsurface, Panelize, Fill Cavity,
+//! Press Pull, Split Body keeping pieces and Cell Grid.
+//!
+//! Split from `features-solid` so that cargo compiles the two in parallel
+//! (mitcad#2867, core/model-tests/README.md).
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+mod surface_modelling_tests;
+// Fill Cavity: a closed pocket filled up to a plane (mitcad#1818).
+mod fill_cavity_tests;
+// Press Pull continued Straight or Along the walls, tapered (mitcad#1850).
+mod press_pull_tests;
+// Panelize: a body's faces split off as panels, step by step (mitcad#2005).
+mod panelize_tests;
+// Cell Grid: sketch profiles filled with cells cut from bodies (mitcad#2238).
+mod cell_grid_tests;
+// Split Body keeping only some pieces (mitcad#2504).
+mod split_body_keep_tests;
+// Boundary Surface's Fill a Loop through guide curves (mitcad#2526).
+mod boundary_guides_tests;
+// Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+mod midsurface_tests;

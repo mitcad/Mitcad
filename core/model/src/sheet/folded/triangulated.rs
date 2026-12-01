@@ -31,7 +31,9 @@
 //!   itself. The rails may meet where the strip starts or ends (a fan,
 //!   mitcad#2558): the rung there is a point. Where they meet between its
 //!   ends (mitcad#2574) the strip is two fans there, the next laid beside
-//!   the one before, touching it at the point.
+//!   the one before, touching it at the point; inside one face only at a
+//!   rung, elsewhere the face is refused ([`rails_meet_between_rungs`],
+//!   mitcad#2600).
 //! - Planar faces (mitcad#2574): a plane's parameter lines run along its
 //!   own axes, not its edges, so a planar face's grid is built from its
 //!   boundary instead ([`plane_rungs`], [`plane_grid`]): its rungs are the
@@ -918,6 +920,36 @@ fn located(grid: &SheetFaceGrid, p: V3) -> [f64; 2] {
     best.map_or([0.0, 0.0], |(_, spot)| spot)
 }
 
+/// Where a face's rails meet inside it but not on one of its rungs
+/// (mitcad#2600): the first of the two lines of its grid across the strip
+/// between which they meet, or the line through the point where that line
+/// is no rung (every [`FINE`]-th line is one). The strip is split into two
+/// fans only at a rung (`Layout::pinches`), as where two faces meet at a
+/// point; between two rungs the rails cross inside one quadrilateral,
+/// which no two triangles lay flat. Rails meeting where the face starts or
+/// ends, or on a rung inside it, are none: those lie flat as fans. A line
+/// across whose ends lie within [`MEET`] passes through the point; two
+/// lines longer than that pass on either side of it when they point more
+/// than a right angle apart (the line across turned over between them).
+pub(crate) fn rails_meet_between_rungs(face: Oriented<'_>) -> Option<usize> {
+    let along = face.along();
+    let lines: Vec<V3> = (0..=along)
+        .map(|i| {
+            let [a, b] = face.rung(i);
+            sub(b, a)
+        })
+        .collect();
+    (1..along)
+        .find(|&i| i % FINE != 0 && norm(lines[i]) <= MEET)
+        .or_else(|| {
+            (0..along).find(|&i| {
+                norm(lines[i]) > MEET
+                    && norm(lines[i + 1]) > MEET
+                    && dot(lines[i], lines[i + 1]) < 0.0
+            })
+        })
+}
+
 /// A rung of the strip at the neutral surface: its ends on the two rails
 /// and the faces' normals there.
 #[derive(Debug, Clone, Copy)]
@@ -990,18 +1022,103 @@ fn neutral<'a>(faces: &[Oriented<'a>], depth: f64) -> Vec<Neutral<'a>> {
             points: Vec::new(),
         })
         .collect();
-    for f in 1..faces.len() {
-        let (a, b) = (faces[f - 1], faces[f]);
-        let before = [
+    let count = faces.len();
+    if count == 0 {
+        return all;
+    }
+    // A line across whose ends meet on the face.
+    let a_point = |[p, q]: [V3; 2]| distance(p, q) <= MEET;
+    // A face's ends of its first and its last rung `depth` behind it.
+    let first_ends = |a: Oriented<'_>| [a.behind(0, 0, depth), a.behind(0, a.across(), depth)];
+    let last_ends = |a: Oriented<'_>| {
+        [
             a.behind(a.along(), 0, depth),
             a.behind(a.along(), a.across(), depth),
-        ];
-        let after = [b.behind(0, 0, depth), b.behind(0, b.across(), depth)];
-        let mean = [0, 1].map(|k| scale(add(before[k], after[k]), 0.5));
-        all[f - 1].end = [0, 1].map(|k| sub(mean[k], before[k]));
-        all[f].start = [0, 1].map(|k| sub(mean[k], after[k]));
+        ]
+    };
+    // Where each rung's ends lie at the neutral surface: rung `f` is face
+    // `f`'s first (face `f - 1`'s last), rung `count` the last face's last;
+    // a rung two faces share at the mean of theirs.
+    let mut targets: Vec<[V3; 2]> = Vec::with_capacity(count + 1);
+    let mut meeting: Vec<bool> = Vec::with_capacity(count + 1);
+    for f in 0..=count {
+        let before = (f > 0).then(|| last_ends(faces[f - 1]));
+        let after = (f < count).then(|| first_ends(faces[f]));
+        let mut mean = match (before, after) {
+            (Some(p), Some(q)) => [0, 1].map(|k| scale(add(p[k], q[k]), 0.5)),
+            (Some(p), None) | (None, Some(p)) => p,
+            (None, None) => unreachable!("a strip has a face"),
+        };
+        let rung = if f > 0 {
+            faces[f - 1].rung(faces[f - 1].along())
+        } else {
+            faces[0].rung(0)
+        };
+        // Rails that meet on the faces at a rung (two fans meeting there,
+        // mitcad#2600; a fan from its tip at the strip's first or last
+        // rung) meet behind it too: both rails' ends shifted to one point,
+        // the shift shared out along each face as any other, so no rail
+        // kinks near the point.
+        let meets = a_point(rung);
+        if meets {
+            let one = scale(add(mean[0], mean[1]), 0.5);
+            mean = [one, one];
+        }
+        targets.push(mean);
+        meeting.push(meets);
     }
-    for n in &mut all {
+    // A rail that is one point along a face (a triangle's tip) and behind
+    // it is one point at the neutral surface too (mitcad#2935): the faces
+    // beside it put the rungs they share with it a little apart behind the
+    // tip (their normals there differ from the face's by about 1e-6), and
+    // that difference shared out along the face drew the tip as a line of
+    // 0.8 µm in steps just over the sheet's tolerance, which the outline
+    // kept as sides and the kernel's blank left open. Consecutive faces
+    // whose rail is that one point share it; a rung where the rails meet
+    // keeps its point. Behind a cone's tip the normals turn, and the rail
+    // there is an arc: that is no point.
+    let point_rail = |face: Oriented<'_>, j: usize| {
+        let (p, q) = (face.point(0, j), face.behind(0, j, depth));
+        (1..=face.along()).all(|i| {
+            distance(face.point(i, j), p) <= MEET && distance(face.behind(i, j, depth), q) <= MEET
+        })
+    };
+    let rail_of = |face: Oriented<'_>, k: usize| if k == 0 { 0 } else { face.across() };
+    let mut tips: Vec<[Option<V3>; 2]> = vec![[None; 2]; count];
+    for k in 0..2 {
+        let mut f = 0;
+        while f < count {
+            if !point_rail(faces[f], rail_of(faces[f], k)) {
+                f += 1;
+                continue;
+            }
+            let mut last = f;
+            while last + 1 < count && point_rail(faces[last + 1], rail_of(faces[last + 1], k)) {
+                last += 1;
+            }
+            let one = (f..=last + 1)
+                .find(|&r| meeting[r])
+                .map(|r| targets[r][k])
+                .unwrap_or_else(|| scale(add(targets[f][k], targets[last + 1][k]), 0.5));
+            for r in f..=last + 1 {
+                if meeting[r] {
+                    targets[r] = [one, one];
+                } else {
+                    targets[r][k] = one;
+                }
+            }
+            for tip in &mut tips[f..=last] {
+                tip[k] = Some(one);
+            }
+            f = last + 1;
+        }
+    }
+    for (f, n) in all.iter_mut().enumerate() {
+        let (first, last) = (first_ends(faces[f]), last_ends(faces[f]));
+        n.start = [0, 1].map(|k| sub(targets[f][k], first[k]));
+        n.end = [0, 1].map(|k| sub(targets[f + 1][k], last[k]));
+    }
+    for (n, tip) in all.iter_mut().zip(&tips) {
         let (along, across) = (n.along(), n.across());
         let mut points = Vec::with_capacity((along + 1) * (across + 1));
         for i in 0..=along {
@@ -1012,10 +1129,25 @@ fn neutral<'a>(faces: &[Oriented<'a>], depth: f64) -> Vec<Neutral<'a>> {
                     n.shift([i as f64, j as f64]),
                 ));
             }
-            // The rails meet here (a fan's tip): one point.
+            // A rail that is one point: that point exactly.
+            if let Some(one) = tip[0] {
+                points[first] = one;
+            }
+            if let Some(one) = tip[1] {
+                points[first + across] = one;
+            }
+            // The rails meet here (a fan's tip): one point. Where they meet
+            // on the face, they do at the neutral surface too (mitcad#2600):
+            // behind a tip the face's normals differ along the line
+            // across, and behind the tip two fans share (their rails
+            // meeting midway), each fan's own, so the points `depth`
+            // behind it lie apart (0.9 mm at 1 mm behind two twisted fans),
+            // and the strip would not be split there into two fans.
             let (p, q) = (points[first], points[first + across]);
-            if distance(p, q) <= MEET {
-                let mean = scale(add(p, q), 0.5);
+            let on_face = distance(n.face.point(i, 0), n.face.point(i, across));
+            if distance(p, q) <= MEET || on_face <= MEET {
+                // At a rail that is one point, that point.
+                let mean = tip[0].or(tip[1]).unwrap_or_else(|| scale(add(p, q), 0.5));
                 points[first] = mean;
                 points[first + across] = mean;
             }
@@ -1076,7 +1208,7 @@ fn place([fa, fb]: [[f64; 2]; 2], [a, b, c]: [V3; 3], normal: V3) -> Result<[f64
     let (ac, bc) = (distance(a, c), distance(b, c));
     let e = [(fb[0] - fa[0]) / d, (fb[1] - fa[1]) / d];
     let x = (ac * ac - bc * bc + d * d) / (2.0 * d);
-    let h = (ac * ac - x * x).max(0.0).sqrt();
+    let h = height(ac, bc, d);
     let side = if dot(cross(sub(b, a), sub(c, a)), normal) < 0.0 {
         -1.0
     } else {
@@ -1088,6 +1220,21 @@ fn place([fa, fb]: [[f64; 2]; 2], [a, b, c]: [V3; 3], normal: V3) -> Result<[f64
     ])
 }
 
+/// The height over the side `d` of the triangle of sides `ac`, `bc` and
+/// `d`, by the area in Kahan's stable form (mitcad#2883). The form
+/// `sqrt(ac² - x²)` loses the rounding of two squares of about `d²` and
+/// takes its root: a point that is one of the side's ends (the tip of a
+/// triangle or a cone, where a rail is one point along a face) lay up to
+/// 2 µm beside it, and the outline went out and back there by edges the
+/// kernel takes for none.
+fn height(ac: f64, bc: f64, d: f64) -> f64 {
+    let mut sides = [ac, bc, d];
+    sides.sort_by(|p, q| q.total_cmp(p));
+    let [a, b, c] = sides;
+    let product = (a + (b + c)) * (c - (a - b)) * (c + (a - b)) * (a + (b - c));
+    0.5 * product.max(0.0).sqrt() / d
+}
+
 /// The flat vector made a unit long; None for one of no length.
 fn flat_unit(v: [f64; 2]) -> Option<[f64; 2]> {
     let l = v[0].hypot(v[1]);
@@ -1097,6 +1244,13 @@ fn flat_unit(v: [f64; 2]) -> Option<[f64; 2]> {
 fn unit_or(v: V3, or: V3) -> V3 {
     let n = norm(v);
     if n <= POINT { or } else { scale(v, 1.0 / n) }
+}
+
+/// Whether MITCAD_TRACE_TRIANGULATED is set (not empty, not 0): each strip
+/// laid flat is then written on the standard error as a line
+/// `triangulated layout: {json}` (mitcad#2935); nothing else changes.
+fn tracing_layout() -> bool {
+    std::env::var_os("MITCAD_TRACE_TRIANGULATED").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
 /// The faces' strip (fine grids along `chain`) laid flat at the neutral
@@ -1575,6 +1729,23 @@ pub(crate) fn lay_flat(
             })
             .collect();
     }
+    if tracing_layout() {
+        // The strip as laid (mitcad#2935): each face's stations, the
+        // stations' ends at the neutral surface and laid flat (opened at
+        // the seam), and the outline made of them.
+        let ends: Vec<[V3; 2]> = stations.iter().map(|s| s.ends).collect();
+        let line = json!({
+            "depth": depth,
+            "closed": closed,
+            "spans": spans,
+            "pinches": pinches,
+            "ends": ends,
+            "flat": opened,
+            "outline": outline,
+        });
+        // A log line: the message scan passes `eprintln!` by.
+        eprintln!("triangulated layout: {line}");
+    }
     Ok(Layout {
         outline,
         holes,
@@ -1618,15 +1789,88 @@ fn pattern_region(
     MaterialRegion::from_legacy(&SheetRegion { loops })
 }
 
+/// The lobes of an outline that passes through a point twice (mitcad#2600):
+/// where the strip's rails meet between its ends, the pattern is two fans
+/// touching at that point, and its outline runs round both through it. Each
+/// lobe is a loop of its own, through the point once; an outline that
+/// touches itself nowhere is its one lobe.
+pub(crate) fn lobes(outline: &[[f64; 2]]) -> Vec<Vec<[f64; 2]>> {
+    let mut done = Vec::new();
+    let mut todo = vec![outline.to_vec()];
+    while let Some(points) = todo.pop() {
+        let split = (0..points.len()).find_map(|i| {
+            (i + 1..points.len())
+                .find(|&j| flat_distance(points[i], points[j]) <= POINT)
+                .map(|j| (i, j))
+        });
+        match split {
+            Some((i, j)) => {
+                let mut rest = points[..i].to_vec();
+                rest.extend_from_slice(&points[j..]);
+                todo.push(points[i..j].to_vec());
+                todo.push(rest);
+            }
+            None if points.len() >= 3 => done.push(points),
+            None => {}
+        }
+    }
+    done
+}
+
+/// The pattern's material: its outline with its holes as one region, or,
+/// where the outline passes through a point twice (two fans touching
+/// there, mitcad#2600), a region of each lobe with the holes inside it,
+/// the outline's curves numbered on across the regions. The kernel builds
+/// the blank of each region; one loop through a point twice is no outline
+/// of a face.
+fn pattern_regions(
+    feature: FeatureUid,
+    outline: &[[f64; 2]],
+    holes: &[Vec<[f64; 2]>],
+) -> Result<Vec<MaterialRegion>, String> {
+    let lobes = lobes(outline);
+    if lobes.len() < 2 {
+        return Ok(vec![pattern_region(feature, outline, holes)?]);
+    }
+    let mut slot = OUTLINE;
+    let mut regions = Vec::with_capacity(lobes.len());
+    for lobe in &lobes {
+        let inner = holes
+            .iter()
+            .filter(|hole| hole.first().is_some_and(|p| inside(*p, &[lobe.as_slice()])));
+        let mut loops = Vec::new();
+        for points in std::iter::once(lobe).chain(inner) {
+            let mut segments = Vec::with_capacity(points.len());
+            for (i, start) in points.iter().enumerate() {
+                segments.push(SheetSegment {
+                    id: SheetCurveId::Generated { feature, slot },
+                    geometry: SegmentGeometry::Line {
+                        start: *start,
+                        end: points[(i + 1) % points.len()],
+                    },
+                });
+                slot = slot.saturating_add(1);
+            }
+            loops.push(SheetLoop { segments });
+        }
+        regions.push(MaterialRegion::from_legacy(&SheetRegion { loops })?);
+    }
+    Ok(regions)
+}
+
 /// The length of a flat polyline.
 fn flat_length(points: &[[f64; 2]]) -> f64 {
     points.windows(2).map(|w| flat_distance(w[0], w[1])).sum()
 }
 
-/// A polygon's points without repeats, nor the first again at the end.
+/// A polygon's points without repeats, nor the first again at the end:
+/// points closer than the sheet's tolerance are one, as the kernel builds
+/// no edge between them (mitcad#2883).
 fn closed_loop(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
-    points.dedup_by(|a, b| flat_distance(*a, *b) <= POINT);
-    while points.len() > 1 && flat_distance(points[0], *points.last().expect("a point")) <= POINT {
+    points.dedup_by(|a, b| flat_distance(*a, *b) <= TOLERANCE);
+    while points.len() > 1
+        && flat_distance(points[0], *points.last().expect("a point")) <= TOLERANCE
+    {
         points.pop();
     }
     points
@@ -1997,6 +2241,26 @@ pub(super) fn convert<K: Kernel>(
                 ),
             ));
         }
+        // Rails meeting inside the face between two of its rungs
+        // (mitcad#2600): the strip is split into two fans only at a rung.
+        if let Some(line) = rails_meet_between_rungs(Oriented {
+            grid: &g,
+            orientation,
+        }) {
+            return Err(placed_at(
+                vec![NoticePlace::face(names[n].to_string())],
+                "the face's edges meet at a point inside it that no line across the strip runs \
+                 through: the strip is split into two fans only where its edges meet at a line \
+                 across, as where two faces meet at a point; split the face at that point (a \
+                 loft of sections that each end there gives two faces meeting there)",
+                format!(
+                    "face {}: its edges meet inside it at or after its line across {line} of \
+                     {along} along the strip, not on a rung (every {FINE}th line); split the \
+                     face where its edges meet",
+                    names[n]
+                ),
+            ));
+        }
         grids.push((g, orientation));
     }
     // The neutral surface from the inner side; the plate's volume at the
@@ -2100,8 +2364,10 @@ pub(super) fn convert<K: Kernel>(
         return Err("the strip's first rung lies along the faces' normal".into());
     }
     let uid = ctx.uid;
-    let mut region = pattern_region(uid, &layout.outline, &layout.holes)?;
-    develop::orient(&mut region)?;
+    let mut regions = pattern_regions(uid, &layout.outline, &layout.holes)?;
+    for region in &mut regions {
+        develop::orient(region)?;
+    }
     let said = format!(
         "laid flat approximately by {} triangles: lengths along its edges differ from the \
          faces' by up to {:.3} mm, across it by up to {:.3} mm",
@@ -2122,7 +2388,7 @@ pub(super) fn convert<K: Kernel>(
                 feature: uid,
                 slot: 0,
             }),
-            regions: vec![region],
+            regions,
             embedding: SheetEmbedding::Plane {
                 front_frame: SketchFrame {
                     origin,
@@ -2162,13 +2428,15 @@ pub(super) fn convert<K: Kernel>(
 /// degrees (positive: folded towards the side seen).
 pub(crate) fn summary(state: &SheetState, to_flat: Option<Isometry2>, back: bool) -> Option<Value> {
     let a = state.approximation.as_ref()?;
-    // The holes laid out with the strip (mitcad#2558): its region's loops
-    // after the outline.
-    let holes = state
-        .charts
-        .first()
-        .and_then(|c| c.regions.first())
-        .map_or(0, |r| r.loops.len().saturating_sub(1));
+    // The holes laid out with the strip (mitcad#2558): its regions' loops
+    // after their outlines (a region of each fan where the strip is split
+    // into fans touching at points, mitcad#2600).
+    let holes = state.charts.first().map_or(0, |c| {
+        c.regions
+            .iter()
+            .map(|r| r.loops.len().saturating_sub(1))
+            .sum()
+    });
     let mut value = json!({
         "method": "triangulation",
         "triangles": a.triangles,

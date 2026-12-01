@@ -23,9 +23,14 @@
 // Materials window on the body's material. Add Print Value… under the
 // values asks for a setting to add to the body (PrintValuePicker,
 // mitcad#1178); a value set on the body has a remove button, which clears
-// it there. Send to Slicer, the last row (mitcad#1377), opens Send to
-// Slicer's panel with the card's body alone in Bodies. The Properties
-// window stays for full editing.
+// it there. On the bed (mitcad#2910) shows and changes how the body lies on
+// the print bed, its print orientation: Automatic (none: the export lays it
+// on a flat face of its own choice), a side of the body down (a direction
+// in its own coordinates, which stays where the design's options change its
+// faces), or the face Lay Flat set: Lay Flat lays the body on the planar
+// face of it that is selected. Send to Slicer, the last row (mitcad#1377),
+// opens Send to Slicer's panel with the card's body alone in Bodies. The
+// Properties window stays for full editing.
 
 #include <QGroupBox>
 #include <QHash>
@@ -37,6 +42,7 @@
 #include "ProfilePickerRows.hpp"
 #include "SlicerMaterialRows.hpp"
 
+class QComboBox;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
@@ -91,6 +97,17 @@ struct MakeCardData {
   QVector<ProfilePickerRow> printers;
   QVector<ProfilePickerRow> processes;
   QVector<MakeCardValue> values;
+  // How it lies on the print bed, its print orientation (mitcad#2910):
+  // "face" (a print bed face), "down" (a direction: `down`, three numbers
+  // in the body's own coordinates) or empty for none, when the export lays
+  // it on a flat face of its own choice; why it cannot be used (empty: it
+  // can); and the planar face of the body that is selected (its name;
+  // empty when the selection is no planar face of it), which Lay Flat
+  // lays it on.
+  QString orientation;
+  QVector<double> down;
+  QString orientationError;
+  QString selectedFace;
 
   bool operator==(const MakeCardData& other) const {
     return body == other.body && material == other.material && materialId == other.materialId &&
@@ -99,15 +116,26 @@ struct MakeCardData {
            printerId == other.printerId && printerLevel == other.printerLevel && printerOwner == other.printerOwner &&
            process == other.process && processId == other.processId && processLevel == other.processLevel &&
            processOwner == other.processOwner && printers == other.printers && processes == other.processes &&
-           values == other.values;
+           values == other.values && orientation == other.orientation && down == other.down &&
+           orientationError == other.orientationError && selectedFace == other.selectedFace;
   }
   bool operator!=(const MakeCardData& other) const { return !(*this == other); }
 };
 
 // The card's one-line summary for the UI tests' log: "Body1: material PLA
 // (component Root); printer Bench (component Root); process Standard
-// (component Root); own: Walls = 5 (body Body1)".
+// (component Root); own: Walls = 5 (body Body1); on the bed: automatic"
+// (mitcad#2910: "a face", "top down", "another direction", with
+// " (not used)" when it cannot be used).
 QString makeCardSummary(const MakeCardData& data);
+
+// The side of a body a direction down onto the bed names (mitcad#2910), in
+// the body's own coordinates: "bottom" (−Z), "top" (+Z), "front" (−Y),
+// "back" (+Y), "left" (−X), "right" (+X); empty for another direction.
+QString makeCardDownSide(const QVector<double>& down);
+// The direction down onto the bed of a side named so; empty for another
+// name.
+QVector<double> makeCardSideDown(const QString& side);
 
 // A picker of the card for the UI tests' log (mitcad#1216, mitcad#1239):
 // its rows under their headings, the processes "Bench Y: Shared, Strong |
@@ -147,9 +175,11 @@ public:
   // card material at x,y", "Make card value perimeters at x,y", "Make
   // card remove perimeters at x,y" (a value set on the body), "Make card
   // add value at x,y", "Make card send to slicer at x,y" (mitcad#1377,
-  // with " (disabled)" after it while greyed); each value's level icon, "Make card value
+  // with " (disabled)" after it while greyed), "Make card on the bed at
+  // x,y" and "Make card lay flat at x,y" (mitcad#2910, " (disabled)" too);
+  // each value's level icon, "Make card value
   // perimeters icon body"; and its rows' names from the top, "Make card
-  // rows: Printer, Process, Material, Walls" (mitcad#1239).
+  // rows: Printer, Process, Material, Walls, On the bed" (mitcad#1239).
   QStringList places() const;
   // Whether the rows made last are shown, so that places() gives where
   // they are (mitcad#2189): rows made again are shown by a call Qt queues
@@ -178,6 +208,11 @@ signals:
   void valueRemoved(const QString& set, const QString& key, const QString& name);
   // Send to Slicer clicked (mitcad#1377).
   void sendRequested();
+  // On the bed changed (mitcad#2910): "automatic" (no print orientation)
+  // or a side that goes down ("top", makeCardSideDown).
+  void orientationChosen(const QString& side);
+  // Lay Flat clicked (mitcad#2910): the body on the selected face.
+  void layFlatRequested();
 
 private:
   void rebuild();
@@ -187,6 +222,8 @@ private:
                                 const QString& currentName);
   // The Material picker (mitcad#1411) on the body's material.
   PickerComboBox* materialPicker();
+  // On the bed (mitcad#2910): the body's print orientation.
+  QComboBox* orientationPicker();
 
   MakeCardData m_data;
   MakeCardValue m_pending; // key empty: none
@@ -201,6 +238,8 @@ private:
   QWidget* m_add = nullptr;               // Add Print Value…
   QWidget* m_send = nullptr;              // Send to Slicer (mitcad#1377)
   bool m_sendEnabled = true;
+  QComboBox* m_orientation = nullptr;     // On the bed (mitcad#2910)
+  QWidget* m_layFlat = nullptr;           // Lay Flat (mitcad#2910)
 };
 
 } // namespace mitcad

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -45,9 +46,20 @@ namespace mitcad::geometry {
 namespace {
 
 // The screw motion's cos and sin of the turn over a step are interpolated
-// at steps of this many radians: a point at radius r is off its exact
-// path by about 5/384 r h^4 (1e-9 mm at r = 100).
-constexpr double kTurnStep = 0.01;
+// at steps of h radians (turn_step): a point at radius r is off its exact
+// path by about 5/384 r h^4, kept within kScrewExact for the profile's
+// largest radius, as the threads' helices are (helix_brep.cpp) and as
+// closely as the gear profiles are fitted (gear_profile's FIT_TOLERANCE).
+// The fixed step of 0.01 radians before made a small gear's faces tens of
+// times as exact as their profile, with three times the knots: a worm's
+// face of one turn 629 poles across (223 now at a tip radius of 12 mm),
+// which the operations on it sample knot by knot, a boolean of the worm
+// with its wheel on every thread (mitcad#2892). No step is finer than
+// that one (radii above about 770 mm keep it) nor coarser than
+// kTurnStepMost.
+constexpr double kScrewExact = 1.0e-7;
+constexpr double kTurnStepLeast = 0.01;
+constexpr double kTurnStepMost = 0.1;
 // Faces whose edges come from the same curves meet within rounding.
 constexpr double kSewing = 1.0e-6;
 
@@ -81,10 +93,37 @@ occ::handle<Geom_BSplineCurve> edge_spline(const TopoDS_Edge& edge) {
   return spline;
 }
 
+// The largest distance of the profile's curves' poles from the frame's
+// axis: the curves lie within their poles' hull, so no point of the
+// profile is farther.
+double pole_radius(const ProfileFace& profile, const Frame& frame) {
+  const gp_Vec n(frame.normal());
+  double radius = 0.0;
+  for (const auto& entry : profile.edges) {
+    const occ::handle<Geom_BSplineCurve> curve = edge_spline(entry.first);
+    for (int k = 1; k <= curve->NbPoles(); ++k) {
+      const gp_Vec p(frame.origin, curve->Pole(k));
+      radius = std::max(radius, (p - n * p.Dot(n)).Magnitude());
+    }
+  }
+  return radius;
+}
+
+// The step of the screw motion's interpolation for a profile reaching
+// `radius` from the axis (kScrewExact).
+double turn_step(double radius) {
+  if (!(radius > 0.0)) {
+    return kTurnStepMost;
+  }
+  const double step = std::pow(kScrewExact * 384.0 / (5.0 * radius), 0.25);
+  return std::clamp(step, kTurnStepLeast, kTurnStepMost);
+}
+
 // cos and sin of the turn from `from` by `twist`, and the step's share
-// (0 to 1), as one B-spline over [0, 1].
-occ::handle<Geom_BSplineCurve> turn_basis(double from, double twist) {
-  const int count = std::max(2, static_cast<int>(std::ceil(std::abs(twist) / kTurnStep)) + 1);
+// (0 to 1), as one B-spline over [0, 1], interpolated at steps of at most
+// `step` radians.
+occ::handle<Geom_BSplineCurve> turn_basis(double from, double twist, double step) {
+  const int count = std::max(2, static_cast<int>(std::ceil(std::abs(twist) / step)) + 1);
   const int points = twist == 0.0 ? 2 : std::max(count, 4);
   occ::handle<NCollection_HArray1<gp_Pnt>> values = new NCollection_HArray1<gp_Pnt>(1, points);
   occ::handle<NCollection_HArray1<double>> params = new NCollection_HArray1<double>(1, points);
@@ -103,9 +142,10 @@ occ::handle<Geom_BSplineCurve> turn_basis(double from, double twist) {
 }
 
 // The face a curve sweeps over one step: each pole moved along the step's
-// screw motion.
-TopoDS_Face swept_face(const occ::handle<Geom_BSplineCurve>& curve, const Frame& frame, const GearStep& step) {
-  const occ::handle<Geom_BSplineCurve> basis = turn_basis(0.0, step.twist);
+// screw motion, interpolated at steps of at most `turn` radians.
+TopoDS_Face swept_face(const occ::handle<Geom_BSplineCurve>& curve, const Frame& frame, const GearStep& step,
+                       double turn) {
+  const occ::handle<Geom_BSplineCurve> basis = turn_basis(0.0, step.twist, turn);
   const gp_Vec n(frame.normal());
   const gp_Vec x(frame.x_axis);
   const gp_Vec y(frame.y_axis);
@@ -176,6 +216,9 @@ ShapePtr prism(const GearSweepSpec& spec, const ProfileFace& profile, const Gear
 ShapePtr screwed(const GearSweepSpec& spec, const ProfileFace& profile) {
   // The faces, step by step.
   std::vector<std::pair<TopoDS_Face, std::string>> faces;
+  // One interpolation step for every face (their edges are the same
+  // curves): the screw motion keeps each pole's distance from the axis.
+  const double turn = turn_step(pole_radius(profile, spec.frame));
   double turned = 0.0;
   double height = 0.0;
   double shifted = 0.0;
@@ -185,7 +228,7 @@ ShapePtr screwed(const GearSweepSpec& spec, const ProfileFace& profile) {
       occ::handle<Geom_BSplineCurve> curve = edge_spline(edge);
       const gp_Trsf before = step_motion(spec.frame, turned, height, shifted);
       curve = occ::down_cast<Geom_BSplineCurve>(curve->Transformed(before));
-      faces.emplace_back(swept_face(curve, spec.frame, step), spec.feature + ':' + name);
+      faces.emplace_back(swept_face(curve, spec.frame, step, turn), spec.feature + ':' + name);
     }
     turned += step.twist;
     height += step.length;
@@ -326,6 +369,49 @@ ShapePtr gear_cone(const GearConeSpec& spec) {
                                " pieces of its teeth");
     }
     return common.pieces.front().shape;
+  });
+}
+
+ShapePtr gear_loft(const GearLoftSpec& spec) {
+  if (spec.sections.size() < 2) {
+    throw std::invalid_argument("a crown gear's tooth needs two sections at least");
+  }
+  const std::size_t count = spec.sections.front().outline.segments.size();
+  for (const GearLoftSection& section : spec.sections) {
+    if (section.outline.segments.size() != count || count == 0) {
+      throw std::invalid_argument("a crown gear's sections must have as many segments each");
+    }
+  }
+  return detail::run("crown gear", [&] {
+    // Every section built as a face the same way, so that their wires run
+    // alike from the same first segment.
+    std::vector<ProfileFace> profiles;
+    profiles.reserve(spec.sections.size());
+    BRepOffsetAPI_ThruSections sections(true, false, 1.0e-6);
+    sections.CheckCompatibility(false);
+    for (const GearLoftSection& section : spec.sections) {
+      Region region;
+      region.name = "tooth";
+      region.loops.push_back(section.outline);
+      profiles.push_back(make_profile(section.frame, region));
+      sections.AddWire(BRepTools::OuterWire(profiles.back().face));
+    }
+    detail::build(sections);
+    if (!sections.IsDone()) {
+      throw std::runtime_error("the crown gear's tooth could not be lofted");
+    }
+    detail::require_valid(sections.Shape(), "crown gear");
+    detail::FaceNamer namer(sections.Shape());
+    for (const auto& [edge, name] : profiles.front().edges) {
+      const TopoDS_Shape face = sections.GeneratedFace(edge);
+      if (!face.IsNull()) {
+        namer.add(face, spec.feature + ':' + name);
+      }
+    }
+    namer.add(sections.FirstShape(), face_name(spec.feature, spec.start_name));
+    namer.add(sections.LastShape(), face_name(spec.feature, spec.end_name));
+    namer.finish();
+    return namer.shape();
   });
 }
 

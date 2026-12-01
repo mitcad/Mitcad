@@ -109,25 +109,38 @@ ChainWire chain_wire(const Path& chain) {
   return result;
 }
 
-// An end of an open chain: whether it is its edge's last parameter, and
-// its point.
+// An end of an edge of an open chain: the edge's place in the wire's
+// order, whether it is the edge's end along the wire (else its start),
+// whether that is its last parameter, and its point.
 struct ChainEnd {
+  std::size_t edge = 0;
+  bool wire_end = false;
   bool at_last = false;
   gp_Pnt point;
   bool exact = false; // the end of a line: a sketch's own point
 };
 
-// The two ends of an open chain's wire, its start first.
-std::pair<ChainEnd, ChainEnd> chain_ends(const TopoDS_Wire& wire) {
+// The edges of a wire in its order.
+std::vector<TopoDS_Edge> ordered_edges(const TopoDS_Wire& wire) {
   std::vector<TopoDS_Edge> ordered;
   for (BRepTools_WireExplorer it(wire); it.More(); it.Next()) {
     ordered.push_back(it.Current());
   }
+  return ordered;
+}
+
+// Both ends of each edge of an open chain's wire, in the wire's order:
+// the chain's start first, its end last, and between them the ends that
+// meet at its inner joints (mitcad#2600).
+std::vector<ChainEnd> chain_ends(const TopoDS_Wire& wire) {
+  const std::vector<TopoDS_Edge> ordered = ordered_edges(wire);
   if (ordered.empty()) {
     throw std::invalid_argument("a chain has no curves");
   }
-  const auto end = [](const TopoDS_Edge& edge, bool start) {
+  const auto end = [](const TopoDS_Edge& edge, std::size_t index, bool start) {
     ChainEnd result;
+    result.edge = index;
+    result.wire_end = !start;
     double first = 0.0;
     double last = 0.0;
     const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
@@ -141,7 +154,12 @@ std::pair<ChainEnd, ChainEnd> chain_ends(const TopoDS_Wire& wire) {
     result.exact = !occ::down_cast<Geom_Line>(basis).IsNull();
     return result;
   };
-  return {end(ordered.front(), true), end(ordered.back(), false)};
+  std::vector<ChainEnd> ends;
+  for (std::size_t k = 0; k < ordered.size(); ++k) {
+    ends.push_back(end(ordered[k], k, true));
+    ends.push_back(end(ordered[k], k, false));
+  }
+  return ends;
 }
 
 // The edge with the end at its last parameter (else its first) moved
@@ -171,49 +189,62 @@ TopoDS_Edge edge_ending_at(const TopoDS_Edge& edge, bool at_last, const gp_Pnt& 
 // is moved onto one point (a line's end where one ends there, those being
 // the sketch's own points), so the loft's side there has no length at all
 // and its surface collapses to the point (made a degenerated edge by
-// with_meeting_points). Whether any ends meet.
+// with_meeting_points). Sections that meet at an inner joint of each
+// (rails meeting between the strip's ends, mitcad#2600: two arcs through
+// a point and two lines through one above it, the loft's two faces fans
+// meeting there) are joined the same way at that joint, the ends of both
+// edges there moved, and the loft's side between the faces is the edge
+// of no length made degenerated. Whether any ends meet.
 bool join_meeting_ends(std::vector<ChainWire>& wires, double tolerance) {
-  std::vector<std::pair<ChainEnd, ChainEnd>> ends;
-  for (const ChainWire& wire : wires) {
-    ends.push_back(chain_ends(wire.wire));
+  // Every edge end of every wire, and the wire it is in.
+  std::vector<ChainEnd> ends;
+  std::vector<std::size_t> wire_of;
+  for (std::size_t i = 0; i < wires.size(); ++i) {
+    for (const ChainEnd& end : chain_ends(wires[i].wire)) {
+      ends.push_back(end);
+      wire_of.push_back(i);
+    }
   }
-  const auto end_of = [&](std::size_t k) -> ChainEnd& { return k % 2 == 0 ? ends[k / 2].first : ends[k / 2].second; };
-  // The new edge for each edge moved, with its ends to move.
-  std::vector<std::vector<std::pair<bool, gp_Pnt>>> moves(wires.size());
-  std::vector<bool> taken(2 * wires.size(), false);
+  // The ends of each wire's edges to move, and where to.
+  std::vector<std::vector<std::pair<std::size_t, std::pair<bool, gp_Pnt>>>> moves(wires.size());
+  std::vector<bool> taken(ends.size(), false);
   bool any = false;
   bool met = false;
-  for (std::size_t k = 0; k < 2 * wires.size(); ++k) {
+  for (std::size_t k = 0; k < ends.size(); ++k) {
     if (taken[k]) {
       continue;
     }
+    // The ends at this point: those of other wires, and the end of the
+    // edge beside it in its own wire at an inner joint.
     std::vector<std::size_t> meeting{k};
-    for (std::size_t m = k + 1; m < 2 * wires.size(); ++m) {
-      if (!taken[m] && m / 2 != k / 2 && end_of(k).point.Distance(end_of(m).point) <= tolerance) {
+    bool across = false;
+    for (std::size_t m = k + 1; m < ends.size(); ++m) {
+      if (!taken[m] && ends[k].point.Distance(ends[m].point) <= tolerance) {
         meeting.push_back(m);
+        across = across || wire_of[m] != wire_of[k];
       }
     }
-    if (meeting.size() < 2) {
+    if (!across) {
       continue;
     }
     met = true;
-    gp_Pnt target = end_of(meeting.front()).point;
+    gp_Pnt target = ends[meeting.front()].point;
     for (const std::size_t m : meeting) {
       taken[m] = true;
     }
     for (const std::size_t m : meeting) {
-      if (end_of(m).exact) {
-        target = end_of(m).point;
+      if (ends[m].exact) {
+        target = ends[m].point;
         break;
       }
     }
     for (const std::size_t m : meeting) {
-      ChainEnd& end = end_of(m);
+      ChainEnd& end = ends[m];
       if (end.point.X() == target.X() && end.point.Y() == target.Y() && end.point.Z() == target.Z()) {
         continue;
       }
       end.point = target;
-      moves[m / 2].emplace_back(m % 2 == 1, target);
+      moves[wire_of[m]].push_back({end.edge, {end.wire_end, target}});
       any = true;
     }
   }
@@ -225,14 +256,13 @@ bool join_meeting_ends(std::vector<ChainWire>& wires, double tolerance) {
       continue;
     }
     // The edges in the wire's order, those at a moved end replaced.
-    std::vector<TopoDS_Edge> ordered;
-    for (BRepTools_WireExplorer it(wires[i].wire); it.More(); it.Next()) {
-      ordered.push_back(it.Current());
-    }
-    for (const auto& [at_wire_end, target] : moves[i]) {
-      TopoDS_Edge& edge = at_wire_end ? ordered.back() : ordered.front();
+    std::vector<TopoDS_Edge> ordered = ordered_edges(wires[i].wire);
+    for (const auto& [index, move] : moves[i]) {
+      const auto& [at_wire_end, target] = move;
+      TopoDS_Edge& edge = ordered[index];
       const bool reversed = edge.Orientation() == TopAbs_REVERSED;
-      // The wire's start is the edge's first parameter unless reversed.
+      // An edge's start along the wire is its first parameter unless
+      // reversed.
       edge = edge_ending_at(edge, at_wire_end != reversed, target);
     }
     std::vector<std::pair<gp_Pnt, std::string>> middles;

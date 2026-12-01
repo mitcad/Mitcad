@@ -48,7 +48,7 @@ actual=$(jq -c '.bodies[0].material' "$FILE") || ui_fail "cannot read $FILE"
 [ "$actual" = '"aluminum"' ] || ui_fail "the body's material is $actual, expected \"aluminum\""
 echo "ok   the box is aluminum in the saved design"
 if grep -qE 'Alumiini|Teräs|Oletus' "$FILE"; then
-  ui_fail "a Finnish material name was stored: $(grep -oE 'Alumiini|Teräs|Oletus' "$FILE" | sort -u | tr '\n' ' ')"
+  ui_fail "a Finnish material name was stored: $(grep -oE 'Alumiini|Teräs|Oletus' "$FILE" | LC_ALL=C sort -u | tr '\n' ' ')"
 fi
 echo "ok   no Finnish material name stored in the design"
 

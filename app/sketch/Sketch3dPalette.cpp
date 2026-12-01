@@ -1338,6 +1338,7 @@ void Sketch3dPalette::buildItems() {
       m_editPlaces.insert(QStringLiteral("item %1 driven").arg(id), driven);
     }
     auto* remove = new QToolButton;
+    remove->setObjectName(QStringLiteral("sketch3dItem remove ") + id);
     remove->setText(tr("Remove"));
     remove->setToolTip(tr("Removes %1").arg(entityName(model, id)));
     remove->setFocusPolicy(Qt::NoFocus);

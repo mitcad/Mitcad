@@ -209,6 +209,7 @@ impl FeatureInfo for RevolveDef {
             &self.profiles,
             self.curves.as_ref(),
             "revolution",
+            false,
         )?;
         check_participants(ctx, self.operation, &self.participants)?;
         self.axis.check(ctx, Want::Line)?;

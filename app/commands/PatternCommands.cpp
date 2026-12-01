@@ -384,6 +384,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
     }
     addCompute(result.def, state);
     addSuppressed(result.def, state);
+    setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
     return result;
   };
 
@@ -406,6 +407,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       state.setChecked(QStringLiteral("flip") + suffix, false);
     }
     loadSuppressed(feature, state);
+    loadCellNames(feature, state);
   };
 
   def.canEdit = [&context](const QJsonObject& feature) {
@@ -503,6 +505,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
                         state.choice(QStringLiteral("operation")));
     addCompute(result.def, state);
     addSuppressed(result.def, state);
+    setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
     return result;
   };
 
@@ -521,6 +524,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
     }
     state.setChoice(QStringLiteral("operation"), patternOperationOf(feature));
     loadSuppressed(feature, state);
+    loadCellNames(feature, state);
   };
 
   def.canEdit = [&context](const QJsonObject& feature) {
@@ -670,12 +674,14 @@ CommandDef pathPatternCommand(const CommandContext& context) {
     setDirectionType(result.def, state.choice(QStringLiteral("direction_type")));
     addCompute(result.def, state);
     addSuppressed(result.def, state);
+    setCellNames(result.def, state.choice(QStringLiteral("object_type")), state);
     return result;
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadObjects(feature, state, context);
     loadSuppressed(feature, state);
+    loadCellNames(feature, state);
     const QJsonValue path = feature.value(QStringLiteral("path"));
     if (path.toObject().contains(QStringLiteral("curves")) || path.toObject().contains(QStringLiteral("feature")) ||
         path.toObject().contains(QStringLiteral("edges"))) {

@@ -1850,4 +1850,65 @@ mod tests {
         let o = rounded_rectangle(5.0, 5.0, 3.0, 3.0, 2.0);
         assert!((o.area() - PI * 4.0).abs() < 1e-9);
     }
+
+    /// A pocket refused at the default engagement, with the words that ask
+    /// for more, is cleared once the limit is raised, and within the
+    /// raised limit (mitcad#2824, GitHub mitcad/Mitcad#880: Adaptive
+    /// Clearing's panel now sets the limit). The reported case first: a
+    /// 40 x 30 pocket 6 deep with a 10 x 10 island whose long sides leave
+    /// a 10 mm flat end mill exactly its diameter, entered by a plunge as
+    /// the operation's default is; then the same at a 6 mm tool's scale.
+    /// The limits tried go up until one clears the pocket; at least one
+    /// case must be cleared so.
+    #[test]
+    fn a_pocket_refused_at_the_default_engagement_is_cleared_with_more() {
+        const REFUSED: &str = "The pocket cannot be cleared within the maximum engagement; allow more engagement or clear it with offset loops.";
+        let island_pocket = |scale: f64| {
+            Region::new(
+                Contour::rectangle([0.0, 0.0], [40.0 * scale, 30.0 * scale]),
+                vec![Contour::rectangle(
+                    [15.0 * scale, 10.0 * scale],
+                    [25.0 * scale, 20.0 * scale],
+                )],
+            )
+        };
+        let cases = [(10.0, island_pocket(1.0)), (6.0, island_pocket(0.6))];
+        let mut cleared = Vec::new();
+        for (diameter, region) in cases {
+            let tool = Tool::flat_end_mill(1, diameter);
+            let mut o = pocket_op(region.clone(), 45.0);
+            o.entry = Entry::Plunge;
+            o.depths = Depths {
+                top: 0.0,
+                bottom: -6.0 * diameter / 10.0,
+                step_down: diameter,
+            };
+            let floor = o.depths.bottom;
+            match adaptive_pocket(&o, &tool, o.adaptive.as_ref().unwrap()) {
+                Err(e) => assert_eq!(e.message, REFUSED, "{diameter} mm"),
+                Ok(_) => continue,
+            }
+            for limit in [60.0, 90.0, 120.0, 150.0, 175.0] {
+                let a = Adaptive {
+                    max_engagement: limit,
+                };
+                o.adaptive = Some(a);
+                let Ok(p) = adaptive_pocket(&o, &tool, &a) else {
+                    continue;
+                };
+                let measured = engagement(&p, &region, tool.radius(), floor).unwrap();
+                assert!(
+                    measured <= limit,
+                    "{diameter} mm at {limit}: engagement {measured}"
+                );
+                assert_no_gouge(&region, tool.radius(), &p, 0.0);
+                cleared.push((diameter, limit, measured));
+                break;
+            }
+        }
+        assert!(
+            !cleared.is_empty(),
+            "no pocket refused at 45 degrees was cleared with a higher limit"
+        );
+    }
 }

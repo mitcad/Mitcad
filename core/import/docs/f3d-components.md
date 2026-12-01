@@ -385,7 +385,11 @@ construction plane between faces of components, and
 `cli.import_f3d_references*` the import from the folder, without it (the
 documents missing) and from a folder given (found by their GUIDs), and
 `app.ui-windows-references` the application's dialogs (skipped, then a
-file chosen whose folder holds the other).
+file chosen whose folder holds the other), `app.import_f3d_package_worker`
+the application's import worker on a package (its linked documents and
+placed bodies in the design it writes) and `app.ui-windows-import-package`
+the same package opened in the application on Windows, with the import's
+question answered (mitcad#2703).
 
 **Corpus counts.** The 53 designs of the backup corpus that have a
 reference folder next to them, imported one by one (release build; the
@@ -548,7 +552,8 @@ volume and places the electronics stack (1473 of 3534 solids within
   a `capture_position` feature in the copy's component after the
   timeline, `INSIDE_PLACEMENTS_INDEX`); a path whose last level is where
   the other document has it already makes none, and a grounded level
-  stays (as for captured positions; why it still does, mitcad#2597 below).
+  moves there after the timeline by a Move feature (since mitcad#2731,
+  below; a captured position of the timeline still leaves it out).
   Levels further down than the other
   document's own occurrences (a path through the shell into the lift
   arm's parts) are not resolved: their object ids are another document's.
@@ -709,7 +714,11 @@ bearings are where the STEP export has them. What was left, by group:
   cones and two tori, with four edges on exact intersection curves; the
   import's body has every face but no volume, so the shell does not close.
   Which face or edge does not build needs the driver board's own import
-  traced.
+  traced. *(mitcad#2731: the decoder itself reads the stored body as a sheet,
+  before any building: every loop closes, but four edges are used by one
+  face only (`mitcad-f3d-inspect bodies -v` lists such free edges now); the
+  driver board's import puts it in as a sheet. Whether the four are two
+  coincident pairs the file never joined is the next reading.)*
 
 **Measured after mitcad#2556, and the paths through the copies read to
 the end (mitcad#2597).** Recounted from the saved report and bodies of
@@ -733,28 +742,39 @@ export's placement of the same part.
 | the input gears | 2 / 2 | on the motor axis where the STEP has it | no position: the path through three documents (motor, planetary assembly, gear) is not placed; cause not established without the import's trace |
 | the motor drivers' connectors | 2 / 2 | | the body has every face but no volume (above) |
 
-One reading is fixed, one tried and taken back:
+Three readings are fixed (the first tried twice before, mitcad#2597 and
+mitcad#2731's first round; the third mitcad#2731):
 
-- **A grounded level inside a copy (taken back).** Positions of grounded
-  occurrences are left out (MitCad does not move a grounded occurrence),
-  so a part grounded in its own document stays where that document has
-  it, wherever the design's paths put it. Placing such levels where the
-  paths put them at the end (as their stored transforms, freed and
-  grounded again before the replay) placed the sun gears and put the
-  wheels' hubs at the file's placement in the bundle-dev-181 and -183
-  checks, but the copied documents' own joints on a grounded level
-  carry the levels joined to it along: in the wheel assembly document's
-  own import, the wheel's hub, placed where that document's paths put it
-  (13 mm from where the wheel has it), took the wheel's two bearings with
-  it by the wheel's own as-built joints, and the assembly's Assemble5 and
-  Assemble6 on those bearings were kept as as-built joints (93 joints of
-  the package instead of 95, traced in the send-back run); in the top
-  design some joints of the copies between two grounded parts failed in
-  the timeline. What it needs: the copied document's joints on the
-  grounded level re-solved with the level where the design puts it, or
-  left out where the design places the levels they join otherwise. Test
-  of the kept behaviour: `core.import`
-  (`a_grounded_level_inside_a_copy_stays_where_its_document_has_it`).
+- **A grounded level inside a copy.** Positions of grounded occurrences
+  were left out (MitCad does not move a grounded occurrence), so a part
+  grounded in its own document stayed where that document has it,
+  wherever the design's paths put it. The position the paths give at the
+  end (`INSIDE_PLACEMENTS_INDEX`) now moves a grounded level after the
+  timeline: a `move_occurrence` feature in its parent, by the motion from
+  where the timeline leaves it (`move_grounded`; a Move that lists a
+  grounded occurrence moves it and keeps it grounded, mitcad#1196). Its
+  stored transform stays its document's, so every joint of the copies
+  and of the design is solved where the documents have it. A captured
+  position of the timeline still leaves a grounded occurrence out. Two
+  other ways were measured and taken back. Placed before the replay (its
+  stored transform, freed and grounded again; the bundle-dev-181 and -183
+  checks), the copied documents' own joints on it carried the levels
+  joined to it along: in the wheel assembly document's own import the
+  wheel's hub took the wheel's two bearings with it by the wheel's own
+  as-built joints, and the assembly's Assemble5 and Assemble6 on those
+  bearings were kept as as-built joints (93 joints of the package instead
+  of 95). Placed before the replay with those copied joints suppressed
+  where they no longer held (mitcad#2731's first round, its traced run):
+  the wheel's second bearing fell back to the place the wheel's file
+  stores for it (103 mm away; the wheel's own joints are what put it on
+  the axle), the assembly's Assemble6 on that bearing, kept as an
+  as-built joint, moved the whole wheel by 69 mm, and the wheels' parts
+  ended 25 to 116 mm off (still 93 joints). Tests: `core.import`
+  (`a_grounded_level_inside_a_copy_takes_the_placement_of_the_paths_through_it`,
+  `a_copied_joint_on_a_grounded_level_is_solved_before_the_level_moves`,
+  `a_copied_joint_holds_where_the_paths_move_the_whole_copy`: paths that
+  move a grounded level and the level joined to it together move the
+  copy's occurrence instead, `outer_placements`).
 - **A level the other document moves from its stored place.** A path
   whose last level is where the other document has it makes no position;
   that was decided against the level's stored transform, while the copy
@@ -770,16 +790,43 @@ One reading is fixed, one tried and taken back:
   still uses the stored transforms. Tests: `core.import`
   (`a_path_to_a_level_the_other_document_moves_from_its_stored_place_places_it`,
   `a_copy_placed_otherwise_than_its_paths_say_keeps_the_stored_test`).
+- **A level the design's own captured position moves inside a copy.**
+  The input gears (the first deviation of item 2 of mitcad#2731, read from
+  the decoded design streams): the planetary assembly inserts the gear's
+  document (a spur gear at the identity in it), and its captured position
+  Position3 (item 11) puts the spur gear 13 mm off the motor's axis, at
+  (8.58, -9.80, 0.31) mm, the place the import gave it. The path the file
+  stores through the gear's occurrence ends at item 7 on the axis, at
+  (0, 0, -10.3) mm, where the STEP export has the gear; it was taken as
+  already there (the gear's document has the spur gear where the path
+  does, the occurrence's own placement worked out from that same path), so
+  it made no position after the timeline and the captured position stayed
+  the last word; the geared motor and the top design store no path that
+  far down, so their copies carried it. A path whose level is where the
+  other document has it now still makes the position after the timeline
+  where the design's own last captured position of that level (same
+  occurrence path from the root, the same levels by their GUIDs) puts it
+  elsewhere (`captured_elsewhere`); the trace says "(a captured position
+  of the design put it elsewhere)". Test: `core.import`
+  (`a_path_to_a_level_the_design_captured_elsewhere_places_it_at_the_end`).
 
 Measured in the bundle-dev-181 and -183 checks and their send-back runs
 (both changes): 3510 of 3534 solids placed (24 off), the wheels' tyres
 and bearings at the file's placement, 6.000 mm above the STEP export
 with the rest of the axle groups; with the grounded levels left again,
-26 off are expected (the sun gears 2.779 mm). The wheel side parts stay
-where their side assemblies put them (grounded), so the top design's
-Assemble5 stays an as-built joint. The import trace names each path
-through a copy, whether its level was taken as there, and where each
-position inside puts its occurrence. The
+26 off are expected (the sun gears 2.779 mm). mitcad#2731's traced run
+(grounded levels placed before the replay, copied joints on them left
+out): 24 off, the sun gears placed, 93 joints, the wheels' parts 25 to
+116 mm off (above). With the grounded levels moved after the timeline, 24
+off at most are expected with 95 joints: the sun gears placed, the wheels'
+hubs where the wheel assembly's paths put them. The top design's paths to
+the wheel side parts are none: they follow their side assemblies, and the
+top design's path to the second side assembly ends at the top
+occurrence's stored transform (the identity of its insert), which puts it
+near the design's origin (Assemble5's 136.6 mm). The trace names each
+path through a copy (the occurrence, its document and the inner levels),
+whether its level was taken as there, and where each position inside puts
+its occurrence, "(grounded)" for a grounded one. The
 axle groups' 6.000 mm is the file's own: every stored placement of the
 wheel shaft, wheel, older wheel system and cage shafts (the top design's
 paths after its joint that places each wheel assembly and after every
@@ -1976,3 +2023,259 @@ and `a_linked_spline_on_copies_in_place_follows_the_sketch_s_body`
 down from the sketch's plane, the sketch's linked spline put where the top
 edge projects (its inner control points new) and the region an extrusion
 names unchanged.
+
+### Fillet8's time (mitcad#2713)
+
+Fillet8 rounds eight concave edges with 3 mm (four corners of each of
+two recesses) and fell back when the item's time was over: all eight at
+once, one at a time, in another order, each past its 20 s share. The
+dressup dump did not write it, because it wrote only definitions the
+kernel failed; it now writes a fillet or chamfer cut short by the item's
+time or its own (`core/import-replay/src/dressups.rs`). Its input is the
+file's state before the item (signature distance 0, the same volume).
+
+**The geometry.** A recess with 45° side slopes, 3 mm deep, lies over a
+pocket whose corners are rounded with 2, tangent to the recess's end wall
+and to the slope's foot. The recess floor is left only as curvilinear
+triangles 2 mm across at the corners (0.86 mm² each, cusps at both
+tangent points). Each edge is the concave corner between an end wall and
+a slope, 4.243 mm long, ending at that triangle. The file's rounding takes
+the triangle away and grows the pocket's corner cylinder 2.24 mm and its
+side wall 0.24 mm upward to meet it: 809 faces as before the item, each
+corner adding 7.16 mm³.
+
+**Where the time went (before the fix).** Not into OCCT: its fillet of one edge returned in
+0.04 s with an invalid result (open, unorientable, a second shell), and
+all eight fail in 0.09 s with an exception. At the low end OCCT computes
+the end section past the vertex: one contact runs down the end wall to
+the pocket's bottom, the other ends on the slope's edge with the pocket
+wall. No face holds both, so `PerformOneCorner` hands the end to
+`PerformIntersectionAtEnd`, which cuts the rounding only with the faces
+round the vertex and their prolongation along an edge. It could not end a
+rounding on faces beyond the one it takes away, grown to meet it. MitCad
+then takes its way round a narrow face (`past_narrow_faces`,
+`over_narrow_faces` in `geometry/src/dressup.cpp`): about 10 s for each
+corner and 74 s for the eight at once (a debug build), and its result
+continues the floor's plane instead of growing the pocket's walls, with
+one face more per corner and about 14 % more volume than the file's. So
+the item is not the file's even with more time.
+
+**The fix.** OCCT port patch 2713
+(`third_party/vcpkg-ports/docs/fillet-end-on-faces-beyond-2713.md`) ends
+such a rounding on the faces beyond the face it takes away, grown up to
+it. The two edges between the pocket's corner cylinder and the end wall,
+and between the corner cylinder and the pocket's side wall, are prolonged
+up to the rounding, and the rounding is cut by the corner cylinder's
+surface and the wall's. On the dumped input, OCCT's fillet alone gives:
+- each corner valid, 809 faces, 7.1674 to 7.1677 mm³ added;
+- the eight at once valid, 809 faces, one shell, 57.340465 mm³ added
+  against the stored 57.340536 (1.2e-6 relative), in 0.15 to 0.55 s.
+
+The case is kept as `fillet-eight-corners-in-time` of
+`MITCAD_GEOMETRY_CASES` (the input with its face names, the stored states
+before and after, the edge names). Its test,
+`geometry.fillet_corners_in_time_case`, runs MitCad's fillet on one corner
+and on the eight at once: the input's faces; the one corner's changed
+surface within the import's geometric tolerance (0.01 mm) of the file's
+both ways (mitcad#2877: the 7.16 mm³ a corner adds is the difference of
+two bodies of 139 700 mm³, and the analysis library's integrals put the
+file's own eight 57.307968 mm³ apart against the lab's 57.340536, so a
+volume match within 1e-5 of one corner asks more than the measuring
+gives); the eight the file's volume within 1e-5 and well inside the
+import's 20 s share. `geometry.port.2713`
+builds the same corner on a synthetic block. The OCCT lab has the case
+`2713-pocket-corner-rounding` (the dumped body and the synthetic block).
+Whether the import now takes Fillet8 as parametric needs the package
+imported again: the fix's own runs were OCCT's fillet alone.
+
+### Chamfer3 at once (mitcad#2714)
+
+The dumped case's first deviation is no touch in a point. Six of the 31
+edges are rims of holes of radius 1.5 mm whose chamfer's contact on the
+floor, the circle of radius 3, runs along the foot of a half-round notch
+of radius 3 about the hole (or of a ledge as wide as the chamfer) for part
+of the circle and inside the floor for the rest: the floor there is
+exactly as wide as the chamfer and is taken away along the notch's foot.
+`overflow_tangent` read that coincidence (the gap along the foot is zero
+everywhere) as a touch in a point. The geometry kernel failed each rim
+alone and the 31 at once (with the contours stopped at turns, as
+MitCad's chamfer calls it), on the file's own state before the chamfer
+as well: the replay's input measures as that state (1e-13), so the cause
+is the kernel, not upstream noise. Port patch 2714
+(`third_party/vcpkg-ports/docs/chamfers.md`) makes it build them: in the
+OCCT lab the 31 edges at once on the dumped input build in 0.2 s, one
+valid solid of 157512.96032 mm³ against the stored state's 157512.96061
+(2e-9 relative), the same 782 faces, both boolean differences with the
+stored state empty. `geometry.chamfer_far_edge_touch_case` now requires
+the chamfer at once to build with the stored state's volume (1e-6).
+Measured on the package in the bundle check, not here.
+
+### The one-face offset, kept read (mitcad#2716)
+
+The package's one-face offset (a document's OffsetFaces1, one side face
+of its body moved by a distance parameter) fell back in mitcad#2529's
+traced run and in the bundle-dev-172 check: the kernel's offset of the
+body left free edges and the open shell was dropped. mitcad#2557 measured
+its input as the file's state before it, so it was a geometry case then,
+not noise from earlier items. In the bundle-dev-179 and later checks it
+reads (mitcad#2599's table above), and the traced package run of
+mitcad#2597 shows how: its one definition (`offset_face` of that face on
+the body by the file's parameter) evaluates in 0.06 s and its result is
+the file's state after it (the history match's distance 8.4e-16), as is
+the body before it (6.5e-16): parametric, on the file's own geometry. The
+face operations merged between those two checks are mitcad#2541 (Replace
+Face), mitcad#2547 (Move Face's new edges) and mitcad#2548 (planar faces
+moved across a step, faces landing on another face's level taking that
+route first); which of them made the offset build was not measured. No
+dump is needed: the operation does not fail.
+
+Two things keep it so:
+
+- **Its inputs count as read.** The translation of an offset of faces
+  (`core/import-replay/src/ops.rs`, `OffsetFacesFeature`) gave its
+  candidate an `unknown` provenance although the faces and the distance
+  are decoded fields and the faces are found as Move Face finds its own
+  (whose candidates are `read`). It is `read` now where every reference
+  the item lists is a face; one that is not a face, or one not decoded,
+  leaves it `unknown`. Unit test
+  `dressup_tests::a_one_face_offset_comes_in_with_its_inputs_read`.
+- **The reported case as a test.** `cli.f3d_reported_offset_face`
+  (`tools/cli/f3d-reported-offset-face-test.py`) imports that document
+  alone from the package (`import-f3d --design` by its label; it refers
+  to no other document) and checks that OffsetFaces1 is parametric with
+  one feature, checked against the file's state after it (`verified`),
+  without a note, its inputs `read`, and that no item of the document
+  falls back. Skipped without the package.
+
+### The rectangular pattern's chamfer: its kernel input (mitcad#2722)
+
+The base's rectangular pattern fails because its second element's chamfer
+is wider than the face it would take away, inside the pattern's
+evaluation: a pattern applies a fillet or chamfer among its objects again
+on the copies of its edges (`repeat_dressup`,
+`core/model/src/features/dressup_copies.rs`), on a body that only the
+pattern has (the copies of the features before it). The failure dump
+wrote fillet, chamfer and face-operation definitions only, so that input
+was never written.
+
+The dump now writes it at the kernel's level. While the dump is on, each
+candidate is evaluated under a recording of the fillets and chamfers a
+pattern's copies fail in the kernel (`mitcad_model::dressup_record`; on
+the importer's thread and on each worker, whose records come with its
+result); when the candidate fails, each one recorded is a line of its own
+in `<design>.jsonl` with `"kernel": true`: the definition the kernel got
+(the copies' sets merged, the edge names as on its input, the sizes as
+numbers), its error and the candidate's, the elements, the pattern and
+the feature, and `K<item>-<n>.shape` the body it was run on.
+`…-before.shape` is the stored body nearest to that input among the
+item's history states (a pattern's states come one copied feature at a
+time; `nearest_state` names it, `sig_distance` gives how near), and
+`…-after.shape` the nearest body of the state after it, the file's own
+result of the copy. The rounding specs' index and its runner
+(`tools/f3d-rounding-specs-index.py`) take the lines as specs of their
+own. `state_distances` gives the distance of every state searched, and
+with `MITCAD_IMPORT_DRESSUPS_ITEMS` naming the item each state's nearest
+body is written (`…-state<q>.shape`), so that the copies can be compared
+with the file's state by state: `mitcad-rounding-specs --names-from`
+selects the replay's edges by place on such an unnamed state and runs the
+chamfer there ([rounding specs](rounding-specs.md)). (`--retry-bodies
+replace` does not give the pattern's input on the file's state: the exact
+retry of an item of several states starts from the state before its last
+one, here with nearly all of the pattern's copies in it already.)
+
+**What the first diagnosis run showed.** The file builds the pattern in
+twelve states from the state before it: the six features of the inner
+pattern (four cuts, one a round hole, the chamfer, a fillet) copied one at
+a time, all six for one of the inner pattern's two sets, then all six for
+the other; the faces each adds (10, 11, 1, 2, 1, 12) are the same for both
+sets, and the chamfer's copy builds in both (one face each). Every
+candidate fails at the chamfer's copy at element 1 with "wider than the
+face it would take away": on the replay's input (4 inputs) and in the
+geometry tool alone (`mitcad-rounding-specs`, at once and edge by edge).
+That input is none of the file's states: the nearest, the state after
+three of the copies, is 1.0e-3 off by its signature (volume, area, centre,
+faces: 333 faces against 320 and 322 before and after it). The replay
+copies the features of both sets interleaved (each feature at both sets,
+in timeline order) instead of set after set, and its two sets differ: the
+copy of the originals has no faces of the first cut and four sides of the
+fourth cut, the copy of the inner copy all ten faces of the first cut and one side
+of the fourth, where the file adds the same faces for both.
+
+**What the second run showed: no kernel fault.** With every state of the
+pattern written and the replay's edges found by place on them
+(`mitcad-rounding-specs --names-from`):
+
+- The replay's copy of the inner pattern's second element (its copy of the
+  inner pattern's copy, moved by the outer step) lies exactly where the
+  file's first set lies: on the state before the file's chamfer (state 22)
+  every one of its 67 edges is found within 4e-7 mm. The chamfer of that
+  set's hole rim (1 mm, the rim at (19, -2, -25)), run on the file's own
+  state 22, gives the file's state 23: the same 323 faces and the volume it
+  removes, 4.93983 mm³, within 5.5e-8 of the file's. The kernel builds the
+  chamfer on the file's state: no OCCT fault, no port patch and no lab
+  case.
+- The replay's copy of the originals (the inner pattern's first element
+  moved by the outer step) lies 54 mm from it along the inner pattern's
+  direction (its hole rim at (19, -2, -79)); no state of the file has
+  anything there (every one of its edges is 5.1 to 19.2 mm from any edge of
+  the file's, on every state from 18 to 30). The chamfer fails on that copy
+  only: at that place its face is narrower than the chamfer.
+- The file's second set (states 25 to 30) touches neither: after the first
+  set's fillet (state 24) none of the first set's edges changes again.
+
+So the first deviation is the copy of the inner pattern's first element,
+which the file does not make: the file copies the inner pattern's features
+as its second element placed them, the reading mitcad#2529 found for the
+path pattern of the same inner pattern (above).
+
+**The fix: a rectangular pattern of one inner element.** mitcad#2710 gave
+the path pattern `inner_elements`, which choose the elements of a pattern
+among its objects whose copies it repeats. The rectangular pattern now
+takes them too (`RectangularPatternDef::inner_elements`, evaluated by the
+same `repeat_inner_elements` in `core/model/src/features/pattern.rs`).
+The import's rectangular pattern of a pattern tries the inner elements
+as the path pattern does (`inner_element_order`,
+`core/import-replay/src/ops.rs`): after the read candidates, element 0
+(the inner pattern's originals once at each copy, mitcad#2529), then
+each other element the inner pattern holds and does not suppress, at
+most eight, inferred. A rectangular pattern has no point along a path to
+order them by, so they come in their order, and the history picks the
+one the file made: here element 1, whose copy at the outer step is the
+file's first set exactly (above). That the pattern comes in parametric
+on the reported package is the bundle check's to measure (not run
+here); `mitcad-rounding-specs --new-faces` and the probe of the second
+set stay available should it not.
+
+### The two-face delete reads (mitcad#2715)
+
+The two faces are two pieces of one sloped side face of a rail, each the
+underside of an overhang at one end of it (y 11.5 to 14.5 and 182.5 to
+185.5). The file's delete removes both overhangs (125.3 mm³, 196 faces to
+194): the wall below each (the plane y = 14.5 or 182.5) rises to the
+rail's upper slope and its top, the two roundings beside it rise to the
+top, and the end wall, the steep side face, the upper slope and the top
+lose their parts above the gap. On the file's own state the geometry
+kernel's defeaturing did not remove either face:
+
+- the slope and the top the wall rises to are not next to the deleted
+  face, so the wall's extension above the overhang reached its own bounds
+  and was dropped (the rebuild found one 168 mm³ piece, no body);
+- trimmed also by those faces, the rounding of radius 2.2 beside the wall
+  (its face from -45 to 45 degrees about its frame's x axis), extended all
+  the way round, had its seam through its own region and came in two
+  faces that cannot share that edge (an invalid body);
+- the kernel's final merge then joined, at ten holes along the rail, the
+  two pieces of each hole's wall across its seam into an invalid face: the
+  rebuild had copied their edges (a tolerance raised by 5e-15 mm), and the
+  merge keeps the input's own edges only.
+
+Port patch 2715 (`third_party/vcpkg-ports/docs/defeaturing-2715.md`)
+tries a failed delete once more with the extensions trimmed also by the
+faces next to the neighbours, puts a whole-round extension's seam opposite
+the face, and keeps the input's copied edges where a merge across them makes an invalid face. On the
+case `delete-two-face-gap` the delete builds the file's state after it:
+53335.658244 mm³ (the file's 53335.658244), valid, 194 faces with the
+file's areas and extents (`geometry.delete_faces_gap_case`, the OCCT
+lab's case 2715-delete-two-face-gap). The import reads the delete
+parametric instead of falling back; `FALLBACKS_AT_MOST` is 7 (the
+package's run in the bundle check confirms it).

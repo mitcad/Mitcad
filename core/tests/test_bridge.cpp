@@ -24,6 +24,10 @@
 #include <utility>
 #include <vector>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -1275,6 +1279,94 @@ void test_kernel_calls_given_up_by_family() {
   wait_for_abandoned_calls();
 }
 
+// A modelled thread's call is given up too (mitcad#2887): its grooves are
+// OCCT's pipe shell along the helix, which does not look at its progress
+// range, so a cancel during the sweep waited for the whole call (seconds
+// on a loaded host). With the test hang (deaf to every cancel) a Cancel
+// rejects the edit that models the thread within a second and the rod
+// stays as it was; at the kernel's time limit the feature fails in words;
+// without the hang the edit models the thread.
+void test_modelled_thread_given_up() {
+  auto document = mitcad::new_document();
+  run(*document, R"({"cmd": "sketch.create"})");
+  run(*document, sketch_circle("F1", 0, 0, 10));
+  run(*document, extrude("F1", "r{c1}", 20, "new_body"));
+  const std::string thread =
+      R"j({"type": "thread", "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}],
+          "thread": {"designation": "M10x1.5", "class": "6g"})j";
+  run(*document, R"({"cmd": "add_feature", "def": )" + thread + "}}");
+  const double rod = kPi * 25.0 * 20.0;
+  CHECK(near(body_volume(*document), rod));
+  const std::string modelled = R"({"cmd": "edit_feature", "uid": "F3", "def": )" + thread +
+                               R"(, "modeled": true}})";
+  const double limit = mitcad::kernel_time_limit();
+  mitcad::set_test_kernel_hang(3.0);
+
+  // A cancel.
+  const rust::Box<mitcad::JobControl> control = mitcad::new_job_control();
+  document->attach_job(*control);
+  std::string error;
+  std::thread worker([&] {
+    try {
+      document->command(modelled);
+    } catch (const rust::Error& e) {
+      error = e.what();
+    }
+  });
+  const auto start = std::chrono::steady_clock::now();
+  while (std::string(control->progress().feature) != "Thread1" &&
+         std::chrono::steady_clock::now() - start < std::chrono::seconds(60)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto requested = std::chrono::steady_clock::now();
+  control->cancel();
+  worker.join();
+  const double after =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - requested).count();
+  std::printf("test_bridge: the hanging modelled thread was given up %.0f ms after the cancel\n", after);
+  CHECK(error == "the computation was canceled");
+  // Not scaled for a slower machine: the hang's 3 s must not fit in it.
+  CHECK(after < 1000);
+  CHECK(mitcad::abandoned_imports() >= 1);
+  document->detach_job();
+  CHECK(near(body_volume(*document), rod)); // still cosmetic
+
+  // The time limit, without a job.
+  mitcad::set_kernel_time_limit(1.0);
+  const auto timed = std::chrono::steady_clock::now();
+  std::string result;
+  try {
+    result = std::string(document->command(modelled));
+  } catch (const rust::Error& e) {
+    result = e.what();
+  }
+  const double took =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - timed).count();
+  std::printf("test_bridge: the hanging modelled thread failed after %.0f ms at the time limit\n", took);
+  CHECK(contains(result, R"("name":"Thread1")"));
+  CHECK(contains(result, "the geometry kernel did not finish within 1 s"));
+  CHECK(took < 2500);
+  CHECK(near(body_volume(*document), rod));
+  mitcad::set_test_kernel_hang(0.0);
+  mitcad::set_kernel_time_limit(limit);
+
+  // Without the hang a thread is modelled: the failure at the limit is the
+  // result kept for those inputs (mitcad#1917), so the edit is undone and
+  // the thread modelled in another tolerance class.
+  run(*document, R"({"cmd": "undo"})");
+  const std::string other = R"j({"cmd": "edit_feature", "uid": "F3", "def": {"type": "thread",
+      "faces": [{"body": "F2.b0", "face": "F2:side(c1)"}], "thread": {"designation": "M10x1.5", "class": "4h"},
+      "modeled": true}})j";
+  const std::string computed = run(*document, other);
+  if (!contains(computed, R"("error":null)")) {
+    std::fprintf(stderr, "the modelled thread without the hang: %.400s\n", computed.c_str());
+  }
+  CHECK(contains(computed, R"("error":null)"));
+  CHECK(body_volume(*document) < rod - 100.0);
+  wait_for_abandoned_calls();
+}
+
 // Jobs handed back and forth between two threads, as the application hands
 // its document to its worker and back: every result is right, and this
 // thread measures the shapes the jobs made. It holds the last result's
@@ -1787,6 +1879,55 @@ void set_env(const char* name, const char* value) {
 #endif
 }
 
+// Removes an environment variable (on Windows a variable set empty is
+// removed).
+void unset_env(const char* name) {
+#ifdef _WIN32
+  _putenv_s(name, "");
+#else
+  unsetenv(name);
+#endif
+}
+
+// What `run` writes to standard error (the model's trace lines), written
+// to standard error again afterwards. None where it is not captured: on
+// Windows (where the model writes to the console's handle, not to the C
+// library's descriptor 2), or without a temporary file.
+std::optional<std::string> standard_error_of(const std::function<void()>& run) {
+#ifdef _WIN32
+  run();
+  return std::nullopt;
+#else
+  std::fflush(stderr);
+  std::FILE* file = std::tmpfile();
+  const int saved = file == nullptr ? -1 : dup(2);
+  if (saved < 0 || dup2(fileno(file), 2) < 0) {
+    if (saved >= 0) {
+      close(saved);
+    }
+    if (file != nullptr) {
+      std::fclose(file);
+    }
+    run();
+    return std::nullopt;
+  }
+  run();
+  std::fflush(stderr);
+  dup2(saved, 2);
+  close(saved);
+  std::rewind(file);
+  std::string text;
+  char buffer[4096];
+  std::size_t read = 0;
+  while ((read = std::fread(buffer, 1, sizeof buffer, file)) > 0) {
+    text.append(buffer, read);
+  }
+  std::fclose(file);
+  std::fputs(text.c_str(), stderr);
+  return text;
+#endif
+}
+
 // An allocation that fails inside a kernel operation (std::bad_alloc, as
 // MITCAD_TEST_OCCT_OUT_OF_MEMORY makes one) is that operation's error, which
 // says it ran out of memory (mitcad#80), and the document goes on; and the
@@ -2175,18 +2316,41 @@ double boss_plate(mitcad::Document& document, const std::string& compute) {
   return took.count();
 }
 
-// mitcad#2694: a grid of chamfered sockets cut into a plate (7 x 6) and of
-// chamfered bosses with holes joined to one (6 x 6) built once gives the
-// body the copies built one by one give (MITCAD_NO_PATTERN_COPY_ONCE=1):
-// the same volume, faces with the same names and areas, and edge names;
-// a 10 x 10 grid of the sockets removes 100 times what one socket does.
-// The seconds each build took are printed (no limit checked here).
+// mitcad#2694: a grid of chamfered sockets cut into a plate (7 x 6, and 10
+// x 10 since mitcad#2815) and of chamfered bosses with holes joined to one
+// (6 x 6) built once gives the body the copies built one by one give
+// (MITCAD_NO_PATTERN_COPY_ONCE=1): the same volume, faces with the same
+// names and areas, and edge names; a 10 x 10 grid of the sockets removes
+// 100 times what one socket does. The seconds each build took are printed
+// (no limit checked here), and, with MITCAD_BOOLEAN_TRACE set for the
+// model's side, each build-once's line from copy_once.rs: the seconds of
+// its stages, and why where it built the copies one by one after all
+// (mitcad#2815). Where standard error is captured (not on Windows), the
+// bosses keep the copies built once (a build-once that gives up after its
+// work and builds the copies one by one takes both times); the sockets'
+// build-once is printed, not checked, until it keeps its result.
 void test_identical_copies_built_once() {
   mitcad::geometry::clear_input_changes();
   mitcad::geometry::enable_input_checks(true);
+  set_env("MITCAD_BOOLEAN_TRACE", "1");
   set_env("MITCAD_NO_PATTERN_COPY_ONCE", "");
+  // Whether a build-once's trace (where standard error is captured) says
+  // it kept the copies built once: its line says why where it did not.
+  const auto kept_once = [](const std::optional<std::string>& trace, const char* what) {
+    if (trace && !contains(*trace, "built once and combined")) {
+      std::fprintf(stderr, "%s: the copies were built one by one (the trace above says why)\n", what);
+      return false;
+    }
+    return true;
+  };
   auto once = mitcad::new_document();
-  const double once_seconds = socket_plate(*once, 7, 6, 7, 6, "adjust");
+  double once_seconds = 0.0;
+  const std::optional<std::string> once_trace =
+      standard_error_of([&] { once_seconds = socket_plate(*once, 7, 6, 7, 6, "adjust"); });
+  // Not checked yet (mitcad#2815): the copies of the sockets' chamfer faces
+  // are not found in the result under their copy names, so the build-once
+  // gives up and builds them one by one; the trace line says what it found.
+  kept_once(once_trace, "7 x 6 sockets");
   set_env("MITCAD_NO_PATTERN_COPY_ONCE", "1");
   auto one_by_one = mitcad::new_document();
   const double one_by_one_seconds = socket_plate(*one_by_one, 7, 6, 7, 6, "adjust");
@@ -2201,12 +2365,28 @@ void test_identical_copies_built_once() {
   CHECK(socket > 32.0 * 32.0 * 5.0 && socket < 34.0 * 34.0 * 5.0);
 
   auto large = mitcad::new_document();
-  const double large_seconds = socket_plate(*large, 10, 10, 10, 10, "adjust");
-  std::fprintf(stderr, "10 x 10 chamfered sockets: %.2f s built once\n", large_seconds);
+  double large_seconds = 0.0;
+  const std::optional<std::string> large_trace =
+      standard_error_of([&] { large_seconds = socket_plate(*large, 10, 10, 10, 10, "adjust"); });
+  // Not checked yet (mitcad#2815): the copies of the sockets' chamfer faces
+  // are not found in the result under their copy names, so the build-once
+  // gives up and builds them one by one; the trace line says what it found.
+  kept_once(large_trace, "10 x 10 sockets");
+  set_env("MITCAD_NO_PATTERN_COPY_ONCE", "1");
+  auto large_one_by_one = mitcad::new_document();
+  const double large_one_by_one_seconds = socket_plate(*large_one_by_one, 10, 10, 10, 10, "adjust");
+  set_env("MITCAD_NO_PATTERN_COPY_ONCE", "");
+  std::fprintf(stderr, "10 x 10 chamfered sockets: %.2f s built once, %.2f s one by one\n", large_seconds,
+               large_one_by_one_seconds);
   CHECK(near(body_volume(*large), 42.0 * 10 * 42.0 * 10 * 8 - 100.0 * socket));
+  // Compared in full, as the 7 x 6 grid (mitcad#2815).
+  CHECK(same_body(measured_body(*large, "F2.b0"), measured_body(*large_one_by_one, "F2.b0"), "10 x 10 sockets"));
 
   auto bosses = mitcad::new_document();
-  const double bosses_seconds = boss_plate(*bosses, "identical");
+  double bosses_seconds = 0.0;
+  const std::optional<std::string> bosses_trace =
+      standard_error_of([&] { bosses_seconds = boss_plate(*bosses, "identical"); });
+  CHECK(kept_once(bosses_trace, "6 x 6 bosses"));
   set_env("MITCAD_NO_PATTERN_COPY_ONCE", "1");
   auto bosses_one_by_one = mitcad::new_document();
   const double bosses_one_by_one_seconds = boss_plate(*bosses_one_by_one, "identical");
@@ -2215,6 +2395,7 @@ void test_identical_copies_built_once() {
                bosses_seconds, bosses_one_by_one_seconds);
   CHECK(same_body(measured_body(*bosses, "F2.b0"), measured_body(*bosses_one_by_one, "F2.b0"),
                   "6 x 6 bosses"));
+  unset_env("MITCAD_BOOLEAN_TRACE");
 
   const std::vector<std::string> changes = mitcad::geometry::input_changes();
   for (const std::string& change : changes) {
@@ -3875,6 +4056,7 @@ MITCAD_BUNDLED_TEST_ARGS(bridge) {
   test_kernel_operation_cancelled_inside();
   test_kernel_call_given_up();
   test_kernel_calls_given_up_by_family();
+  test_modelled_thread_given_up();
   test_remote_bridge();
   test_linked_projection_follows_its_source();
   test_a_cylinders_side_face_projects_as_its_outline();

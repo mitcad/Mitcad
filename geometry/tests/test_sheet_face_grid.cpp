@@ -4,7 +4,8 @@
 // the face's own area, a cone's side with unit normals at its apex too, a
 // box's top over its whole rectangle, and names of no face refused; their
 // boundaries (mitcad#2558): a box top's and a cylinder side's wires on the
-// grid's bounding lines.
+// grid's bounding lines; a face whose side collapses to a point within a
+// rounding with the plane's normals at its tip (mitcad#2600).
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -12,6 +13,15 @@
 #include <exception>
 #include <string>
 #include <vector>
+
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <NCollection_Array1.hxx>
+#include <NCollection_Array2.hxx>
+#include <Precision.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/input_check.hpp"
@@ -170,6 +180,41 @@ void boundaries() {
     }
   }
 }
+// A face whose side at u = 0 collapses to a point within a rounding
+// (mitcad#2600): a planar triangle tilted out of XY as a bilinear patch,
+// the two poles of its tip 1e-13 mm apart. Every normal is the plane's,
+// the tip's too (the derivative across the collapsed side is noise there,
+// and the cross product with it pointed square to the noise).
+void tip_within_a_rounding() {
+  NCollection_Array2<gp_Pnt> poles(1, 2, 1, 2);
+  poles(1, 1) = gp_Pnt(0, 0, 0);
+  poles(1, 2) = gp_Pnt(1.0e-13, 0, 0);
+  poles(2, 1) = gp_Pnt(10, 0, 5);
+  poles(2, 2) = gp_Pnt(10, 10, 5);
+  NCollection_Array1<double> knots(1, 2);
+  knots(1) = 0;
+  knots(2) = 1;
+  NCollection_Array1<int> mults(1, 2);
+  mults(1) = 2;
+  mults(2) = 2;
+  const occ::handle<Geom_BSplineSurface> surface = new Geom_BSplineSurface(poles, knots, knots, mults, mults, 1, 1);
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(surface, Precision::Confusion()).Face();
+  const Shape shape(face, {{face, {"F4:tip"}}});
+  const std::vector<FaceGrid> pieces = sheet_face_grid(shape, "F4:tip", 4, 4);
+  CHECK(pieces.size() == 1);
+  if (pieces.empty()) return;
+  const FaceGrid& grid = pieces.front();
+  // The plane's normal: (10, 0, 5) x (10, 10, 5), either way round.
+  const gp_Vec plane = gp_Vec(10, 0, 5).Crossed(gp_Vec(10, 10, 5)).Normalized();
+  for (std::size_t k = 0; k < grid.normals.size(); ++k) {
+    const gp_Vec& n = grid.normals[k];
+    CHECK_NEAR(n.Magnitude(), 1.0);
+    CHECK_NEAR(std::abs(n.Dot(plane)), 1.0);
+    if (std::abs(std::abs(n.Dot(plane)) - 1.0) > 1e-6) {
+      std::fprintf(stderr, "  normal %zu: (%g, %g, %g)\n", k, n.X(), n.Y(), n.Z());
+    }
+  }
+}
 } // namespace
 
 MITCAD_BUNDLED_TEST(sheet_face_grid) {
@@ -178,6 +223,7 @@ MITCAD_BUNDLED_TEST(sheet_face_grid) {
   test::guarded("cone grid", cone_grid);
   test::guarded("box grid", box_grid);
   test::guarded("boundaries", boundaries);
+  test::guarded("tip within a rounding", tip_within_a_rounding);
   CHECK(input_changes().empty());
   if (test::failures == 0) std::puts("test_sheet_face_grid: all checks passed");
   return test::failures == 0 ? 0 : 1;

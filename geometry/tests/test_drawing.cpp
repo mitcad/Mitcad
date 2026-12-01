@@ -753,6 +753,104 @@ void test_quick_path_for_curved_edges() {
   }
 }
 
+// --- Edges whose lines lie on each other in the view (mitcad#2871) --------------
+
+// A hollow tube of outer radius `outer` and inner radius `inner` along
+// `axis` from `start`, `length` long.
+TopoDS_Shape hollow_tube(const gp_Pnt& start, const gp_Dir& axis, double outer, double inner, double length) {
+  const TopoDS_Shape outside = BRepPrimAPI_MakeCylinder(gp_Ax2(start, axis), outer, length).Shape();
+  const gp_Pnt before = start.Translated(gp_Vec(axis) * -1.0);
+  const TopoDS_Shape bore = BRepPrimAPI_MakeCylinder(gp_Ax2(before, axis), inner, length + 2.0).Shape();
+  return BRepAlgoAPI_Cut(outside, bore).Shape();
+}
+
+// How much of x = `x` from y0 to y1 the view's seen lines along it (both
+// ends within `tolerance` of it) cover.
+double seen_along(const DrawnView& drawn, double x, double y0, double y1, double tolerance) {
+  double covered = 0.0;
+  for (const DrawnCurve& c : drawn.curves) {
+    if (!c.visible || c.type != DrawnCurve::Type::Line) {
+      continue;
+    }
+    const Point2 a = c.points[0];
+    const Point2 b = c.points[1];
+    if (std::abs(a[0] - x) > tolerance || std::abs(b[0] - x) > tolerance) {
+      continue;
+    }
+    const double from = std::max(std::min(a[1], b[1]), y0);
+    const double to = std::min(std::max(a[1], b[1]), y1);
+    covered += std::max(0.0, to - from);
+  }
+  return covered;
+}
+
+// A railing of the shape GitHub #923 reported (a front view that ran past
+// the kernel's 300 s limit): four hollow posts (radius 20, bore 16.4) along
+// Y at x 0, 400 mm apart up Z, and a hollow handrail (radius 21.2, bore
+// 17.6) rising through them at 53 degrees to them in the plane of their
+// axes, notched around each post (the posts' round shapes cut out of it).
+// The notches' edges, where the posts' cylinders meet the handrail's, are
+// B-splines on the posts' cylinders: seen along the posts (the Front view)
+// those faces are edge on and all their edges lie on each other on the
+// posts' circles, few faces and B-spline edges as the parts have. The view
+// takes the quick path for them and draws the posts' circles as arcs and
+// the handrail's outline whole; the posts alone, and the handrail from
+// above, where no edges lie on each other, keep the exact algorithm.
+void test_quick_path_for_edges_on_each_other() {
+  const gp_Dir along(0.0, 0.6, 0.8);
+  const gp_Pnt rail_start(0.0, -150.0, -200.0);
+  constexpr double kRailLength = 2000.0;
+  TopoDS_Shape rail = hollow_tube(rail_start, along, 21.2, 17.6, kRailLength);
+  std::vector<ShapePtr> posts;
+  const double heights[] = {0.0, 400.0, 800.0, 1200.0};
+  for (const double z : heights) {
+    // Where the handrail's axis crosses the post's: 100 mm past it.
+    const double y = rail_start.Y() + (z - rail_start.Z()) * along.Y() / along.Z();
+    const double length = y + 200.0;
+    const gp_Pnt foot(0.0, -100.0, z);
+    rail = BRepAlgoAPI_Cut(rail, BRepPrimAPI_MakeCylinder(gp_Ax2(foot, gp_Dir(0.0, 1.0, 0.0)), 20.0, length).Shape())
+               .Shape();
+    posts.push_back(std::make_shared<Shape>(hollow_tube(foot, gp_Dir(0.0, 1.0, 0.0), 20.0, 16.4, length)));
+  }
+  const ShapePtr handrail = std::make_shared<Shape>(rail);
+  std::vector<ShapePtr> railing = posts;
+  railing.push_back(handrail);
+
+  // The Front view: from -Y, x along X, up along Z.
+  DrawingViewSpec front = view(gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), false);
+  front.quick = true;
+  front.quick_deviation = 0.1; // 0.02 mm on the sheet at 1:5
+  const DrawnView drawn = project_view(railing, front);
+  CHECK(drawn.polygonal);
+  for (const double z : heights) {
+    CHECK(has_arc_near(drawn, 0.0, z, 20.0));
+    CHECK(has_arc_near(drawn, 0.0, z, 16.4));
+  }
+  // The handrail's outline from end to end beside the posts (they are
+  // narrower), within the quick path's tolerance: 1.5 times two thirds of
+  // 0.1 mm.
+  const double bottom = rail_start.Z() + 50.0;
+  const double top = rail_start.Z() + kRailLength * along.Z() - 50.0;
+  for (const double x : {21.2, -21.2}) {
+    const double covered = seen_along(drawn, x, bottom, top, 0.1);
+    if (!(covered >= top - bottom - 0.5)) {
+      std::fprintf(stderr, "railing: %.1f of the %.1f mm of the handrail's outline at x %.1f drawn\n", covered,
+                   top - bottom, x);
+      ++test::failures;
+    }
+  }
+  // The handrail alone too: few faces and B-spline edges, but its notches'
+  // edges on each other.
+  CHECK(project_view({handrail}, front).polygonal);
+  // The posts alone: their edges are lines and circles.
+  CHECK(!project_view(posts, front).polygonal);
+  // From above no edges lie on each other: the exact algorithm.
+  DrawingViewSpec top_view = view(gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), false);
+  top_view.quick = true;
+  top_view.quick_deviation = 0.1;
+  CHECK(!project_view({handrail}, top_view).polygonal);
+}
+
 // --- The quick path at the view's scale, body by body (mitcad#1671) -----------
 
 // A bar of the box from `corner` with `size`, its four edges along `axis`
@@ -3222,6 +3320,7 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("the tangent edges of a filleted crotch", test_tangent_edges_of_a_filleted_crotch);
   test::guarded("outlines along split round faces", test_outlines_along_split_round_faces);
   test::guarded("the views of a filleted crotch at 1:2", test_views_of_a_filleted_crotch_at_half_scale);
+  test::guarded("the quick path for edges on each other", test_quick_path_for_edges_on_each_other);
   if (test::failures == 0) {
     std::puts("test_drawing: all checks passed");
   }

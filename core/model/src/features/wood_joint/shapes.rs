@@ -14,19 +14,21 @@
 //! the end face lies in the plane of y and z (along y, then along z) and is
 //! extruded along x.
 
+use std::collections::BTreeMap;
+
 use mitcad_vec3::{add, cross, dot, norm, scale, sub};
 
 use super::super::base::apply_tool;
 use super::super::bearing_sizes::short_number;
 use super::super::face_refs::kernel_error;
+use super::super::mortise_tenon::placed::Part;
 use super::super::mortise_tenon::{
     EndFace, SLACK, THROUGH_PAST, curve, extrude, one_shape, rectangle, through_length,
 };
 use super::super::{BodyChange, EvalContext, FeatureOutput};
 use super::{
     BISCUIT_BLADE, BISCUIT_THICKNESS, CURVE_STRIDE, DOVETAIL_SLOPE, POCKET_ANGLE, POCKET_DIAMETER,
-    POCKET_PILOT, POCKET_PILOT_LENGTH, Values, WoodJointDef, WoodJointKind, check_inside, circle,
-    spaced,
+    POCKET_PILOT, POCKET_PILOT_LENGTH, Values, WoodJointKind, check_inside, circle, spaced,
 };
 use crate::kernel::{BooleanOp, Kernel};
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
@@ -754,13 +756,15 @@ fn pocket_holes(values: &Values, end: &EndFace, axes: &Axes) -> Result<Shaped, S
 /// Builds a shaped joint: the other part's cuts first (a joint that
 /// reaches nothing is refused as such), then the end face's part's cuts or
 /// what joins it, then the loose pieces.
+/// Each part's changes go to its component (mitcad#2825, [`Part::settle`]).
 pub(super) fn run<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    def: &WoodJointDef,
     shaped: Shaped,
-    first: K::Shape,
-    other: K::Shape,
+    first_part: &Part<K::Shape>,
+    other_part: &Part<K::Shape>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    let (first, other) = (&first_part.shape, &other_part.shape);
+    let mut owners = BTreeMap::new();
     debug_assert!(shaped.grow.is_empty() || shaped.cut_body.is_empty());
     let build = |ctx: &EvalContext<'_, K>, prisms: &[Prism]| -> Result<Option<K::Shape>, String> {
         if prisms.is_empty() {
@@ -777,43 +781,42 @@ pub(super) fn run<K: Kernel>(
     let mut changes = Vec::new();
     let holes = build(ctx, &shaped.cut_other)?;
     if let Some(holes) = &holes {
-        changes.extend(
-            apply_tool(
-                ctx,
-                BooleanOp::Cut,
-                &[(def.other, other.clone())],
-                holes,
-                "joint",
-            )
-            .map_err(|e| if e == missed { not_reaching() } else { e })?,
-        );
+        let cut = apply_tool(
+            ctx,
+            BooleanOp::Cut,
+            &[(other_part.uid, other.clone())],
+            holes,
+            "joint",
+        )
+        .map_err(|e| if e == missed { not_reaching() } else { e })?;
+        changes.extend(other_part.settle(ctx.kernel, cut, &mut owners)?);
     }
     if let Some(cut) = build(ctx, &shaped.cut_body)? {
-        changes.extend(
-            apply_tool(
-                ctx,
-                BooleanOp::Cut,
-                &[(def.body, first.clone())],
-                &cut,
-                "joint",
-            )
-            .map_err(|e| {
-                if e == missed {
-                    "the joint's holes do not go into the end face's part".to_owned()
-                } else {
-                    e
-                }
-            })?,
-        );
+        let cut = apply_tool(
+            ctx,
+            BooleanOp::Cut,
+            &[(first_part.uid, first.clone())],
+            &cut,
+            "joint",
+        )
+        .map_err(|e| {
+            if e == missed {
+                "the joint's holes do not go into the end face's part".to_owned()
+            } else {
+                e
+            }
+        })?;
+        changes.extend(first_part.settle(ctx.kernel, cut, &mut owners)?);
     }
     if let Some(grown) = build(ctx, &shaped.grow)? {
-        changes.extend(apply_tool(
+        let joined = apply_tool(
             ctx,
             BooleanOp::Join,
-            &[(def.body, first.clone())],
+            &[(first_part.uid, first.clone())],
             &grown,
             "joint",
-        )?);
+        )?;
+        changes.extend(first_part.settle(ctx.kernel, joined, &mut owners)?);
     }
     for piece in &shaped.pieces {
         let shape = piece.shape(ctx)?;
@@ -822,7 +825,7 @@ pub(super) fn run<K: Kernel>(
     for piece in &shaped.trimmed {
         let shape = piece.shape(ctx)?;
         let inside = ctx
-            .boolean(BooleanOp::Intersect, &[&first, &other], &shape)
+            .boolean(BooleanOp::Intersect, &[first, other], &shape)
             .map_err(|e| e.to_string())?;
         let mut parts = inside.pieces.into_iter().map(|piece| piece.shape);
         let Some(mut key) = parts.next() else {
@@ -846,6 +849,7 @@ pub(super) fn run<K: Kernel>(
     }
     Ok(FeatureOutput {
         changes,
+        owners,
         tool: holes,
         ..FeatureOutput::default()
     })

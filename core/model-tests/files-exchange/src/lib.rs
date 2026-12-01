@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): Import and
+//! export, faces and bodies coloured in STEP, IGES and 3MF files, and 3MF
+//! files as mesh bodies.
+//!
+//! Split from `files` so that cargo compiles the two in parallel
+//! (mitcad#2867, core/model-tests/README.md).
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+mod exchange_tests;
+// 3MF files as mesh bodies, a part placed twice as a component (mitcad#2156).
+mod threemf_import_2156_tests;
+// Faces coloured on their own in STEP and IGES files as face appearances,
+// and face appearances written as the faces' colours (mitcad#2313).
+mod face_colors_2313_tests;
+// Faces coloured on their own written on their triangles in 3MF files
+// (mitcad#2385).
+mod threemf_face_colors_2385_tests;
+// Bodies coloured as a whole in STEP files as the bodies' appearances, in the
+// colouring pattern of the reporter's circuit board of GitHub
+// mitcad/Mitcad#677 (mitcad#2423).
+mod body_colors_2423_tests;

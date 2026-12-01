@@ -99,9 +99,35 @@ void MainWindow::createAutosave() {
   m_autosave->resultsStored = [this](const QByteArray& json) {
     reportStored({}, QJsonDocument::fromJson(json).object());
   };
+  m_sourceAutosave = new AutosaveManager(this);
+  m_sourceAutosave->blocked = [this] {
+    if (modelBusy() || m_session || (!m_inPlaceHolder && !m_inPlaceKept)) {
+      return QStringLiteral("source unavailable");
+    }
+    return QString();
+  };
+  m_sourceAutosave->state = [this] {
+    const Document& source = m_inPlaceHolder ? *m_document : **m_inPlaceKept;
+    const QByteArray request = compactJson({{QStringLiteral("query"), QStringLiteral("document")}});
+    const QJsonObject info = parseObject(source.query(rustStr(request)));
+    return AutosaveManager::State{info.value(QStringLiteral("modified")).toBool(),
+                                  static_cast<quint64>(info.value(QStringLiteral("revision")).toInteger())};
+  };
+  m_sourceAutosave->snapshot = [this] {
+    const Document& source = m_inPlaceHolder ? *m_document : **m_inPlaceKept;
+    const QString path = m_inPlaceHolder ? m_inPlaceFile : m_inPlaceKeptFile;
+    const int marker = m_inPlaceHolder ? autosaveMarker() : -1;
+    const rust::String data = marker >= 0 ? source.to_json_with_marker(static_cast<std::size_t>(marker))
+                                         : source.to_json();
+    return AutosaveManager::Snapshot{QByteArray(data.data(), static_cast<qsizetype>(data.size())),
+                                     QFileInfo(path).fileName(), path};
+  };
   m_autosave->apply(GeneralSettings::load());
+  m_sourceAutosave->apply(GeneralSettings::load());
   m_viewController->generalChanged = [this] {
-    m_autosave->apply(GeneralSettings::load());
+    const GeneralSettings settings = GeneralSettings::load();
+    m_autosave->apply(settings);
+    m_sourceAutosave->apply(settings);
     applyCacheSettings(); // the result store (P7d)
     m_remote->settingsChanged(); // the git program, remote checks (P12 remote)
   };
@@ -165,6 +191,13 @@ void MainWindow::recoverDocuments(bool atStart) {
     if (!owner || (managed && !manager)) break;
     if (index >= sessions.size() || sessions[index].damaged()) continue;
     RecoverableSession& session = sessions[index];
+    QString inPlaceError;
+    if (!session.path.isEmpty() && !settleInPlaceForOpen(session.path, inPlaceError)) {
+      if (!inPlaceError.isEmpty()) {
+        showError(inPlaceError);
+      }
+      continue;
+    }
     QPointer<MainWindow> target;
     if (manager && !session.path.isEmpty()) target = manager->findByPath(session.path);
     if (!target && !reused && !owner->designOpen()) {

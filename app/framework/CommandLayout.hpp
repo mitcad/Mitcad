@@ -174,6 +174,12 @@ public:
   // Toolbar groups hidden by the user, by place (for example SKETCH/INSERT).
   // Their layout entries, button choices and pins stay in the layer.
   QStringList hiddenGroups;
+  // The version of the layer's format: toJson() writes kVersion; a layer
+  // read from the settings has the version it was saved with (1 before
+  // mitcad#2859; its changes of SOLID/ASSEMBLE are then an earlier
+  // version's, upgraded once by moveGroupToTab).
+  static constexpr int kVersion = 2;
+  int version = kVersion;
 
   bool isEmpty() const { return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty() && hiddenGroups.isEmpty(); }
   // An empty layer and `error` in words for a malformed document.
@@ -230,9 +236,14 @@ public:
   // `from`'s groups past it, their order is kept without it (the earlier
   // version's order, the group after `oldAfter`, with the user's moves
   // applied, recorded again as the fewest moves). Done only while
-  // `defaults` has the group under `to` and not under `from`; the other
-  // changes, pins (ToolbarPins moves them to their commands' tabs) and
-  // hidden tabs stay as they are. True when the layer changed.
+  // `defaults` has the group under `to`. When `defaults` still has the
+  // group under `from` too (mitcad#2859: Solid's Assemble back, at its
+  // earlier place), the changes are copied instead: kept for `from`'s
+  // group and given to `to`'s as well, the order of `from`'s groups as it
+  // was. The caller does it only for a layer of an earlier version
+  // (`version` 1), whose changes of the place are the earlier group's. The
+  // other changes, pins (ToolbarPins moves them to their commands' tabs)
+  // and hidden tabs stay as they are. True when the layer changed.
   bool moveGroupToTab(const CommandLayout& defaults, const QString& from, const QString& to, const QString& group,
                       const QString& oldAfter);
 

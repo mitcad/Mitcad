@@ -243,6 +243,7 @@ impl FeatureInfo for HelixDef {
             &self.profiles,
             self.curves.as_ref(),
             "helix",
+            false,
         )?;
         // A surface helix grows and has flat ends as a solid one does
         // (mitcad#1797), by MitCad's construction only.

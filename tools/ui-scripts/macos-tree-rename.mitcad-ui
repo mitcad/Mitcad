@@ -16,7 +16,11 @@ type Plate
 key Return
 expect-log '^Renamed Body1 to Plate$'
 expect-log '^Browser Root/Bodies/Plate at '
-# A slow second click must use the same opaque editor.
+# A slow second click must use the same opaque editor. The renamed row
+# stays selected and current (mitcad#2687), so a click on it now would
+# already be the second click and the next one would land in its editor:
+# make another row current first, then click Plate twice, slowly.
+click-logged '^Browser Root/Bodies at '
 click-logged '^Browser Root/Bodies/Plate at '
 sleep 700
 click-logged '^Browser Root/Bodies/Plate at '

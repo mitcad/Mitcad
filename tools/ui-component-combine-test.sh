@@ -194,7 +194,7 @@ ui_sync
 start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
 places=$(tail -n +"$start" "$UI_LOG" |
   sed -n 's/^Pick vertex F2\.b0\/\(V{[^ ]*}\) at \([0-9]*\),\([0-9]*\)$/\1 \2 \3/p')
-vertex=$(awk '{print $1}' <<< "$places" | sort | uniq -d | head -1)
+vertex=$(awk '{print $1}' <<< "$places" | LC_ALL=C sort | LC_ALL=C uniq -d | head -1)
 [ -n "$vertex" ] || ui_fail "no vertex of Part's block can be picked in both copies: $places"
 read -r left_x left_y <<< "$(awk -v v="$vertex" '$1 == v {print $2, $3}' <<< "$places" | sort -n | head -1)"
 read -r right_x right_y <<< "$(awk -v v="$vertex" '$1 == v {print $2, $3}' <<< "$places" | sort -n | tail -1)"

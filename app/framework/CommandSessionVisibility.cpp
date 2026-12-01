@@ -299,7 +299,7 @@ void CommandSession::designChangedBeside(const QString& why) {
 }
 
 bool CommandSession::redrawPreview() {
-  if (m_def.sketchCommand || m_def.modelCommand || m_def.accept || m_def.inspect || m_shownKey.isEmpty() ||
+  if (m_def.sketchCommand || runsModelCommands() || m_def.accept || m_def.inspect || m_shownKey.isEmpty() ||
       (!m_previewOk && m_rowsLeftOut.isEmpty()) || m_previewCancelled) {
     return true; // no feature preview drawn (one of the complete rows is, mitcad#1813)
   }

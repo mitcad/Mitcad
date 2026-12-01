@@ -1,0 +1,20 @@
+[
+  {"comment": "Gears (mitcad#472): crown gears (mitcad#2607), one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). Gear1 F1: a crown gear of 40 teeth, module 2, for a pinion of 20 teeth, its teeth 4 mm along the radius on a rim of 5, on XY at (0, 900); its pair makes the pinion (F1.b1) along x, its axis 27.5 above the crown's back (5 + 2.5 + 20), both with 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "crown", "plane": "xy", "center": [0, 900], "module": 2, "teeth": 40,
+    "mate_teeth": 20, "face_width": 4, "rim": 5, "pair": true, "backlash": 0.1, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b1", "has_face": "F1:pinion_start"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"},
+    "result": {"pitch_diameter": 80, "mate_pitch_diameter": 40, "ratio": 2, "mate_axis_height": 27.5, "height": 9.5},
+    "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F1.b1"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "Gear2 F2: a crown gear of 30 teeth for a pinion of 15, module 2, its teeth 2 mm long on a rim of 4, on XY at (300, 900); Gear3 F3: the spur pinion of 15 teeth, 6 wide, meshing it at 45 degrees, its axis 15 mm above the crown's pitch plane, both with 0.1 backlash: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "crown", "plane": "xy", "center": [300, 900], "module": 2, "teeth": 30,
+    "mate_teeth": 15, "face_width": 2, "rim": 4, "backlash": 0.1, "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b0"}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "spur", "module": 2, "teeth": 15, "face_width": 6, "backlash": 0.1,
+    "mesh_with": {"gear": "F2", "angle": "45 deg"}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear3", "status": "ok", "body": "F3.b0"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F3"}, "result": {"pitch_plane_distance": 15, "ratio": 2}, "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F2.b0", "F3.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

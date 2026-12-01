@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -1038,6 +1039,9 @@ CommandDef pressPullCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("solid.press_pull");
   def.name = QObject::tr("Press Pull");
+  // Its whole name under its button, translated where a language's is long
+  // (mitcad#2791).
+  def.shortLabel = QCoreApplication::translate("RibbonLabel", "Press Pull");
   def.icon = QStringLiteral("press-pull");
   def.tooltip = QObject::tr("Offsets faces, rounds edges or extrudes profiles");
   def.shortcut = QKeySequence(Qt::Key_Q);

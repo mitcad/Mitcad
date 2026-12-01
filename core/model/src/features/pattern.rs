@@ -43,7 +43,9 @@
 //!
 //! Copied faces are named `<pattern>:inst<element>(<original name>)`; a
 //! grid pattern with `cell_names` names the copies off its first row by
-//! their cells, `<pattern>:copy<i>.<j>(…)` ([`Cell`], mitcad#2694).
+//! their cells, `<pattern>:copy<i>.<j>(…)` ([`Cell`], mitcad#2694), and
+//! a path pattern with it the copies before its original by their steps,
+//! `<pattern>:copyn<steps>.0(…)` (mitcad#2815).
 //!
 //! Element numbering: along a direction the positions are 0, 1, …, q − 1;
 //! when symmetric the q elements lie on both sides of the original: 0, 1,
@@ -218,6 +220,13 @@ pub struct RectangularPatternDef<P = ParamId> {
     /// it out keeps it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub cell_names: bool,
+    /// Of each pattern or mirror of features among `objects`, the elements
+    /// whose copies it repeats, by their numbers (0 the inner pattern's
+    /// original), as a path pattern's (mitcad#2710, mitcad#2722): a
+    /// rectangular pattern of one element of an earlier pattern. Every
+    /// element when empty (the default).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner_elements: Vec<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -392,6 +401,13 @@ pub struct PathPatternDef<P = ParamId> {
     /// empty (the default); other objects are repeated as they are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inner_elements: Vec<u32>,
+    /// As [`RectangularPatternDef::cell_names`] (mitcad#2815): the copies
+    /// named by their steps along the path. The copies after the original
+    /// keep `inst<step>`, whose number is their step; those before it (a
+    /// symmetric pattern's, whose element numbers a change of the quantity
+    /// moves) are `copyn<steps>.0`. An edit that leaves it out keeps it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub cell_names: bool,
 }
 
 fn yes() -> bool {
@@ -535,6 +551,7 @@ impl<P> RectangularPatternDef<P> {
             skipped_copies: self.skipped_copies.clone(),
             suppressed_elements: self.suppressed_elements.clone(),
             cell_names: self.cell_names,
+            inner_elements: self.inner_elements.clone(),
         })
     }
 }
@@ -596,6 +613,7 @@ impl<P> PathPatternDef<P> {
             suppressed_elements: clone,
             tangent_chain: copy,
             inner_elements: clone,
+            cell_names: copy,
         }
     }
 }
@@ -918,7 +936,22 @@ fn grid_cells<K: Kernel>(
     match def {
         FeatureDef::RectangularPattern(rect) => rect.cells(ctx),
         FeatureDef::CircularPattern(circular) => circular.cells(ctx),
+        FeatureDef::PathPattern(path) => path.cells(ctx),
         _ => Ok(Vec::new()),
+    }
+}
+
+impl PathPatternDef {
+    /// [`grid_cells`] of this pattern (mitcad#2815): each copy by its step
+    /// along the path, so that only the copies before the original (of a
+    /// symmetric pattern, whose element numbers a change of the quantity
+    /// moves) get a cell, `copyn1.0` the first before it.
+    fn cells<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Vec<Option<Cell>>, String> {
+        if !self.cell_names {
+            return Ok(Vec::new());
+        }
+        let q = quantity(&ctx.param_name(self.quantity), ctx.param(self.quantity)?)?;
+        Ok(cells_of(&positions(q, self.symmetric), &[0.0], &[0.0]))
     }
 }
 
@@ -2210,10 +2243,15 @@ impl PathPatternDef {
             // along it, and along the path turned as its tangent turns.
             PathRef::FeatureCurve(feature) => Some(ctx.feature_curve(*feature)?),
             PathRef::Spatial(path) => Some(std::sync::Arc::new(path.resolve(ctx)?)),
-            PathRef::Edges { body, edges } => Some(std::sync::Arc::new(edge_path(
+            PathRef::Edges {
+                body,
+                edges,
+                openings,
+            } => Some(std::sync::Arc::new(edge_path(
                 ctx,
                 *body,
                 edges,
+                openings,
                 self.tangent_chain,
             )?)),
             _ => None,
@@ -2249,27 +2287,30 @@ impl PathPatternDef {
         };
         let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
         ctx.elements.clone_from(&all);
-        Ok((active(all, &self.suppressed_elements)?, scaling))
+        let cells = self.cells(ctx)?;
+        let elements = active(all, &self.suppressed_elements)?;
+        Ok((with_cells(elements, &cells), scaling))
     }
 }
 
 /// The curves of a path of a body's edges in order along it (mitcad#2105):
 /// the listed edges, with `tangent_chain` also every edge joined to one of
 /// them through smooth joints ([`tangent_chained`]), joined end to end as
-/// a sweep's path of edges is.
+/// a sweep's path of edges is, free edges of `openings` too (mitcad#2820).
 fn edge_path<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,
     edges: &[EdgeName],
+    openings: &[super::sheet_edges::OpeningEdgesRef],
     tangent_chain: bool,
 ) -> Result<Vec<crate::sweeps::PathCurve>, String> {
     let shape = ctx.body(body)?;
-    let edges = if tangent_chain {
+    let edges = if tangent_chain && !edges.is_empty() {
         tangent_chained(ctx, &shape, edges)?
     } else {
         edges.to_vec()
     };
-    super::path::resolve_edges_on(ctx, body, &shape, &edges)
+    super::path::resolve_edges_on(ctx, body, &shape, &edges, openings)
 }
 
 /// The listed edges and, after them, the other edges of each one's tangent
@@ -3302,7 +3343,9 @@ impl Copying<'_> {
     /// pattern of a hole and of its circular pattern of 21 was 44 cuts of 28
     /// copies each from a body of 4 000 faces, more than a minute). A place
     /// none of whose copies reaches a body fails the pattern as it does
-    /// alone.
+    /// alone. Where the kernel cannot unite the places' tools (copies of
+    /// different places crossing, mitcad#2756), the places are cut one
+    /// after another ([`Copying::cut_one_by_one`]).
     fn cut_together<K: Kernel>(
         &self,
         ctx: &mut EvalContext<'_, K>,
@@ -3316,6 +3359,8 @@ impl Copying<'_> {
         let participants = self
             .cut_participants(ctx, set, &places[0])?
             .unwrap_or_default();
+        // Each place's copies that reach the bodies, and their union.
+        let mut lists = Vec::with_capacity(places.len());
         let mut tools = Vec::with_capacity(places.len());
         for place in places {
             let stored = ctx.feature_tool(place.feature)?;
@@ -3323,25 +3368,65 @@ impl Copying<'_> {
                 let all = moved_list(ctx, &stored, &place.steps, elements)?;
                 refuse_foreign_copies(ctx, place.feature, &all)?;
             }
-            match moved_copies(
+            let copies = reached_copies(
                 ctx,
                 &stored,
                 &place.steps,
                 elements,
                 Some((&*set, participants.as_slice())),
-            )? {
+            )?;
+            match united(ctx, &copies)? {
                 Some(tool) => tools.push(tool),
                 None => return Err(self.unreached(ctx, place)),
             }
+            lists.push(copies);
         }
         let tool = if tools.len() == 1 {
             tools.pop().expect("one tool")
         } else {
             let refs: Vec<&K::Shape> = tools.iter().collect();
-            ctx.kernel.unite(&refs).map_err(|e| e.to_string())?
+            match ctx.kernel.unite(&refs) {
+                Ok(tool) => tool,
+                // The places' copies cross each other where the kernel
+                // cannot unite them (mitcad#2756: two crossing coil cuts of
+                // a knurl, their union refused for the material it lost):
+                // the places are cut one after another, as the run stands
+                // for, each with its own copies united as alone. A kernel
+                // out of memory stops the pattern as before.
+                Err(e) => {
+                    let message = e.to_string();
+                    if KernelError::is_out_of_memory(&message) {
+                        return Err(message);
+                    }
+                    return self.cut_one_by_one(ctx, set, places, &participants, &tools, &lists);
+                }
+            }
         };
-        if !apply_tool(ctx, set, Operation::Cut, &participants, &tool)? {
+        let all: Vec<K::Shape> = lists.concat();
+        if !cut_checked(ctx, set, &participants, &tool, &all)? {
             return Err(self.unreached(ctx, &places[0]));
+        }
+        Ok(())
+    }
+
+    /// A run of cuts ([`Copying::cut_together`]) whose tools could not be
+    /// united: each place's tool (its copies united, `tools`; the copies
+    /// themselves, `lists`) cut out of the bodies in turn
+    /// ([`cut_checked`]), the bodies the places one by one give. A place
+    /// whose tool reaches no body fails the pattern as it does alone.
+    fn cut_one_by_one<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        set: &mut BodySet<K::Shape>,
+        places: &[Placed],
+        participants: &[BodyUid],
+        tools: &[K::Shape],
+        lists: &[Vec<K::Shape>],
+    ) -> Result<(), String> {
+        for ((place, tool), copies) in places.iter().zip(tools).zip(lists) {
+            if !cut_checked(ctx, set, participants, tool, copies)? {
+                return Err(self.unreached(ctx, place));
+            }
         }
         Ok(())
     }
@@ -3441,10 +3526,15 @@ impl Copying<'_> {
             }
             // A join's copies that touch nothing become bodies here, so only
             // a cut's are left out.
-            let reach =
-                (tool_use.operation == Operation::Cut).then_some((&*set, participants.as_slice()));
-            if let Some(tool) = moved_copies(ctx, &stored, &place.steps, elements, reach)? {
-                reached = apply_tool(ctx, set, tool_use.operation, &participants, &tool)?;
+            let cut = tool_use.operation == Operation::Cut;
+            let reach = cut.then_some((&*set, participants.as_slice()));
+            let copies = reached_copies(ctx, &stored, &place.steps, elements, reach)?;
+            if let Some(tool) = united(ctx, &copies)? {
+                reached = if cut {
+                    cut_checked(ctx, set, &participants, &tool, &copies)?
+                } else {
+                    apply_tool(ctx, set, tool_use.operation, &participants, &tool)?
+                };
             }
         }
         Ok(reached)
@@ -4057,8 +4147,10 @@ fn any_output<K: Kernel>(
 /// body are left out, as Adjust skips them) and much faster on large
 /// bodies with many copies. Only taken when it makes no new body (no body
 /// split apart), so the bodies keep the ids one copy after another gives
-/// them. None when the copies are to be applied one by one (the bodies
-/// unchanged).
+/// them, and, for a cut of copies with free-form faces, when it took
+/// their material out of the bodies ([`keeps_copy_material`],
+/// mitcad#2756). None when the copies are to be applied one by one (the
+/// bodies unchanged).
 fn all_at_once<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     set: &mut BodySet<K::Shape>,
@@ -4072,14 +4164,95 @@ fn all_at_once<K: Kernel>(
     let refs: Vec<&K::Shape> = copies.iter().collect();
     let tool = ctx.kernel.unite(&refs).ok()?;
     let (saved, next_body) = (set.clone(), ctx.next_body);
-    match apply_tool_strays(ctx, set, operation, participants, &tool, false) {
-        Ok(reached) if ctx.next_body == next_body => Some(reached),
-        _ => {
-            *set = saved;
-            ctx.next_body = next_body;
-            None
+    let kept = match apply_tool_strays(ctx, set, operation, participants, &tool, false) {
+        // (mitcad#2756) A cut of copies with free-form faces is kept only
+        // when it took their material out of the bodies: the copies of a
+        // knurl's coil cut at once, crossing the other coil's grooves
+        // where the groove bottoms touch tangentially, left a groove
+        // segment (1.5 mm³) in the body that the copies one by one cut out.
+        Ok(reached) if ctx.next_body == next_body => {
+            if operation == Operation::Cut
+                && has_free_form_faces(ctx, &copies[0])
+                && keeps_copy_material(ctx, set, participants, copies)
+            {
+                None
+            } else {
+                Some(reached)
+            }
         }
+        _ => None,
+    };
+    if kept.is_none() {
+        *set = saved;
+        ctx.next_body = next_body;
     }
+    kept
+}
+
+/// Whether a shape has a face on a free-form surface (not a plane,
+/// cylinder, cone, sphere or torus): a sweep's, a coil's. False where the
+/// kernel cannot tell.
+fn has_free_form_faces<K: Kernel>(ctx: &EvalContext<'_, K>, shape: &K::Shape) -> bool {
+    ctx.kernel.faces(shape).is_ok_and(|faces| {
+        faces.iter().any(|face| {
+            !matches!(
+                face.surface.as_str(),
+                "plane" | "cylinder" | "cone" | "sphere" | "torus"
+            )
+        })
+    })
+}
+
+/// How many points [`keeps_copy_material`] spreads over each face of a
+/// copy: a grid of about 12 by 12 over its parameters, every 3 to 4 mm
+/// along a 40 mm groove.
+const KEPT_POINTS_PER_FACE: usize = 144;
+
+/// How deep (mm) inside a cut's result a point on a copy's face must lie
+/// to count as material the cut kept ([`keeps_copy_material`]): five
+/// times the import's default geometric tolerance (mitcad#224), the
+/// largest fuzzy value an imported cut may be made with; a groove segment
+/// kept in a body lies tenths of a millimetre deep.
+const KEPT_DEPTH: f64 = 0.05;
+
+/// Whether a cut left material of its copies in the bodies (mitcad#2756):
+/// a point on a copy's face lies inside a participant as the cut left it,
+/// farther than [`KEPT_DEPTH`] from its faces. A correct cut leaves every
+/// such point outside the bodies or on their faces. False where the kernel
+/// cannot spread the points or classify them.
+fn keeps_copy_material<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    set: &BodySet<K::Shape>,
+    participants: &[BodyUid],
+    copies: &[K::Shape],
+) -> bool {
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for copy in copies {
+        // Every face of the copy (none is a face of no shape).
+        let Ok(faces) = ctx.kernel.new_faces(&[], copy, KEPT_POINTS_PER_FACE) else {
+            return false;
+        };
+        points.extend(faces.into_iter().flat_map(|face| face.points));
+    }
+    if points.is_empty() {
+        return false;
+    }
+    set.participants(participants).into_iter().any(|body| {
+        let Ok(inside) = ctx.kernel.points_inside(body, &points) else {
+            return false;
+        };
+        let deep: Vec<[f64; 3]> = points
+            .iter()
+            .zip(&inside)
+            .filter(|(_, inside)| **inside)
+            .map(|(point, _)| *point)
+            .collect();
+        !deep.is_empty()
+            && ctx.kernel.boundary_distances(body, &deep).is_ok_and(|d| {
+                d.iter()
+                    .any(|distance| distance.is_finite() && *distance > KEPT_DEPTH)
+            })
+    })
 }
 
 /// Adjust's copies of the feature at `place` at the elements, in their
@@ -4105,19 +4278,43 @@ pub(super) fn adjust_copies<K: Kernel>(
         .filter_map(|uid| set.get(uid).map(|shape| (uid, shape.clone())))
         .collect();
     let outer = ctx.pattern_bodies.replace(now);
-    let copies = adjust_copies_among(ctx, entry, place, stored, elements);
+    let copies = adjust_copies_among(ctx, entry, place, Some(stored), elements);
+    ctx.pattern_bodies = outer;
+    copies.map(|all| all.into_iter().flatten().collect())
+}
+
+/// Of [`adjust_copies`], only the tools rebuilt at their places, in the
+/// elements' order: None for an element where the copy is `stored` moved
+/// there, which is not made (mitcad#2815: the build-once of
+/// `copy_once.rs` compares the rebuilt tools alone with the moved ones; a
+/// moved copy is the moved tool by construction).
+pub(super) fn adjust_rebuilt<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    set: &BodySet<K::Shape>,
+    entry: &FeatureEntry,
+    place: &Placed,
+    elements: &[Element],
+) -> Result<Vec<Option<K::Shape>>, String> {
+    let now: Vec<(BodyUid, K::Shape)> = set
+        .uids()
+        .into_iter()
+        .filter_map(|uid| set.get(uid).map(|shape| (uid, shape.clone())))
+        .collect();
+    let outer = ctx.pattern_bodies.replace(now);
+    let copies = adjust_copies_among(ctx, entry, place, None, elements);
     ctx.pattern_bodies = outer;
     copies
 }
 
-/// [`adjust_copies`] with the pattern's bodies in `ctx`.
+/// [`adjust_copies`] with the pattern's bodies in `ctx`; an element whose
+/// tool is not rebuilt gets `stored` moved there, or None without it.
 fn adjust_copies_among<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     entry: &FeatureEntry,
     place: &Placed,
-    stored: &K::Shape,
+    stored: Option<&K::Shape>,
     elements: &[Element],
-) -> Result<Vec<K::Shape>, String> {
+) -> Result<Vec<Option<K::Shape>>, String> {
     // The place's steps, composed: where the copy at an element goes is
     // the element's transform after them.
     let at = place.at();
@@ -4144,23 +4341,24 @@ fn adjust_copies_among<K: Kernel>(
         } else {
             None
         };
-        let copy = match placed {
-            Some(tool) => placed_copy(
+        let copy = match (placed, stored) {
+            (Some(tool), _) => Some(placed_copy(
                 ctx,
                 &tool.map_err(|e| format!("element {}: {e}", element.index))?,
                 &place.steps,
                 &element.transform,
                 instance,
                 true,
-            )?,
-            None => placed_copy(
+            )?),
+            (None, Some(stored)) => Some(placed_copy(
                 ctx,
                 stored,
                 &place.steps,
                 &element.transform,
                 instance,
                 false,
-            )?,
+            )?),
+            (None, None) => None,
         };
         copies.push(copy);
     }
@@ -4215,15 +4413,72 @@ fn moved_copies<K: Kernel>(
     elements: &[Element],
     reach: Option<(&BodySet<K::Shape>, &[BodyUid])>,
 ) -> Result<Option<K::Shape>, String> {
-    let mut copies = moved_list(ctx, tool, steps, elements)?;
-    if let Some((set, participants)) = reach {
-        copies = reaching(ctx, set, participants, copies);
+    let copies = reached_copies(ctx, tool, steps, elements, reach)?;
+    united(ctx, &copies)
+}
+
+/// The copies [`moved_copies`] unites: the tool moved through a place's
+/// steps, then to every element, one copy each; with `reach` (a cut) only
+/// those [`reaching`] keeps.
+fn reached_copies<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    tool: &K::Shape,
+    steps: &[(Transform, Instance)],
+    elements: &[Element],
+    reach: Option<(&BodySet<K::Shape>, &[BodyUid])>,
+) -> Result<Vec<K::Shape>, String> {
+    let copies = moved_list(ctx, tool, steps, elements)?;
+    Ok(match reach {
+        Some((set, participants)) => reaching(ctx, set, participants, copies),
+        None => copies,
+    })
+}
+
+/// The copies as one shape: none for none, the copy itself for one, else
+/// their union.
+fn united<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    copies: &[K::Shape],
+) -> Result<Option<K::Shape>, String> {
+    match copies {
+        [] => Ok(None),
+        [copy] => Ok(Some(copy.clone())),
+        _ => {
+            let refs: Vec<&K::Shape> = copies.iter().collect();
+            ctx.kernel.unite(&refs).map(Some).map_err(|e| e.to_string())
+        }
     }
-    if copies.len() <= 1 {
-        return Ok(copies.into_iter().next());
+}
+
+/// Identical's cut of a place's copies with `tool`, their union (or the
+/// one copy), in one operation as before; where the copies have free-form
+/// faces and the cut left their material in the bodies
+/// ([`keeps_copy_material`], mitcad#2756: the copies of a knurl's coil cut
+/// at once kept a groove segment where they cross the other coil's
+/// grooves), the bodies are as before it and the copies are cut one after
+/// another, as Adjust cuts them. Whether a copy reached a body.
+fn cut_checked<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    set: &mut BodySet<K::Shape>,
+    participants: &[BodyUid],
+    tool: &K::Shape,
+    copies: &[K::Shape],
+) -> Result<bool, String> {
+    let saved = (set.clone(), ctx.next_body, ctx.pieces.clone());
+    let reached = apply_tool(ctx, set, Operation::Cut, participants, tool)?;
+    if !reached
+        || copies.len() < 2
+        || !has_free_form_faces(ctx, &copies[0])
+        || !keeps_copy_material(ctx, set, participants, copies)
+    {
+        return Ok(reached);
     }
-    let refs: Vec<&K::Shape> = copies.iter().collect();
-    ctx.kernel.unite(&refs).map(Some).map_err(|e| e.to_string())
+    (*set, ctx.next_body, ctx.pieces) = saved;
+    let mut reached = false;
+    for copy in copies {
+        reached |= apply_tool(ctx, set, Operation::Cut, participants, copy)?;
+    }
+    Ok(reached)
 }
 
 /// How near (mm) the faces of two copies lie to each other, and their
@@ -4844,6 +5099,7 @@ impl FeatureInfo for RectangularPatternDef {
             &self.scale_spec(),
             &self.skipped_copies,
         )?;
+        check_inner_elements(ctx, &self.objects, &self.inner_elements)?;
         check_suppressed(&self.suppressed_elements)
     }
 
@@ -4961,7 +5217,7 @@ impl FeatureInfo for PathPatternDef {
 impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let (elements, scaling) = self.elements(ctx)?;
-        repeat(
+        repeat_inner_elements(
             ctx,
             &self.objects,
             self.compute,
@@ -4970,6 +5226,7 @@ impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
             Combine::of(self.combine, self.combine_any),
             scaling.as_ref(),
             &self.skipped_copies,
+            &self.inner_elements,
         )
     }
 }

@@ -7,7 +7,10 @@ cmake_minimum_required(VERSION 3.24)
 # its crotch rounded): its mirrored half there (the kernel's union kept the
 # loft alone, OCCT port patch 2384), the crotch rounded, and the pipe
 # shelled 5 mm inside with its three ends removed, Rounded, and Sharp with
-# and without the crotch's rounding (mitcad#2418, OCCT port patch 2418). Each
+# and without the crotch's rounding (mitcad#2418, OCCT port patch 2418);
+# GitHub #829 (mitcad#2850), two pipes of 1 inch along lines of one plane,
+# the second ending on the first and joined, shelled 2 mm inside with the
+# three ends open, Sharp and Rounded (OCCT port patches 2770, 2850). Each
 # report's archive is found in its folder under MITCAD_MITCAD_REPORTED by
 # its content id (the first 8 hex digits of the SHA-256), the design in it
 # by its own, unpacked into WORK so that nothing is written beside the
@@ -28,7 +31,8 @@ endforeach()
 set(cases
   "github-466:53c6486f:b6232239:shell_reported466.json" # 2 mm inside, two faces open
   "github-466:53c6486f:b6232239:shell_reported466_plain.json" # the same without its roundings
-  "github-641:26657c01:92b2040d:shell_reported641.json") # the three-way pipe joined, 5 mm inside Rounded and Sharp
+  "github-641:26657c01:92b2040d:shell_reported641.json" # the three-way pipe joined, 5 mm inside Rounded and Sharp
+  "github-829:80e58de0:3993d4b3:shell_reported829.json") # two equal pipes joined, 2 mm inside Sharp and Rounded
 
 set(reported "$ENV{MITCAD_MITCAD_REPORTED}")
 if(reported STREQUAL "" OR NOT IS_DIRECTORY "${reported}")

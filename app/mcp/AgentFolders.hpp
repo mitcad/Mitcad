@@ -50,6 +50,11 @@ QString agentDesignPath(const QString& given, bool forWriting, bool overwrite, Q
 // a new file, or with `overwrite` an existing regular one; with one of
 // `suffixes` (any when empty). Empty with the reason when it is not one.
 QString agentOutputPath(const QString& given, bool overwrite, QString& reason, const QStringList& suffixes = {});
+// A file an agent reads into the design in an allowed folder (mitcad#2648:
+// model_insert_board's board file), by the rules of agentDesignPath's
+// reading: it must exist, a link only to a file in an allowed folder; with
+// one of `suffixes`. Empty with the reason when it is not one.
+QString agentInputPath(const QString& given, const QStringList& suffixes, QString& reason);
 // Where document_new makes a design (mitcad#1266). agentDesignFolder: an
 // existing folder that is an allowed one or below one (a relative `given`
 // relative to the first; '..' refused), with its links resolved; empty with

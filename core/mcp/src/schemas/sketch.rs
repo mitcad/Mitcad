@@ -897,11 +897,13 @@ fn planar(name: &str) -> Option<Value> {
                 "center": point_once("The centre; the sketch origin when left out"),
                 "entities": ids("The points, curves and texts to scale (p<n>, c<n>, t<n>); the whole sketch when left out"),
                 "dimensions": json!({"type": "string", "enum": ["scale", "keep"], "default": "scale", "description": "The driving lengths among them (dimensions, offset distances, pattern spacings): multiplied by the factor, or kept and the scaled geometry solved with them"}),
-                "copy": flag(false, "Scales copies; the selection stays")
+                "copy": flag(false, "Scales copies; the selection stays"),
+                "angle": number("Radians, counter-clockwise: also turns the scaled geometry about the centre in the same edit, its horizontal and vertical constraints turned as a rotation turns them (0 when left out)")
             },
             "required": ["sketch", "factor"],
             "examples": [{"cmd": "sketch.scale", "sketch": "F1", "factor": 2, "center": "p1"},
-                         {"cmd": "sketch.scale", "sketch": "F1", "entities": ["c3", "c4", "t5"], "factor": 1.5, "center": "p2", "dimensions": "keep"}]
+                         {"cmd": "sketch.scale", "sketch": "F1", "entities": ["c3", "c4", "t5"], "factor": 1.5, "center": "p2", "dimensions": "keep"},
+                         {"cmd": "sketch.scale", "sketch": "F1", "entities": ["c3", "c4"], "factor": 0.75, "angle": 0.5235987755982988}]
         }),
         "sketch.auto_constrain" => json!({
             "description": "Auto Constrain: adds the relations the geometry has within the tolerances (joined ends, points on curves, tangents, horizontal and vertical, parallel, perpendicular, equal, concentric, symmetric, the origin and axes), then driving dimensions with the current values for what is left free. Result: the editing commands' fields, added (by type), relations, joined, dof, summary.",

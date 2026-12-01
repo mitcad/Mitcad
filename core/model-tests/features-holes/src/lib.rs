@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: MIT
+//! Tests of the MitCad model through its JSON api (mitcad#777): holes
+//! (clearance holes by screw size, press-fit holes, print shapes, nut
+//! pockets and inserts, print bridging) and threads (their fit, Auto Fix,
+//! mirrored and patterned taps and threads).
+//!
+//! Split from `features-profile` so that cargo compiles the two in
+//! parallel (mitcad#2867, core/model-tests/README.md).
+#![cfg(test)]
+
+// The api's commands for the mock kernel come compiled from the support
+// crate instead of being compiled again here (mitcad#2867).
+use mitcad_model_tests_support as _;
+
+mod hole_size_tests;
+// A thread's fit to its face and the wall behind it (mitcad#1262).
+mod thread_fit_tests;
+// Press-fit holes for printed parts: hex, square, crush ribs (mitcad#1517).
+mod press_fit_hole_tests;
+// Print shapes of holes printed lying: teardrop, flat roof (mitcad#1515).
+mod print_shape_hole_tests;
+// Auto Fix of a thread's face that does not fit it (mitcad#1632).
+mod thread_autofix_tests;
+// Nut pockets and heat-set insert holes for printed parts (mitcad#1518).
+mod nut_pocket_insert_tests;
+// Print bridging of counterbores that open toward the bed (mitcad#1516).
+mod print_bridging_tests;
+// Cosmetic taps of a tapped hole's mirrored and patterned copies
+// (mitcad#2501).
+mod mirrored_tap_tests;
+// A mirrored or patterned cosmetic Thread feature keeps its thread
+// (mitcad#2537).
+mod mirrored_thread_tests;

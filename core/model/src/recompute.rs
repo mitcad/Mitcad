@@ -476,8 +476,9 @@ pub enum Read {
     /// (mitcad#408): the fingerprints the result fits, the memory it was
     /// evaluated with and the memory it leaves.
     Pieces(FeatureUid, Vec<u128>),
-    /// A body's print bed face as it was assigned, None without one
-    /// (print-shaped holes, mitcad#1515).
+    /// A body's print orientation as it was assigned, None without one
+    /// (print-shaped holes, mitcad#1515): its print bed face's name, or
+    /// its direction's key (mitcad#2910).
     PrintBed(BodyUid, Option<String>),
     /// The layer height the design prints with (as bits), None without one
     /// (print-bridged holes, mitcad#1516).
@@ -509,13 +510,14 @@ pub(crate) fn gravity_bits(state: &DocState) -> Option<[u64; 3]> {
         .map(|g| g.direction.map(f64::to_bits))
 }
 
-/// A body's print bed face as it was assigned (mitcad#731), for
-/// [`Read::PrintBed`].
+/// A body's print orientation as it was assigned, for [`Read::PrintBed`]:
+/// its print bed face's name (mitcad#731), or its direction's key
+/// (mitcad#2910, `PrintOrientation::key`).
 pub(crate) fn print_bed_of(
     attributes: &BTreeMap<BodyUid, crate::document::BodyAttributes>,
     body: BodyUid,
-) -> Option<&String> {
-    attributes.get(&body)?.print_bed_face.as_ref()
+) -> Option<String> {
+    crate::document::PrintOrientation::of(attributes.get(&body)?).map(|o| o.key())
 }
 
 /// A placement's matrix as bits, for [`Read::Placement`].
@@ -589,7 +591,7 @@ impl Read {
             Self::Pieces(uid, fits) => fits.contains(&crate::features::pieces::fingerprint(
                 env.split_pieces.get(uid),
             )),
-            Self::PrintBed(uid, face) => print_bed_of(env.body_attributes, *uid) == face.as_ref(),
+            Self::PrintBed(uid, face) => print_bed_of(env.body_attributes, *uid) == *face,
             Self::PrintLayer(bits) => env.layer_height.map(f64::to_bits) == *bits,
             Self::Gravity(bits) => env.gravity.map(|g| g.map(f64::to_bits)) == *bits,
             Self::WallFlange(plane, key) => {
@@ -2274,9 +2276,7 @@ fn resume_point<'b, S>(before: &'b Recomputed<S>, state: &DocState) -> Option<&'
             Read::Pieces(uid, fits) => fits.contains(&crate::features::pieces::fingerprint(
                 state.split_pieces.get(uid),
             )),
-            Read::PrintBed(uid, face) => {
-                print_bed_of(&state.body_attributes, *uid) == face.as_ref()
-            }
+            Read::PrintBed(uid, face) => print_bed_of(&state.body_attributes, *uid) == *face,
             Read::PrintLayer(bits) => state.design_layer_height().map(f64::to_bits) == *bits,
             Read::Gravity(bits) => gravity_bits(state) == *bits,
             // A flange appended after the features may name a profile on a

@@ -53,10 +53,12 @@ pub struct ViewSpec {
     /// Exact edges first; false: a triangulation's only.
     pub exact: bool,
     /// With `exact`: the quick path where the exact edges are slow, on
-    /// bodies with free-form faces (mitcad#962) or with many B-spline
-    /// edges against many faces (mitcad#1033): a fine triangulation's
-    /// edges, drawn as lines and arcs where they follow them (the
-    /// projection is then `polygonal`). Drawings' views take it; cut sheets
+    /// bodies with free-form faces (mitcad#962), with many B-spline
+    /// edges against many faces (mitcad#1033) or with many pairs of
+    /// B-spline edges lying on each other in the view (mitcad#2871): a
+    /// fine triangulation's edges, drawn as lines and arcs where they
+    /// follow them (the projection is then `polygonal`). Drawings' views
+    /// take it; cut sheets
     /// do not, as they write the curves as they are.
     pub quick: bool,
     /// A section view: `toward_eye` is the plane's normal.

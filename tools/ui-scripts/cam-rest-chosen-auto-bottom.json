@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Chosen Operation rest without areas of its own (mitcad#2915, follow-up of mitcad#2821), run with --open on the plate that tools/cli/tests/cam_auto_bottom.json builds (a 60 x 40 x 10 plate with a pocket 4 mm deep, floor F2:bottom, work Z 0 at the plate's top; Setup 1 on a router with a 6 mm flat end mill, id 1): Roughing (id 2), a pocket of the floor by the 6 mm end mill stopped at -2 mm, and Floor rest (id 3), a rest machining by the same end mill that follows Roughing with no areas and no Bottom of its own. Its Auto Bottom is the floor of Roughing's picks (-4), not Roughing's Bottom set."},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "Roughing",
+    "kind": {"type": "pocket"}, "tool": 1,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}],
+    "depths": {"bottom": "-2 mm"}}},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "Floor rest",
+    "kind": {"type": "rest", "source": {"kind": "operation", "operation": 2}}, "tool": 1}},
+  {"expect": {"query": {"query": "cam_operation_auto", "setup": "Setup 1", "operation": 3, "changes": {}},
+    "tolerance": 1e-6, "result": {"values": {"bottom": {"value": -4, "source": "followed_picks"}}}}}
+]

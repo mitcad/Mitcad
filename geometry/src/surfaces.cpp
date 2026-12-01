@@ -12,6 +12,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -856,6 +857,99 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
   throw std::runtime_error("thicken failed; the wall could not be put on the side asked for");
 }
 
+// The sheet's parts whose faces are joined through edges, each a shell of
+// its faces with their names; empty when the sheet is one part. The
+// kernel's offset takes one connected shell (BRepOffset_NotConnectedShell
+// otherwise, mitcad#2600): faces that share only a point, as two fans
+// lofted from sections that meet at an inner joint of each do (each with
+// a degenerated edge there), are parts of their own.
+std::vector<ShapePtr> connected_parts(const Shape& sheet) {
+  const int count = sheet.face_count();
+  std::vector<int> root(static_cast<std::size_t>(count));
+  std::iota(root.begin(), root.end(), 0);
+  const auto find = [&root](int f) {
+    while (root[static_cast<std::size_t>(f)] != f) {
+      const int up = root[static_cast<std::size_t>(f)];
+      root[static_cast<std::size_t>(f)] = root[static_cast<std::size_t>(up)];
+      f = up;
+    }
+    return f;
+  };
+  const detail::EdgeFaces edge_faces(sheet);
+  for (int e = 0; e < sheet.edge_count(); ++e) {
+    if (BRep_Tool::Degenerated(sheet.edge(e))) {
+      continue;
+    }
+    const std::vector<int> faces = edge_faces.at(e);
+    for (std::size_t k = 1; k < faces.size(); ++k) {
+      root[static_cast<std::size_t>(find(faces[k]))] = find(faces.front());
+    }
+  }
+  std::map<int, std::vector<int>> groups;
+  for (int f = 0; f < count; ++f) {
+    groups[find(f)].push_back(f);
+  }
+  if (groups.size() < 2) {
+    return {};
+  }
+  std::vector<ShapePtr> parts;
+  for (const auto& [first, members] : groups) {
+    BRep_Builder builder;
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    std::vector<Shape::NamedFace> named;
+    for (const int f : members) {
+      builder.Add(shell, sheet.face(f));
+      named.push_back({sheet.face(f), sheet.face_names(f)});
+    }
+    parts.push_back(std::make_shared<Shape>(shell, named));
+  }
+  return parts;
+}
+
+// One connected part of a sheet thickened (thicken() says how).
+ShapePtr thick_part(const std::string& feature, const Shape& sheet, double thickness, bool symmetric) {
+  if (!symmetric) {
+    // Faces C0 by their knots alone made smooth (mitcad#2584); the
+    // offset refuses C0 faces.
+    const ShapePtr smooth = on_own_ranges(sheet, true);
+    return thick_solid(feature, smooth ? *smooth : sheet, thickness);
+  }
+  // Half the wall behind the faces, then the whole wall from there.
+  const double half = std::abs(thickness) / 2;
+  const ShapePtr back = offset_sheet(sheet, -half);
+  const ShapePtr smooth = on_own_ranges(*back);
+  const Shape& ranged = smooth ? *smooth : *back;
+  const ShapePtr pieces = split_at_creases(ranged);
+  return thick_solid(feature, pieces ? *pieces : ranged, 2 * half);
+}
+
+// The solids of a sheet's parts joined into one body, their faces keeping
+// their names: parts touching at a point stay solids of their own there.
+ShapePtr joined_solids(const std::vector<ShapePtr>& solids) {
+  NCollection_List<TopoDS_Shape> arguments;
+  NCollection_List<TopoDS_Shape> tools;
+  arguments.Append(solids.front()->occt());
+  for (std::size_t i = 1; i < solids.size(); ++i) {
+    tools.Append(solids[i]->occt());
+  }
+  BRepAlgoAPI_Fuse fuse;
+  fuse.SetArguments(arguments);
+  fuse.SetTools(tools);
+  fuse.Build();
+  if (!fuse.IsDone() || fuse.HasErrors()) {
+    throw std::runtime_error("thicken failed; the thickened parts of the surface could not be joined");
+  }
+  detail::FaceNamer namer(fuse.Shape());
+  for (const ShapePtr& solid : solids) {
+    namer.carry(fuse, *solid);
+  }
+  namer.finish();
+  ShapePtr joined = namer.shape();
+  detail::require_valid(joined->occt(), "thicken");
+  return joined;
+}
+
 } // namespace
 
 std::vector<ShapePtr> patch_regions(const std::string& feature, const Frame& frame,
@@ -1118,19 +1212,18 @@ ShapePtr thicken(const std::string& feature, const Shape& sheet, double thicknes
     throw std::invalid_argument("thicken: the body has no faces");
   }
   return detail::run("thicken", [&] {
-    if (!symmetric) {
-      // Faces C0 by their knots alone made smooth (mitcad#2584); the
-      // offset refuses C0 faces.
-      const ShapePtr smooth = on_own_ranges(sheet, true);
-      return thick_solid(feature, smooth ? *smooth : sheet, thickness);
+    // A sheet of parts that touch at points only (two fans lofted from
+    // sections that meet midway, mitcad#2600): each part thickened on its
+    // own, the solids joined.
+    const std::vector<ShapePtr> parts = connected_parts(sheet);
+    if (parts.empty()) {
+      return thick_part(feature, sheet, thickness, symmetric);
     }
-    // Half the wall behind the faces, then the whole wall from there.
-    const double half = std::abs(thickness) / 2;
-    const ShapePtr back = offset_sheet(sheet, -half);
-    const ShapePtr smooth = on_own_ranges(*back);
-    const Shape& ranged = smooth ? *smooth : *back;
-    const ShapePtr pieces = split_at_creases(ranged);
-    return thick_solid(feature, pieces ? *pieces : ranged, 2 * half);
+    std::vector<ShapePtr> solids;
+    for (const ShapePtr& part : parts) {
+      solids.push_back(thick_part(feature, *part, thickness, symmetric));
+    }
+    return joined_solids(solids);
   });
 }
 

@@ -996,3 +996,86 @@ fn text_parameters_are_imported_and_sketch_texts_follow_them() {
         "{s}"
     );
 }
+
+/// Constraints on an ellipse's direction hold its major axis
+/// (mitcad#2831): a horizontal ellipse keeps its centre and the end of its
+/// major axis level, and a line parallel to it runs along a construction
+/// line from the centre to that end; its radius dimensions drive it.
+#[test]
+fn an_ellipse_held_horizontal_and_a_line_parallel_to_it() {
+    let points = vec![
+        gfixed("p0", 2.0, 1.0),
+        gpoint("p1", -1.0, 3.0),
+        gpoint("p2", 5.0, 3.0),
+    ];
+    let curves = vec![
+        json!({"id": "c0", "type": "SketchEllipse", "centerSketchPoint": "p0",
+               "geometry": {"type": "Ellipse3D", "center": [2.0, 1.0, 0.0],
+                            "normal": [0.0, 0.0, 1.0], "majorAxis": [1.0, 0.0, 0.0],
+                            "majorRadius": 3.0, "minorRadius": 2.0}}),
+        gline("c1", "p1", "p2"),
+    ];
+    let dump = group_sketch_dump(
+        vec![
+            json!({"name": "d1", "expression": "30 mm", "value": 3.0, "unit": "mm"}),
+            json!({"name": "d2", "expression": "20 mm", "value": 2.0, "unit": "mm"}),
+        ],
+        points,
+        curves,
+        json!([
+            {"id": "k0", "type": "HorizontalConstraint", "refs": {"line": "c0"}},
+            {"id": "k1", "type": "ParallelConstraint",
+             "refs": {"lineOne": "c1", "lineTwo": "c0"}}
+        ]),
+        json!([
+            {"id": "d0", "type": "SketchEllipseMajorRadiusDimension", "isDriving": true,
+             "parameter": param("d1", "30 mm", 3.0, "mm"), "refs": {"ellipse": "c0"}},
+            {"id": "d1", "type": "SketchEllipseMinorRadiusDimension", "isDriving": true,
+             "parameter": param("d2", "20 mm", 2.0, "mm"), "refs": {"ellipse": "c0"}}
+        ]),
+    );
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    let s = sketch_query(&doc);
+    let ellipse = s["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["type"] == "ellipse")
+        .unwrap_or_else(|| panic!("{s}"))
+        .clone();
+    let (center, major) = (
+        ellipse["center"].as_str().unwrap().to_owned(),
+        ellipse["major"].as_str().unwrap().to_owned(),
+    );
+    let constraints = s["constraints"].as_array().unwrap();
+    assert!(
+        constraints.iter().any(|c| c["type"] == "horizontal_points"
+            && c["a"] == center.as_str()
+            && c["b"] == major.as_str()),
+        "{s}"
+    );
+    // The parallel names the line and a construction line along the axis.
+    let parallel = constraints
+        .iter()
+        .find(|c| c["type"] == "parallel")
+        .unwrap_or_else(|| panic!("{s}"));
+    let axis = ["a", "b"]
+        .iter()
+        .map(|k| entity(&s, parallel[*k].as_str().unwrap()))
+        .find(|e| e["construction"] == true)
+        .unwrap_or_else(|| panic!("{s}"));
+    assert_eq!(
+        (axis["start"].as_str(), axis["end"].as_str()),
+        (Some(center.as_str()), Some(major.as_str())),
+        "{s}"
+    );
+    doc.set_parameter_expression("d1", "40 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    let (c, m) = (at(&s, &center), at(&s, &major));
+    assert!(
+        (m[0] - c[0] - 40.0).abs() < 1e-6 && (m[1] - c[1]).abs() < 1e-6,
+        "{c:?} {m:?}"
+    );
+}

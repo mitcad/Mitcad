@@ -111,6 +111,55 @@ QJsonObject manualCodeWithout(const QJsonObject& lathe, const QVector<int>& bloc
   return result;
 }
 
+QJsonObject latheWithout(const QJsonObject& setup, const QVector<int>& blocks, const QVector<int>& profiles,
+                         const QVector<int>& operationsGone) {
+  QJsonObject lathe = manualCodeWithout(setup.value(QStringLiteral("lathe")).toObject(), blocks);
+  // The blocks that stay, moved as each operation leaves (the model's
+  // operation_leaves): after the operation before it, or first.
+  QJsonArray code = lathe.value(QStringLiteral("manual_code")).toArray();
+  if (!operationsGone.isEmpty() && !code.isEmpty()) {
+    QVector<int> ids;
+    for (const QJsonValue& value : setup.value(QStringLiteral("operations")).toArray()) {
+      ids.append(value.toObject().value(QStringLiteral("id")).toInt());
+    }
+    for (const int gone : operationsGone) {
+      const auto index = ids.indexOf(gone);
+      if (index < 0) {
+        continue;
+      }
+      for (int i = 0; i < code.size(); ++i) {
+        QJsonObject block = code.at(i).toObject();
+        const QJsonValue after = block.value(QStringLiteral("after"));
+        if (!after.isDouble() || after.toInt() != gone) {
+          continue;
+        }
+        if (index > 0) {
+          block.insert(QStringLiteral("after"), ids.at(index - 1));
+        } else {
+          block.remove(QStringLiteral("after"));
+        }
+        code.replace(i, block);
+      }
+      ids.removeAt(index);
+    }
+    lathe.insert(QStringLiteral("manual_code"), code);
+  }
+  if (!profiles.isEmpty()) {
+    QJsonArray kept;
+    for (const QJsonValue& value : lathe.value(QStringLiteral("profiles")).toArray()) {
+      if (!profiles.contains(value.toObject().value(QStringLiteral("id")).toInt())) {
+        kept.append(value);
+      }
+    }
+    if (kept.isEmpty()) {
+      lathe.remove(QStringLiteral("profiles"));
+    } else {
+      lathe.insert(QStringLiteral("profiles"), kept);
+    }
+  }
+  return lathe;
+}
+
 QJsonObject manualCodeMoved(const QJsonObject& setup, int block, ManualDrop drop, int index) {
   const QJsonArray operations = setup.value(QStringLiteral("operations")).toArray();
   QJsonObject lathe = setup.value(QStringLiteral("lathe")).toObject();

@@ -13,7 +13,11 @@
 //!   parameter, and an `offsets` record (`sketch.offset`);
 //! - a radius gap (concentric circle dimensions, offset arcs): a
 //!   construction line from one circle to the other along a radius,
-//!   horizontal or vertical, whose length is the dimension.
+//!   horizontal or vertical, whose length is the dimension;
+//! - an ellipse held horizontal, vertical, parallel or perpendicular to a
+//!   line (mitcad#2831): its centre and the end of its major axis level or
+//!   plumb, or a construction line along the axis that MitCad's line
+//!   constraints take.
 //!
 //! Every group is checked against the stored geometry; a group that does
 //! not match is left out whole (the sketch is then `partial`).
@@ -936,4 +940,87 @@ fn derived_offset(
         .push(json!({"curves": curves, "distance": distance, "left": left,
                           "results": results, "corners": corners, "derived": true}));
     Ok(())
+}
+
+/// The keys of a horizontal, vertical, parallel or perpendicular
+/// constraint's entities, by its type.
+fn axis_keys(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "HorizontalConstraint" | "VerticalConstraint" => Some(&["line"]),
+        "ParallelConstraint" | "PerpendicularConstraint" => Some(&["lineOne", "lineTwo"]),
+        _ => None,
+    }
+}
+
+/// Whether a horizontal, vertical, parallel or perpendicular constraint
+/// names an ellipse or an elliptical arc (its major axis, mitcad#2831).
+pub(super) fn names_ellipse(c: &SketchConstraint, s: &Sketch<'_>) -> bool {
+    let Some(keys) = c.constraint_type.as_deref().and_then(axis_keys) else {
+        return false;
+    };
+    s.names(&refs(c.refs.as_ref(), keys)).is_ok_and(|names| {
+        names.iter().any(|(n, k)| {
+            *k == Kind::Curve
+                && s.entity(n)
+                    .is_ok_and(|e| matches!(e["type"].as_str(), Some("ellipse" | "elliptical_arc")))
+        })
+    })
+}
+
+/// A horizontal, vertical, parallel or perpendicular constraint that names
+/// an ellipse or an elliptical arc holds its major axis (mitcad#2831: a
+/// horizontal ellipse, a line parallel to an ellipse). Horizontal and
+/// vertical hold the centre and the major axis' end; parallel and
+/// perpendicular hold a construction line along the axis, from the centre
+/// to that end, which MitCad's constraints of lines take.
+pub(super) fn ellipse_axis(c: &SketchConstraint, s: &mut Sketch<'_>) -> Result<Group, String> {
+    let kind = c.constraint_type.as_deref().unwrap_or_default();
+    let keys = axis_keys(kind).ok_or("not a constraint of directions")?;
+    let names = s.names(&refs(c.refs.as_ref(), keys))?;
+    let axis_of = |s: &Sketch<'_>, name: &str| -> Result<Option<(String, String)>, String> {
+        let e = s.entity(name)?;
+        if !matches!(e["type"].as_str(), Some("ellipse" | "elliptical_arc")) {
+            return Ok(None);
+        }
+        let end = |k: &str| e[k].as_str().map(str::to_owned).ok_or("no axis");
+        Ok(Some((end("center")?, end("major")?)))
+    };
+    let mut g = Group::default();
+    match (kind, &names[..]) {
+        ("HorizontalConstraint" | "VerticalConstraint", [(e, Kind::Curve)]) => {
+            let (center, major) = axis_of(s, e)?.ok_or("not an ellipse")?;
+            let t = if kind == "HorizontalConstraint" {
+                "horizontal_points"
+            } else {
+                "vertical_points"
+            };
+            g.constraints
+                .push(json!({"type": t, "a": center, "b": major}));
+        }
+        (_, [(a, Kind::Curve), (b, Kind::Curve)]) => {
+            let t = if kind == "ParallelConstraint" {
+                "parallel"
+            } else {
+                "perpendicular"
+            };
+            let mut lines = Vec::new();
+            for name in [a, b] {
+                match axis_of(s, name)? {
+                    Some((center, major)) => {
+                        let line = format!("c{}", s.fresh());
+                        g.entities
+                            .push(json!({"id": line, "type": "line", "start": center,
+                                               "end": major, "construction": true}));
+                        lines.push(line);
+                    }
+                    None if s.entity(name)?["type"] == "line" => lines.push(name.clone()),
+                    None => return Err(format!("{kind} of {name}, no line or ellipse")),
+                }
+            }
+            g.constraints
+                .push(json!({"type": t, "a": lines[0], "b": lines[1]}));
+        }
+        _ => return Err(format!("{kind}: unexpected entities")),
+    }
+    Ok(g)
 }

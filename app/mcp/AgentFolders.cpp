@@ -195,6 +195,11 @@ QString agentOutputPath(const QString& given, bool overwrite, QString& reason, c
   return agentPath(given, suffixes, false, true, overwrite, reason);
 }
 
+// A file an agent reads into the design (mitcad#2648: model_insert_board).
+QString agentInputPath(const QString& given, const QStringList& suffixes, QString& reason) {
+  return agentPath(given, suffixes, false, false, false, reason);
+}
+
 // document_new's folder and file (mitcad#1266).
 QString agentDesignFolder(const QString& given, QString& reason) {
   reason.clear();

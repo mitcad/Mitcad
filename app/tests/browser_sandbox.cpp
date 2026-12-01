@@ -88,7 +88,16 @@ void chooseTests() {
   CHECK(badHelper.how.contains(QStringLiteral("not root's")));
   CHECK(sandbox::chooseLinuxSandbox(false, helper(path, false, false, false, false), false)
             .how.contains(QStringLiteral("missing")));
-  // This process's own decision: made, and the same each time.
+  // macOS: on with the sandboxed helper apps (the system always gives it),
+  // else not built.
+  const sandbox::SandboxChoice mac = sandbox::chooseMacSandbox(true);
+  CHECK(mac.state == BrowserSandbox::On);
+  CHECK(sandbox::sandboxWords(mac) == QStringLiteral("on (the helper apps sandbox themselves before CEF loads)"));
+  const sandbox::SandboxChoice macUnbuilt = sandbox::chooseMacSandbox(false);
+  CHECK(macUnbuilt.state == BrowserSandbox::Unsupported);
+  CHECK(sandbox::sandboxWords(macUnbuilt).startsWith(QStringLiteral("off (")));
+  // This process's own decision: made, and the same each time. test_app is
+  // built without the module's MITCAD_BROWSER_SANDBOXED_HELPERS.
   const sandbox::SandboxChoice& own = sandbox::sandboxChoice();
   CHECK(!own.how.isEmpty());
   CHECK(&own == &sandbox::sandboxChoice());

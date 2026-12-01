@@ -43,6 +43,7 @@ pub const TAG_FLANGE: [u8; 16] = type_id("341b896fc649bafd4aaecf8eec120897");
 pub const TAG_BLEND: [u8; 16] = type_id("98415d8ec341c7a5adc5f990460579a4");
 pub const TAG_HOLE: [u8; 16] = type_id("7a260eaed211715d60007eb71269f1b0");
 pub const TAG_CUT_ACROSS_BEND: [u8; 16] = type_id("74ed69219f48c3b041ddf394d130e1b0");
+pub const TAG_SHELL_FACE: [u8; 16] = type_id("00a2d731d111414a000888ba32a3dc09");
 
 /// An item of a feature's face list (`ccb59f50…`, in a list of faces
 /// `f1b2bc24…`): after the header and the prefix a list (kind 2) of one
@@ -116,7 +117,12 @@ impl TagName {
     /// - hole (`7a260eae…`): u32, u16; the attribute the two;
     /// - cut across a bend (`74ed6921…`): u32 0, u32, u32, u8, u32, u16;
     ///   the attribute: the second and third u32 around a 0, then 0, the
-    ///   last u32, 0.
+    ///   last u32, 0;
+    /// - a shell's face (`00a2d731…`, `NMx_shell_face_tag`): u32 the
+    ///   number of the face it was made from, an f64 (4.0 in both seen),
+    ///   u8 0, u32 its kind; the attribute: the number, 0, the kind *(seen:
+    ///   the faces two holes up to a face end at, each tag on one face,
+    ///   mitcad#2831)*.
     pub fn expected(&self) -> Option<(&'static str, Vec<Option<i64>>)> {
         let b = &self.fields;
         Some(match self.class {
@@ -156,6 +162,10 @@ impl TagName {
                 ],
             ),
             TAG_HOLE => ("hole", vec![Some(i64_at(b, 0)?), Some(u16_at(b, 4)?)]),
+            TAG_SHELL_FACE => (
+                "shell_face",
+                vec![Some(i64_at(b, 0)?), None, Some(i64_at(b, 13)?)],
+            ),
             TAG_CUT_ACROSS_BEND => (
                 "cutxbendrim",
                 vec![
@@ -173,9 +183,17 @@ impl TagName {
 
     /// Whether a B-rep entity's naming attribute is this tag.
     pub fn matches(&self, tag: &Tag) -> bool {
-        let Some((kind, fields)) = self.expected() else {
+        let Some((kind, mut fields)) = self.expected() else {
             return false;
         };
+        // A swept attribute of eleven numbers holds the name's last u32 too
+        // *(seen: the face a hole up to a face ends at, mitcad#2830)*.
+        if self.class == TAG_SWEPT
+            && tag.fields.len() == fields.len() + 1
+            && let Some(last) = i64_at(&self.fields, 40)
+        {
+            fields.push(Some(last));
+        }
         tag.kind() == kind
             && tag.features == self.features
             && tag.fields.len() == fields.len()
@@ -648,6 +666,35 @@ impl BrepState {
 }
 
 impl Naming<'_> {
+    /// Traces a tag name's stored numbers and the naming attributes of the
+    /// faces of `state` whose features are the tag's: what decodes a tag
+    /// class not decoded yet (mitcad#2831).
+    pub fn trace_tag(&self, entry: u32, state: &BrepState) {
+        let Some(Name::Tag(t)) = self.name(entry) else {
+            return;
+        };
+        eprintln!(
+            "import: tag {}: features {:?}, context {:?}, fields {:02x?}",
+            dc::type_text(&t.class),
+            t.features,
+            t.context,
+            t.fields
+        );
+        for c in &t.context {
+            eprintln!("import:   context {c}: {:?}", self.name(*c));
+        }
+        for (i, f) in state.faces.iter().enumerate() {
+            for a in &f.tags {
+                if a.features.first() == t.features.first() {
+                    eprintln!(
+                        "import:   face {i}: {} {:?} {:?}",
+                        a.class, a.features, a.fields
+                    );
+                }
+            }
+        }
+    }
+
     /// The faces of a state a name of a face names.
     pub fn faces_of(&self, entry: u32, state: &BrepState) -> Result<Vec<usize>, String> {
         match self.name(entry) {
@@ -1124,6 +1171,40 @@ impl<'a> Resolver<'a> {
             .as_ref()
     }
 
+    /// The face a face item ([`FACE_ITEM`]) names, found in the history
+    /// state before `feature`, as the dump's face reference (its surface
+    /// and a point inside it, `appearance::face_fingerprint`): a hole's
+    /// face it ends at (mitcad#2830). Of a face split in pieces, the first.
+    pub fn face_input(&self, item: usize, feature: usize) -> Result<serde_json::Value, String> {
+        let entry = self
+            .naming
+            .face_item_entry(item)
+            .ok_or("its face's name was not read")?;
+        let before = self
+            .before(feature)
+            .ok_or("the history state it starts from is not in the file")?;
+        let brep = self.brep().ok_or("the part's bodies were not read")?;
+        let state = brep
+            .state(before)
+            .ok_or("the history state it starts from was not read")?;
+        let named = brep
+            .named_state(before)
+            .ok_or("the history state it starts from was not read")?;
+        let faces = self.naming.faces_of(entry, &state);
+        if faces.is_err() && std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            self.naming.trace_tag(entry, &state);
+        }
+        let face = *faces?.first().ok_or("its face was not found")?;
+        let entity = state.faces[face].entity;
+        let i = named
+            .faces
+            .iter()
+            .position(|f| f.entity == entity)
+            .ok_or("its face was not found in the history state")?;
+        let fp = crate::appearance::face_fingerprint(&named, i)?;
+        serde_json::to_value(mitcad_dump::Reference::Face(Box::new(fp))).map_err(|e| e.to_string())
+    }
+
     /// The edges the items under `root` name, each found in the history
     /// state before `feature` (see [`Naming::edges`]).
     pub fn edges_under(
@@ -1447,6 +1528,61 @@ mod tests {
             ..attribute
         };
         assert!(!name.matches(&other));
+    }
+
+    /// mitcad#2830: a swept tag (the side face of a feature's curve 36)
+    /// matches an attribute of the ten numbers and one of eleven, which
+    /// holds the name's last u32 too, as the face a hole up to a face ends
+    /// at has it; another curve's face does not match.
+    #[test]
+    fn swept_tags_match_attributes_of_ten_and_eleven_numbers() {
+        let fields: Vec<u8> = u32s(&[0, 36, 20, 0, 0, 1, 4096, 0, 0, 0, 0]);
+        let name = TagName {
+            class: TAG_SWEPT,
+            features: vec![227],
+            context: vec![],
+            fields,
+        };
+        let attribute = |fields: &[i64]| Tag {
+            class: "NMx_Sweep_Generated_Brep_tag".to_owned(),
+            features: vec![227],
+            fields: fields.to_vec(),
+        };
+        assert!(name.matches(&attribute(&[36, 0, 20, 0, 0, 1, 4096, 0, 0, 0])));
+        assert!(name.matches(&attribute(&[36, 0, 20, 0, 0, 1, 4096, 0, 0, 0, 0])));
+        assert!(!name.matches(&attribute(&[36, 0, 20, 0, 0, 1, 4096, 0, 0, 0, 1])));
+        assert!(!name.matches(&attribute(&[6, 0, 20, 0, 0, 1, 4096, 0, 0, 0, 0])));
+        assert!(!name.matches(&attribute(&[36, 0, 20, 0, 0, 1, 4096, 0, 0, 0, 0, 0])));
+    }
+
+    /// mitcad#2831: a shell's face tag (the face made from face 54: u32 54,
+    /// an f64, a byte, u32 3, as the holes up to a face of a test file name
+    /// the face they end at) matches the attribute 54, 0, 3 of the shell's
+    /// feature, not another face's.
+    #[test]
+    fn shell_face_tags_match_their_face() {
+        let mut fields: Vec<u8> = 54u32.to_le_bytes().to_vec();
+        fields.extend(4.0f64.to_le_bytes());
+        fields.push(0);
+        fields.extend(3u32.to_le_bytes());
+        let name = TagName {
+            class: TAG_SHELL_FACE,
+            features: vec![1484],
+            context: vec![],
+            fields,
+        };
+        let attribute = |fields: &[i64]| Tag {
+            class: "NMx_shell_face_tag".to_owned(),
+            features: vec![1484],
+            fields: fields.to_vec(),
+        };
+        assert_eq!(attribute(&[]).kind(), "shell_face");
+        assert!(name.matches(&attribute(&[54, 0, 3])));
+        assert!(!name.matches(&attribute(&[52, 0, 3])));
+        assert!(!name.matches(&Tag {
+            class: "NMx_Matched_Entity".to_owned(),
+            ..attribute(&[54, 1])
+        }));
     }
 
     /// mitcad#933: a lump, shell, face or loop whose `next` is its own

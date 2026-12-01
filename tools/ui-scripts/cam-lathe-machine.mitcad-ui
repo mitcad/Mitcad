@@ -11,7 +11,8 @@
 #      turret typed, the tool change position by G30 ticked, mitcad#2765),
 #      and a keep-out zone in its X/Z axes (mitcad#2258);
 #   2. Add Tool… offers the lathe's kinds: a turning tool (the default
-#      kind) and a parting tool, each with the model's default name;
+#      kind) and a parting tool, each with the model's default name, the
+#      parting tool with an offset number of its own (mitcad#2828);
 #   3. New Setup on the new lathe, Turn Facing with the turning tool,
 #      Generate: up to date, its toolpath drawn.
 #   4. Save the lathe in the test library, remove its zone in the design,
@@ -95,8 +96,17 @@ button '.*' camAddTool
 focus-dialog '^Add Tool$'
 wait-log '^CAM tool dialog: lathe kinds: '
 qt-choice camToolShape 'Parting tool'
+# The tool's own offset number beside its station (mitcad#2828): the
+# station's until one is given, then kept as given.
+expect-widget-property camToolOffset visible true
+expect-widget-property camToolOffset value 0
+focus-widget camToolOffset
+key Ctrl+a
+type '13'
+expect-widget-property camToolOffset value 13
 button '^OK$'
 wait-log '^CAM tool set: lathe T2 20 mm parting tool$' 30
+wait-log '^CAM tool offset: lathe T2 offset 13$'
 wait-log '^CAM machine shown: lathe: T1 20 mm turning tool [|] T2 20 mm parting tool$'
 focus-dialog '^Machines and Tools$'
 key Escape

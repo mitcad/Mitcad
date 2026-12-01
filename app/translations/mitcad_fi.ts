@@ -234,6 +234,36 @@
         <translation>Tälle MitCadin versiolle ei ole julkaistu verkkoselainkomponenttia (se tarvitsee rajapinnan %1, julkaistut ovat rajapinnoille %2). Päivitä MitCad, jotta voit käyttää toimintoa Komponentti verkosta.</translation>
     </message>
     <message>
+        <source>This web browser component is too old to show tutorials safely.</source>
+        <translation>Tämä verkkoselainkomponentti on liian vanha näyttämään tutoriaaleja turvallisesti.</translation>
+    </message>
+    <message>
+        <source>A newer one replaces it: the Chromium Embedded Framework %1, a download of %2. MitCad uses it from its next start. Download it now?</source>
+        <translation>Sen korvaa uudempi: Chromium Embedded Framework %1, ladattavaa %2. MitCad käyttää sitä seuraavasta käynnistyksestä alkaen. Ladataanko se nyt?</translation>
+    </message>
+    <message>
+        <source>The newer web browser components need a newer MitCad: update MitCad to open tutorials.</source>
+        <translation>Uudemmat verkkoselainkomponentit tarvitsevat uudemman MitCadin: päivitä MitCad, jotta voit avata tutoriaaleja.</translation>
+    </message>
+    <message>
+        <source>No newer web browser component is published for this version of MitCad yet. MitCad looks for one again each time you open a tutorial.</source>
+        <translation>Tälle MitCad-versiolle ei ole vielä julkaistu uudempaa verkkoselainkomponenttia. MitCad etsii sitä uudelleen aina, kun avaat tutoriaalin.</translation>
+    </message>
+    <message>
+        <source>MitCad could not get a newer web browser component:
+%1
+
+Check the internet connection and open the tutorial again.</source>
+        <translation>MitCad ei saanut uudempaa verkkoselainkomponenttia:
+%1
+
+Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
+    </message>
+    <message>
+        <source>A newer web browser component is installed. MitCad uses it from its next start. Restart MitCad now? Then open the tutorial again.</source>
+        <translation>Uudempi verkkoselainkomponentti on asennettu. MitCad käyttää sitä seuraavasta käynnistyksestä alkaen. Käynnistetäänkö MitCad uudelleen nyt? Avaa sitten tutoriaali uudelleen.</translation>
+    </message>
+    <message>
         <source>This web browser component is for another version of MitCad (interface %1; this MitCad needs %2).</source>
         <translation>Tämä verkkoselainkomponentti on MitCadin toiselle versiolle (rajapinta %1; tämä MitCad tarvitsee rajapinnan %2).</translation>
     </message>
@@ -365,6 +395,22 @@
         <translation>Poimittu piste tai tahko</translation>
     </message>
     <message>
+        <source>Previous Operations</source>
+        <translation>Aiemmat työstövaiheet</translation>
+    </message>
+    <message>
+        <source>Chosen Operation</source>
+        <translation>Valittu työstövaihe</translation>
+    </message>
+    <message>
+        <source>Bigger Tool</source>
+        <translation>Suurempi työkalu</translation>
+    </message>
+    <message>
+        <source>None chosen</source>
+        <translation>Ei valittu</translation>
+    </message>
+    <message>
         <source>Air Blast</source>
         <translation>Ilmapuhallus</translation>
     </message>
@@ -375,10 +421,6 @@
     <message>
         <source>Along a Line</source>
         <translation>Viivaa pitkin</translation>
-    </message>
-    <message>
-        <source>Any bigger tool</source>
-        <translation>Mikä tahansa suurempi työkalu</translation>
     </message>
     <message>
         <source>Around the bodies</source>
@@ -1677,6 +1719,10 @@
         <translation>Hammaskehä</translation>
     </message>
     <message>
+        <source>Worm Drive</source>
+        <translation>Kierukkavaihde</translation>
+    </message>
+    <message>
         <source>Sun</source>
         <translation>Aurinkopyörä</translation>
     </message>
@@ -2961,6 +3007,10 @@
         <translation>Kierukkapyörä</translation>
     </message>
     <message>
+        <source>Crown</source>
+        <translation>Kruunupyörä</translation>
+    </message>
+    <message>
         <source>Nylon</source>
         <translation>Nailon</translation>
     </message>
@@ -3028,6 +3078,10 @@
     <message>
         <source>MitCad brings DXF and SVG drawings into sketches, not in as components (.%1).</source>
         <translation>MitCad tuo DXF- ja SVG-piirustukset luonnoksiin, ei komponentteina (.%1).</translation>
+    </message>
+    <message>
+        <source>MitCad links a circuit board to its file with Insert Board, not as a downloaded component (.%1).</source>
+        <translation>MitCad linkittää piirilevyn sen tiedostoon komennolla Lisää piirilevy, ei ladattuna komponenttina (.%1).</translation>
     </message>
     <message>
         <source>MitCad cannot import files without an extension.</source>
@@ -4646,8 +4700,12 @@
         <translation>Kirjoita oman lohkon %1 G-koodi tai poista lohko.</translation>
     </message>
     <message>
-        <source>This web browser component is too old to show tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>Tämä verkkoselainkomponentti on liian vanha näyttämään tutoriaaleja turvallisesti. MitCad päivittää sen itse, kun uudempi on saatavilla; käynnistä MitCad myöhemmin uudelleen ja avaa tutoriaali silloin.</translation>
+        <source>Downloading the web browser component…</source>
+        <translation>Ladataan verkkoselainkomponenttia…</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Peruuta</translation>
     </message>
 </context>
 <context>
@@ -6318,6 +6376,34 @@
     <message>
         <source>Height (mm)</source>
         <translation>Korkeus (mm)</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Levyt</translation>
+    </message>
+    <message>
+        <source>Grain</source>
+        <translation>Syysuunta</translation>
+    </message>
+    <message>
+        <source>Joinery</source>
+        <translation>Puuliitokset</translation>
+    </message>
+    <message>
+        <source>Area (m²)</source>
+        <translation>Pinta-ala (m²)</translation>
+    </message>
+    <message>
+        <source>Board Feet</source>
+        <translation>Lautajalat</translation>
+    </message>
+    <message>
+        <source>Along height</source>
+        <translation>Korkeuden suuntaan</translation>
+    </message>
+    <message>
+        <source>Along width</source>
+        <translation>Leveyden suuntaan</translation>
     </message>
     <message>
         <source>Bill of Materials</source>
@@ -8815,6 +8901,14 @@
         <translation>Siirtää tasotyökalua sen normaalin suuntaan</translation>
     </message>
     <message>
+        <source>Pick both parts again: one is no longer in the design.</source>
+        <translation>Poimi molemmat osat uudelleen: toinen ei ole enää mallissa.</translation>
+    </message>
+    <message>
+        <source>Pick both parts inside the component the joint is in.</source>
+        <translation>Poimi molemmat osat siitä komponentista, jossa liitos on.</translation>
+    </message>
+    <message>
         <source>Offset Plane</source>
         <translation>Siirretty taso</translation>
     </message>
@@ -9338,6 +9432,22 @@
         <translation>Yhtä monta kuin pikkupyörällä</translation>
     </message>
     <message>
+        <source>For a diameter factor of 10</source>
+        <translation>Halkaisijakertoimelle 10</translation>
+    </message>
+    <message>
+        <source>Long enough to engage</source>
+        <translation>Riittävän pitkä ryntöön</translation>
+    </message>
+    <message>
+        <source>Twice the module, at least 3 mm</source>
+        <translation>Kaksi kertaa moduuli, vähintään 3 mm</translation>
+    </message>
+    <message>
+        <source>The module, at least 1 mm</source>
+        <translation>Moduuli, vähintään 1 mm</translation>
+    </message>
+    <message>
         <source>Type the module of the gears.</source>
         <translation>Kirjoita hammaspyörien moduuli.</translation>
     </message>
@@ -9372,6 +9482,14 @@
     <message>
         <source>Type the teeth of both bevel gears.</source>
         <translation>Kirjoita kummankin kartiohammaspyörän hammasluku.</translation>
+    </message>
+    <message>
+        <source>Type the starts of the worm.</source>
+        <translation>Kirjoita kierukan alkujen määrä.</translation>
+    </message>
+    <message>
+        <source>Type the teeth of the wheel.</source>
+        <translation>Kirjoita kierukkapyörän hammasluku.</translation>
     </message>
     <message numerus="yes">
         <source>Ring of %n teeth, center distance %1</source>
@@ -9428,8 +9546,28 @@
         <translation>Kartioetäisyys %1</translation>
     </message>
     <message>
-        <source>Places a planetary set, gear train, rack and pinion or bevel pair</source>
-        <translation>Sijoittaa planeettavaihteen, hammaspyöräsarjan, hammastangon ja pikkupyörän tai kartiohammaspyöräparin</translation>
+        <source>Ratio %1 : 1, the worm driving the wheel</source>
+        <translation>Välityssuhde %1 : 1, kierukka käyttää kierukkapyörää</translation>
+    </message>
+    <message>
+        <source>Center distance %1, lead angle %2</source>
+        <translation>Keskiöetäisyys %1, nousukulma %2</translation>
+    </message>
+    <message>
+        <source>Places gears that turn together, on joints with motion links</source>
+        <translation>Sijoittaa yhdessä pyörivät hammaspyörät liitoksiin, joilla on liikelinkit</translation>
+    </message>
+    <message>
+        <source>Left-handed</source>
+        <translation>Vasenkätinen</translation>
+    </message>
+    <message>
+        <source>The worm and the wheel left-handed</source>
+        <translation>Kierukka ja kierukkapyörä vasenkätisinä</translation>
+    </message>
+    <message>
+        <source>%1: OK changes it in place</source>
+        <translation>%1: OK muuttaa sitä paikallaan</translation>
     </message>
     <message>
         <source>Module</source>
@@ -9492,6 +9630,26 @@
         <translation>Toisen hampaat</translation>
     </message>
     <message>
+        <source>The worm&apos;s threads, 1 to 8</source>
+        <translation>Kierukan alkujen määrä, 1–8</translation>
+    </message>
+    <message>
+        <source>Wheel Teeth</source>
+        <translation>Kierukkapyörän hampaat</translation>
+    </message>
+    <message>
+        <source>Empty: for a worm 10 modules across</source>
+        <translation>Tyhjä: kierukalle, jonka halkaisija on 10 moduulia</translation>
+    </message>
+    <message>
+        <source>Worm Length</source>
+        <translation>Kierukan pituus</translation>
+    </message>
+    <message>
+        <source>Empty: long enough for the wheel&apos;s teeth</source>
+        <translation>Tyhjä: riittävän pitkä kierukkapyörän hampaille</translation>
+    </message>
+    <message>
         <source>Helical teeth</source>
         <translation>Vinohampaat</translation>
     </message>
@@ -9520,6 +9678,10 @@
         <translation>Tyhjä: ei reikää; reikä lisää planeettakannattimeen sen halkaisijan tapit</translation>
     </message>
     <message>
+        <source>Worm Bore</source>
+        <translation>Kierukan akselireikä</translation>
+    </message>
+    <message>
         <source>Contact set</source>
         <translation>Kosketusjoukko</translation>
     </message>
@@ -9528,12 +9690,20 @@
         <translation>Liikkeet pysähtyvät, kun hampaat menisivät toistensa läpi</translation>
     </message>
     <message>
-        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
-        <translation>Poimi, mihin vaihde tulee: taso, tahko tai akseli.</translation>
+        <source>Housing</source>
+        <translation>Kotelo</translation>
     </message>
     <message>
-        <source>%1: OK makes its components again</source>
-        <translation>%1: OK tekee sen komponentit uudelleen</translation>
+        <source>A closed casing round the gears, a bore at each shaft</source>
+        <translation>Suljettu kotelo hammaspyörien ympärillä, akselireikä kunkin akselin kohdalla</translation>
+    </message>
+    <message>
+        <source>Between the casing&apos;s inside and the gears</source>
+        <translation>Kotelon sisäpinnan ja hammaspyörien välissä</translation>
+    </message>
+    <message>
+        <source>Pick where the drive goes: a plane, a face or a shaft.</source>
+        <translation>Poimi, mihin vaihde tulee: taso, tahko tai akseli.</translation>
     </message>
     <message>
         <source>Center distance</source>
@@ -9735,6 +9905,10 @@
     <message>
         <source>Method</source>
         <translation>Menetelmä</translation>
+    </message>
+    <message>
+        <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
+        <translation>Kohokuvio nostaa suljettujen käyrien rajaamat alueet: napsauta jonkin sisällä. Käyrää pitkin kulkevaan seinämään käytä komentoa Ohut pursotus tai Seinämä.</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -10729,6 +10903,10 @@
         <translation>Hammaspyörä</translation>
     </message>
     <message>
+        <source>Spur, helical, ring, rack, bevel, crown, cycloidal gears, worms and worm wheels</source>
+        <translation>Suora- ja vinohampaiset, sisä-, kartio-, kruunu- ja sykloidihammaspyörät, hammastangot, kierukat ja kierukkapyörät</translation>
+    </message>
+    <message>
         <source>Mesh With</source>
         <translation>Vastapyörä</translation>
     </message>
@@ -10773,10 +10951,6 @@
         <translation>Hammasvälys</translation>
     </message>
     <message>
-        <source>Spur, helical, ring, rack, bevel and cycloidal gears, worms and worm wheels</source>
-        <translation>Suora- ja vinohampaiset hammaspyörät, hammaskehät, hammastangot, kartio- ja sykloidihammaspyörät, kierukat ja kierukkapyörät</translation>
-    </message>
-    <message>
         <source>Lead Angle</source>
         <translation>Nousukulma</translation>
     </message>
@@ -10787,6 +10961,10 @@
     <message>
         <source>Wheel Width</source>
         <translation>Pyörän leveys</translation>
+    </message>
+    <message>
+        <source>Pinion Width</source>
+        <translation>Pikkupyörän leveys</translation>
     </message>
     <message>
         <source>Profile Shift</source>
@@ -10863,6 +11041,10 @@
     <message>
         <source>cone distance %1</source>
         <translation>kartioetäisyys %1</translation>
+    </message>
+    <message>
+        <source>longest face width %1</source>
+        <translation>pisin hammasleveys %1</translation>
     </message>
     <message>
         <source>pitch angle %1</source>
@@ -12280,6 +12462,26 @@
         <translation>Sijainti ja koko</translation>
     </message>
     <message>
+        <source>Imperial</source>
+        <translation>Tuumajärjestelmä</translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation>Metrinen</translation>
+    </message>
+    <message>
+        <source>Design (%1)</source>
+        <translation>Malli (%1)</translation>
+    </message>
+    <message>
+        <source>Show the values in the design&apos;s units, in metric or in imperial units</source>
+        <translation>Näytä arvot mallin yksiköissä, metrisinä tai tuumajärjestelmän yksiköissä</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Yksiköt</translation>
+    </message>
+    <message>
         <source>Copy the values as tab-separated text</source>
         <translation>Kopioi arvot sarkaimin eroteltuna tekstinä</translation>
     </message>
@@ -12718,6 +12920,14 @@
     <message>
         <source>Select geometry inside %1, the component the constraint goes into.</source>
         <translation>Valitse geometria komponentin %1 sisältä; rajoite lisätään siihen komponenttiin.</translation>
+    </message>
+    <message>
+        <source>Return on Release</source>
+        <translation>Palautus vapautettaessa</translation>
+    </message>
+    <message>
+        <source>After a drag, the motion springs back to its rest value</source>
+        <translation>Vedon jälkeen liike palautuu lepoarvoonsa</translation>
     </message>
     <message>
         <source>No constraint holds this geometry: choose another.</source>
@@ -13608,10 +13818,6 @@
         <translation>Kolo tulee eri kappaleeseen kuin tappi.</translation>
     </message>
     <message>
-        <source>Pick both bodies in the same component.</source>
-        <translation>Poimi molemmat kappaleet samasta komponentista.</translation>
-    </message>
-    <message>
         <source>%1 is not in %2, where the component goes.</source>
         <translation>%1 ei ole kohteessa %2, johon komponentti tulee.</translation>
     </message>
@@ -14009,6 +14215,10 @@
     <message>
         <source>Select the object the faces move up to.</source>
         <translation>Valitse kohde, jota kohti tahkot siirtyvät.</translation>
+    </message>
+    <message>
+        <source>The gap the cut leaves around the tool bodies on every side</source>
+        <translation>Väli, jonka leikkaus jättää työkalukappaleiden ympärille joka puolelle</translation>
     </message>
     <message>
         <source>Align</source>
@@ -16282,8 +16492,16 @@
         <translation>Yli 1 suurentaa, alle 1 pienentää; lauseke luetaan kerran</translation>
     </message>
     <message>
+        <source>Also turns the objects about the Base Point; positive turns counter-clockwise</source>
+        <translation>Kääntää myös kohteita peruspisteen ympäri; positiivinen kääntää vastapäivään</translation>
+    </message>
+    <message>
         <source>The scale factor must be greater than zero.</source>
         <translation>Skaalauskertoimen on oltava suurempi kuin nolla.</translation>
+    </message>
+    <message>
+        <source>The angle must be a number.</source>
+        <translation>Kulman on oltava luku.</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -20839,8 +21057,8 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Claude päätteessä</translation>
     </message>
     <message>
-        <source>ChatGPT&apos;s desktop app or the Codex CLI</source>
-        <translation>ChatGPT:n työpöytäsovellus tai Codex CLI</translation>
+        <source>The Codex CLI or the Codex app on this computer; ChatGPT&apos;s chat window cannot connect</source>
+        <translation>Tämän tietokoneen Codex CLI tai Codex-sovellus; ChatGPT:n keskusteluikkuna ei voi muodostaa yhteyttä</translation>
     </message>
     <message>
         <source>Any assistant that takes an MCP configuration</source>
@@ -24598,8 +24816,8 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Liitos toisin päin: mikä osa, sivu tai pää</translation>
     </message>
     <message>
-        <source>Pick both parts in the same component.</source>
-        <translation>Poimi molemmat osat samasta komponentista.</translation>
+        <source>Pick both parts in the same component, or two parts of the Build tab.</source>
+        <translation>Valitse molemmat osat samasta komponentista tai kaksi Rakenna-välilehden osaa.</translation>
     </message>
     <message>
         <source>Side Face</source>
@@ -24768,6 +24986,68 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <source>Over %1 mm</source>
         <translation>Yli %1 mm</translation>
     </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Lisää piirilevy</translation>
+    </message>
+    <message>
+        <source>Insert %1 as a linked board: its components come with it, and it is read again when the file changes.</source>
+        <translation>Lisää %1 linkitettynä piirilevynä: sen komponentit tulevat mukana, ja se luetaan uudelleen, kun tiedosto muuttuu.</translation>
+    </message>
+    <message>
+        <source>All holes</source>
+        <translation>Kaikki reiät</translation>
+    </message>
+    <message>
+        <source>Mounting holes only</source>
+        <translation>Vain kiinnitysreiät</translation>
+    </message>
+    <message>
+        <source>No holes</source>
+        <translation>Ei reikiä</translation>
+    </message>
+    <message>
+        <source>Which holes are drilled: every pad&apos;s and via&apos;s, mounting holes only, or none</source>
+        <translation>Mitkä reiät porataan: jokaisen juotospinnan ja läpiviennin, vain kiinnitysreiät vai ei mitään</translation>
+    </message>
+    <message>
+        <source>&amp;Holes:</source>
+        <translation>&amp;Reiät:</translation>
+    </message>
+    <message>
+        <source>&amp;Copper as thin bodies</source>
+        <translation>&amp;Kupari ohuina kappaleina</translation>
+    </message>
+    <message>
+        <source>The pads, tracks, vias and filled zones of the outer layers on the board&apos;s faces</source>
+        <translation>Ulkokerrosten juotospinnat, johdinvedot, läpiviennit ja täytetyt alueet piirilevyn tahkoilla</translation>
+    </message>
+    <message>
+        <source>&amp;Silkscreen as thin bodies</source>
+        <translation>&amp;Silkkipaino ohuina kappaleina</translation>
+    </message>
+    <message>
+        <source>The silkscreen&apos;s lines and shapes on the board&apos;s faces; its texts are left out</source>
+        <translation>Silkkipainon viivat ja muodot piirilevyn tahkoilla; sen tekstit jätetään pois</translation>
+    </message>
+    <message>
+        <source>&amp;Insert</source>
+        <translation>&amp;Lisää</translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s).</source>
+        <translation>
+            <numerusform>Lisätty %1, jossa on %n komponentti.</numerusform>
+            <numerusform>Lisätty %1, jossa on %n komponenttia.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Inserted %1 with %n component(s); %2 without a 3D model that could be read are shown as boxes (the log says why).</source>
+        <translation>
+            <numerusform>Lisätty %1, jossa on %n komponentti; niistä %2, joilla ei ole luettavaa 3D-mallia, näytetään laatikoina (loki kertoo syyn).</numerusform>
+            <numerusform>Lisätty %1, jossa on %n komponenttia; niistä %2, joilla ei ole luettavaa 3D-mallia, näytetään laatikoina (loki kertoo syyn).</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -24892,6 +25172,42 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
 </context>
 <context>
     <name>RibbonLabel</name>
+    <message>
+        <source>Press Pull</source>
+        <translation>Työnnä/vedä</translation>
+    </message>
+    <message>
+        <source>Wood Joint</source>
+        <translation>Puuliitos</translation>
+    </message>
+    <message>
+        <source>Materials</source>
+        <translation>Materiaalit</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Ominaisuudet</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Taivutustaulukko</translation>
+    </message>
+    <message>
+        <source>New Setup</source>
+        <translation>Uusi kiinnitys</translation>
+    </message>
+    <message>
+        <source>Auto Constrain</source>
+        <translation>Rajoita automaattisesti</translation>
+    </message>
+    <message>
+        <source>Fasteners</source>
+        <translation>Kiinnikkeet</translation>
+    </message>
+    <message>
+        <source>Appearances</source>
+        <translation>Ulkoasut</translation>
+    </message>
     <message>
         <source>Sketch</source>
         <translation>Luonnos</translation>
@@ -25103,6 +25419,30 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Publish</source>
         <translation>Julkaise</translation>
+    </message>
+    <message>
+        <source>As-Built</source>
+        <translation>Nykyasento</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <translation>Origo</translation>
+    </message>
+    <message>
+        <source>Rigid</source>
+        <translation>Jäykkä</translation>
+    </message>
+    <message>
+        <source>Drive</source>
+        <translation>Ohjaus</translation>
+    </message>
+    <message>
+        <source>Animate</source>
+        <translation>Animoi</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Kirjasto</translation>
     </message>
 </context>
 <context>
@@ -28739,6 +29079,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>käsin kirjoitettu G-koodi %1</translation>
     </message>
     <message>
+        <source>points profile %1</source>
+        <translation>pisteprofiili %1</translation>
+    </message>
+    <message>
         <source>Move %1</source>
         <translation>Siirrä %1</translation>
     </message>
@@ -29290,6 +29634,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>%1, tehnyt %2</translation>
     </message>
     <message>
+        <source>Printed with a chosen side down</source>
+        <translation>Tulostetaan valittu puoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Print orientation: %1</source>
+        <translation>Tulostusasento: %1</translation>
+    </message>
+    <message>
         <source>%1: the active construction set. New sketches, construction geometry and surfaces go here.</source>
         <translation>%1: aktiivinen konstruktiojoukko. Uudet luonnokset, apugeometria ja pinnat tulevat tänne.</translation>
     </message>
@@ -29560,6 +29912,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>vaimennettu: jätetty pois työstöradoista ja ohjelmasta</translation>
     </message>
     <message>
+        <source>Generate could not compute it: %1</source>
+        <translation>Laske-komento ei voinut laskea sitä: %1</translation>
+    </message>
+    <message>
         <source>not generated yet: Generate computes its toolpath</source>
         <translation>ei vielä laskettu: Laske laskee sen työstöradan</translation>
     </message>
@@ -29799,6 +30155,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>%1 muistissa (enintään %2), %3 varattu</translation>
     </message>
     <message>
+        <source>Graphics</source>
+        <translation>Grafiikka</translation>
+    </message>
+    <message>
+        <source>The 3D view has not started yet.</source>
+        <translation>3D-näkymä ei ole vielä käynnistynyt.</translation>
+    </message>
+    <message>
         <source>Export Report</source>
         <translation>Vie raportti</translation>
     </message>
@@ -29960,10 +30324,6 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>X (radius)</source>
         <translation>X (säde)</translation>
-    </message>
-    <message>
-        <source>The turret station the tool sits in, also its offset number</source>
-        <translation>Revolverin asema, jossa työkalu on, myös sen korjausnumero</translation>
     </message>
     <message>
         <source>Turret Station</source>
@@ -30214,6 +30574,18 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Pyörivän työkalun pidin</translation>
     </message>
     <message>
+        <source>A partial-profile insert&apos;s tip radius, for a standard thread&apos;s depth; empty: full profile</source>
+        <translation>Osaprofiiliteräpalan kärjen säde standardikierteen syvyyttä varten; tyhjä: täysprofiili</translation>
+    </message>
+    <message>
+        <source>Full profile</source>
+        <translation>Täysprofiili</translation>
+    </message>
+    <message>
+        <source>Tip Radius</source>
+        <translation>Kärjen säde</translation>
+    </message>
+    <message>
         <source>Insert and holder</source>
         <translation>Teräpala ja pidin</translation>
     </message>
@@ -30338,6 +30710,98 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Lisää työkalu…</translation>
     </message>
     <message>
+        <source>This project&apos;s library</source>
+        <translation>Tämän projektin kirjasto</translation>
+    </message>
+    <message>
+        <source>A library takes machines and tools only.</source>
+        <translation>Kirjastoon voi lisätä vain koneita ja työkaluja.</translation>
+    </message>
+    <message>
+        <source>The turret station the tool sits in, also its offset number unless one is given</source>
+        <translation>Revolverin asema, jossa työkalu on; myös sen korjausnumero, ellei sellaista anneta</translation>
+    </message>
+    <message>
+        <source>Same as station</source>
+        <translation>Sama kuin asema</translation>
+    </message>
+    <message>
+        <source>The controller&apos;s offset number for the tool&apos;s geometry and wear, 1 to 99</source>
+        <translation>Ohjaimen korjausnumero työkalun geometrialle ja kulumalle, 1–99</translation>
+    </message>
+    <message>
+        <source>Offset Number</source>
+        <translation>Korjausnumero</translation>
+    </message>
+    <message>
+        <source>Machine Library</source>
+        <translation>Konekirjasto</translation>
+    </message>
+    <message>
+        <source>Library:</source>
+        <translation>Kirjasto:</translation>
+    </message>
+    <message>
+        <source>The machine library this window edits</source>
+        <translation>Konekirjasto, jota tämä ikkuna muokkaa</translation>
+    </message>
+    <message>
+        <source>Drag tools onto a machine to copy them there; hold Shift to move them</source>
+        <translation>Kopioi työkalut koneeseen vetämällä ne sen päälle; siirrä ne pitämällä Shift painettuna</translation>
+    </message>
+    <message>
+        <source>Adds a machine to the library</source>
+        <translation>Lisää koneen kirjastoon</translation>
+    </message>
+    <message>
+        <source>Takes the machine out of the library</source>
+        <translation>Poistaa koneen kirjastosta</translation>
+    </message>
+    <message>
+        <source>Duplicate Machine</source>
+        <translation>Monista kone</translation>
+    </message>
+    <message>
+        <source>Adds a copy of the machine with its tools to the library</source>
+        <translation>Lisää kirjastoon kopion koneesta työkaluineen</translation>
+    </message>
+    <message>
+        <source>Add to Design</source>
+        <translation>Lisää malliin</translation>
+    </message>
+    <message>
+        <source>Copies the machine with its tools and zones into the design</source>
+        <translation>Kopioi koneen työkaluineen ja kieltoalueineen malliin</translation>
+    </message>
+    <message>
+        <source>Library…</source>
+        <translation>Kirjasto…</translation>
+    </message>
+    <message>
+        <source>Edits the machines and tools of your or the project&apos;s library</source>
+        <translation>Muokkaa oman tai projektin kirjaston koneita ja työkaluja</translation>
+    </message>
+    <message>
+        <source>New setups start with this machine of your library, copied into each design</source>
+        <translation>Uudet kiinnitykset alkavat tällä oman kirjastosi koneella, joka kopioidaan jokaiseen malliin</translation>
+    </message>
+    <message>
+        <source>Search tools: number, name, holder, size…</source>
+        <translation>Hae työkaluja: numero, nimi, pidin, koko…</translation>
+    </message>
+    <message>
+        <source>Shows the tools with all these words in their number, name, shape, sizes or holder (Ctrl+F)</source>
+        <translation>Näyttää työkalut, joiden numerossa, nimessä, muodossa, mitoissa tai pitimessä ovat kaikki nämä sanat (Ctrl+F)</translation>
+    </message>
+    <message>
+        <source>Shows the tools of one shape only</source>
+        <translation>Näyttää vain yhden muodon työkalut</translation>
+    </message>
+    <message>
+        <source>Click a heading to sort; right-click to choose the columns</source>
+        <translation>Lajittele napsauttamalla otsikkoa; valitse sarakkeet napsauttamalla hiiren oikealla painikkeella</translation>
+    </message>
+    <message>
         <source>Adds a tool to the machine&apos;s library</source>
         <translation>Lisää työkalun koneen kirjastoon</translation>
     </message>
@@ -30358,8 +30822,94 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Poistaa valitun työkalun kirjastosta</translation>
     </message>
     <message>
+        <source>Tools</source>
+        <translation>Työkalut</translation>
+    </message>
+    <message>
+        <source>Duplicate, copy, paste, copy or move to another machine, renumber</source>
+        <translation>Monista, kopioi, liitä, kopioi tai siirrä toiseen koneeseen, numeroi uudelleen</translation>
+    </message>
+    <message>
+        <source>Import</source>
+        <translation>Tuo</translation>
+    </message>
+    <message>
+        <source>Reads tools or a machine from a file</source>
+        <translation>Lukee työkaluja tai koneen tiedostosta</translation>
+    </message>
+    <message>
+        <source>Tools from File…</source>
+        <translation>Työkalut tiedostosta…</translation>
+    </message>
+    <message>
+        <source>Adds a file&apos;s tools to the machine: MitCad tools or machine files, tool libraries</source>
+        <translation>Lisää tiedoston työkalut koneeseen: MitCadin työkalu- tai konetiedostot, työkalukirjastot</translation>
+    </message>
+    <message>
+        <source>Machine from File…</source>
+        <translation>Kone tiedostosta…</translation>
+    </message>
+    <message>
+        <source>Export</source>
+        <translation>Vie</translation>
+    </message>
+    <message>
+        <source>Writes the tools or the machine to a file: a backup, another computer, a spreadsheet</source>
+        <translation>Kirjoittaa työkalut tai koneen tiedostoon: varmuuskopioksi, toiselle tietokoneelle, laskentataulukkoon</translation>
+    </message>
+    <message>
+        <source>Machine to File…</source>
+        <translation>Kone tiedostoon…</translation>
+    </message>
+    <message>
+        <source>The machine with its tools and zones, to read back with Import › Machine from File…</source>
+        <translation>Kone työkaluineen ja kieltoalueineen, luettavaksi takaisin komennolla Tuo › Kone tiedostosta…</translation>
+    </message>
+    <message>
+        <source>All Tools to Spreadsheet (CSV)…</source>
+        <translation>Kaikki työkalut laskentataulukkoon (CSV)…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to Spreadsheet (CSV)…</source>
+        <translation>Valitut työkalut laskentataulukkoon (CSV)…</translation>
+    </message>
+    <message>
+        <source>All Tools to File…</source>
+        <translation>Kaikki työkalut tiedostoon…</translation>
+    </message>
+    <message>
+        <source>Selected Tools to File…</source>
+        <translation>Valitut työkalut tiedostoon…</translation>
+    </message>
+    <message>
+        <source>Machines of this project&apos;s library</source>
+        <translation>Tämän projektin kirjaston koneet</translation>
+    </message>
+    <message>
+        <source>Machines of your library</source>
+        <translation>Oman kirjastosi koneet</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s)</source>
+        <translation>
+            <numerusform>%n työkalu</numerusform>
+            <numerusform>%n työkalua</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No machine in this library yet: New Machine…, or Save to Library in a design&apos;s Machines and Tools…</source>
+        <translation>Tässä kirjastossa ei vielä ole konetta: Uusi kone… tai Tallenna kirjastoon mallin ikkunassa Koneet ja työkalut…</translation>
+    </message>
+    <message>
         <source>No machine yet: New Machine… or Import from Library…</source>
         <translation>Ei vielä konetta: Uusi kone… tai Tuo kirjastosta…</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, sorvi, ohjain %2. Liikealue X %3 (säde), Z %4; kara %5–%6 rpm; revolverissa %7 asemaa; istukka %8 halkaisijaltaan, %9 pitkä. Versio %n kirjastossa.</numerusform>
+            <numerusform>%1, sorvi, ohjain %2. Liikealue X %3 (säde), Z %4; kara %5–%6 rpm; revolverissa %7 asemaa; istukka %8 halkaisijaltaan, %9 pitkä. Versio %n kirjastossa.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, a lathe, controller %2. Travel X %3 (a radius), Z %4; spindle %5 to %6 rpm; turret of %7 stations; chuck %8 across, %9 long. Used by %n setup(s).</source>
@@ -30371,6 +30921,13 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Station</source>
         <translation>Asema</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Version %n in the library.</source>
+        <translation>
+            <numerusform>%1, ohjain %2. Liikealue %3 × %4 × %5; kara %6–%7 rpm. Versio %n kirjastossa.</numerusform>
+            <numerusform>%1, ohjain %2. Liikealue %3 × %4 × %5; kara %6–%7 rpm. Versio %n kirjastossa.</numerusform>
+        </translation>
     </message>
     <message numerus="yes">
         <source>%1, controller %2. Travel %3 × %4 × %5; spindle %6 to %7 rpm. Used by %n setup(s).</source>
@@ -30398,6 +30955,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>%1 rpm, %2/min, plunge %3/min</source>
         <translation>%1 rpm, %2/min, pisto %3/min</translation>
+    </message>
+    <message>
+        <source>All kinds</source>
+        <translation>Kaikki lajit</translation>
+    </message>
+    <message>
+        <source>All shapes</source>
+        <translation>Kaikki muodot</translation>
     </message>
     <message>
         <source>Add Zone</source>
@@ -30508,8 +31073,24 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Muokkaa konetta</translation>
     </message>
     <message>
+        <source>%1 (My Post)</source>
+        <translation>%1 (oma jälkikäsittelijä)</translation>
+    </message>
+    <message>
+        <source>%1 (not available)</source>
+        <translation>%1 (ei saatavilla)</translation>
+    </message>
+    <message>
         <source>The controller the machine runs: the G-code it is written for</source>
         <translation>Koneen ohjain: G-koodi, jolle kirjoitetaan</translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>Tallenna omaksi jälkikäsittelijäksi…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>Kopioi ohjaimen jälkikäsittelijän omaksi jälkikäsittelijäksi, jota päivitykset eivät muuta</translation>
     </message>
     <message>
         <source>Controller</source>
@@ -31008,6 +31589,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Konetta ei voitu muuttaa</translation>
     </message>
     <message>
+        <source>Delete %1 from the library? Designs that copied it keep their copies. This cannot be undone.</source>
+        <translation>Poistetaanko %1 kirjastosta? Mallit, jotka ovat kopioineet sen, säilyttävät kopionsa. Tätä ei voi kumota.</translation>
+    </message>
+    <message>
         <source>Could not delete the machine</source>
         <translation>Konetta ei voitu poistaa</translation>
     </message>
@@ -31038,6 +31623,22 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Konetta ei voitu tuoda</translation>
     </message>
     <message>
+        <source>%1 has a machine %2 of that name already. Replace it with this machine, or save this one as a copy beside it?</source>
+        <translation>Kohteessa %1 on jo samanniminen kone %2. Korvataanko se tällä koneella vai tallennetaanko tämä kopiona sen rinnalle?</translation>
+    </message>
+    <message>
+        <source>Your library</source>
+        <translation>Oma kirjasto</translation>
+    </message>
+    <message>
+        <source>Replace It</source>
+        <translation>Korvaa se</translation>
+    </message>
+    <message>
+        <source>Save as a Copy</source>
+        <translation>Tallenna kopiona</translation>
+    </message>
+    <message>
         <source>Could not save the machine</source>
         <translation>Konetta ei voitu tallentaa</translation>
     </message>
@@ -31058,6 +31659,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Konetta ei voitu tallentaa omaan kirjastoosi</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; the new tool becomes theirs:</source>
+        <translation>Näillä työstövaiheilla ei ole työkalua %1; uudesta työkalusta tulee niiden työkalu:</translation>
+    </message>
+    <message>
+        <source>Give the new tool the number %1 anyway?</source>
+        <translation>Annetaanko uudelle työkalulle silti numero %1?</translation>
+    </message>
+    <message>
         <source>Could not add the tool</source>
         <translation>Työkalua ei voitu lisätä</translation>
     </message>
@@ -31066,12 +31675,497 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Työkalua ei voitu muuttaa</translation>
     </message>
     <message>
+        <source>These operations have no tool %1; this tool would become theirs:</source>
+        <translation>Näillä työstövaiheilla ei ole työkalua %1; tästä työkalusta tulisi niiden työkalu:</translation>
+    </message>
+    <message>
+        <source>Give the tool the number %1 anyway?</source>
+        <translation>Annetaanko työkalulle silti numero %1?</translation>
+    </message>
+    <message>
+        <source>These operations cut with T%1 and will use it as T%2:</source>
+        <translation>Nämä työstövaiheet työstävät työkalulla T%1 ja käyttävät sitä jatkossa numerolla T%2:</translation>
+    </message>
+    <message>
+        <source>Renumber the tool?</source>
+        <translation>Numeroidaanko työkalu uudelleen?</translation>
+    </message>
+    <message>
         <source>Could not change the tool&apos;s number</source>
         <translation>Työkalun numeroa ei voitu muuttaa</translation>
     </message>
     <message>
+        <source>Delete tool %1 from the library? This cannot be undone.</source>
+        <translation>Poistetaanko työkalu %1 kirjastosta? Tätä ei voi kumota.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Delete %n tools (%1) from the library? This cannot be undone.</source>
+        <translation>
+            <numerusform>Poistetaanko %n työkalu (%1) kirjastosta? Tätä ei voi kumota.</numerusform>
+            <numerusform>Poistetaanko %n työkalua (%1) kirjastosta? Tätä ei voi kumota.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to delete:</source>
+        <translation>Nämä työstövaiheet työstävät poistettavilla työkaluilla:</translation>
+    </message>
+    <message>
+        <source>Delete anyway? The operations then have no tool until you give them one.</source>
+        <translation>Poistetaanko silti? Työstövaiheilla ei silloin ole työkalua, ennen kuin annat niille sellaisen.</translation>
+    </message>
+    <message>
         <source>Could not delete the tool</source>
         <translation>Työkalua ei voitu poistaa</translation>
+    </message>
+    <message>
+        <source>Could not delete the tools</source>
+        <translation>Työkaluja ei voitu poistaa</translation>
+    </message>
+    <message>
+        <source>%1 (copy)</source>
+        <translation>%1 (kopio)</translation>
+    </message>
+    <message>
+        <source>Could not duplicate the machine</source>
+        <translation>Konetta ei voitu monistaa</translation>
+    </message>
+    <message>
+        <source>Could not add the machine to the design</source>
+        <translation>Konetta ei voitu lisätä malliin</translation>
+    </message>
+    <message>
+        <source>Added %1 to the design.</source>
+        <translation>%1 lisättiin malliin.</translation>
+    </message>
+    <message>
+        <source>Fit Columns to Tools</source>
+        <translation>Sovita sarakkeet työkaluihin</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of %n tool(s)</source>
+        <translation>
+            <numerusform>%1 / %n työkalu</numerusform>
+            <numerusform>%1 / %n työkalua</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Edit Tools…</source>
+        <translation>Muokkaa työkaluja…</translation>
+    </message>
+    <message>
+        <source>Delete Tools</source>
+        <translation>Poista työkalut</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Monista</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopioi</translation>
+    </message>
+    <message>
+        <source>Paste</source>
+        <translation>Liitä</translation>
+    </message>
+    <message>
+        <source>Move to Machine</source>
+        <translation>Siirrä koneeseen</translation>
+    </message>
+    <message>
+        <source>Copy to Machine</source>
+        <translation>Kopioi koneeseen</translation>
+    </message>
+    <message>
+        <source>No other machine here</source>
+        <translation>Täällä ei ole muuta konetta</translation>
+    </message>
+    <message>
+        <source>No machine</source>
+        <translation>Ei konetta</translation>
+    </message>
+    <message>
+        <source>Renumber…</source>
+        <translation>Numeroi uudelleen…</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Valitse kaikki</translation>
+    </message>
+    <message>
+        <source>This design</source>
+        <translation>Tämä malli</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (leftovers of T%3)</source>
+        <translation>• %1 › %2 (työkalun T%3 jäännökset)</translation>
+    </message>
+    <message>
+        <source>• %1 › %2 (T%3)</source>
+        <translation>• %1 › %2 (T%3)</translation>
+    </message>
+    <message>
+        <source>Could not read the machine the tools go to.</source>
+        <translation>Konetta, johon työkalut menevät, ei voitu lukea.</translation>
+    </message>
+    <message>
+        <source>Could not add the tools to %1</source>
+        <translation>Työkaluja ei voitu lisätä kohteeseen %1</translation>
+    </message>
+    <message>
+        <source>• %1 → T%2</source>
+        <translation>• %1 → T%2</translation>
+    </message>
+    <message>
+        <source>No tool was added to %1.</source>
+        <translation>Kohteeseen %1 ei lisätty yhtään työkalua.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>%1 %n työkalu kohteeseen %2.</numerusform>
+            <numerusform>%1 %n työkalua kohteeseen %2.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 %n tool(s) to %2 (%3).</source>
+        <translation>
+            <numerusform>%1 %n työkalu kohteeseen %2 (%3).</numerusform>
+            <numerusform>%1 %n työkalua kohteeseen %2 (%3).</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Given another number (theirs was taken, or operations still use it):</source>
+        <translation>Annettu toinen numero (niiden numero oli varattu tai työstövaiheet käyttävät sitä yhä):</translation>
+    </message>
+    <message>
+        <source>Not added:</source>
+        <translation>Ei lisätty:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s): Paste (Ctrl+V) in another machine, here or in a library.</source>
+        <translation>
+            <numerusform>Kopioitu %n työkalu: Liitä (Ctrl+V) toiseen koneeseen, tähän tai kirjastoon.</numerusform>
+            <numerusform>Kopioitu %n työkalua: Liitä (Ctrl+V) toiseen koneeseen, tähän tai kirjastoon.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The clipboard holds no tools: select tools and Copy (Ctrl+C) first.</source>
+        <translation>Leikepöydällä ei ole työkaluja: valitse ensin työkalut ja Kopioi (Ctrl+C).</translation>
+    </message>
+    <message>
+        <source>Pasted</source>
+        <translation>Liitetty</translation>
+    </message>
+    <message>
+        <source>Duplicated</source>
+        <translation>Monistettu</translation>
+    </message>
+    <message>
+        <source>These operations cut with the tools to move:</source>
+        <translation>Nämä työstövaiheet työstävät siirrettävillä työkaluilla:</translation>
+    </message>
+    <message>
+        <source>Move them anyway? The operations then have no tool until you give them one.</source>
+        <translation>Siirretäänkö ne silti? Työstövaiheilla ei silloin ole työkalua, ennen kuin annat niille sellaisen.</translation>
+    </message>
+    <message>
+        <source>No tool was moved to %1.</source>
+        <translation>Kohteeseen %1 ei siirretty yhtään työkalua.</translation>
+    </message>
+    <message>
+        <source>Could not move the tools</source>
+        <translation>Työkaluja ei voitu siirtää</translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>Siirretty %n työkalu kohteeseen %1.</numerusform>
+            <numerusform>Siirretty %n työkalua kohteeseen %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Not moved, still here:</source>
+        <translation>Ei siirretty, yhä täällä:</translation>
+    </message>
+    <message>
+        <source>Moved</source>
+        <translation>Siirretty</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation>Kopioitu</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n tool(s) to %1; they are still on %2.</source>
+        <translation>
+            <numerusform>Kopioitu %n työkalu kohteeseen %1; se on yhä kohteessa %2.</numerusform>
+            <numerusform>Kopioitu %n työkalua kohteeseen %1; ne ovat yhä kohteessa %2.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The tools were copied to %1, but could not be taken off %2, which still has them:
+%3</source>
+        <translation>Työkalut kopioitiin kohteeseen %1, mutta niitä ei voitu poistaa kohteesta %2, jossa ne yhä ovat:
+%3</translation>
+    </message>
+    <message>
+        <source>Renumber Tools</source>
+        <translation>Numeroi työkalut uudelleen</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n tool(s), in the table&apos;s order:</source>
+        <translation>
+            <numerusform>%n työkalu taulukon järjestyksessä:</numerusform>
+            <numerusform>%n työkalua taulukon järjestyksessä:</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>First station</source>
+        <translation>Ensimmäinen asema</translation>
+    </message>
+    <message>
+        <source>First number</source>
+        <translation>Ensimmäinen numero</translation>
+    </message>
+    <message>
+        <source>Step</source>
+        <translation>Askel</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <translation>Nyt</translation>
+    </message>
+    <message>
+        <source>New</source>
+        <translation>Uusi</translation>
+    </message>
+    <message>
+        <source>Renumber</source>
+        <translation>Numeroi uudelleen</translation>
+    </message>
+    <message>
+        <source>The last tool would be at station %1: the turret has %2.</source>
+        <translation>Viimeinen työkalu olisi asemassa %1: revolverissa on %2.</translation>
+    </message>
+    <message>
+        <source>The last tool would be T%1: numbers go to %2.</source>
+        <translation>Viimeinen työkalu olisi T%1: numerot ovat enintään %2.</translation>
+    </message>
+    <message>
+        <source>Other tools have %1 already.</source>
+        <translation>Muilla työkaluilla on jo %1.</translation>
+    </message>
+    <message>
+        <source>Operations whose tool was taken away still use %1: a tool given that number would become theirs.</source>
+        <translation>Työstövaiheet, joiden työkalu poistettiin, käyttävät yhä numeroa %1: työkalusta, jolle annetaan se numero, tulisi niiden työkalu.</translation>
+    </message>
+    <message>
+        <source>These operations cut with tools to renumber and will use them by their new numbers:</source>
+        <translation>Nämä työstövaiheet työstävät uudelleen numeroitavilla työkaluilla ja käyttävät niitä jatkossa uusilla numeroilla:</translation>
+    </message>
+    <message>
+        <source>Renumber the tools?</source>
+        <translation>Numeroidaanko työkalut uudelleen?</translation>
+    </message>
+    <message>
+        <source>Could not renumber the tools</source>
+        <translation>Työkaluja ei voitu numeroida uudelleen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Renumbered %n tool(s).</source>
+        <translation>
+            <numerusform>Numeroitu uudelleen %n työkalu.</numerusform>
+            <numerusform>Numeroitu uudelleen %n työkalua.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n Tools</source>
+        <translation>
+            <numerusform>Muokkaa %n työkalua</numerusform>
+            <numerusform>Muokkaa %n työkalua</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Tick what to change in all %n tools; the rest stays as each tool has it.</source>
+        <translation>
+            <numerusform>Merkitse, mitä muutetaan %n työkalussa; muu pysyy sellaisena kuin työkalulla on.</numerusform>
+            <numerusform>Merkitse, mitä muutetaan kaikissa %n työkalussa; muu pysyy sellaisena kuin kullakin työkalulla on.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>(differs)</source>
+        <translation>(vaihtelee)</translation>
+    </message>
+    <message>
+        <source>rpm</source>
+        <translation>rpm</translation>
+    </message>
+    <message>
+        <source>feed/min</source>
+        <translation>syöttö/min</translation>
+    </message>
+    <message>
+        <source>plunge/min</source>
+        <translation>pisto/min</translation>
+    </message>
+    <message>
+        <source>%1 needs a length, such as 25 mm or 1 in.</source>
+        <translation>%1: tarvitaan pituus, esimerkiksi 25 mm tai 1 in.</translation>
+    </message>
+    <message>
+        <source>Flutes needs a whole number from 1 to 16.</source>
+        <translation>Terät: tarvitaan kokonaisluku 1–16.</translation>
+    </message>
+    <message>
+        <source>The spindle speed needs a number of revolutions per minute.</source>
+        <translation>Karan nopeudeksi tarvitaan kierrosluku minuutissa.</translation>
+    </message>
+    <message>
+        <source>The feed</source>
+        <translation>Syöttö</translation>
+    </message>
+    <message>
+        <source>The plunge feed</source>
+        <translation>Pistosyöttö</translation>
+    </message>
+    <message>
+        <source>Tick what to change.</source>
+        <translation>Merkitse, mitä muutetaan.</translation>
+    </message>
+    <message>
+        <source>Could not change the tools</source>
+        <translation>Työkaluja ei voitu muuttaa</translation>
+    </message>
+    <message numerus="yes">
+        <source>Changed %n tool(s).</source>
+        <translation>
+            <numerusform>Muutettu %n työkalu.</numerusform>
+            <numerusform>Muutettu %n työkalua.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Tools to Spreadsheet</source>
+        <translation>Vie työkalut laskentataulukkoon</translation>
+    </message>
+    <message>
+        <source>Export Tools</source>
+        <translation>Vie työkalut</translation>
+    </message>
+    <message>
+        <source>CSV spreadsheet (*.csv)</source>
+        <translation>CSV-laskentataulukko (*.csv)</translation>
+    </message>
+    <message>
+        <source>MitCad tools (*.json)</source>
+        <translation>MitCad-työkalut (*.json)</translation>
+    </message>
+    <message>
+        <source>Could not write %1:
+%2</source>
+        <translation>Tiedostoa %1 ei voitu kirjoittaa:
+%2</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n tool(s) to %1.</source>
+        <translation>
+            <numerusform>Kirjoitettu %n työkalu tiedostoon %1.</numerusform>
+            <numerusform>Kirjoitettu %n työkalua tiedostoon %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Export Machine</source>
+        <translation>Vie kone</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json)</source>
+        <translation>MitCad-kone (*.json)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %1 with its %n tool(s) to %2.</source>
+        <translation>
+            <numerusform>Kone %1 ja sen %n työkalu kirjoitettiin tiedostoon %2.</numerusform>
+            <numerusform>Kone %1 ja sen %n työkalua kirjoitettiin tiedostoon %2.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Tools</source>
+        <translation>Tuo työkalut</translation>
+    </message>
+    <message>
+        <source>Tool files (*.json *.tools);;All files (*)</source>
+        <translation>Työkalutiedostot (*.json *.tools);;Kaikki tiedostot (*)</translation>
+    </message>
+    <message>
+        <source>Could not read %1:
+%2</source>
+        <translation>Tiedostoa %1 ei voitu lukea:
+%2</translation>
+    </message>
+    <message>
+        <source>A tool without a name</source>
+        <translation>Nimetön työkalu</translation>
+    </message>
+    <message>
+        <source>The file has no tool this machine could take.</source>
+        <translation>Tiedostossa ei ole työkalua, jonka tämä kone voisi ottaa.</translation>
+    </message>
+    <message>
+        <source>Not read:</source>
+        <translation>Ei luettu:</translation>
+    </message>
+    <message numerus="yes">
+        <source>Add %n milling tool(s) of the tool library to %1?</source>
+        <translation>
+            <numerusform>Lisätäänkö työkalukirjaston %n jyrsintätyökalu kohteeseen %1?</numerusform>
+            <numerusform>Lisätäänkö työkalukirjaston %n jyrsintätyökalua kohteeseen %1?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Not read (%n):</source>
+        <translation>
+            <numerusform>Ei luettu (%n):</numerusform>
+            <numerusform>Ei luettu (%n):</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Imported</source>
+        <translation>Tuotu</translation>
+    </message>
+    <message>
+        <source>Import Machine</source>
+        <translation>Tuo kone</translation>
+    </message>
+    <message>
+        <source>MitCad machine (*.json);;All files (*)</source>
+        <translation>MitCad-kone (*.json);;Kaikki tiedostot (*)</translation>
+    </message>
+    <message>
+        <source>It is not a machine file: Export › Machine to File… writes one.</source>
+        <translation>Se ei ole konetiedosto: Vie › Kone tiedostoon… kirjoittaa sellaisen.</translation>
+    </message>
+    <message>
+        <source>%1 has a machine %2 of that id already (%3).</source>
+        <translation>Kohteessa %1 on jo kone %2, jolla on sama tunnus (%3).</translation>
+    </message>
+    <message>
+        <source>The library</source>
+        <translation>Kirjasto</translation>
+    </message>
+    <message>
+        <source>The design</source>
+        <translation>Malli</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) use it: replaced, their operations cut with the file&apos;s tools of the same numbers.</source>
+        <translation>
+            <numerusform>%n kiinnitys käyttää sitä: korvattuna sen työstövaiheet työstävät tiedoston samannumeroisilla työkaluilla.</numerusform>
+            <numerusform>%n kiinnitystä käyttää sitä: korvattuna niiden työstövaiheet työstävät tiedoston samannumeroisilla työkaluilla.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add as a Copy</source>
+        <translation>Lisää kopiona</translation>
     </message>
 </context>
 <context>
@@ -34493,6 +35587,10 @@ Haetaanko ne?</translation>
         <translation>Otetaan kohteen %1 muokkauslukkoa…</translation>
     </message>
     <message>
+        <source>Could not verify write access to %1: %2</source>
+        <translation>Tiedoston %1 kirjoitusoikeutta ei voitu tarkistaa: %2</translation>
+    </message>
+    <message>
         <source>You are editing %1 in another window or on another computer (since %2): it cannot be edited in place here. Close it there first.</source>
         <translation>Muokkaat mallia %1 toisessa ikkunassa tai toisella tietokoneella (%2 alkaen): sitä ei voi muokata paikallaan täällä. Sulje se ensin siellä.</translation>
     </message>
@@ -35652,6 +36750,22 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Pistetiedostot (*.csv *.txt *.dat);;Kaikki tiedostot (*)</translation>
     </message>
     <message>
+        <source>Insert Board…</source>
+        <translation>Lisää piirilevy…</translation>
+    </message>
+    <message>
+        <source>Links a circuit board from its .kicad_pcb file with its components</source>
+        <translation>Linkittää piirilevyn sen .kicad_pcb-tiedostosta komponentteineen</translation>
+    </message>
+    <message>
+        <source>Insert Board</source>
+        <translation>Lisää piirilevy</translation>
+    </message>
+    <message>
+        <source>Circuit boards (*.kicad_pcb *.KICAD_PCB);;All files (*)</source>
+        <translation>Piirilevyt (*.kicad_pcb *.KICAD_PCB);;Kaikki tiedostot (*)</translation>
+    </message>
+    <message>
         <source>Could not insert %1:
 %2</source>
         <translation>Tiedostoa %1 ei voitu lisätä:
@@ -35984,6 +37098,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>P&amp;rosessikirjasto…</translation>
     </message>
     <message>
+        <source>Mac&amp;hine Library…</source>
+        <translation>&amp;Konekirjasto…</translation>
+    </message>
+    <message>
         <source>Library &amp;Sources…</source>
         <translation>Kirjasto&amp;lähteet…</translation>
     </message>
@@ -36035,6 +37153,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Kohdetta %1 ei löydy (%2).</translation>
     </message>
     <message>
+        <source>%1 is read-only. Open the linked design to view it.</source>
+        <translation>%1 on vain luku -tilassa. Katso sitä avaamalla linkitetty malli.</translation>
+    </message>
+    <message>
         <source>Edit in Place canceled.</source>
         <translation>Paikallaan muokkaus peruttiin.</translation>
     </message>
@@ -36063,12 +37185,60 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Kohdetta %1 ei voi muokata paikallaan: %2</translation>
     </message>
     <message>
-        <source>Editing %1 in place in this assembly. What you pick on the assembly is fixed where it is now.</source>
-        <translation>Muokataan kohdetta %1 paikallaan tässä kokoonpanossa. Kokoonpanosta poimimasi kohteet kiinnitetään nykyiselle paikalleen.</translation>
+        <source>%1 changed while it was being opened. Open the linked design again.</source>
+        <translation>%1 muuttui avaamisen aikana. Avaa linkitetty malli uudelleen.</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position.</source>
+        <translation>Muokataan jaettua lähdemallia %1. Sen tallentaminen vaikuttaa muihin kokoonpanoihin, jotka linkittävät sen. Tästä kokoonpanosta poimittu geometria pysyy kiinni nykyisessä sijainnissaan.</translation>
+    </message>
+    <message>
+        <source>Edit in Place of %1 finished.</source>
+        <translation>Mallin %1 paikallaan muokkaus päättyi.</translation>
+    </message>
+    <message>
+        <source>Could not verify the identity of %1.</source>
+        <translation>Tiedoston %1 identiteettiä ei voitu varmistaa.</translation>
+    </message>
+    <message>
+        <source>Could not check the version of %1: %2</source>
+        <translation>Tiedoston %1 versiota ei voitu tarkistaa: %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be saved from this window.</source>
+        <translation>Tiedostoa %1 ei voi tallentaa tästä ikkunasta.</translation>
+    </message>
+    <message>
+        <source>%1 changed since editing started. The pending edits are still open.</source>
+        <translation>%1 on muuttunut muokkauksen alkamisen jälkeen. Keskeneräiset muokkaukset ovat yhä auki.</translation>
+    </message>
+    <message>
+        <source>Write access to %1 is required to save the shared source.</source>
+        <translation>Jaetun lähdemallin tallentaminen vaatii kirjoitusoikeuden tiedostoon %1.</translation>
+    </message>
+    <message>
+        <source>Discarded the pending edits to %1.</source>
+        <translation>Tiedoston %1 keskeneräiset muokkaukset hylättiin.</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>Lopeta</translation>
+    </message>
+    <message>
+        <source>Save the pending changes to %1?</source>
+        <translation>Tallennetaanko tiedoston %1 keskeneräiset muutokset?</translation>
+    </message>
+    <message>
+        <source>Saving the shared source affects other assemblies that link it.</source>
+        <translation>Jaetun lähdemallin tallentaminen vaikuttaa muihin kokoonpanoihin, jotka linkittävät sen.</translation>
+    </message>
+    <message>
+        <source>&amp;Discard</source>
+        <translation>&amp;Hylkää</translation>
+    </message>
+    <message>
+        <source>&amp;Continue Editing</source>
+        <translation>&amp;Jatka muokkausta</translation>
     </message>
     <message>
         <source>Taking %1</source>
@@ -36087,30 +37257,6 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>%1 ei ottanut paikallaan tehtyjä muutoksia: %2</translation>
     </message>
     <message>
-        <source>%1 has changes made in place that are not saved yet; Save writes them to %2.</source>
-        <translation>Kohteessa %1 on paikallaan tehtyjä muutoksia, joita ei ole vielä tallennettu; Tallenna kirjoittaa ne kohteeseen %2.</translation>
-    </message>
-    <message>
-        <source>Edit in Place of %1 finished: nothing changed.</source>
-        <translation>Kohteen %1 paikallaan muokkaus lopetettu: mikään ei muuttunut.</translation>
-    </message>
-    <message>
-        <source>%1 is not saved: %2</source>
-        <translation>Kohdetta %1 ei tallennettu: %2</translation>
-    </message>
-    <message>
-        <source>Save the changes made in place to %1?</source>
-        <translation>Tallennetaanko paikallaan tehdyt muutokset kohteeseen %1?</translation>
-    </message>
-    <message>
-        <source>%1 is edited in place in %2. Your changes to it will be lost if you don&apos;t save them.</source>
-        <translation>Kohdetta %1 muokataan paikallaan kohteessa %2. Siihen tekemäsi muutokset menetetään, jos et tallenna niitä.</translation>
-    </message>
-    <message>
-        <source>They were made in %1. Your changes will be lost if you don&apos;t save them.</source>
-        <translation>Ne tehtiin kohteessa %1. Muutoksesi menetetään, jos et tallenna niitä.</translation>
-    </message>
-    <message>
         <source>%1 is edited in place in %2. Finish there to edit it here again.</source>
         <translation>Kohdetta %1 muokataan paikallaan kohteessa %2. Lopeta siellä, niin voit muokata sitä täällä taas.</translation>
     </message>
@@ -36123,30 +37269,6 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Kohdetta %1 ei ole vapautettu: %2</translation>
     </message>
     <message>
-        <source>The changes made in place to %1 were not saved. The assembly keeps what it took from them as one step, which Undo takes back.</source>
-        <translation>Kohteeseen %1 paikallaan tehtyjä muutoksia ei tallennettu. Kokoonpano säilyttää niistä ottamansa yhtenä vaiheena, jonka Kumoa peruu.</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own: the changes made in place are not saved over it.</source>
-        <translation>%1 on auki omassa välilehdessään: paikallaan tehtyjä muutoksia ei tallenneta sen päälle.</translation>
-    </message>
-    <message>
-        <source>%1 is open in a tab of its own.</source>
-        <translation>%1 on auki omassa välilehdessään.</translation>
-    </message>
-    <message>
-        <source>%1 changed on disk after it was edited in place.</source>
-        <translation>%1 muuttui levyllä sen jälkeen, kun sitä muokattiin paikallaan.</translation>
-    </message>
-    <message>
-        <source>The changes made to it in place in %1 are not saved over the design of its tab. Don&apos;t Save drops them; %1 keeps what it took from them.</source>
-        <translation>Mallissa %1 paikallaan tehtyjä muutoksia ei tallenneta sen välilehden mallin päälle. Älä tallenna hylkää ne; %1 säilyttää sen, mitä se niistä otti.</translation>
-    </message>
-    <message>
-        <source>Overwrite writes the changes made in place in %1 over what the file has now.</source>
-        <translation>Korvaa kirjoittaa mallissa %1 paikallaan tehdyt muutokset tiedoston nykyisen sisällön päälle.</translation>
-    </message>
-    <message>
         <source>%1 has changes made in place to %2 that are not saved yet: try again when %1 is done computing.</source>
         <translation>Mallissa %1 on kohteeseen %2 paikallaan tehtyjä muutoksia, joita ei ole vielä tallennettu: yritä uudelleen, kun %1 on laskenut valmiiksi.</translation>
     </message>
@@ -36155,12 +37277,12 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Tallennetaanko kohteeseen %1 paikallaan tehdyt muutokset ennen sen avaamista?</translation>
     </message>
     <message>
-        <source>They were made in %1 and are not saved yet. If you don&apos;t save them, %2 opens as it was saved, and %1 keeps what it took from them.</source>
-        <translation>Ne tehtiin mallissa %1, eikä niitä ole vielä tallennettu. Jos et tallenna niitä, %2 avautuu sellaisena kuin se tallennettiin, ja %1 säilyttää sen, mitä se niistä otti.</translation>
-    </message>
-    <message>
         <source>Save the design first: its links are followed from its folder.</source>
         <translation>Tallenna malli ensin: sen linkkejä seurataan sen kansiosta.</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it.</source>
+        <translation>Muokataan jaettua lähdemallia %1. Sen tallentaminen vaikuttaa muihin kokoonpanoihin, jotka linkittävät sen.</translation>
     </message>
     <message>
         <source>Could not read the linked design: %1</source>
@@ -36594,10 +37716,6 @@ Lisää tallennetun mallin.</translation>
         <translation>Lisää rouhinnan, joka pitää työkalun kosketuskulman tasaisena</translation>
     </message>
     <message>
-        <source>Adds clearing of what a bigger tool left in an area</source>
-        <translation>Lisää rouhinnan sille, mitä suurempi työkalu jätti alueelle</translation>
-    </message>
-    <message>
         <source>Adds clearing of the stock round the bodies, level by level</source>
         <translation>Lisää aihion rouhinnan kappaleiden ympäriltä taso tasolta</translation>
     </message>
@@ -36666,6 +37784,10 @@ Lisää tallennetun mallin.</translation>
         <translation>Kiinnityksen koneella ei vielä ole työkaluja: lisää ne kohdassa Koneet ja työkalut….</translation>
     </message>
     <message>
+        <source>Adds clearing of what earlier cutting left in an area</source>
+        <translation>Lisää alueelle aiemman työstön jättämän aineksen poiston</translation>
+    </message>
+    <message>
         <source>Choose a tool of the setup&apos;s machine.</source>
         <translation>Valitse kiinnityksen koneen työkalu.</translation>
     </message>
@@ -36698,6 +37820,18 @@ Lisää tallennetun mallin.</translation>
         <translation>Tämä työstövaihe käyttää varsijyrsintä tai nurkkapyöristettyä varsijyrsintä: valitse jokin niistä Työkaluksi.</translation>
     </message>
     <message>
+        <source>The setup&apos;s machine has no tool larger than the Tool: add the bigger tool that cleared the area with Machines and Tools….</source>
+        <translation>Kiinnityksen koneessa ei ole Työkalua suurempaa työkalua: lisää alueen ennen työstänyt suurempi työkalu kohdassa Koneet ja työkalut….</translation>
+    </message>
+    <message>
+        <source>Choose the Bigger Tool: the larger tool that cleared the area before this one.</source>
+        <translation>Valitse Suurempi työkalu: suurempi työkalu, joka työsti alueen ennen tätä.</translation>
+    </message>
+    <message>
+        <source>The Bigger Tool must be larger than the Tool: choose a larger one.</source>
+        <translation>Suuremman työkalun on oltava suurempi kuin Työkalu: valitse suurempi.</translation>
+    </message>
+    <message>
         <source>%1 reaches the picked floor at %2.</source>
         <translation>%1 ulottuu poimittuun pohjaan kohdassa %2.</translation>
     </message>
@@ -36716,6 +37850,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>A sketch text cannot be an outline: in its sketch, Explode Text in the text&apos;s context menu turns it into sketch curves to pick.</source>
         <translation>Luonnoksen teksti ei voi olla ääriviiva: sen luonnoksessa tekstin pikavalikon Pura teksti tekee siitä valittavia luonnoskäyriä.</translation>
+    </message>
+    <message>
+        <source>Enter a valid X, Y, and Z position in machine coordinates.</source>
+        <translation>Anna kelvollinen X-, Y- ja Z-sijainti konekoordinaatteina.</translation>
+    </message>
+    <message>
+        <source>Choose the operation the rest machining follows.</source>
+        <translation>Valitse työstövaihe, jota jäännöstyöstö seuraa.</translation>
     </message>
     <message>
         <source>Pick the holes: points, vertices, round edges or holes&apos; faces.</source>
@@ -36760,6 +37902,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Stepover</source>
         <translation>Sivuaskel</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement</source>
+        <translation>Suurin kosketuskulma</translation>
+    </message>
+    <message>
+        <source>Maximum Engagement must be more than 0° and less than 180°.</source>
+        <translation>Suurimman kosketuskulman on oltava yli 0° ja alle 180°.</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -36814,6 +37964,480 @@ Lisää tallennetun mallin.</translation>
         <translation>B-kulma</translation>
     </message>
     <message>
+        <source>%1 to %2 by region</source>
+        <translation>%1 – %2 alueittain</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s cutting values</source>
+        <translation>Auto: työkalun lastuamisarvot</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s flute length</source>
+        <translation>Auto: työkalun leikkuupituus</translation>
+    </message>
+    <message>
+        <source>Auto: the width the tool&apos;s end cuts flat</source>
+        <translation>Auto: leveys, jonka työkalun pää leikkaa tasaiseksi</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the width the tool&apos;s end cuts flat</source>
+        <translation>Auto: %1 % leveydestä, jonka työkalun pää leikkaa tasaiseksi</translation>
+    </message>
+    <message>
+        <source>Auto: the tool&apos;s diameter</source>
+        <translation>Auto: työkalun halkaisija</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the tool&apos;s diameter</source>
+        <translation>Auto: %1 % työkalun halkaisijasta</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s top</source>
+        <translation>Auto: aihion yläpinta</translation>
+    </message>
+    <message>
+        <source>Auto: the setup&apos;s safe height</source>
+        <translation>Auto: kiinnityksen turvakorkeus</translation>
+    </message>
+    <message>
+        <source>Auto: %1 above the top</source>
+        <translation>Auto: %1 yläpinnan yläpuolella</translation>
+    </message>
+    <message>
+        <source>Auto: the clearance height</source>
+        <translation>Auto: siirtokorkeus</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the picks</source>
+        <translation>Auto: poimintojen syvyys</translation>
+    </message>
+    <message>
+        <source>Auto: each region to its own floor</source>
+        <translation>Auto: kukin alue omaan pohjaansa</translation>
+    </message>
+    <message>
+        <source>Auto: the depth of the chosen operation&apos;s areas</source>
+        <translation>Auto: valitun työstövaiheen alueiden syvyys</translation>
+    </message>
+    <message>
+        <source>Auto: each of the chosen operation&apos;s areas to its own floor</source>
+        <translation>Auto: kukin valitun työstövaiheen alue omaan pohjaansa</translation>
+    </message>
+    <message>
+        <source>Auto: the picked floor</source>
+        <translation>Auto: poimittu pohja</translation>
+    </message>
+    <message>
+        <source>Auto: the bottom of the blind holes</source>
+        <translation>Auto: umpireikien pohja</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, to cut the outline out</source>
+        <translation>Auto: aihion alapinta, jotta ääriviiva leikataan irti</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom, as this saved operation keeps it</source>
+        <translation>Auto: aihion alapinta, kuten tämä tallennettu työstövaihe sen säilyttää</translation>
+    </message>
+    <message>
+        <source>Auto: the top of the bodies</source>
+        <translation>Auto: kappaleiden yläpinta</translation>
+    </message>
+    <message>
+        <source>Auto: the stock&apos;s bottom</source>
+        <translation>Auto: aihion alapinta</translation>
+    </message>
+    <message>
+        <source>%1 (My Post, cannot be read)</source>
+        <translation>%1 (oma jälkikäsittelijä, ei luettavissa)</translation>
+    </message>
+    <message>
+        <source>%1 (My Post)</source>
+        <translation>%1 (oma jälkikäsittelijä)</translation>
+    </message>
+    <message>
+        <source>As the setup says</source>
+        <translation>Kiinnityksen mukaan</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Pois</translation>
+    </message>
+    <message>
+        <source>Save as My Post</source>
+        <translation>Tallenna omaksi jälkikäsittelijäksi</translation>
+    </message>
+    <message>
+        <source>The post&apos;s name in the controller lists</source>
+        <translation>Jälkikäsittelijän nimi ohjainluetteloissa</translation>
+    </message>
+    <message>
+        <source>Comments in the program, whatever the setup says</source>
+        <translation>Kommentit ohjelmaan kiinnityksen asetuksesta riippumatta</translation>
+    </message>
+    <message>
+        <source>Line numbers in the program, whatever the setup says</source>
+        <translation>Rivinumerot ohjelmaan kiinnityksen asetuksesta riippumatta</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in millimeters</source>
+        <translation>Pituuksien desimaalit, kun ohjelma on millimetreinä</translation>
+    </message>
+    <message>
+        <source>The decimals of lengths in a program in inches</source>
+        <translation>Pituuksien desimaalit, kun ohjelma on tuumina</translation>
+    </message>
+    <message>
+        <source>Where the tool goes before a tool change</source>
+        <translation>Minne työkalu siirtyy ennen työkalunvaihtoa</translation>
+    </message>
+    <message>
+        <source>The tape mark and the program&apos;s number, {number} and {name}</source>
+        <translation>Nauhamerkki ja ohjelman numero, {number} ja {name}</translation>
+    </message>
+    <message>
+        <source>The modes, written again after manual G-code</source>
+        <translation>Modaalitilat, jotka kirjoitetaan uudelleen oman G-koodin jälkeen</translation>
+    </message>
+    <message>
+        <source>Modes</source>
+        <translation>Modaalitilat</translation>
+    </message>
+    <message>
+        <source>The lines of the program&apos;s header</source>
+        <translation>Ohjelman otsikon rivit</translation>
+    </message>
+    <message>
+        <source>Header</source>
+        <translation>Otsikko</translation>
+    </message>
+    <message>
+        <source>The turret&apos;s index: {station}, {offset}, {station2}, {offset2}</source>
+        <translation>Revolverin indeksointi: {station}, {offset}, {station2}, {offset2}</translation>
+    </message>
+    <message>
+        <source>Tool change</source>
+        <translation>Työkalunvaihto</translation>
+    </message>
+    <message>
+        <source>As the lathe says</source>
+        <translation>Sorvin mukaan</translation>
+    </message>
+    <message>
+        <source>By G30</source>
+        <translation>G30-käskyllä</translation>
+    </message>
+    <message>
+        <source>A rapid to the setup&apos;s change position</source>
+        <translation>Pikaliike kiinnityksen vaihtoasemaan</translation>
+    </message>
+    <message>
+        <source>Change position</source>
+        <translation>Vaihtoasema</translation>
+    </message>
+    <message>
+        <source>The block that goes to the tool change position by G30</source>
+        <translation>Lohko, joka siirtyy työkalunvaihtoasemaan G30-käskyllä</translation>
+    </message>
+    <message>
+        <source>G30 block</source>
+        <translation>G30-lohko</translation>
+    </message>
+    <message>
+        <source>The lines of a change by the controller&apos;s changer: {tool}, {name}</source>
+        <translation>Ohjaimen työkalunvaihtajalla tehtävän vaihdon rivit: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>The lines of a change by hand: {tool}, {name}</source>
+        <translation>Käsin tehtävän vaihdon rivit: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>Manual tool change</source>
+        <translation>Käsin tehtävä työkalunvaihto</translation>
+    </message>
+    <message>
+        <source>G28</source>
+        <translation>G28</translation>
+    </message>
+    <message>
+        <source>G30</source>
+        <translation>G30</translation>
+    </message>
+    <message>
+        <source>A rapid to a machine position</source>
+        <translation>Pikaliike koneasemaan</translation>
+    </message>
+    <message>
+        <source>The machine position X Y Z in millimeters</source>
+        <translation>Koneasema X Y Z millimetreinä</translation>
+    </message>
+    <message>
+        <source>Machine position</source>
+        <translation>Koneasema</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s clockwise start code</source>
+        <translation>Karan myötäpäivään käynnistävä koodi</translation>
+    </message>
+    <message>
+        <source>The spindle on clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>Kara päälle myötäpäivään: {rpm}; tyhjä: jälkikäsittelijällä ei ole tällaista käskyä</translation>
+    </message>
+    <message>
+        <source>Spindle clockwise</source>
+        <translation>Kara myötäpäivään</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s counter-clockwise start code</source>
+        <translation>Karan vastapäivään käynnistävä koodi</translation>
+    </message>
+    <message>
+        <source>The spindle on counter-clockwise: {rpm}; empty: the post has no such command</source>
+        <translation>Kara päälle vastapäivään: {rpm}; tyhjä: jälkikäsittelijällä ei ole tällaista käskyä</translation>
+    </message>
+    <message>
+        <source>Spindle counter-clockwise</source>
+        <translation>Kara vastapäivään</translation>
+    </message>
+    <message>
+        <source>The code that stops the spindle</source>
+        <translation>Koodi, joka pysäyttää karan</translation>
+    </message>
+    <message>
+        <source>Spindle stop</source>
+        <translation>Kara seis</translation>
+    </message>
+    <message>
+        <source>A constant spindle speed: {rpm}, {m} (the start code)</source>
+        <translation>Vakiokierrosnopeus: {rpm}, {m} (käynnistyskoodi)</translation>
+    </message>
+    <message>
+        <source>Constant speed</source>
+        <translation>Vakiokierrosnopeus</translation>
+    </message>
+    <message>
+        <source>A constant surface speed: {speed}, {limit}, {m} (the start code)</source>
+        <translation>Vakiolastuamisnopeus: {speed}, {limit}, {m} (käynnistyskoodi)</translation>
+    </message>
+    <message>
+        <source>Constant surface speed</source>
+        <translation>Vakiolastuamisnopeus</translation>
+    </message>
+    <message>
+        <source>The spindle&apos;s limit before a surface speed: {rpm}; empty: in its block</source>
+        <translation>Karan nopeusraja ennen lastuamisnopeutta: {rpm}; tyhjä: samassa lohkossa</translation>
+    </message>
+    <message>
+        <source>Spindle limit</source>
+        <translation>Karan nopeusraja</translation>
+    </message>
+    <message>
+        <source>The lines that stop the spindle</source>
+        <translation>Rivit, jotka pysäyttävät karan</translation>
+    </message>
+    <message>
+        <source>The spindle command waits for the speed</source>
+        <translation>Karan käsky odottaa nopeuden saavuttamista</translation>
+    </message>
+    <message>
+        <source>No dwell for the spindle&apos;s spin-up after it starts</source>
+        <translation>Ei odotusaikaa karan kiihdytykselle käynnistyksen jälkeen</translation>
+    </message>
+    <message>
+        <source>The code that turns the coolant off</source>
+        <translation>Koodi, joka katkaisee jäähdytyksen</translation>
+    </message>
+    <message>
+        <source>Coolant off</source>
+        <translation>Jäähdytys pois</translation>
+    </message>
+    <message>
+        <source>Flood coolant on; empty: the post has no such command</source>
+        <translation>Tulvajäähdytys päälle; tyhjä: jälkikäsittelijällä ei ole tällaista käskyä</translation>
+    </message>
+    <message>
+        <source>Flood coolant</source>
+        <translation>Tulvajäähdytys</translation>
+    </message>
+    <message>
+        <source>Mist coolant on; empty: the post has no such command</source>
+        <translation>Sumujäähdytys päälle; tyhjä: jälkikäsittelijällä ei ole tällaista käskyä</translation>
+    </message>
+    <message>
+        <source>Mist coolant</source>
+        <translation>Sumujäähdytys</translation>
+    </message>
+    <message>
+        <source>Air blast on; empty: the post has no such command</source>
+        <translation>Ilmapuhallus päälle; tyhjä: jälkikäsittelijällä ei ole tällaista käskyä</translation>
+    </message>
+    <message>
+        <source>Air blast</source>
+        <translation>Ilmapuhallus</translation>
+    </message>
+    <message>
+        <source>A pause of {seconds} for the spindle&apos;s spin-up; empty: no dwell</source>
+        <translation>{seconds} tauko karan kiihdytykselle; tyhjä: ei odotusaikaa</translation>
+    </message>
+    <message>
+        <source>Dwell</source>
+        <translation>Odotusaika</translation>
+    </message>
+    <message>
+        <source>The lowest tool number the tool change takes</source>
+        <translation>Pienin työkalun numero, jonka työkalunvaihto hyväksyy</translation>
+    </message>
+    <message>
+        <source>The highest tool number the tool change takes</source>
+        <translation>Suurin työkalun numero, jonka työkalunvaihto hyväksyy</translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation>–</translation>
+    </message>
+    <message>
+        <source>Tool numbers</source>
+        <translation>Työkalujen numerot</translation>
+    </message>
+    <message>
+        <source>Per tool where a header line is {tool_table}: {tool}, {name}, {radius}</source>
+        <translation>Työkaluittain, missä otsikon rivi on {tool_table}: {tool}, {name}, {radius}</translation>
+    </message>
+    <message>
+        <source>Tool table</source>
+        <translation>Työkalutaulukko</translation>
+    </message>
+    <message>
+        <source>Where a header line is {probe}: {work_offset}, {work_offset_number}</source>
+        <translation>Missä otsikon rivi on {probe}: {work_offset}, {work_offset_number}</translation>
+    </message>
+    <message>
+        <source>Probe the work zero</source>
+        <translation>Mittaa nollapiste anturilla</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in millimeters, always written</source>
+        <translation>Kommentit ennen millimetreinä kirjoitetun ohjelman otsikkoa, kirjoitetaan aina</translation>
+    </message>
+    <message>
+        <source>Notices in mm</source>
+        <translation>Huomautukset (mm)</translation>
+    </message>
+    <message>
+        <source>Comments before the header of a program in inches, always written</source>
+        <translation>Kommentit ennen tuumina kirjoitetun ohjelman otsikkoa, kirjoitetaan aina</translation>
+    </message>
+    <message>
+        <source>Notices in inches</source>
+        <translation>Huomautukset (tuumat)</translation>
+    </message>
+    <message>
+        <source>One work zero, set in the controller</source>
+        <translation>Yksi nollapiste, asetetaan ohjaimessa</translation>
+    </message>
+    <message>
+        <source>Refuses a setup whose work offset is not G54</source>
+        <translation>Hylkää kiinnityksen, jonka työkoordinaatisto ei ole G54</translation>
+    </message>
+    <message>
+        <source>The lines that end the program</source>
+        <translation>Rivit, jotka päättävät ohjelman</translation>
+    </message>
+    <message>
+        <source>Program end</source>
+        <translation>Ohjelman loppu</translation>
+    </message>
+    <message>
+        <source>The lines after the program&apos;s end</source>
+        <translation>Rivit ohjelman lopun jälkeen</translation>
+    </message>
+    <message>
+        <source>Footer</source>
+        <translation>Lopetus</translation>
+    </message>
+    <message>
+        <source>Comments</source>
+        <translation>Kommentit</translation>
+    </message>
+    <message>
+        <source>Line numbers</source>
+        <translation>Rivinumerot</translation>
+    </message>
+    <message>
+        <source>The first line number</source>
+        <translation>Ensimmäinen rivinumero</translation>
+    </message>
+    <message>
+        <source>First line number</source>
+        <translation>Ensimmäinen rivinumero</translation>
+    </message>
+    <message>
+        <source>The step between two line numbers</source>
+        <translation>Kahden peräkkäisen rivinumeron väli</translation>
+    </message>
+    <message>
+        <source>Line number step</source>
+        <translation>Rivinumeroiden väli</translation>
+    </message>
+    <message>
+        <source>Decimals in mm</source>
+        <translation>Desimaalit (mm)</translation>
+    </message>
+    <message>
+        <source>Decimals in inches</source>
+        <translation>Desimaalit (tuumat)</translation>
+    </message>
+    <message>
+        <source>A decimal point in every number</source>
+        <translation>Desimaalipiste jokaisessa luvussa</translation>
+    </message>
+    <message>
+        <source>Writes 10. for ten, as some controls read whole numbers</source>
+        <translation>Kirjoittaa kymmenen muodossa 10., koska jotkin ohjaimet lukevat kokonaisluvut eri tavalla</translation>
+    </message>
+    <message>
+        <source>The post is a copy: MitCad&apos;s updates do not change what it writes. Values in braces are filled in as the program is written; a line in parentheses is a comment.</source>
+        <translation>Jälkikäsittelijä on kopio: MitCadin päivitykset eivät muuta sitä, mitä se kirjoittaa. Aaltosulkeissa olevat arvot täytetään ohjelmaa kirjoitettaessa; sulkeissa oleva rivi on kommentti.</translation>
+    </message>
+    <message>
+        <source>Type the machine position as three numbers in millimeters: X Y Z.</source>
+        <translation>Kirjoita koneasema kolmena lukuna millimetreinä: X Y Z.</translation>
+    </message>
+    <message>
+        <source>Line %1:</source>
+        <translation>Rivi %1:</translation>
+    </message>
+    <message>
+        <source>More lines changed than are shown here.</source>
+        <translation>Muuttuneita rivejä on enemmän kuin tässä näytetään.</translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>Tämä MitCad kirjoittaa kohteen %1 ohjelman eri tavalla kuin aiemmin jälkikäsittelemäsi ohjelman samoista työstöradoista ja valinnoista: %n rivi muuttui.</numerusform>
+            <numerusform>Tämä MitCad kirjoittaa kohteen %1 ohjelman eri tavalla kuin aiemmin jälkikäsittelemäsi ohjelman samoista työstöradoista ja valinnoista: %n riviä muuttui.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices: %n line(s) changed.</source>
+        <translation>
+            <numerusform>Tämä MitCad kirjoittaa kohteen %1 ohjelman eri tavalla kuin ohjelman, jonka jälkikäsittelit %2, samoista työstöradoista ja valinnoista: %n rivi muuttui.</numerusform>
+            <numerusform>Tämä MitCad kirjoittaa kohteen %1 ohjelman eri tavalla kuin ohjelman, jonka jälkikäsittelit %2, samoista työstöradoista ja valinnoista: %n riviä muuttui.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted before, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>Tämä MitCad kirjoittaa kohteen %1 ohjelman eri tavalla kuin aiemmin jälkikäsittelemäsi ohjelman samoista työstöradoista ja valinnoista. Ohjelma on liian pitkä, jotta sen muuttuneet rivit voitaisiin näyttää.</translation>
+    </message>
+    <message>
+        <source>This MitCad writes the program of %1 differently from the one you posted on %2, from the same toolpaths and choices. The program is too long to show its changed lines.</source>
+        <translation>Tämä MitCad kirjoittaa kohteen %1 ohjelman eri tavalla kuin ohjelman, jonka jälkikäsittelit %2, samoista työstöradoista ja valinnoista. Ohjelma on liian pitkä, jotta sen muuttuneet rivit voitaisiin näyttää.</translation>
+    </message>
+    <message>
+        <source>Write Anyway…</source>
+        <translation>Kirjoita silti…</translation>
+    </message>
+    <message>
         <source>Generate</source>
         <translation>Laske</translation>
     </message>
@@ -36844,6 +38468,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Edits the design&apos;s CNC machines and their tool libraries</source>
         <translation>Muokkaa mallin CNC-koneita ja niiden työkalukirjastoja</translation>
+    </message>
+    <message>
+        <source>Machine Library…</source>
+        <translation>Konekirjasto…</translation>
+    </message>
+    <message>
+        <source>Your own CNC machines and their tools: create, edit, import and delete them</source>
+        <translation>Omat CNC-koneesi ja niiden työkalut: luo, muokkaa, tuo ja poista niitä</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -36880,10 +38512,6 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Work Zero</source>
         <translation>Nollapiste</translation>
-    </message>
-    <message>
-        <source>Where X, Y and Z are zero for the machine</source>
-        <translation>Missä X, Y ja Z ovat koneelle nolla</translation>
     </message>
     <message>
         <source>Where Z is zero along the spindle axis; X is zero on the axis</source>
@@ -36972,6 +38600,32 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>This saved operation uses the stock bottom while Bottom is empty.</source>
         <translation>Tämä tallennettu työstövaihe käyttää aihion pohjaa, kun Pohja on tyhjä.</translation>
+    </message>
+    <message>
+        <source>Could not generate every toolpath.</source>
+        <translation>Kaikkia työstöratoja ei voitu laskea.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n operation(s) failed: the Browser marks each with its reason.</source>
+        <translation>
+            <numerusform>%n työstövaihe epäonnistui: Selain näyttää sen kohdalla syyn.</numerusform>
+            <numerusform>%n työstövaihetta epäonnistui: Selain näyttää kunkin kohdalla syyn.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n setup(s) could not be computed.</source>
+        <translation>
+            <numerusform>%n kiinnitystä ei voitu laskea.</numerusform>
+            <numerusform>%n kiinnitystä ei voitu laskea.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save as My Post…</source>
+        <translation>Tallenna omaksi jälkikäsittelijäksi…</translation>
+    </message>
+    <message>
+        <source>Copies the controller&apos;s post into a post of your own that updates never change</source>
+        <translation>Kopioi ohjaimen jälkikäsittelijän omaksi jälkikäsittelijäksi, jota päivitykset eivät koskaan muuta</translation>
     </message>
     <message>
         <source>Millimeters</source>
@@ -37098,14 +38752,6 @@ Lisää tallennetun mallin.</translation>
         <translation>Tasopinnat tai luonnosprofiilit, joiden sisällä työkalun keskipiste pysyy; ei mitään: aihio</translation>
     </message>
     <message>
-        <source>Auto</source>
-        <translation>Automaattinen</translation>
-    </message>
-    <message>
-        <source>From the tool</source>
-        <translation>Työkalusta</translation>
-    </message>
-    <message>
         <source>Setup</source>
         <translation>Kohdista</translation>
     </message>
@@ -37150,10 +38796,6 @@ Lisää tallennetun mallin.</translation>
         <translation>Suurempi työkalu</translation>
     </message>
     <message>
-        <source>The tool that cleared the area before</source>
-        <translation>Työkalu, joka tyhjensi alueen aiemmin</translation>
-    </message>
-    <message>
         <source>Adaptive clearing</source>
         <translation>Mukautuva rouhinta</translation>
     </message>
@@ -37184,10 +38826,6 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Depths</source>
         <translation>Syvyydet</translation>
-    </message>
-    <message>
-        <source>Stock top</source>
-        <translation>Aihion yläpinta</translation>
     </message>
     <message>
         <source>The depth of each peck; empty: from the tool</source>
@@ -37234,6 +38872,10 @@ Lisää tallennetun mallin.</translation>
         <translation>Aihiotangon pituus sen otsapinnasta istukkaa kohti alapuolen varan sijaan</translation>
     </message>
     <message>
+        <source>Where the program&apos;s coordinates are zero in the design</source>
+        <translation>Kohta, jossa ohjelman koordinaatit ovat nolla mallissa</translation>
+    </message>
+    <message>
         <source>A vertex, a point or a circular edge&apos;s center; on a lathe also a flat face across the axis</source>
         <translation>Kärkipiste, piste tai pyöreän särmän keskipiste; sorvissa myös akselia vastaan kohtisuora tasainen tahko</translation>
     </message>
@@ -37250,12 +38892,52 @@ Lisää tallennetun mallin.</translation>
         <translation>Sorvaa työkappaletta sen toisesta päästä, kuin se olisi käännetty istukassa ympäri</translation>
     </message>
     <message>
+        <source>Set the work zero&apos;s machine position</source>
+        <translation>Aseta nollapisteen konesijainti</translation>
+    </message>
+    <message>
+        <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
+        <translation>Käyttää nollapisteen konekoordinaatteja liikealueen ja kieltoalueiden tarkistamiseen</translation>
+    </message>
+    <message>
+        <source>Machine X</source>
+        <translation>Koneen X</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s X coordinate on the machine</source>
+        <translation>Nollapisteen X-koordinaatti koneessa</translation>
+    </message>
+    <message>
+        <source>Machine Y</source>
+        <translation>Koneen Y</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Y coordinate on the machine</source>
+        <translation>Nollapisteen Y-koordinaatti koneessa</translation>
+    </message>
+    <message>
+        <source>Machine Z</source>
+        <translation>Koneen Z</translation>
+    </message>
+    <message>
+        <source>The work zero&apos;s Z coordinate on the machine</source>
+        <translation>Nollapisteen Z-koordinaatti koneessa</translation>
+    </message>
+    <message>
         <source>Spun target</source>
         <translation>Pyöräytetty kohde</translation>
     </message>
     <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>Sorvaa kappaleiksi akselin ympäri pyöräytettyinä ja jättää missä tahansa kulmassa olevat piirteet jyrsittäviksi</translation>
+    </message>
+    <message>
+        <source>This setup cannot be machined yet: %1</source>
+        <translation>Tätä kiinnitystä ei voi vielä työstää: %1</translation>
+    </message>
+    <message>
+        <source>%1 cannot be machined yet: %2</source>
+        <translation>Kohdetta %1 ei voi vielä työstää: %2</translation>
     </message>
     <message>
         <source>Where the lathe&apos;s live tool cuts: the part&apos;s face, its diameter, or a plane with the Y axis</source>
@@ -37280,6 +38962,26 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>A tool of the setup&apos;s machine that this operation cuts with</source>
         <translation>Kiinnityksen koneen työkalu, jolla tämä työstövaihe työstää</translation>
+    </message>
+    <message>
+        <source>Rest From</source>
+        <translation>Jäännös lähteestä</translation>
+    </message>
+    <message>
+        <source>What left the material to clean up</source>
+        <translation>Mikä jätti siistittävän aineksen</translation>
+    </message>
+    <message>
+        <source>Operation</source>
+        <translation>Työstövaihe</translation>
+    </message>
+    <message>
+        <source>The earlier operation of the setup whose cut is cleaned up</source>
+        <translation>Kiinnityksen aiempi työstövaihe, jonka jälki siistitään</translation>
+    </message>
+    <message>
+        <source>The larger tool that cleared the area before this one</source>
+        <translation>Suurempi työkalu, joka työsti alueen ennen tätä</translation>
     </message>
     <message>
         <source>Where the cut starts, in the work&apos;s Z (a diameter on the diameter); empty: the stock&apos;s top</source>
@@ -37320,6 +39022,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>The distance between rows or loops; empty: a share of the diameter</source>
         <translation>Rivien tai silmukoiden etäisyys; tyhjä: osuus halkaisijasta</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>The largest arc of the tool&apos;s edge in the material; empty: 45°</source>
+        <translation>Työkalun kehän suurin materiaalissa oleva kaari; tyhjä: 45°</translation>
     </message>
     <message>
         <source>Material left on the walls for a finishing pass</source>
@@ -37406,10 +39116,6 @@ Lisää tallennetun mallin.</translation>
         <translation>Muokkaa CAM-työstövaihetta</translation>
     </message>
     <message>
-        <source>Could not generate every toolpath. %1</source>
-        <translation>Kaikkia työstöratoja ei voitu laskea. %1</translation>
-    </message>
-    <message>
         <source>The machine check found a problem. %1</source>
         <translation>Koneen tarkistus löysi ongelman. %1</translation>
     </message>
@@ -37419,6 +39125,10 @@ Lisää tallennetun mallin.</translation>
             <numerusform>Laskettiin %n työstörata.</numerusform>
             <numerusform>Laskettiin %n työstörataa.</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Travel and keep-out checks were skipped where work zero has no machine position.</source>
+        <translation>Liikealueen ja kieltoalueiden tarkistukset ohitettiin, kun nollapisteellä ei ole konesijaintia.</translation>
     </message>
     <message>
         <source>Could not simulate %1: %2</source>
@@ -37453,6 +39163,20 @@ Lisää tallennetun mallin.</translation>
         <translation>Yksiköt</translation>
     </message>
     <message>
+        <source>%1 (not available)</source>
+        <translation>%1 (ei saatavilla)</translation>
+    </message>
+    <message>
+        <source>Could not copy the post of %1:
+%2</source>
+        <translation>Ohjaimen %1 jälkikäsittelijää ei voitu kopioida:
+%2</translation>
+    </message>
+    <message>
+        <source>Saved the post as %1. A machine writes with it once Machines and Tools… makes it its controller.</source>
+        <translation>Jälkikäsittelijä tallennettiin nimellä %1. Kone kirjoittaa sillä, kun se valitaan koneen ohjaimeksi kohdassa Koneet ja työkalut…</translation>
+    </message>
+    <message>
         <source>Post…</source>
         <translation>Kirjoita…</translation>
     </message>
@@ -37467,6 +39191,10 @@ Lisää tallennetun mallin.</translation>
 %2</translation>
     </message>
     <message>
+        <source>Did not write the program of %1.</source>
+        <translation>Kohteen %1 ohjelmaa ei kirjoitettu.</translation>
+    </message>
+    <message>
         <source>G-code for %1 (*.%2)</source>
         <translation>G-koodi ohjaimelle %1 (*.%2)</translation>
     </message>
@@ -37477,6 +39205,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>Wrote the program of %1 to %2. Its manual G-code is neither simulated nor read back.</source>
         <translation>Kohteen %1 ohjelma kirjoitettiin tiedostoon %2. Sen omaa G-koodia ei simuloida eikä lueta takaisin.</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its toolpaths changed since it was last posted.</source>
+        <translation>Kohteen %1 ohjelma kirjoitettiin tiedostoon %2. Sen työstöradat ovat muuttuneet edellisen jälkikäsittelyn jälkeen.</translation>
+    </message>
+    <message>
+        <source>Wrote the program of %1 to %2. Its controller, units or post settings changed since it was last posted.</source>
+        <translation>Kohteen %1 ohjelma kirjoitettiin tiedostoon %2. Sen ohjain, yksiköt tai jälkikäsittelyasetukset ovat muuttuneet edellisen jälkikäsittelyn jälkeen.</translation>
     </message>
     <message>
         <source>Wrote the program of %1 to %2.</source>
@@ -38800,6 +40536,14 @@ Lisää tallennetun mallin.</translation>
         <translation>Vaihtaa komponentin toiseen malliin tai komponenttiin ja säilyttää sen liitokset</translation>
     </message>
     <message>
+        <source>Message History</source>
+        <translation>Viestihistoria</translation>
+    </message>
+    <message>
+        <source>Shows the messages of this session, the newest first</source>
+        <translation>Näyttää tämän istunnon viestit, uusin ensin</translation>
+    </message>
+    <message>
         <source>&amp;Macro</source>
         <translation>&amp;Makro</translation>
     </message>
@@ -39114,6 +40858,26 @@ Lisää tallennetun mallin.</translation>
         <translation> Mallin käytäntö jättää pois kohteen %1 tahkot ja tasot.</translation>
     </message>
     <message>
+        <source>Enable assembly-level sketches and machining in Design Policy first.</source>
+        <translation>Ota kokoonpanotason luonnokset ja työstö ensin käyttöön kohdassa Mallin käytäntö.</translation>
+    </message>
+    <message>
+        <source>Assembly Modeling</source>
+        <translation>Kokoonpanon mallinnus</translation>
+    </message>
+    <message>
+        <source>Enable sketches and machining in %1?</source>
+        <translation>Otetaanko luonnokset ja työstö käyttöön mallissa %1?</translation>
+    </message>
+    <message>
+        <source>These operations belong to this assembly. Linked source designs keep their own geometry.</source>
+        <translation>Nämä toiminnot kuuluvat tähän kokoonpanoon. Linkitetyt lähdemallit säilyttävät oman geometriansa.</translation>
+    </message>
+    <message>
+        <source>&amp;Enable</source>
+        <translation>&amp;Ota käyttöön</translation>
+    </message>
+    <message>
         <source>Sketch: %1, %2, %3, %4; %5.</source>
         <translation>Luonnos: %1, %2, %3, %4; %5.</translation>
     </message>
@@ -39162,6 +40926,10 @@ Lisää tallennetun mallin.</translation>
         <translation>Avataan %1…</translation>
     </message>
     <message>
+        <source>Use Save Source to save %1, or finish Edit in Place to save the assembly.</source>
+        <translation>Tallenna tiedosto %1 komennolla Tallenna lähdemalli, tai tallenna kokoonpano lopettamalla Muokkaa paikallaan.</translation>
+    </message>
+    <message>
         <source>Finish Edit in Place first: Save writes %1.</source>
         <translation>Lopeta ensin paikallaan muokkaus: Tallenna kirjoittaa kohteen %1.</translation>
     </message>
@@ -39178,10 +40946,26 @@ Lisää tallennetun mallin.</translation>
         <translation>Tallennus peruttiin.</translation>
     </message>
     <message>
+        <source>Could not verify the current version and edit lock of %1.</source>
+        <translation>Tiedoston %1 nykyistä versiota ja muokkauslukkoa ei voitu tarkistaa.</translation>
+    </message>
+    <message>
+        <source>%1 changed since it was opened. The pending edits are still open.</source>
+        <translation>%1 on muuttunut avaamisen jälkeen. Keskeneräiset muokkaukset ovat yhä auki.</translation>
+    </message>
+    <message>
+        <source>Could not preserve the current contents of %1.</source>
+        <translation>Tiedoston %1 nykyistä sisältöä ei voitu säilyttää.</translation>
+    </message>
+    <message>
         <source>Could not save %1:
 %2</source>
         <translation>Tiedostoa %1 ei voitu tallentaa:
 %2</translation>
+    </message>
+    <message>
+        <source>Could not restore %1 after its version was refused. %2</source>
+        <translation>Tiedostoa %1 ei voitu palauttaa, kun sen versio hylättiin. %2</translation>
     </message>
     <message>
         <source>Save changes to %1?</source>
@@ -39216,6 +41000,14 @@ Lisää tallennetun mallin.</translation>
     <message>
         <source>%1 in place in %2</source>
         <translation>%1 paikallaan kohteessa %2</translation>
+    </message>
+    <message>
+        <source>&amp;Save Source %1</source>
+        <translation>&amp;Tallenna lähdemalli %1</translation>
+    </message>
+    <message>
+        <source>Save Source %1 with &amp;Description…</source>
+        <translation>Tallenna lähdemalli %1 &amp;kuvauksen kanssa…</translation>
     </message>
     <message>
         <source>Open Log Folder</source>
@@ -39773,6 +41565,14 @@ Lisää tallennetun mallin.</translation>
         <translation>Kohteen %1 ääriviiva viety tiedostoon %2 (yksikkö %3).</translation>
     </message>
     <message>
+        <source>On the bed: %1</source>
+        <translation>Alustalla: %1</translation>
+    </message>
+    <message>
+        <source>Lay Flat: %1</source>
+        <translation>Aseta tahkolleen: %1</translation>
+    </message>
+    <message>
         <source>Material: %1</source>
         <translation>Materiaali: %1</translation>
     </message>
@@ -40219,8 +42019,36 @@ Lisää tallennetun mallin.</translation>
         <translation>Uusi malli nykyisen projektin valittuun kansioon tai nimetön malli</translation>
     </message>
     <message>
+        <source>Quick New</source>
+        <translation>Pikaluonti</translation>
+    </message>
+    <message>
+        <source>Creates a Hybrid, Assembly or Component design</source>
+        <translation>Luo hybridi-, kokoonpano- tai komponenttimallin</translation>
+    </message>
+    <message>
         <source>%1 is no longer in the Projects panel; its folder stays as it is. Open Project or Add Existing Project Folder brings it back.</source>
         <translation>%1 ei ole enää Projektit-paneelissa; sen kansio pysyy ennallaan. Avaa projekti tai Lisää olemassa oleva projektikansio tuo sen takaisin.</translation>
+    </message>
+    <message>
+        <source>Choose a design preset.</source>
+        <translation>Valitse mallin esiasetus.</translation>
+    </message>
+    <message>
+        <source>Hybrid allows every modeling operation. Assembly starts with a components-only root. Component starts in a local modeling component with outgoing links disabled.</source>
+        <translation>Hybridi sallii kaikki mallinnustoiminnot. Kokoonpano alkaa juurella, jossa on vain komponentteja. Komponentti alkaa paikallisessa mallinnuskomponentissa, jonka lähtevät linkit ovat pois käytöstä.</translation>
+    </message>
+    <message>
+        <source>&amp;Hybrid</source>
+        <translation>&amp;Hybridi</translation>
+    </message>
+    <message>
+        <source>&amp;Assembly</source>
+        <translation>&amp;Kokoonpano</translation>
+    </message>
+    <message>
+        <source>&amp;Component</source>
+        <translation>K&amp;omponentti</translation>
     </message>
     <message>
         <source>The new design&apos;s name:</source>
@@ -40587,6 +42415,22 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Komponentti verkosta</translation>
     </message>
     <message>
+        <source>The web browser could not be started: Windows gives its version as older than Windows 10, and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; your designs and the rest of MitCad are not affected.</source>
+        <translation>Verkkoselainta ei voitu käynnistää: Windows ilmoittaa versiokseen vanhemman kuin Windows 10, ja selain tarvitsee Windows 10:n tai uudemman. Tutoriaalit ja Komponentti verkosta eivät ole käytettävissä; suunnitelmasi ja muu MitCad toimivat normaalisti.</translation>
+    </message>
+    <message>
+        <source>It is the component of this build of MitCad, which MitCad does not replace: build the web browser component again.</source>
+        <translation>Se on tämän MitCad-koontiversion oma komponentti, jota MitCad ei korvaa: koosta verkkoselainkomponentti uudelleen.</translation>
+    </message>
+    <message>
+        <source>MitCad is checking for a newer one already. Open the tutorial again in a moment.</source>
+        <translation>MitCad etsii jo uudempaa komponenttia. Avaa tutoriaali uudelleen hetken kuluttua.</translation>
+    </message>
+    <message>
+        <source>This build of MitCad has no release key to verify a download with.</source>
+        <translation>Tässä MitCadin koontiversiossa ei ole julkaisuavainta, jolla lataus voitaisiin varmentaa.</translation>
+    </message>
+    <message>
         <source>Tutorials</source>
         <translation>Tutoriaalit</translation>
     </message>
@@ -40601,8 +42445,8 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
 %1</translation>
     </message>
     <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely. MitCad updates it by itself when a newer one is available; start MitCad again later and open the tutorial then.</source>
-        <translation>Tämä tutoriaali ei kuulu MitCadin omiin tutoriaaleihin, ja tämä verkkoselainkomponentti on liian vanha näyttämään tällaisia tutoriaaleja turvallisesti. MitCad päivittää sen itse, kun uudempi on saatavilla; käynnistä MitCad myöhemmin uudelleen ja avaa tutoriaali silloin.</translation>
+        <source>This tutorial does not come from MitCad&apos;s own tutorials, and this web browser component is too old to show such tutorials safely.</source>
+        <translation>Tämä tutoriaali ei ole MitCadin omista tutoriaaleista, ja tämä verkkoselainkomponentti on liian vanha näyttämään sellaisia tutoriaaleja turvallisesti.</translation>
     </message>
     <message>
         <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, and this computer does not allow that: it lets programs make no user namespaces and has no sandbox helper installed. MitCad&apos;s own tutorials open as before.</source>
@@ -40663,10 +42507,6 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Component from Web needs MitCad&apos;s web browser component (the Chromium Embedded Framework %1), a download of %2. Download it now?</source>
         <translation>Komponentti verkosta tarvitsee MitCadin verkkoselainkomponentin (Chromium Embedded Framework %1), ladattavaa %2. Ladataanko se nyt?</translation>
-    </message>
-    <message>
-        <source>Downloading the web browser component…</source>
-        <translation>Ladataan verkkoselainkomponenttia…</translation>
     </message>
     <message>
         <source>The web browser component was updated; MitCad uses it from its next start.</source>
@@ -40963,16 +42803,20 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Anna kierteen nousu.</translation>
     </message>
     <message>
-        <source>Thread Diameter</source>
-        <translation>Kierteen halkaisija</translation>
+        <source>X1 Start Diameter</source>
+        <translation>X1 alkuhalkaisija</translation>
     </message>
     <message>
-        <source>Thread Start</source>
-        <translation>Kierteen alku</translation>
+        <source>X2 End Diameter</source>
+        <translation>X2 loppuhalkaisija</translation>
     </message>
     <message>
-        <source>Thread End</source>
-        <translation>Kierteen loppu</translation>
+        <source>Z Start</source>
+        <translation>Z-alku</translation>
+    </message>
+    <message>
+        <source>Z End</source>
+        <translation>Z-loppu</translation>
     </message>
     <message>
         <source>Thread Depth</source>
@@ -41025,6 +42869,22 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Limit X</source>
         <translation>Raja X</translation>
+    </message>
+    <message>
+        <source>As X1</source>
+        <translation>Kuten X1</translation>
+    </message>
+    <message>
+        <source>1:16 from X1</source>
+        <translation>1:16 X1:stä</translation>
+    </message>
+    <message>
+        <source>From the pitch</source>
+        <translation>Nousun mukaan</translation>
+    </message>
+    <message>
+        <source>Not known for this insert</source>
+        <translation>Ei tiedossa tälle teräpalalle</translation>
     </message>
     <message>
         <source>Point %1 X</source>
@@ -41171,8 +43031,12 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Uran pohjatahko; tai anna sen Z alkaen ja asti</translation>
     </message>
     <message>
-        <source>The threaded face; or give the thread&apos;s diameter, start and end</source>
-        <translation>Kierteitetty tahko; tai anna kierteen halkaisija, alku ja loppu</translation>
+        <source>The threaded face: it fills Z Start, Z End and X1</source>
+        <translation>Kierteitettävä tahko: se täyttää kentät Z-alku, Z-loppu ja X1</translation>
+    </message>
+    <message>
+        <source>How deep the thread is cut on its radius; empty: from its standard or the pitch</source>
+        <translation>Kuinka syvälle kierre leikataan säteellä; tyhjä: sen standardin tai nousun mukaan</translation>
     </message>
     <message>
         <source>A tool on the lathe&apos;s turret</source>
@@ -41235,16 +43099,36 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Kohta, jossa työkappale katkaistaan, työkoordinaatiston Z-arvona</translation>
     </message>
     <message>
+        <source>Standard</source>
+        <translation>Standardi</translation>
+    </message>
+    <message>
         <source>Thread</source>
         <translation>Kierre</translation>
     </message>
     <message>
-        <source>The thread&apos;s lead per turn</source>
-        <translation>Kierteen nousu kierrosta kohden</translation>
+        <source>A standard thread from the thread table fills Pitch and X1</source>
+        <translation>Kierretaulukon standardikierre täyttää kentät Nousu ja X1</translation>
     </message>
     <message>
-        <source>The major diameter outside, the minor in a bore; empty: from the face</source>
-        <translation>Ulkopuolella ulkohalkaisija, reiässä sisähalkaisija; tyhjä: tahkon mukaan</translation>
+        <source>Size</source>
+        <translation>Koko</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s size: it fills Pitch and X1 and keeps the Z</source>
+        <translation>Kierteen koko: se täyttää kentät Nousu ja X1 ja säilyttää Z:n</translation>
+    </message>
+    <message>
+        <source>The crest at Z Start: the major diameter, or the bore; empty: from the face</source>
+        <translation>Kierteen harja Z-alussa: ulkohalkaisija tai reikä; tyhjä: tahkon mukaan</translation>
+    </message>
+    <message>
+        <source>The crest at Z End; empty: a taper pipe thread&apos;s 1:16 from X1, else X1</source>
+        <translation>Kierteen harja Z-lopussa; tyhjä: kartioputkikierteellä 1:16 X1:stä, muuten X1</translation>
+    </message>
+    <message>
+        <source>The thread&apos;s lead per turn</source>
+        <translation>Kierteen nousu kierrosta kohden</translation>
     </message>
     <message>
         <source>Where the thread starts, towards the face; empty: from the face</source>
@@ -41253,10 +43137,6 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
         <translation>Kohta, johon kierre päättyy, istukan puolella; tyhjä: tahkon mukaan</translation>
-    </message>
-    <message>
-        <source>How deep the thread is cut on its radius; empty: from the pitch</source>
-        <translation>Kuinka syvälle kierre leikataan säteen suunnassa; tyhjä: nousun mukaan</translation>
     </message>
     <message>
         <source>Meters per minute at the cut, kept constant as the diameter changes</source>
@@ -41811,6 +43691,54 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Muokkaa materiaaleja…</translation>
     </message>
     <message>
+        <source>On the bed</source>
+        <translation>Alustalla</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automaattinen</translation>
+    </message>
+    <message>
+        <source>Face picked with Lay Flat</source>
+        <translation>Aseta tahkolleen -toiminnolla valittu tahko</translation>
+    </message>
+    <message>
+        <source>Another direction</source>
+        <translation>Muu suunta</translation>
+    </message>
+    <message>
+        <source>Bottom down</source>
+        <translation>Alapuoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Top down</source>
+        <translation>Yläpuoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Front down</source>
+        <translation>Etupuoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Back down</source>
+        <translation>Takapuoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Left side down</source>
+        <translation>Vasen puoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Right side down</source>
+        <translation>Oikea puoli alaspäin</translation>
+    </message>
+    <message>
+        <source>Not used: %1. The export lays the body on a flat face of its own choice.</source>
+        <translation>Ei käytössä: %1. Vienti asettaa kappaleen itse valitsemalleen tasaiselle tahkolle.</translation>
+    </message>
+    <message>
+        <source>How the body lies on the print bed; a side stays down when options change the body</source>
+        <translation>Miten kappale on tulostusalustalla; valittu puoli pysyy alaspäin, kun asetukset muuttavat kappaletta</translation>
+    </message>
+    <message>
         <source>Make: %1</source>
         <translation>Valmistus: %1</translation>
     </message>
@@ -41857,6 +43785,18 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Add a printer or process setting to %1, starting from the value it prints with now</source>
         <translation>Lisää kohteelle %1 tulostin- tai prosessiasetus aloittaen arvosta, jolla se nyt tulostuu</translation>
+    </message>
+    <message>
+        <source>Lay Flat</source>
+        <translation>Aseta tahkolleen</translation>
+    </message>
+    <message>
+        <source>Print %1 lying on the selected face</source>
+        <translation>Tulosta %1 valittu tahko alustaa vasten</translation>
+    </message>
+    <message>
+        <source>Select a flat face of %1 to lay it on</source>
+        <translation>Valitse kohteen %1 tasainen tahko, jonka varaan se asetetaan</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
@@ -44188,8 +46128,8 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Kokoonp&amp;ano</translation>
     </message>
     <message>
-        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components. Assembly: components only. Component and Assembly refuse sketch attachment in both directions, except a component&apos;s first sketch, and allow references.</source>
-        <translation>Hybridi (oletukset): kaikki sallittu. Komponentti: luonnokset ja piirteet, ei komponentteja. Kokoonpano: vain komponentit. Komponentti ja Kokoonpano estävät luonnosten kiinnityksen molempiin suuntiin, paitsi komponentin ensimmäisen luonnoksen, ja sallivat viittaukset.</translation>
+        <source>Hybrid (the defaults): everything allowed. Component: sketches and features, no components, with outgoing references and first-sketch attachment disabled. Assembly: components only, with assembly-level modeling available on request.</source>
+        <translation>Hybridi (oletukset): kaikki sallittu. Komponentti: luonnokset ja piirteet, ei komponentteja, lähtevät viittaukset ja ensimmäisen luonnoksen kiinnitys pois käytöstä. Kokoonpano: vain komponentteja, kokoonpanotason mallinnus saatavilla pyydettäessä.</translation>
     </message>
     <message>
         <source>Contents</source>
@@ -51593,6 +53533,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Tilin tarkistus epäonnistui: %1</translation>
     </message>
     <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the newest part of it as context. Older messages did not fit and were left out.</source>
+        <translation>%1 ei voinut jatkaa aiempaa keskustelua; uusi keskustelu alkoi, ja sen taustaksi annettiin aiemman keskustelun uusin osa. Vanhemmat viestit eivät mahtuneet mukaan, ja ne jätettiin pois.</translation>
+    </message>
+    <message>
+        <source>%1 could not go on with the earlier conversation; a new one started with the earlier messages as context.</source>
+        <translation>%1 ei voinut jatkaa aiempaa keskustelua; uusi keskustelu alkoi, ja sen taustaksi annettiin aiemmat viestit.</translation>
+    </message>
+    <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
         <translation>%1 ei ole päällä: valitse se avustajavalikon kohdasta Lähtevät yhteydet.</translation>
     </message>
@@ -51758,6 +53706,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>%1 wants to export to %2.</source>
         <translation>%1 haluaa viedä tiedostoon %2.</translation>
+    </message>
+    <message>
+        <source>%1 wants to insert the circuit board %2.</source>
+        <translation>%1 haluaa lisätä piirilevyn %2.</translation>
     </message>
     <message>
         <source>%1 wants to make a new design beside this one.</source>
@@ -52252,6 +54204,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>End cap plates</source>
         <translation>Päätykansien levyt</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Levyt</translation>
     </message>
     <message>
         <source>Property keys, separated by commas: Mark, Pset_WallCommon/FireRating, Mass</source>
@@ -54556,8 +56512,12 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Claude Desktop ei ole saatavilla tälle järjestelmälle</translation>
     </message>
     <message>
-        <source>ChatGPT or Codex was not found on this computer</source>
-        <translation>ChatGPT:tä tai Codexia ei löytynyt tästä tietokoneesta</translation>
+        <source>Start a new Codex session to use MitCad: run codex in a terminal or open the Codex app</source>
+        <translation>Käytä MitCadia aloittamalla uusi Codex-istunto: suorita codex päätteessä tai avaa Codex-sovellus</translation>
+    </message>
+    <message>
+        <source>Codex disconnected: run codex in a terminal or open the Codex app to start a new session</source>
+        <translation>Codexin yhteys katkesi: aloita uusi istunto suorittamalla codex päätteessä tai avaamalla Codex-sovellus</translation>
     </message>
     <message>
         <source>%1 was not found on this computer</source>
@@ -54572,16 +56532,8 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Aloita uusi Claude Code -istunto käyttääksesi MitCadia</translation>
     </message>
     <message>
-        <source>Restart ChatGPT or start a new Codex session to use MitCad</source>
-        <translation>Käynnistä ChatGPT uudelleen tai aloita uusi Codex-istunto käyttääksesi MitCadia</translation>
-    </message>
-    <message>
         <source>Reconnect MitCad in Claude Code (/mcp › mitcad › Reconnect) or start a new session</source>
         <translation>Yhdistä MitCad uudelleen Claude Codessa (/mcp › mitcad › Reconnect) tai aloita uusi istunto</translation>
-    </message>
-    <message>
-        <source>Restart ChatGPT or Codex, or start a new session</source>
-        <translation>Käynnistä ChatGPT tai Codex uudelleen tai aloita uusi istunto</translation>
     </message>
     <message>
         <source>Ready to connect %1</source>

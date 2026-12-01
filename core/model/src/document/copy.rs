@@ -32,14 +32,14 @@ use crate::transform::Transform;
 /// Marks a parameter in the JSON form of a copied definition.
 pub(super) const PARAM: char = '\u{1}';
 
-struct CopiedParameters {
-    ids: HashMap<ParamId, ParamId>,
+pub(super) struct CopiedParameters {
+    pub(super) ids: HashMap<ParamId, ParamId>,
     names: HashMap<String, String>,
     tables: HashMap<String, String>,
 }
 
 impl CopiedParameters {
-    fn expression(&self, text: &str) -> String {
+    pub(super) fn expression(&self, text: &str) -> String {
         let Ok(expr) = crate::expr::Expr::parse(text) else {
             return text.to_owned();
         };
@@ -125,7 +125,11 @@ impl DocState {
     /// other documents) showed every sketch that document hides and no
     /// feature uses. The display sizes of copied planes and axes come
     /// along too (mitcad#1748).
-    fn copy_light_bulbs(&mut self, source: &DocState, uids: &HashMap<FeatureUid, FeatureUid>) {
+    pub(super) fn copy_light_bulbs(
+        &mut self,
+        source: &DocState,
+        uids: &HashMap<FeatureUid, FeatureUid>,
+    ) {
         let mut sizes: Vec<(FeatureUid, f64)> = source
             .datum_display_sizes
             .iter()
@@ -703,7 +707,7 @@ impl DocState {
     /// The parameters the copied features use: their own ones copied with
     /// their expressions (the names they refer to follow), others shared
     /// in the same document or brought from another by name.
-    fn copy_parameters(
+    pub(super) fn copy_parameters(
         &mut self,
         source: &DocState,
         features: &[&FeatureEntry],
@@ -1504,7 +1508,7 @@ fn rename_references(
 /// references are rewritten in the definition's JSON form, accepting only
 /// feature ids, body ids and parsed topological names or region keys. Body-keyed links
 /// and projection sources are handled in their typed context above.
-fn copy_def(
+pub(super) fn copy_def(
     def: &FeatureDef,
     params: &HashMap<ParamId, ParamId>,
     uids: &HashMap<FeatureUid, FeatureUid>,

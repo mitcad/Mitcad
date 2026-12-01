@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: MIT
-//! Gear Drive (mitcad#2608): a planetary set, a gear train, a rack and
-//! pinion or a bevel pair made as one placed drive, in one undo step. The
-//! drive is a component of its own (the frame its shafts sit in); each
-//! moving member is a component of its own placed in it, its body made by
-//! a `gear` feature (the carrier by a `cylinder`), turning on a revolute
-//! joint (a rack sliding on a slider, a fixed member held by a rigid
-//! joint), and motion links between the joints keep the teeth in mesh, so
-//! that driving one joint turns the whole drive. The first gear keeps the
-//! drive's definition and what it made (`GearDef::drive`), so that
-//! `edit_gear_drive` makes the drive again from a changed definition and
-//! `gear_drive` gives it back to a panel. See `commands.md`, "Gear Drive".
+//! Gear Drive (mitcad#2608, mitcad#2827): a planetary set, a gear train, a
+//! rack and pinion, a bevel pair or a worm drive made as one placed drive,
+//! in one undo step. The drive is a component of its own (the frame its
+//! shafts sit in); each moving member is a component of its own placed in
+//! it, its body made by a `gear` feature (the carrier by a `cylinder`),
+//! turning on a revolute joint (a rack sliding on a slider, a fixed member
+//! held by a rigid joint), and motion links between the joints keep the
+//! teeth in mesh, so that driving one joint turns the whole drive. An
+//! optional housing (mitcad#2827) is a casing round the members, clear of
+//! them, with a bore at each shaft. The first gear keeps the drive's
+//! definition and what it made with the role of each (`GearDef::drive`),
+//! so that `edit_gear_drive` changes the features the drive still has in
+//! place (keeping their ids) and `gear_drive` gives the drive back to a
+//! panel. The Bill of Materials and the Cut List name the drive a member
+//! is placed in ([`drive_members`]). See `commands.md`, "Gear Drive" and
+//! "Gear Drive: housing, lists, edit in place and the worm drive".
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::{PI, TAU};
 
 use serde::{Deserialize, Serialize};
@@ -24,7 +30,7 @@ use mitcad_model::features::{FeatureDef, ValueInput};
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, FeatureStatus};
-use mitcad_vec3::{add_scaled, combine, cross, dot, norm, sub};
+use mitcad_vec3::{add_scaled, combine, cross, dot, norm, sub, unit};
 
 /// What kind of drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +40,8 @@ pub(crate) enum DriveKind {
     GearTrain,
     RackPinion,
     BevelPair,
+    /// A worm and its wheel (mitcad#2827).
+    WormDrive,
 }
 
 impl DriveKind {
@@ -44,6 +52,7 @@ impl DriveKind {
             Self::GearTrain => "Gear Train",
             Self::RackPinion => "Rack and Pinion",
             Self::BevelPair => "Bevel Pair",
+            Self::WormDrive => "Worm Drive",
         }
     }
 
@@ -64,6 +73,15 @@ impl DriveKind {
             Self::GearTrain => &["teeth", "compound", "stage_gap", "bore"],
             Self::RackPinion => &["pinion_teeth", "rack_teeth", "rack_height", "bore"],
             Self::BevelPair => &["teeth", "shaft_angle"],
+            Self::WormDrive => &[
+                "starts",
+                "wheel_teeth",
+                "lead_angle",
+                "worm_length",
+                "left_handed",
+                "bore",
+                "worm_bore",
+            ],
         }
     }
 }
@@ -89,13 +107,15 @@ fn is_false(value: &bool) -> bool {
 pub(crate) struct DriveDef {
     #[serde(rename = "type")]
     kind: DriveKind,
+    /// A worm drive's: the worm's axial module, the wheel's transverse.
     module: f64,
     /// 20 degrees without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pressure_angle: Option<f64>,
+    /// A worm drive's: the wheel's.
     face_width: f64,
-    /// Helical teeth (not a bevel pair's), the hands set so that the gears
-    /// mesh; spur teeth without it.
+    /// Helical teeth (not a bevel pair's nor a worm drive's), the hands set
+    /// so that the gears mesh; spur teeth without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     helix_angle: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,7 +150,8 @@ pub(crate) struct DriveDef {
     /// without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stage_gap: Option<f64>,
-    /// A plain bore through every gear of a train, or the pinion.
+    /// A plain bore through every gear of a train, the pinion or a worm
+    /// drive's wheel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bore: Option<f64>,
     // A rack and pinion.
@@ -145,14 +166,43 @@ pub(crate) struct DriveDef {
     // A bevel pair: 90 degrees without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shaft_angle: Option<f64>,
+    // A worm drive (mitcad#2827): the worm's starts (1 without them), the
+    // wheel's teeth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    starts: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wheel_teeth: Option<f64>,
+    /// A worm of diameter factor 10's without it: atan(starts / 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lead_angle: Option<f64>,
+    /// Along its axis, (11 + 0.06 wheel teeth) modules without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worm_length: Option<f64>,
+    /// The worm and the wheel left-handed; right-handed without it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    left_handed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worm_bore: Option<f64>,
     /// A contact set of the drive's members.
     #[serde(default, skip_serializing_if = "is_false")]
     contact_set: bool,
+    /// A housing (mitcad#2827): a casing round the members with a bore at
+    /// each shaft.
+    #[serde(default, skip_serializing_if = "is_false")]
+    housing: bool,
+    /// Its walls' thickness: twice the module, at least 3 mm, without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    housing_wall: Option<f64>,
+    /// Between its inside and the members: the module, at least 1 mm,
+    /// without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    housing_clearance: Option<f64>,
 }
 
 /// The most of a count.
 const MOST_PLANETS: f64 = 24.0;
 const MOST_GEARS: f64 = 24.0;
+const MOST_STARTS: f64 = 8.0;
 
 /// A whole number of at least `least`; else the refusal `message`, a whole
 /// message (so that it is translated as one).
@@ -235,6 +285,54 @@ impl DriveDef {
         self.shaft_angle.unwrap_or(PI / 2.0)
     }
 
+    fn starts(&self) -> f64 {
+        self.starts.unwrap_or(1.0)
+    }
+
+    fn wheel_teeth(&self) -> f64 {
+        self.wheel_teeth.unwrap_or(0.0)
+    }
+
+    /// The worm's lead angle: given, or a diameter factor of 10's.
+    fn lead_angle(&self) -> f64 {
+        self.lead_angle
+            .unwrap_or_else(|| (self.starts() / 10.0).atan())
+    }
+
+    fn worm_length(&self) -> f64 {
+        self.worm_length
+            .unwrap_or((11.0 + 0.06 * self.wheel_teeth()) * self.module)
+    }
+
+    /// The worm's pitch radius: starts m / (2 tan gamma).
+    fn worm_pitch_radius(&self) -> f64 {
+        self.starts() * self.module / (2.0 * self.lead_angle().tan())
+    }
+
+    /// The worm's outside radius (addendum one normal module).
+    fn worm_tip_radius(&self) -> f64 {
+        self.worm_pitch_radius() + self.module * self.lead_angle().cos()
+    }
+
+    /// The worm's root radius (dedendum 1.25 normal modules).
+    fn worm_root_radius(&self) -> f64 {
+        self.worm_pitch_radius() - 1.25 * self.module * self.lead_angle().cos()
+    }
+
+    /// The wheel's pitch radius: its transverse module is the worm's axial
+    /// one.
+    fn wheel_pitch_radius(&self) -> f64 {
+        self.module * self.wheel_teeth() / 2.0
+    }
+
+    fn housing_wall(&self) -> f64 {
+        self.housing_wall.unwrap_or((2.0 * self.module).max(3.0))
+    }
+
+    fn housing_clearance(&self) -> f64 {
+        self.housing_clearance.unwrap_or(self.module.max(1.0))
+    }
+
     /// The fields of a kind that are given.
     fn given(&self) -> Vec<&'static str> {
         [
@@ -254,6 +352,12 @@ impl DriveDef {
             ("rack_teeth", self.rack_teeth.is_some()),
             ("rack_height", self.rack_height.is_some()),
             ("shaft_angle", self.shaft_angle.is_some()),
+            ("starts", self.starts.is_some()),
+            ("wheel_teeth", self.wheel_teeth.is_some()),
+            ("lead_angle", self.lead_angle.is_some()),
+            ("worm_length", self.worm_length.is_some()),
+            ("left_handed", self.left_handed),
+            ("worm_bore", self.worm_bore.is_some()),
         ]
         .into_iter()
         .filter(|(_, given)| *given)
@@ -292,11 +396,26 @@ impl DriveDef {
         {
             return Err(format!("the drive's type takes no {name}"));
         }
+        if !self.housing && (self.housing_wall.is_some() || self.housing_clearance.is_some()) {
+            return Err(
+                "the wall thickness and the clearance are a housing's: the drive has no housing"
+                    .to_owned(),
+            );
+        }
+        positive(
+            self.housing_wall,
+            "the housing's wall thickness must be greater than zero",
+        )?;
+        positive(
+            self.housing_clearance,
+            "the housing's clearance must be greater than zero",
+        )?;
         match self.kind {
             DriveKind::Planetary => self.check_planetary(),
             DriveKind::GearTrain => self.check_train(),
             DriveKind::RackPinion => self.check_rack(),
             DriveKind::BevelPair => self.check_bevel(),
+            DriveKind::WormDrive => self.check_worm(),
         }
     }
 
@@ -457,6 +576,53 @@ impl DriveDef {
         }
         Ok(())
     }
+
+    /// A worm drive (mitcad#2827): its own values, then what the worm and
+    /// the wheel need as gears.
+    fn check_worm(&self) -> Result<(), String> {
+        if self.helix_angle.is_some_and(|angle| angle != 0.0) {
+            return Err(
+                "a worm drive takes no helix angle: its lead angle slopes the teeth".to_owned(),
+            );
+        }
+        let starts = whole(
+            Some(self.starts()),
+            1.0,
+            "the worm's starts must be a whole number from 1 to 8",
+        )?;
+        if starts > MOST_STARTS {
+            return Err("the worm's starts must be a whole number from 1 to 8".to_owned());
+        }
+        whole(
+            self.wheel_teeth,
+            5.0,
+            "the wheel's teeth must be a whole number of at least 5",
+        )?;
+        let degrees = PI / 180.0;
+        let gamma = self.lead_angle();
+        if !(gamma.is_finite() && (degrees - 1.0e-12..=45.0 * degrees + 1.0e-12).contains(&gamma)) {
+            return Err("the lead angle must be between 1 and 45 degrees".to_owned());
+        }
+        positive(
+            self.worm_length,
+            "the worm's length must be greater than zero",
+        )?;
+        positive(self.bore, "the wheel's bore must be greater than zero")?;
+        positive(self.worm_bore, "the worm's bore must be greater than zero")?;
+        if self.face_width >= 2.0 * self.worm_tip_radius() {
+            return Err(
+                "the wheel's face width must be less than the worm's outside diameter".to_owned(),
+            );
+        }
+        // What the worm and the wheel need as gears (their threads, their
+        // bores).
+        for kind in ["worm", "worm_wheel"] {
+            let mut def = worm_gear_def(self, kind);
+            def["plane"] = json!("xy");
+            gear_values(&def)?.check()?;
+        }
+        Ok(())
+    }
 }
 
 /// A bevel pair's pitch angles: the first gear's and its mate's.
@@ -544,6 +710,22 @@ fn values(d: &DriveDef) -> Value {
             result["cone_distance"] = json!(d.module * z1 / 2.0 / delta.sin());
             result["pitch_diameters"] = json!([d.module * z1, d.module * z2]);
         }
+        DriveKind::WormDrive => {
+            // The worm turns as many times as the wheel has teeth per
+            // start for one turn of the wheel.
+            result["ratio"] = json!(d.wheel_teeth() / d.starts());
+            result["centre_distance"] = json!(d.worm_pitch_radius() + d.wheel_pitch_radius());
+            result["lead_angle"] = json!(d.lead_angle());
+            result["pitch_diameters"] = json!({
+                "worm": 2.0 * d.worm_pitch_radius(),
+                "wheel": 2.0 * d.wheel_pitch_radius(),
+            });
+            result["worm_outside_diameter"] = json!(2.0 * d.worm_tip_radius());
+            result["worm_length"] = json!(d.worm_length());
+        }
+    }
+    if d.housing {
+        result["housing"] = json!({"wall": d.housing_wall(), "clearance": d.housing_clearance()});
     }
     result
 }
@@ -634,6 +816,34 @@ pub(super) fn drive_query<K: Kernel>(
     }))
 }
 
+/// The members of the design's gear drives (mitcad#2827): each component
+/// placed in a drive's component (its gears, carrier, rack and housing),
+/// with that drive's component and name, for the Bill of Materials and the
+/// Cut List.
+pub(crate) fn drive_members<K: Kernel>(
+    doc: &Document<K>,
+) -> BTreeMap<ComponentUid, (ComponentUid, String)> {
+    let a = doc.assembly();
+    let frames: BTreeSet<ComponentUid> = doc
+        .features()
+        .filter(|entry| matches!(&entry.def, FeatureDef::Gear(def) if def.drive.is_some()))
+        .map(|entry| entry.component)
+        .collect();
+    let mut members = BTreeMap::new();
+    for frame in frames {
+        let name = a
+            .component(frame)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        for occurrence in a.children(frame) {
+            members
+                .entry(occurrence.component)
+                .or_insert_with(|| (frame, name.clone()));
+        }
+    }
+    members
+}
+
 fn add<K: Kernel>(doc: &mut Document<K>, c: AddDrive) -> Result<Value, ApiError> {
     c.drive.check().map_err(ApiError)?;
     // Nothing of the drive stays when a step is refused (mitcad#2527).
@@ -650,7 +860,7 @@ fn add<K: Kernel>(doc: &mut Document<K>, c: AddDrive) -> Result<Value, ApiError>
         }
         let created = doc.run_command(create)?;
         let frame: ComponentUid = uid_of(&created["component"])?;
-        let mut result = build(doc, frame, &c.drive)?;
+        let mut result = build(doc, frame, &c.drive, BTreeMap::new())?;
         result["occurrence"] = created["occurrence"].clone();
         result["name"] = created["name"].clone();
         doc.merge_undo(depth, "Add Gear Drive");
@@ -658,6 +868,12 @@ fn add<K: Kernel>(doc: &mut Document<K>, c: AddDrive) -> Result<Value, ApiError>
     })
 }
 
+/// Changes a drive in place (mitcad#2827): each feature the changed
+/// definition still makes (by its role: `Sun`, `Planet 2 Joint`,
+/// `Housing Bore 1`, …) is edited and keeps its id, so that what other
+/// features build on a member follows the change; what the definition no
+/// longer makes is deleted (refused while other features use it) and what
+/// it newly makes is added. One undo step.
 fn edit<K: Kernel>(doc: &mut Document<K>, c: EditDrive) -> Result<Value, ApiError> {
     c.drive.check().map_err(ApiError)?;
     let component = doc.component_ref(&c.component)?;
@@ -671,19 +887,35 @@ fn edit<K: Kernel>(doc: &mut Document<K>, c: EditDrive) -> Result<Value, ApiErro
             "this drive is a copy of another one and cannot be edited: make it again".to_owned(),
         ));
     }
+    // Each feature's role; a drive made before roles were kept: its
+    // features' names, the bevel gears' moves by their order.
+    let roles: Vec<String> =
+        serde_json::from_value(found.record["roles"].clone()).unwrap_or_default();
     let a = doc.assembly();
     let in_drive = |entry: &mitcad_model::FeatureEntry| {
         entry.component == found.frame
             || a.occurrences_of(entry.component)
                 .any(|o| o.parent == found.frame)
     };
-    // The drive's own features, the latest first: links, joints, then the
-    // members (a later gear meshes with an earlier one).
-    let order: Vec<FeatureUid> = doc
-        .features()
-        .filter(|entry| made.contains(&entry.uid) && in_drive(entry))
-        .map(|entry| entry.uid)
-        .collect();
+    let mut old = BTreeMap::new();
+    let mut moved = 0;
+    for (k, uid) in made.iter().enumerate() {
+        let Some(entry) = doc.feature(*uid) else {
+            continue;
+        };
+        if !in_drive(entry) {
+            continue;
+        }
+        let role = match roles.get(k) {
+            Some(role) => role.clone(),
+            None if matches!(entry.def, FeatureDef::ComponentFromBodies(_)) => {
+                moved += 1;
+                format!("Bevel Gear {moved}")
+            }
+            None => entry.name.clone(),
+        };
+        old.entry(role).or_insert(*uid);
+    }
     let contact = found.record["contact_set"].as_str().map(str::to_owned);
     let frame = found.frame;
     doc.all_or_nothing(|doc| {
@@ -692,19 +924,7 @@ fn edit<K: Kernel>(doc: &mut Document<K>, c: EditDrive) -> Result<Value, ApiErro
             // A set the user deleted is gone already.
             let _ = doc.run_command(json!({"cmd": "delete_contact_set", "name": name}));
         }
-        for uid in order.into_iter().rev() {
-            if doc.feature(uid).is_none() {
-                continue;
-            }
-            doc.run_command(json!({"cmd": "delete_feature", "uid": uid.to_string()}))
-                .map_err(|e| {
-                    ApiError(format!(
-                        "the drive cannot be made again while other features use its components: {}",
-                        e.0
-                    ))
-                })?;
-        }
-        let mut result = build(doc, frame, &c.drive)?;
+        let mut result = build(doc, frame, &c.drive, old)?;
         let a = doc.assembly();
         result["occurrence"] = json!(a.occurrences_of(frame).next().map(|o| o.uid.to_string()));
         result["name"] = json!(a.component(frame).map(|def| def.name.clone()));
@@ -851,6 +1071,16 @@ fn at(frame: &Frame) -> Value {
     plane(frame.origin, frame.z, frame.x)
 }
 
+/// A unit direction square to `axis`.
+fn square_to(axis: [f64; 3]) -> [f64; 3] {
+    let other = if axis[2].abs() < 0.9 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
+    unit(cross(other, axis)).unwrap_or([1.0, 0.0, 0.0])
+}
+
 /// A gear's definition with the drive's tooth values, made as a component
 /// of its own.
 fn gear_def(d: &DriveDef, kind: &str, teeth: f64, left_handed: bool) -> Value {
@@ -871,10 +1101,48 @@ fn gear_def(d: &DriveDef, kind: &str, teeth: f64, left_handed: bool) -> Value {
     def
 }
 
+/// A worm drive's worm (`worm`) or wheel (`worm_wheel`) as a gear made as
+/// a component of its own: the drive's module, lead angle, hand, pressure
+/// angle and backlash; the worm's starts and length, the wheel's teeth,
+/// face width and bore.
+fn worm_gear_def(d: &DriveDef, kind: &str) -> Value {
+    let worm = kind == "worm";
+    let mut def = json!({"type": "gear", "kind": kind, "module": d.module,
+                         "teeth": if worm { d.starts() } else { d.wheel_teeth() },
+                         "face_width": if worm { d.worm_length() } else { d.face_width },
+                         "lead_angle": d.lead_angle(), "operation": "new_component"});
+    if let Some(angle) = d.pressure_angle {
+        def["pressure_angle"] = json!(angle);
+    }
+    if d.left_handed {
+        def["left_handed"] = json!(true);
+    }
+    if let Some(backlash) = d.backlash {
+        def["backlash"] = json!(backlash);
+    }
+    put_bore(&mut def, if worm { d.worm_bore } else { d.bore });
+    def
+}
+
 fn put_bore(def: &mut Value, bore: Option<f64>) {
     if let Some(diameter) = bore {
         def["bore"] = json!({"type": "plain", "diameter": diameter});
     }
+}
+
+/// A gear's values as its feature takes them (numbers only), so that its
+/// own checks can refuse a drive before anything is made.
+fn gear_values(def: &Value) -> Result<GearDef<f64>, String> {
+    let mut fields = def.clone();
+    if let Some(object) = fields.as_object_mut() {
+        object.remove("type");
+    }
+    let gear: GearDef<ValueInput> =
+        serde_json::from_value(fields).map_err(|e| format!("the gear: {e}"))?;
+    gear.map_params(&mut |slot, value| match value {
+        ValueInput::Number(n) => Ok(*n),
+        ValueInput::Name(_) => Err(format!("the gear's {slot} is no number")),
+    })
 }
 
 /// The gear coupling of two meshing gears' turns by their teeth.
@@ -892,18 +1160,49 @@ struct Member {
     occurrence: OccurrenceUid,
 }
 
+/// A shaft the housing holds (mitcad#2827): a bore along its axis through
+/// the point, through both walls it meets, or only the one ahead of the
+/// point along the axis.
+#[derive(Debug, Clone)]
+struct Shaft {
+    point: [f64; 3],
+    axis: [f64; 3],
+    diameter: f64,
+    through: bool,
+}
+
+/// An axis-aligned box in the drive's coordinates: its least and its
+/// greatest corner.
+type Room = ([f64; 3], [f64; 3]);
+
+/// The box round boxes (infinite without any).
+fn bounds(rooms: impl Iterator<Item = Room> + Clone) -> Room {
+    let low = std::array::from_fn(|i| rooms.clone().map(|r| r.0[i]).fold(f64::INFINITY, f64::min));
+    let high = std::array::from_fn(|i| {
+        rooms
+            .clone()
+            .map(|r| r.1[i])
+            .fold(f64::NEG_INFINITY, f64::max)
+    });
+    (low, high)
+}
+
 /// What a drive made, in timeline order.
 #[derive(Default)]
 struct Made {
     /// The first gear and its definition as added.
     lead: Option<(FeatureUid, Value)>,
     features: Vec<FeatureUid>,
+    /// Each feature's role, as `features` (mitcad#2827).
+    roles: Vec<String>,
     members: Vec<Member>,
     joints: Vec<(String, FeatureUid)>,
     links: Vec<(String, FeatureUid)>,
     /// The joint to drive: the input's.
     input: Option<FeatureUid>,
     contact_set: Option<String>,
+    /// The housing's member, inside, outside and bores (mitcad#2827).
+    housing: Option<Value>,
 }
 
 struct Builder<'a, K: Kernel> {
@@ -911,32 +1210,83 @@ struct Builder<'a, K: Kernel> {
     /// The drive's component.
     frame: ComponentUid,
     made: Made,
+    /// An edit in place (mitcad#2827): the features the drive made before,
+    /// by role, not yet taken again.
+    old: BTreeMap<String, FeatureUid>,
+    /// The shafts the housing holds and the room the members take.
+    shafts: Vec<Shaft>,
+    room: Vec<Room>,
 }
 
 impl<K: Kernel> Builder<'_, K> {
-    /// Adds a feature to `component`; refused when it fails.
+    /// The feature the drive made before in the role `role`, of the type
+    /// `kind` in `component`, taken for the edit; none when there is no
+    /// such feature.
+    fn reuse(&mut self, role: &str, kind: &str, component: ComponentUid) -> Option<FeatureUid> {
+        let uid = *self.old.get(role)?;
+        let entry = self.doc.feature(uid)?;
+        if entry.def.type_name() != kind || entry.component != component {
+            return None;
+        }
+        self.old.remove(role);
+        Some(uid)
+    }
+
+    /// A feature made again from `def`, keeping its id.
+    fn edit(&mut self, uid: FeatureUid, def: Value) -> Result<(), ApiError> {
+        self.doc
+            .run_command(json!({"cmd": "edit_feature", "uid": uid.to_string(), "def": def}))?;
+        Ok(())
+    }
+
+    fn made_feature(&mut self, uid: FeatureUid, role: &str) {
+        self.made.features.push(uid);
+        self.made.roles.push(role.to_owned());
+    }
+
+    /// Adds a feature to `component` (edits the one of its role in an edit
+    /// in place); refused when it fails. Whether it was kept.
+    fn add_step(
+        &mut self,
+        def: Value,
+        name: &str,
+        component: ComponentUid,
+    ) -> Result<(FeatureUid, bool), ApiError> {
+        let kind = def["type"].as_str().unwrap_or_default().to_owned();
+        let (uid, kept) = match self.reuse(name, &kind, component) {
+            Some(uid) => {
+                self.edit(uid, def)?;
+                (uid, true)
+            }
+            None => {
+                let added = self
+                    .doc
+                    .run_command(json!({"cmd": "add_feature", "def": def,
+                                                        "name": name,
+                                                        "component": component.to_string()}))?;
+                (uid_of(&added["uid"])?, false)
+            }
+        };
+        self.made_feature(uid, name);
+        ensure_ok(self.doc, uid)?;
+        Ok((uid, kept))
+    }
+
     fn add(
         &mut self,
         def: Value,
         name: &str,
         component: ComponentUid,
     ) -> Result<FeatureUid, ApiError> {
-        let added = self
-            .doc
-            .run_command(json!({"cmd": "add_feature", "def": def,
-                                                "name": name,
-                                                "component": component.to_string()}))?;
-        let uid: FeatureUid = uid_of(&added["uid"])?;
-        self.made.features.push(uid);
-        ensure_ok(self.doc, uid)?;
-        Ok(uid)
+        Ok(self.add_step(def, name, component)?.0)
     }
 
     /// Adds a member made as a component of its own (a gear or the
     /// carrier) and names its component; the first gear leads.
     fn member(&mut self, def: Value, name: &str) -> Result<Member, ApiError> {
         let lead = self.made.lead.is_none() && def["type"] == "gear";
-        let feature = self.add(def.clone(), name, self.frame)?;
+        let frame = self.frame;
+        let (feature, kept) = self.add_step(def.clone(), name, frame)?;
         if lead {
             self.made.lead = Some((feature, def));
         }
@@ -945,15 +1295,19 @@ impl<K: Kernel> Builder<'_, K> {
             .assembly()
             .created_by(feature)
             .ok_or_else(|| ApiError(format!("{name} was made in no component of its own")))?;
-        self.placed(feature, component, name)
+        let member = self.placed(feature, component, name, kept)?;
+        self.made.members.push(member.clone());
+        Ok(member)
     }
 
-    /// A member's component placed in the drive's, named `name`.
+    /// A member's component placed in the drive's, named `name` (one kept
+    /// by an edit keeps its name).
     fn placed(
         &mut self,
         feature: FeatureUid,
         component: ComponentUid,
         name: &str,
+        kept: bool,
     ) -> Result<Member, ApiError> {
         let occurrence = self
             .doc
@@ -964,17 +1318,26 @@ impl<K: Kernel> Builder<'_, K> {
             .ok_or_else(|| {
                 ApiError("the drive's component takes no components of its own".to_owned())
             })?;
-        let name = free_name(self.doc, name);
-        self.doc.run_command(json!({"cmd": "rename_component",
-                                    "component": component.to_string(), "name": name}))?;
-        let member = Member {
+        let current = self
+            .doc
+            .assembly()
+            .component(component)
+            .map(|c| c.name.clone());
+        let name = match current {
+            Some(current) if kept => current,
+            _ => {
+                let name = free_name(self.doc, name);
+                self.doc.run_command(json!({"cmd": "rename_component",
+                                            "component": component.to_string(), "name": name}))?;
+                name
+            }
+        };
+        Ok(Member {
             name,
             feature,
             component,
             occurrence,
-        };
-        self.made.members.push(member.clone());
-        Ok(member)
+        })
     }
 
     /// A joint of `a` on `b` (the drive's own geometry without it), both
@@ -987,20 +1350,40 @@ impl<K: Kernel> Builder<'_, K> {
         b: Option<&Member>,
         origin: Value,
     ) -> Result<FeatureUid, ApiError> {
-        let mut side_b = json!({"geometry": origin.clone()});
-        if let Some(b) = b {
-            side_b["occurrence"] = json!(b.occurrence.to_string());
-        }
-        let mut command = json!({"cmd": "add_joint", "kind": kind,
-                                 "a": {"occurrence": a.occurrence.to_string(), "geometry": origin},
-                                 "b": side_b, "name": name,
-                                 "component": self.frame.to_string()});
-        if kind == "slider" {
-            command["slide_axis"] = json!("x");
-        }
-        let added = self.doc.run_command(command)?;
-        let uid: FeatureUid = uid_of(&added["uid"])?;
-        self.made.features.push(uid);
+        let frame = self.frame;
+        let uid = match self.reuse(name, "joint", frame) {
+            Some(uid) => {
+                let mut def = json!({"type": "joint", "kind": kind,
+                                     "a": {"occurrence": a.occurrence.to_string(),
+                                           "geometry": origin.clone()},
+                                     "b": {"geometry": origin}});
+                if let Some(b) = b {
+                    def["b"]["occurrence"] = json!(b.occurrence.to_string());
+                }
+                if kind == "slider" {
+                    def["slide_axis"] = json!("x");
+                }
+                self.edit(uid, def)?;
+                uid
+            }
+            None => {
+                let mut side_b = json!({"geometry": origin.clone()});
+                if let Some(b) = b {
+                    side_b["occurrence"] = json!(b.occurrence.to_string());
+                }
+                let mut command = json!({"cmd": "add_joint", "kind": kind,
+                                         "a": {"occurrence": a.occurrence.to_string(),
+                                               "geometry": origin},
+                                         "b": side_b, "name": name,
+                                         "component": frame.to_string()});
+                if kind == "slider" {
+                    command["slide_axis"] = json!("x");
+                }
+                let added = self.doc.run_command(command)?;
+                uid_of(&added["uid"])?
+            }
+        };
+        self.made_feature(uid, name);
         ensure_ok(self.doc, uid)?;
         self.made.joints.push((name.to_owned(), uid));
         Ok(uid)
@@ -1016,20 +1399,60 @@ impl<K: Kernel> Builder<'_, K> {
         coupling: Value,
         reverse: bool,
     ) -> Result<FeatureUid, ApiError> {
-        let mut command = json!({"cmd": "add_motion_link",
-                                 "a": {"joint": a.to_string(), "motion": "rz"},
-                                 "b": {"joint": b.to_string(), "motion": b_motion},
-                                 "coupling": coupling, "name": name,
-                                 "component": self.frame.to_string()});
-        if reverse {
-            command["reverse"] = json!(true);
-        }
-        let added = self.doc.run_command(command)?;
-        let uid: FeatureUid = uid_of(&added["uid"])?;
-        self.made.features.push(uid);
+        let frame = self.frame;
+        let uid = match self.reuse(name, "motion_link", frame) {
+            Some(uid) => {
+                let mut def = json!({"type": "motion_link",
+                                     "a": {"joint": a.to_string(), "motion": "rz"},
+                                     "b": {"joint": b.to_string(), "motion": b_motion},
+                                     "coupling": coupling});
+                if reverse {
+                    def["reverse"] = json!(true);
+                }
+                self.edit(uid, def)?;
+                uid
+            }
+            None => {
+                let mut command = json!({"cmd": "add_motion_link",
+                                         "a": {"joint": a.to_string(), "motion": "rz"},
+                                         "b": {"joint": b.to_string(), "motion": b_motion},
+                                         "coupling": coupling, "name": name,
+                                         "component": frame.to_string()});
+                if reverse {
+                    command["reverse"] = json!(true);
+                }
+                let added = self.doc.run_command(command)?;
+                uid_of(&added["uid"])?
+            }
+        };
+        self.made_feature(uid, name);
         ensure_ok(self.doc, uid)?;
         self.made.links.push((name.to_owned(), uid));
         Ok(uid)
+    }
+
+    /// The room a member takes: a cylinder from `origin` along the unit
+    /// `axis` by `length`, of `radius`.
+    fn room_cylinder(&mut self, origin: [f64; 3], axis: [f64; 3], length: f64, radius: f64) {
+        let end = add_scaled(origin, axis, length);
+        let across = |i: usize| radius * (1.0 - axis[i] * axis[i]).max(0.0).sqrt();
+        let low = std::array::from_fn(|i| origin[i].min(end[i]) - across(i));
+        let high = std::array::from_fn(|i| origin[i].max(end[i]) + across(i));
+        self.room.push((low, high));
+    }
+
+    /// The room of points.
+    fn room_points(&mut self, points: &[[f64; 3]]) {
+        self.room.push(bounds(points.iter().map(|p| (*p, *p))));
+    }
+
+    fn shaft(&mut self, point: [f64; 3], axis: [f64; 3], diameter: f64, through: bool) {
+        self.shafts.push(Shaft {
+            point,
+            axis,
+            diameter,
+            through,
+        });
     }
 
     /// The contact set of the drive's members.
@@ -1047,14 +1470,42 @@ impl<K: Kernel> Builder<'_, K> {
         Ok(())
     }
 
-    /// Keeps the definition and what was made with the first gear.
+    /// An edit in place: deletes what the drive made before and does not
+    /// make now, the latest first.
+    fn drop_unused(&mut self) -> Result<(), ApiError> {
+        let left: BTreeSet<FeatureUid> = self.old.values().copied().collect();
+        let order: Vec<FeatureUid> = self
+            .doc
+            .features()
+            .filter(|entry| left.contains(&entry.uid))
+            .map(|entry| entry.uid)
+            .collect();
+        for uid in order.into_iter().rev() {
+            if self.doc.feature(uid).is_none() {
+                continue;
+            }
+            self.doc
+                .run_command(json!({"cmd": "delete_feature", "uid": uid.to_string()}))
+                .map_err(|e| {
+                    ApiError(format!(
+                        "the changed drive leaves out a part that other features use: {}",
+                        e.0
+                    ))
+                })?;
+        }
+        self.old.clear();
+        Ok(())
+    }
+
+    /// Keeps the definition, what was made and the role of each with the
+    /// first gear.
     fn record(&mut self, d: &DriveDef) -> Result<(), ApiError> {
         let (lead, mut def) = self
             .made
             .lead
             .clone()
             .ok_or_else(|| ApiError("the drive made no gear".to_owned()))?;
-        def["drive"] = json!({"def": d, "made": self.made.features,
+        def["drive"] = json!({"def": d, "made": self.made.features, "roles": self.made.roles,
                               "contact_set": self.made.contact_set});
         self.doc
             .run_command(json!({"cmd": "edit_feature", "uid": lead.to_string(), "def": def}))?;
@@ -1078,22 +1529,29 @@ impl<K: Kernel> Builder<'_, K> {
             "links": named(&self.made.links),
             "input": self.made.input.map(|uid| uid.to_string()),
             "contact_set": self.made.contact_set,
+            "housing": self.made.housing,
             "made": self.made.features,
             "values": values(d),
         })
     }
 }
 
-/// Makes the drive's members, joints and links in its component `frame`.
+/// Makes the drive's members, joints, links and housing in its component
+/// `frame`; with `old` (an edit in place) the features of those roles are
+/// edited instead of added, and the rest of them deleted.
 fn build<K: Kernel>(
     doc: &mut Document<K>,
     frame: ComponentUid,
     d: &DriveDef,
+    old: BTreeMap<String, FeatureUid>,
 ) -> Result<Value, ApiError> {
     let mut b = Builder {
         doc,
         frame,
         made: Made::default(),
+        old,
+        shafts: Vec::new(),
+        room: Vec::new(),
     };
     match d.kind {
         DriveKind::Planetary => planetary(&mut b, d)?,
@@ -1101,7 +1559,12 @@ fn build<K: Kernel>(
         DriveKind::GearTrain => simple_train(&mut b, d)?,
         DriveKind::RackPinion => rack_pinion(&mut b, d)?,
         DriveKind::BevelPair => bevel_pair(&mut b, d)?,
+        DriveKind::WormDrive => worm_drive(&mut b, d)?,
     }
+    if d.housing {
+        housing(&mut b, d)?;
+    }
+    b.drop_unused()?;
     if d.contact_set {
         b.contact_set()?;
     }
@@ -1120,7 +1583,8 @@ fn build<K: Kernel>(
 /// - sun fixed: ring = (1 + zs/zr) carrier, planet = (zs/zp) carrier;
 /// - carrier fixed: planet = -(zs/zp) sun, ring = (zp/zr) planet 1;
 ///
-/// the planets' turns on the carrier.
+/// the planets' turns on the carrier. A housing holds the shaft of the
+/// sun and the carrier.
 fn planetary<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiError> {
     let (zs, zp) = (d.sun_teeth.unwrap_or(0.0), d.planet_teeth.unwrap_or(0.0));
     let n = d.planets.unwrap_or(1.0) as usize;
@@ -1176,6 +1640,31 @@ fn planetary<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiE
     ring["mesh_with"] = json!({"gear": planets[0].feature.to_string(), "angle": PI});
     let ring = b.member(ring, "Ring")?;
     let ring_frame = gear_frame(b.doc, ring.feature)?;
+    // The room the members take; the shaft of the sun and the carrier.
+    let fw = d.face_width;
+    b.room_cylinder(centre.origin, centre.z, fw, d.tip_diameter(zs) / 2.0);
+    for f in &planet_frames {
+        b.room_cylinder(f.origin, f.z, fw, d.tip_diameter(zp) / 2.0);
+    }
+    let thickness = d.carrier_thickness();
+    b.room_cylinder(
+        add_scaled(base, centre.z, -thickness),
+        centre.z,
+        thickness,
+        reach,
+    );
+    b.room_cylinder(
+        ring_frame.origin,
+        ring_frame.z,
+        fw,
+        d.pitch_radius(zr) + 1.25 * d.module + d.rim(),
+    );
+    b.shaft(
+        centre.origin,
+        centre.z,
+        d.sun_bore.unwrap_or(d.root_diameter(zs) / 3.0),
+        true,
+    );
     let turns = |member: Fixed| if member == fixed { "rigid" } else { "revolute" };
     let sun_joint = b.joint("Sun Joint", turns(Fixed::Sun), &sun, None, at(&centre))?;
     let carrier_joint = b.joint(
@@ -1292,6 +1781,13 @@ fn simple_train<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), A
     let mut joints = Vec::with_capacity(gears.len());
     for (k, gear) in gears.iter().enumerate() {
         let f = gear_frame(b.doc, gear.feature)?;
+        b.room_cylinder(f.origin, f.z, d.face_width, d.tip_diameter(teeth[k]) / 2.0);
+        b.shaft(
+            f.origin,
+            f.z,
+            d.bore.unwrap_or(d.root_diameter(teeth[k]) / 3.0),
+            true,
+        );
         joints.push(b.joint(
             &format!("Shaft {} Joint", k + 1),
             "revolute",
@@ -1325,6 +1821,7 @@ fn compound_train<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(),
     // The shaft the next stage's driving gear goes on: its joint, the
     // driven gear on it and where it is.
     let mut shaft: Option<(FeatureUid, Member, [f64; 3])> = None;
+    let stages = teeth.len() / 2;
     for (s, pair) in teeth.chunks(2).enumerate() {
         let (z1, z2) = (pair[0], pair[1]);
         let height = s as f64 * step;
@@ -1344,6 +1841,35 @@ fn compound_train<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(),
         let driven = b.member(driven, &format!("Gear {}", 2 * s + 2))?;
         let driver_frame = gear_frame(b.doc, driver.feature)?;
         let driven_frame = gear_frame(b.doc, driven.feature)?;
+        b.room_cylinder(
+            driver_frame.origin,
+            driver_frame.z,
+            d.face_width,
+            d.tip_diameter(z1) / 2.0,
+        );
+        b.room_cylinder(
+            driven_frame.origin,
+            driven_frame.z,
+            d.face_width,
+            d.tip_diameter(z2) / 2.0,
+        );
+        // A shaft for the first driving gear, and one for each driven gear
+        // and the next stage's driving gear on it: the bore of the smaller.
+        if shaft.is_none() {
+            b.shaft(
+                driver_frame.origin,
+                driver_frame.z,
+                d.bore.unwrap_or(d.root_diameter(z1) / 3.0),
+                true,
+            );
+        }
+        let next = if s + 1 < stages { teeth[2 * s + 2] } else { z2 };
+        b.shaft(
+            driven_frame.origin,
+            driven_frame.z,
+            d.bore.unwrap_or(d.root_diameter(z2.min(next)) / 3.0),
+            true,
+        );
         let driver_joint = match &shaft {
             None => {
                 let joint = b.joint(
@@ -1404,6 +1930,32 @@ fn rack_pinion<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), Ap
     let rack = b.member(rack, "Rack")?;
     let rack_frame = gear_frame(b.doc, rack.feature)?;
     let pinion_frame = gear_frame(b.doc, pinion.feature)?;
+    b.room_cylinder(
+        pinion_frame.origin,
+        pinion_frame.z,
+        d.face_width,
+        d.tip_diameter(zp) / 2.0,
+    );
+    // The rack from its start along its length (a module more each way),
+    // from its back to its tips towards the pinion, across its face width.
+    let length = d.rack_teeth() * PI * d.transverse();
+    let mut corners = Vec::with_capacity(8);
+    for along in [-d.module, length + d.module] {
+        for up in [d.module - d.rack_height(), d.module] {
+            for across in [0.0, d.face_width] {
+                let p = add_scaled(rack_frame.origin, rack_frame.x, along);
+                let p = add_scaled(p, rack_frame.y(), up);
+                corners.push(add_scaled(p, rack_frame.z, across));
+            }
+        }
+    }
+    b.room_points(&corners);
+    b.shaft(
+        pinion_frame.origin,
+        pinion_frame.z,
+        d.bore.unwrap_or(d.root_diameter(zp) / 3.0),
+        true,
+    );
     let rack_joint = b.joint("Rack Joint", "slider", &rack, None, at(&rack_frame))?;
     let pinion_joint = b.joint("Pinion Joint", "revolute", &pinion, None, at(&pinion_frame))?;
     b.link(
@@ -1421,7 +1973,8 @@ fn rack_pinion<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), Ap
 /// A bevel gear on the drive's xy plane (its back on it, its apex along
 /// z) and its mate, made by one gear feature (`pair`) and each moved into
 /// a component of its own. Both joints' axes point towards the apex, so
-/// that the mate turns back: mate = -(z1/z2) gear.
+/// that the mate turns back: mate = -(z1/z2) gear. A housing holds each
+/// gear's shaft behind its back.
 fn bevel_pair<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiError> {
     let teeth = d.teeth.clone().unwrap_or_default();
     let (z1, z2) = (teeth[0], teeth[1]);
@@ -1437,23 +1990,65 @@ fn bevel_pair<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), Api
     if let Some(backlash) = d.backlash {
         def["backlash"] = json!(backlash);
     }
-    let apex = bevel_apex(&def)?;
+    let (apex, reach) = bevel_reach(&def)?;
+    // The mate's apex above its own back and its reach: as the first
+    // gear's with the teeth the other way round.
+    let mut mate_def = def.clone();
+    mate_def["teeth"] = json!(z2);
+    mate_def["mate_teeth"] = json!(z1);
+    let (mate_apex, mate_reach) = bevel_reach(&mate_def)?;
     let frame = b.frame;
     let feature = b.add(def.clone(), "Bevel Pair", frame)?;
     b.made.lead = Some((feature, def));
-    let split = b.doc.run_command(json!({"cmd": "components_from_bodies",
-        "bodies": [format!("{feature}.b0"), format!("{feature}.b1")]}))?;
+    // The two gears moved into components of their own; an edit keeps the
+    // moves it made before.
+    let roles = ["Bevel Gear 1", "Bevel Gear 2"];
+    let before: Vec<FeatureUid> = roles
+        .iter()
+        .filter_map(|role| b.old.get(*role).copied())
+        .filter(|uid| {
+            matches!(
+                b.doc.feature(*uid).map(|entry| &entry.def),
+                Some(FeatureDef::ComponentFromBodies(_))
+            )
+        })
+        .collect();
+    let moves: Vec<(FeatureUid, ComponentUid, bool)> = if before.len() == roles.len() {
+        for role in roles {
+            b.old.remove(role);
+        }
+        before
+            .iter()
+            .map(|uid| {
+                b.doc
+                    .assembly()
+                    .created_by(*uid)
+                    .map(|component| (*uid, component, true))
+                    .ok_or_else(|| ApiError("the bevel pair was not made as two gears".to_owned()))
+            })
+            .collect::<Result<_, _>>()?
+    } else {
+        let split = b.doc.run_command(json!({"cmd": "components_from_bodies",
+            "bodies": [format!("{feature}.b0"), format!("{feature}.b1")]}))?;
+        split["components"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|made| {
+                Ok((
+                    uid_of(&made["feature"])?,
+                    uid_of(&made["component"])?,
+                    false,
+                ))
+            })
+            .collect::<Result<_, ApiError>>()?
+    };
     let mut members = Vec::with_capacity(2);
-    for (k, made) in split["components"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-    {
-        let moved: FeatureUid = uid_of(&made["feature"])?;
-        b.made.features.push(moved);
-        let component: ComponentUid = uid_of(&made["component"])?;
-        members.push(b.placed(moved, component, &format!("Bevel Gear {}", k + 1))?);
+    for ((moved, component, kept), role) in moves.into_iter().zip(roles) {
+        b.made_feature(moved, role);
+        let member = b.placed(moved, component, role, kept)?;
+        b.made.members.push(member.clone());
+        members.push(member);
     }
     let [first, second] = members.as_slice() else {
         return Err(ApiError(
@@ -1466,6 +2061,21 @@ fn bevel_pair<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), Api
     // its joint's axis points back towards the apex.
     let mate_axis = combine(gear.z, shaft.cos(), gear.x, -shaft.sin());
     let apex_point = add_scaled(gear.origin, gear.z, apex);
+    // The room: each gear between its back and the apex, out past its
+    // tips (and three modules past the pitch circle at least); each shaft
+    // from the apex out through its gear's back.
+    let outside = |z: f64, reach: f64| reach.max(d.module * z / 2.0 + 3.0 * d.module);
+    b.room_cylinder(gear.origin, gear.z, apex, outside(z1, reach));
+    let heel = mate_axis.map(|v| -v);
+    b.room_cylinder(
+        add_scaled(apex_point, heel, mate_apex),
+        mate_axis,
+        mate_apex,
+        outside(z2, mate_reach),
+    );
+    let bore = |z: f64| (d.module * z - 2.5 * d.module) / 3.0;
+    b.shaft(apex_point, gear.z.map(|v| -v), bore(z1), false);
+    b.shaft(apex_point, heel, bore(z2), false);
     let first_joint = b.joint("Bevel Gear 1 Joint", "revolute", first, None, at(&gear))?;
     let second_joint = b.joint(
         "Bevel Gear 2 Joint",
@@ -1487,21 +2097,152 @@ fn bevel_pair<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), Api
 }
 
 /// The apex's height above a bevel gear's back, as the gear feature makes
-/// it.
-fn bevel_apex(def: &Value) -> Result<f64, ApiError> {
-    let mut fields = def.clone();
-    if let Some(object) = fields.as_object_mut() {
-        object.remove("type");
-    }
-    let gear: GearDef<ValueInput> =
-        serde_json::from_value(fields).map_err(|e| ApiError(format!("the bevel pair: {e}")))?;
-    let gear: GearDef<f64> = gear.map_params(&mut |slot, value| match value {
-        ValueInput::Number(n) => Ok(*n),
-        ValueInput::Name(_) => Err(ApiError(format!("the bevel pair's {slot} is no number"))),
-    })?;
+/// it, and how far out from its axis its teeth reach there: the virtual
+/// gear's tip circle on the back cone, carried along the cone from the apex
+/// onto the section plane past the heel (the farthest any tooth reaches;
+/// the blank trims the solid inside it).
+fn bevel_reach(def: &Value) -> Result<(f64, f64), ApiError> {
+    let gear = gear_values(def).map_err(|e| ApiError(format!("the bevel pair: {e}")))?;
     let (bevel, _, _) = gear.bevel();
     let section = bevel.section(0.0).map_err(ApiError)?;
-    Ok(section.apex)
+    let (sin_d, cos_d) = bevel.pitch_angle.sin_cos();
+    let mut virtual_tooth = bevel.tooth;
+    virtual_tooth.teeth = bevel.tooth.teeth / cos_d;
+    let back_apex = bevel.cone_distance() * cos_d + virtual_tooth.pitch_radius() * sin_d;
+    let tip = virtual_tooth.tip_radius();
+    let reach = tip * cos_d * section.apex / (back_apex - tip * sin_d);
+    Ok((section.apex, reach))
+}
+
+/// A worm drive (mitcad#2827): the wheel on the drive's xy plane about
+/// the z axis, the worm meshing with it below it (towards -y) at their
+/// centre distance, its axis along x through the wheel's middle plane,
+/// each on a revolute joint of its own shaft. The worm turns the wheel's
+/// teeth per start times as far as the wheel: a right-handed worm turning
+/// forward about its axis turns the wheel back about its own,
+/// worm = -(z2/z1) wheel (a left-handed one the other way).
+fn worm_drive<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiError> {
+    let (z1, z2) = (d.starts(), d.wheel_teeth());
+    let mut wheel = worm_gear_def(d, "worm_wheel");
+    wheel["plane"] = json!("xy");
+    let wheel = b.member(wheel, "Wheel")?;
+    let mut worm = worm_gear_def(d, "worm");
+    worm["mesh_with"] = json!({"gear": wheel.feature.to_string(), "angle": -PI / 2.0});
+    let worm = b.member(worm, "Worm")?;
+    let wheel_frame = gear_frame(b.doc, wheel.feature)?;
+    let worm_frame = gear_frame(b.doc, worm.feature)?;
+    // The room: the wheel out past its tips, the worm out past its
+    // threads along its length; a shaft through each.
+    let (r2, m) = (d.wheel_pitch_radius(), d.module);
+    b.room_cylinder(wheel_frame.origin, wheel_frame.z, d.face_width, r2 + m);
+    b.room_cylinder(
+        worm_frame.origin,
+        worm_frame.z,
+        d.worm_length(),
+        d.worm_tip_radius(),
+    );
+    b.shaft(
+        wheel_frame.origin,
+        wheel_frame.z,
+        d.bore.unwrap_or((2.0 * r2 - 2.5 * m) / 3.0),
+        true,
+    );
+    b.shaft(
+        worm_frame.origin,
+        worm_frame.z,
+        d.worm_bore.unwrap_or(2.0 * d.worm_root_radius() / 3.0),
+        true,
+    );
+    let wheel_joint = b.joint("Wheel Joint", "revolute", &wheel, None, at(&wheel_frame))?;
+    let worm_joint = b.joint("Worm Joint", "revolute", &worm, None, at(&worm_frame))?;
+    let hand = if d.left_handed { -1.0 } else { 1.0 };
+    b.link(
+        "Worm Mesh",
+        wheel_joint,
+        worm_joint,
+        "rz",
+        json!({"type": "ratio", "ratio": -hand * z2 / z1}),
+        false,
+    )?;
+    b.made.input = Some(worm_joint);
+    Ok(())
+}
+
+/// The housing (mitcad#2827): a closed box round the room every member
+/// takes, the clearance inside it and the wall thickness outside, open at
+/// both ends of a rack's travel, with a bore at each shaft; a component of
+/// its own placed in the drive's, held by a rigid joint.
+fn housing<K: Kernel>(b: &mut Builder<'_, K>, d: &DriveDef) -> Result<(), ApiError> {
+    let (low, high) = bounds(b.room.iter().copied());
+    if !low.iter().chain(&high).all(|v| v.is_finite()) {
+        return Err(ApiError("the drive made no member to house".to_owned()));
+    }
+    let (clearance, wall) = (d.housing_clearance(), d.housing_wall());
+    let inside: Room = (low.map(|v| v - clearance), high.map(|v| v + clearance));
+    let outside: Room = (inside.0.map(|v| v - wall), inside.1.map(|v| v + wall));
+    let size = |r: &Room| -> [f64; 3] { std::array::from_fn(|i| r.1[i] - r.0[i]) };
+    let along = |r: &Room| {
+        let s = size(r);
+        json!({"plane": plane(r.0, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), "corner": [0.0, 0.0],
+               "length": s[0], "width": s[1], "height": s[2]})
+    };
+    let mut def = along(&outside);
+    def["type"] = json!("box");
+    def["operation"] = json!("new_component");
+    let frame = b.frame;
+    let (feature, kept) = b.add_step(def, "Housing", frame)?;
+    let component =
+        b.doc.assembly().created_by(feature).ok_or_else(|| {
+            ApiError("the housing was made in no component of its own".to_owned())
+        })?;
+    let member = b.placed(feature, component, "Housing", kept)?;
+    let body = format!("{feature}.b0");
+    // The inside, through the walls at both ends of a rack's travel.
+    let mut hollow = inside;
+    if d.kind == DriveKind::RackPinion {
+        hollow.0[0] = outside.0[0] - wall;
+        hollow.1[0] = outside.1[0] + wall;
+    }
+    let mut def = along(&hollow);
+    def["type"] = json!("box");
+    def["operation"] = json!("cut");
+    def["participants"] = json!([body]);
+    b.add(def, "Housing Inside", component)?;
+    // A bore at each shaft, out through the wall ahead (both walls of a
+    // shaft through).
+    let reach = norm(size(&outside)) + wall;
+    let mut bores = Vec::with_capacity(b.shafts.len());
+    for (k, shaft) in b.shafts.clone().into_iter().enumerate() {
+        let (start, height) = if shaft.through {
+            (add_scaled(shaft.point, shaft.axis, -reach), 2.0 * reach)
+        } else {
+            (shaft.point, reach)
+        };
+        b.add(
+            json!({"type": "cylinder", "plane": plane(start, shaft.axis, square_to(shaft.axis)),
+                   "center": [0.0, 0.0], "diameter": shaft.diameter, "height": height,
+                   "operation": "cut", "participants": [body]}),
+            &format!("Housing Bore {}", k + 1),
+            component,
+        )?;
+        bores.push(json!({"point": shaft.point, "axis": shaft.axis,
+                          "diameter": shaft.diameter, "through": shaft.through}));
+    }
+    b.joint(
+        "Housing Joint",
+        "rigid",
+        &member,
+        None,
+        plane([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+    )?;
+    b.made.housing = Some(json!({
+        "name": member.name, "component": member.component.to_string(),
+        "occurrence": member.occurrence.to_string(), "feature": feature.to_string(),
+        "inside": {"min": inside.0, "max": inside.1},
+        "outside": {"min": outside.0, "max": outside.1},
+        "bores": bores,
+    }));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1614,5 +2355,42 @@ mod tests {
                 .unwrap()
                 .contains("straight teeth")
         );
+    }
+
+    #[test]
+    fn a_worm_drive_gives_its_ratio_and_centre_distance() {
+        // One start, 30 teeth, module 2, the lead angle of a diameter
+        // factor of 10: the worm's pitch diameter 20, the wheel's 60.
+        let worm = values(&def(
+            json!({"type": "worm_drive", "module": 2, "face_width": 10,
+                                      "wheel_teeth": 30}),
+        ));
+        assert!(worm.get("error").is_none(), "{worm}");
+        assert!(near(worm["ratio"].as_f64().unwrap(), 30.0), "{worm}");
+        assert!(
+            near(worm["centre_distance"].as_f64().unwrap(), 40.0),
+            "{worm}"
+        );
+        assert!(near(worm["lead_angle"].as_f64().unwrap(), 0.1f64.atan()));
+        assert!(near(
+            worm["worm_length"].as_f64().unwrap(),
+            (11.0 + 1.8) * 2.0
+        ));
+        let with = |key: &str, value: Value| {
+            let mut v = json!({"type": "worm_drive", "module": 2, "face_width": 10,
+                               "wheel_teeth": 30});
+            v[key] = value;
+            values(&def(v))["error"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        assert!(with("starts", json!(9)).contains("from 1 to 8"));
+        assert!(with("wheel_teeth", json!(30.5)).contains("whole number"));
+        assert!(with("lead_angle", json!(0.9)).contains("between 1 and 45"));
+        assert!(with("face_width", json!(30)).contains("outside diameter"));
+        assert!(with("helix_angle", json!(0.2)).contains("no helix angle"));
+        assert!(with("teeth", json!([20, 30])).contains("takes no teeth"));
+        assert!(with("housing_wall", json!(4)).contains("has no housing"));
     }
 }

@@ -18,9 +18,13 @@
 //! - The design's own bodies and its top occurrences go into the top
 //!   assembly, in a coordinate system's frame when one is asked for
 //!   (mitcad#1775).
-//! - A file of bodies that no occurrence places is written as before
-//!   ([`Kernel::write_file`]), and so is every file when the kernel has no
-//!   component trees.
+//! - A file of the design's own bodies only (no occurrence places one) is a
+//!   tree of the design alone (mitcad#2861): the kernel writes it as one
+//!   top-level part holding the bodies directly when it can (one body, or
+//!   bodies that are each one solid), in the coordinate system's frame when
+//!   one is asked for.
+//! - Every file is written as before ([`Kernel::write_file`]) when the
+//!   kernel has no component trees.
 
 use std::collections::BTreeMap;
 
@@ -62,12 +66,13 @@ fn transform_bits(t: &Transform) -> [u64; 12] {
 
 impl<K: Kernel> Document<K> {
     /// Writes `bodies` to a STEP file as the design's component tree (see
-    /// the module documentation) when an occurrence places one of them.
-    /// `paths` holds each body's occurrence paths (in `bodies` order),
-    /// none for a body written once as the design has it; `frame` maps the
-    /// design's coordinates into a coordinate system's. False when no tree
-    /// was written: no occurrence places a body, or the kernel has no
-    /// component trees ([`Kernel::write_file`] writes the file then).
+    /// the module documentation), the design alone when no occurrence
+    /// places a body (mitcad#2861). `paths` holds each body's occurrence
+    /// paths (in `bodies` order), none or the empty path for a body
+    /// written once as the design has it; `frame` maps the design's
+    /// coordinates into a coordinate system's. False when no tree was
+    /// written: the kernel has no component trees ([`Kernel::write_file`]
+    /// writes the file then).
     pub(super) fn write_step_tree(
         &self,
         path: &str,
@@ -76,9 +81,6 @@ impl<K: Kernel> Document<K> {
         frame: Option<Transform>,
         options: &ExportOptions,
     ) -> Result<bool, ModelError> {
-        if paths.iter().flatten().all(Vec::is_empty) {
-            return Ok(false);
-        }
         // What each occurrence path places.
         let mut nodes: BTreeMap<Vec<OccurrenceUid>, PathNode> = BTreeMap::new();
         nodes.insert(Vec::new(), PathNode::default());

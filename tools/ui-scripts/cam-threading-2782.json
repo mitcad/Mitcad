@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Turn Threading from the thread table and the picked face (mitcad#2782): a tube 40 mm across and 60 long with a 20 mm bore through it (F1.b0, the bore cut by F2), turned on a lathe about the design's Z (its face at Z 60 is the work's Z 0), a two-axis lathe on the Fanuc turning dialect with an outside threading insert (1) and an inside one (2); Setup 1 with canned cycles."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 40, "height": 60,
+    "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 20, "height": 200,
+    "symmetric": true, "operation": "cut"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {
+      "name": "Lathe",
+      "controller": "fanuc_turning",
+      "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+      "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+      "max_feed": 5000,
+      "rapid_feed": 20000,
+      "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "Thread", "shape": {"kind": "threading", "angle": 60},
+       "diameter": 16, "flute_length": 3, "length": 30},
+      {"number": 2, "name": "Inside thread", "shape": {"kind": "threading", "angle": 60, "inside": true},
+       "diameter": 12, "flute_length": 3, "length": 30}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "lathe",
+    "stock":{"kind": "around_bodies", "side": 2, "top": 1, "bottom": 5},
+    "post": {"canned_cycles": true}
+  }}
+]

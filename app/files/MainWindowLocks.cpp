@@ -88,7 +88,7 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       QStringLiteral("tools.libraries"),      QStringLiteral("tools.community_library"),
       QStringLiteral("tools.library_parts"),  QStringLiteral("tools.publish_library"),
       // Another design of the project (mitcad#145).
-      QStringLiteral("file.new_design"),
+      QStringLiteral("file.new_design"),      QStringLiteral("file.new_with_preset"),
       // A copy in a project, as Save As writes one (mitcad#503).
       QStringLiteral("file.save_to_project"),
       // Drawings (mitcad#707): back from one, and a drawing written

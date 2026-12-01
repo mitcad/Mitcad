@@ -1,0 +1,124 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Defeaturing: allow the caller to limit how far adjacent faces are
+extended to fill a gap (mitcad#2457, GitHub mitcad/Mitcad#678).
+
+A wall left by offsetting an inner torus is narrow but runs round a half
+circle. Extending its neighbouring surfaces by its entire bounding-box
+diagonal intersects them far outside the gap. On the reported shape
+MakerVolume then loses fragments of an opposite planar face. The
+caller's positive cap bounds the same surface-extension operation.
+The default remains the full bounding-box diagonal. Reconstruction,
+solid selection, validation and topological history are unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2459.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+index ada8664..b3e2b7e 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -58,6 +58,8 @@
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_IndexedDataMap.hxx>
+ 
++#include <algorithm>
++
+ //=======================================================================
+ // static methods declaration
+ //=======================================================================
+@@ -424,6 +426,9 @@ public: //! @name Setters/Getters
+   //! Defines the parallel processing mode
+   void SetRunParallel(const bool bRunParallel) { myRunParallel = bRunParallel; }
+ 
++  //! Caps the extension of faces adjacent to the gap.
++  void SetMaximumFaceExtension(const double theLength) { myMaximumFaceExtension = theLength; }
++
+   //! Gets the History object
+   const occ::handle<BRepTools_History>& History() { return myHistory; }
+ 
+@@ -610,11 +615,15 @@ private: //! @name Private methods performing the operation
+                                  theFaceExtFaceMap,
+     const Message_ProgressRange& theRange)
+   {
+-    // Get the extension value for the faces - half of the diagonal of bounding box of the feature
++    // Extend adjacent faces by the diagonal of the feature's bounding box,
++    // capped by the caller where the gap is much narrower than the feature.
+     Bnd_Box aFeatureBox;
+     BRepBndLib::Add(myFeature, aFeatureBox);
+ 
+-    const double anExtLength = sqrt(aFeatureBox.SquareExtent());
++    const double aDiagonal = sqrt(aFeatureBox.SquareExtent());
++    const double anExtLength = myMaximumFaceExtension > 0.0
++                                 ? std::min(aDiagonal, myMaximumFaceExtension)
++                                 : aDiagonal;
+ 
+     const int             aNbFA = theMFAdjacent.Extent();
+     Message_ProgressScope aPS(theRange, "Extending adjacent faces", aNbFA);
+@@ -921,6 +930,7 @@ private: //! @name Fields
+   // Inputs
+   // clang-format off
+   bool myRunParallel;                     //!< Defines the mode of processing of the single feature
++  double myMaximumFaceExtension = 0.0;    //!< Optional limit based on the gap width
+   bool myTrimByFacesBeyond;               //!< Trim the extended faces also by the faces beyond the adjacent ones
+   TopoDS_Shape myFeature;                             //!< Feature to remove
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>* myEFMap; //!< EF Connection map to find adjacent faces
+@@ -980,6 +990,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+     aFG.SetEFConnectionMap(anEFMap);
+     aFG.SetFSConnectionMap(anFSMap);
+     aFG.SetRunParallel(myRunParallel);
++    aFG.SetMaximumFaceExtension(myMaximumFaceExtension);
+   }
+ 
+   const int             aNbF = aVFG.Length();
+@@ -1045,6 +1056,7 @@ void BOPAlgo_RemoveFeatures::RemoveFeatures(const Message_ProgressRange& theRang
+       aFGBeyond.SetEFConnectionMap(anEFMap);
+       aFGBeyond.SetFSConnectionMap(anFSMap);
+       aFGBeyond.SetRunParallel(myRunParallel);
++      aFGBeyond.SetMaximumFaceExtension(myMaximumFaceExtension);
+       aFGBeyond.SetTrimByFacesBeyond(true);
+       aFGBeyond.Perform();
+       if (aFGBeyond.HasFacesBeyond())
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+index f716df3..f3a049a 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.hxx
+@@ -184,6 +184,10 @@ public: //! @name Setting input data for the algorithm
+       myFacesToRemove.Append(it.Value());
+   }
+ 
++  //! Limits the search extension of the faces adjacent to the gap.
++  //! A non-positive value keeps the default from the feature bounding box.
++  void SetMaximumFaceExtension(const double theLength) { myMaximumFaceExtension = theLength; }
++
+   //! Returns the list of faces which have been requested for removal
+   //! from the input shape.
+   const NCollection_List<TopoDS_Shape>& FacesToRemove() const { return myFacesToRemove; }
+@@ -268,6 +272,8 @@ protected: //! @name Fields
+   TopoDS_Shape                   myInputShape;    //!< Input shape
+   NCollection_List<TopoDS_Shape> myFacesToRemove; //!< Faces to remove
+ 
++  double myMaximumFaceExtension = 0.0; //!< Optional face extension limit
++
+   // Intermediate
+   NCollection_List<TopoDS_Shape> myFeatures; //!< List of not connected features to remove
+                                              //! (each feature is a compound of faces)
+diff --git a/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx b/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx
+index 0dba6b0..89f647a 100644
+--- a/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx
++++ b/src/ModelingAlgorithms/TKBO/BRepAlgoAPI/BRepAlgoAPI_Defeaturing.hxx
+@@ -131,6 +131,13 @@ public: //! @name Setting input data for the algorithm
+       myFacesToRemove.Append(it.Value());
+   }
+ 
++  //! Limits the search extension of the faces adjacent to the gap.
++  //! A non-positive value keeps the default from the feature bounding box.
++  void SetMaximumFaceExtension(const double theLength)
++  {
++    myFeatureRemovalTool.SetMaximumFaceExtension(theLength);
++  }
++
+   //! Returns the list of faces which have been requested for removal
+   //! from the input shape.
+   const NCollection_List<TopoDS_Shape>& FacesToRemove() const { return myFacesToRemove; }

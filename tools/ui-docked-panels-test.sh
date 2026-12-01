@@ -3,6 +3,7 @@
 # check-all sources: app/MainWindow.cpp app/projects/MainWindowProjectsPanel.cpp app/browser/MainWindowConfigurationPanel.cpp
 # check-all sources: app/agent/MainWindowChat.cpp app/framework/WindowStyle.cpp app/framework/TestDriver.cpp
 # check-all sources: app/framework/TestDriverDocks.cpp tools/ui-scripts/docked-panels.mitcad-ui
+# check-all sources: app/MainWindowCommandDock.cpp app/MainWindowOverCommand.cpp
 # The Docked layout's panels hidden and shown again (mitcad#1455) through
 # the real UI, the shared input script tools/ui-scripts/docked-panels.mitcad-ui
 # (also run by tools/ui-windows-docked-panels-test.ps1):
@@ -12,6 +13,9 @@
 #   - The Projects dock likewise with View > Projects.
 #   - The window's menu of its panels offers no Configuration (that dock
 #     shows while the design has options and has no View entry).
+#   - A command's panel with the Command dock closed (mitcad#2857): Extrude
+#     shows the dock, Cancel and OK close it again; a dock shown at the
+#     command's start, or shown or hidden by the user meanwhile, stays so.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-docked-panels-test.sh
@@ -34,6 +38,9 @@ ui_expect_log 'TestDriver: popup entries: Browser | Timeline | Projects | Comman
   "the window's menu of its panels offers no Configuration"
 ui_expect_log 'TestDriver: dock commandDock hidden, View/Panels/Command unchecked' 'the Command dock hidden'
 ui_expect_log 'TestDriver: dock projectsDock hidden, View/Panels/Projects unchecked' 'the Projects dock hidden'
+ui_expect_log 'Command dock: shown for the Extrude panel' "Extrude's panel shows the closed Command dock"
+ui_expect_log 'Command dock: hidden again after the command' 'OK and Cancel close the dock Extrude showed'
+ui_expect_log 'Command dock: left as chosen during the command' 'the dock as the user left it during Extrude'
 ui_expect_log 'TestDriver: done' 'the Command and Projects docks come back with the View menu'
-grep -E 'TestDriver: (popup entries|dock) ' "$UI_LOG" | sed 's/^/     /'
+grep -E 'TestDriver: (popup entries|dock) |Command dock: ' "$UI_LOG" | sed 's/^/     /'
 ui_finish 'UI Docked panels test'

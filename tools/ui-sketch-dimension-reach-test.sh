@@ -41,7 +41,7 @@ ui_expect_log 'Deleted k1' 'the value selected and deleted where it is drawn'
 ui_expect_log 'Dimension k1 = 55 ' 'the value edited by a double-click where it is drawn'
 ui_expect_log 'TestDriver: dimension k1 value placed at ' 'zoomed out, the value drawn where it was placed'
 placed=$(grep -o 'TestDriver: dimension k1 value [a-z]* at [0-9]*,[0-9]* (window); its placed value at .* mm' "$UI_LOG" |
-  sed 's/.*its placed value at //' | sort -u)
+  sed 's/.*its placed value at //' | LC_ALL=C sort -u)
 [ "$placed" = "-3.67, 77.37 mm" ] || ui_fail "the placed value changed: $placed"
 echo "ok   the placed value kept at -3.67, 77.37 mm"
 ui_expect_log 'TestDriver: done' 'the value in reach, selected, deleted, edited and placed again'
