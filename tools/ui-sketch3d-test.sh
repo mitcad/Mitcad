@@ -385,6 +385,8 @@ ui_expect_new "3D sketch Esc: field length back to its measurement" "the field's
 ui_step "Esc (the chain)"                ui_key Escape
 ui_expect_new "3D sketch Esc: Line pending points dropped" "then the chain"
 ui_expect_new "3D sketch Line: chain ended" "Line waits for a first point"
+ui_expect_new "snaps. Esc leaves the tool and returns to selecting sketch geometry." \
+  "the palette's hint says the next Esc leaves the tool (mitcad#2721)"
 ui_step "Esc (the tool)"                 ui_key Escape
 ui_expect_new "3D sketch tool Line: stopped" "then the tool"
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Sketch finished" && ui_fail "Esc left the sketch"

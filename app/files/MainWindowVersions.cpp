@@ -187,6 +187,9 @@ std::optional<QString> MainWindow::versionAuthor(const Project& project) {
 }
 
 bool MainWindow::saveVersion() {
+  if (m_inPlaceHolder) {
+    return saveInPlaceDesign(true);
+  }
   QString why;
   if (m_filePath.isEmpty() && m_project.hasHistory()) {
     // A new design of the project: Save puts it there as its first version.

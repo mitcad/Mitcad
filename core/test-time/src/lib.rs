@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: MIT
+//! The time scale of a slower machine for the tests (mitcad#2683).
+//!
+//! `MITCAD_TEST_TIME_SCALE`, a whole number from 1 to 100 (1 when unset or
+//! empty), says how many times longer than on the usual machines the tests
+//! may take on the machine that runs them. A test that checks its own speed
+//! checks against its limit times this factor ([`assert_within`],
+//! [`limit`]), so that a slower machine's full check does not fail on its
+//! speed alone; the failure message says which limit applied. With the
+//! variable unset every limit is as written.
+//!
+//! The same factor scales the ctests' timeouts (cmake/TestTimeScale.cmake,
+//! when the build is configured), the corpus children's time limit
+//! (core/tests/parallel_runs.cpp) and the limits of tools/check-all.sh
+//! (tools/test-time-scale.sh); the C++ tests read it through
+//! tools/test-bundle/test_time_scale.hpp, which parses it the same way.
+//!
+//! The code is in `test_time.rs`: a file whose name starts with `test`,
+//! which the model messages' scan (tools/translations) leaves out, so that
+//! the helper's texts for the tests' logs are no model message templates.
+
+mod test_time;
+
+pub use test_time::*;

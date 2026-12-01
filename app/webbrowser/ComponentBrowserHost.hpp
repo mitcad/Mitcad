@@ -17,6 +17,7 @@
 #include <QPoint>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 
 #include "ComponentWebFiles.hpp"
 
@@ -59,8 +60,9 @@ public:
   // A zip's files as JSON [{"name", "size"}] (the bridge's zip_list); empty
   // with the reason in `error` when it cannot be read.
   virtual QString zipList(const QString& zip, QString* error) = 0;
-  // Writes the zip's file `name` to `target` (the bridge's zip_extract).
-  virtual bool zipExtract(const QString& zip, const QString& name, const QString& target, QString* error) = 0;
+  // Unpacks the chosen models and their glTF resources into a new folder,
+  // within one output budget (the bridge's zip_web_extract).
+  virtual bool zipExtract(const QString& zip, const QStringList& names, const QString& folder, QString* error) = 0;
   // MitCad's modal dialog (prepareModal, execDialog), menu (execMenu) and
   // Yes/No question (sheetQuestion: true for Yes).
   virtual int execDialog(QDialog* dialog) = 0;
@@ -113,9 +115,9 @@ public:
 // (component.json's "abi", the update manifest's browser packages): a
 // MitCad loads only a component of its own interface. Raise it with every
 // change of this file. (CMake reads it from here: keep the line's form.)
-// Interface 4 (mitcad#2281): importDownload's WebImportResult and the
-// window's showHostNote.
-constexpr int kComponentBrowserAbi = 4;
+// Interface 5 (mitcad#2754): zipExtract receives the complete selection
+// instead of one file at a time.
+constexpr int kComponentBrowserAbi = 5;
 using ComponentBrowserAbiFunction = int (*)();
 using CreateComponentBrowserFunction = QDialog* (*)(ComponentBrowserHost* host, QWidget* parent);
 inline constexpr char kComponentBrowserAbiSymbol[] = "mitcad_component_browser_abi";

@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Auto Bottom in the Contour panel (mitcad#2792), run with --open on the plate that tools/cli/tests/cam_auto_bottom.json builds (a 60 x 40 x 10 plate with a pocket 4 mm deep, floor F2:bottom, and Setup 1 on a router): Saved contour, an Inside Contour on the pocket's floor with Bottom empty, saved as a design of before mitcad#2702 keeps it (no auto_bottom_from_selection): it cuts to the stock's bottom (-10) until its panel opts it in."},
+  {"cmd": "cam_operation_add", "setup": "Setup 1", "operation": {"name": "Saved contour",
+    "kind": {"type": "contour", "side": "inside"}, "tool": 1,
+    "inputs": [{"kind": "face", "body": "F1.b0", "face": "F2:bottom"}],
+    "auto_bottom_from_selection": false}},
+  {"expect": {"query": {"query": "cam_toolpaths", "setup": "Setup 1"}, "tolerance": 1e-5, "result": {"operations": [
+    {"name": "Saved contour", "bottom_source": "legacy_stock_bottom", "resolved_bottom": -10}]}}}
+]

@@ -95,6 +95,11 @@ pub struct LinkPartsTree {
     /// The linked component's parts (None: the whole design, or no
     /// component asked about).
     pub chosen: Option<Vec<LinkPart>>,
+    /// The design's configuration rows, in its table's order (none
+    /// without a table), and its default row (mitcad#2695: the row an
+    /// insert offers).
+    pub rows: Vec<String>,
+    pub default_row: Option<String>,
 }
 
 /// An occurrence of a design to choose from, with those in it.
@@ -447,11 +452,14 @@ impl<K: Kernel> Document<K> {
                 (*b, names.get(b).cloned().unwrap_or_default(), shown)
             })
             .collect();
+        let table = &source.configurations;
         Ok(LinkPartsTree {
             file: file_label(&label),
             occurrences: part_nodes(&source.assembly, ComponentUid::ROOT, &[], 0),
             bodies,
             chosen,
+            rows: table.rows.iter().map(|row| row.name.clone()).collect(),
+            default_row: table.default_row().map(|row| row.name.clone()),
         })
     }
 
@@ -500,6 +508,13 @@ impl<K: Kernel> Document<K> {
     ) -> Result<LinkPartsSet, ModelError> {
         let link = self.plain_design_link(component)?;
         let name = self.state.assembly.name(component);
+        // Read in its options (mitcad#2695): the whole design.
+        if link.tree.as_ref().is_some_and(|t| t.options.is_some()) {
+            return Err(invalid(format!(
+                "{name} is linked with options, which take the whole design; insert the design \
+                 again to link chosen parts"
+            )));
+        }
         let folder = base
             .map(Path::to_path_buf)
             .or_else(|| self.source_directory());
@@ -585,7 +600,8 @@ impl<K: Kernel> Document<K> {
                     tree,
                     read.top.as_ref(),
                 )?,
-                read,
+                read: Some(read),
+                options: None,
             };
             let messages = self.apply_checked(
                 |state| {

@@ -947,12 +947,12 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   body->addWidget(m_panel);
   column->addLayout(body, 1);
 
-  connect(m_sheetView, &DrawingSheetView::viewSelected, this, [this] { fillPanel(); });
+  connect(m_sheetView, &DrawingSheetView::viewSelected, this, [this] { selectionFollowed(); });
   connect(m_sheetView, &DrawingSheetView::viewMoved, this, &DrawingWorkspace::viewMoved);
   connect(m_sheetView, &DrawingSheetView::picked, this, &DrawingWorkspace::picked);
   connect(m_sheetView, &DrawingSheetView::deleteRequested, this, &DrawingWorkspace::deleteView);
   connect(m_sheetView, &DrawingSheetView::pickRequested, this, &DrawingWorkspace::pickRequested);
-  connect(m_sheetView, &DrawingSheetView::annotationSelected, this, [this] { fillPanel(); });
+  connect(m_sheetView, &DrawingSheetView::annotationSelected, this, [this] { selectionFollowed(); });
   connect(m_sheetView, &DrawingSheetView::annotationMoved, this, &DrawingWorkspace::annotationMoved);
   connect(m_sheetView, &DrawingSheetView::annotationTipMoved, this, &DrawingWorkspace::annotationTipMoved);
   connect(m_sheetView, &DrawingSheetView::annotationDeleteRequested, this, &DrawingWorkspace::deleteAnnotation);
@@ -985,7 +985,7 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   m_sheetView->setPointSnap([this](int view, const QPointF& at) { return snapPoint(view, at); });
   // mitcad#725: hover, several selected, the sheet's menu, a note's text.
   connect(m_sheetView, &DrawingSheetView::hoverRequested, this, &DrawingWorkspace::hoverRequested);
-  connect(m_sheetView, &DrawingSheetView::selectionChanged, this, [this] { fillPanel(); });
+  connect(m_sheetView, &DrawingSheetView::selectionChanged, this, [this] { selectionFollowed(); });
   connect(m_sheetView, &DrawingSheetView::selectionMoved, this, &DrawingWorkspace::selectionMoved);
   connect(m_sheetView, &DrawingSheetView::deleteSelectionRequested, this, &DrawingWorkspace::deleteSelection);
   connect(m_sheetView, &DrawingSheetView::contextMenuRequested, this, &DrawingWorkspace::contextMenu);
@@ -1064,6 +1064,8 @@ bool DrawingWorkspace::open(const QString& uid) {
     m_sheet = 0;
     m_tool = nullptr;
     m_problems.clear();
+    m_pendingView = 0;
+    m_pendingAnnotation = 0;
   }
   place();
   show();
@@ -1308,6 +1310,16 @@ void DrawingWorkspace::showSheet(const QJsonObject& answer) {
     showCornerDots();
   } else {
     m_sheetView->setCornerDots(QVector<QPointF>(), 0.0);
+  }
+  // A row of the Drawings card chosen on another sheet (mitcad#2620): its
+  // item selected once the sheet lists it; one the drawn sheet lacks goes.
+  if (m_pendingView != 0 || m_pendingAnnotation != 0) {
+    const int view = m_pendingView;
+    const int annotation = m_pendingAnnotation;
+    if (!selectNow(view, annotation) && drawn) {
+      m_pendingView = 0;
+      m_pendingAnnotation = 0;
+    }
   }
   logTitleBlock(sheet);
   logLines(sheet);
@@ -2013,6 +2025,11 @@ void DrawingWorkspace::fillViewPanel(int id) {
     why->setWordWrap(true);
     setErrorStyleSheet(why); // the view is missing (mitcad#1041)
     m_form->addRow(why);
+  }
+  // Hidden (mitcad#2620): chosen in the Drawings card, it is not on the
+  // sheet; Show on Sheet draws it again.
+  if (json.value(QStringLiteral("hidden")).toBool()) {
+    addHiddenRow(tr("Hidden: it and its annotations are not on the sheet."), id, 0);
   }
   // Bodies or occurrences it keeps that are gone (mitcad#1293): each
   // warning once, with how many times it came (GitHub mitcad/Mitcad#694:
@@ -3324,6 +3341,13 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
     value->setWordWrap(true);
     m_form->addRow(tr("Shows"), named(value, "drawingAnnotationValue"));
   }
+  // Hidden, or on a hidden view (mitcad#2620): chosen in the Drawings
+  // card, it is not on the sheet; Show on Sheet draws it (its view) again.
+  if (json.contains(QStringLiteral("shown")) && !json.value(QStringLiteral("shown")).toBool()) {
+    const bool own = json.value(QStringLiteral("hidden")).toBool();
+    addHiddenRow(own ? tr("Hidden: it is not on the sheet.") : tr("Its view is hidden: it is not on the sheet."),
+                 own ? 0 : shown->view, own ? id : 0);
+  }
   const QString what = tr("%1 %2").arg(annotationName(type)).arg(id);
   const bool dimension = type == QStringLiteral("linear") || type == QStringLiteral("angle") ||
                          type == QStringLiteral("radius") || type == QStringLiteral("diameter") ||
@@ -4038,6 +4062,11 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
             }
           }));
     }
+    // An annotation on a view goes off the sheet, kept (mitcad#2620).
+    if (shown != nullptr && shown->view != 0 && type != QStringLiteral("line") && type != QStringLiteral("arc") &&
+        type != QStringLiteral("text")) {
+      add(tr("Hide"), later([this, note] { setItemHidden(m_drawing, 0, note, true); }));
+    }
     add(tr("Delete"), later([this, note] { deleteAnnotation(note); }));
   } else if (viewId != 0) {
     const SheetView* shown = m_sheetView->view(viewId);
@@ -4108,6 +4137,9 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
       toggle(tr("Hatching"), QStringLiteral("hatch"), json.value(QStringLiteral("hatch")).toBool(true));
     }
     menu.addSeparator();
+    // Off the sheet, kept with its annotations (mitcad#2620); its eye in
+    // the Drawings card shows it again.
+    add(tr("Hide View"), later([this, viewId] { setItemHidden(m_drawing, viewId, 0, true); }));
     add(tr("Delete View"), later([this, viewId] { deleteView(viewId); }));
   } else {
     add(tr("Sheet…"), later([this] { editSheet(); }));
@@ -5894,6 +5926,85 @@ void DrawingWorkspace::fitBarRow() {
       b->setToolButtonStyle(Qt::ToolButtonIconOnly);
     }
   }
+}
+
+// --- The sheet's items from the Drawings card (mitcad#2620) ------------------
+
+void DrawingWorkspace::selectItem(int sheet, int view, int annotation) {
+  if (!isOpen() || m_cutSheet || sheet < 0 || sheet >= m_tabs->count() || (view == 0 && annotation == 0)) {
+    return;
+  }
+  // The title block edited is kept, as with Done; a tool's picks go.
+  if (m_blockEditor && !finishTitleBlock(true)) {
+    return;
+  }
+  if (m_tool != nullptr) {
+    setTool(nullptr);
+  }
+  qDebug().noquote() << QStringLiteral("Drawing item chosen: sheet %1, view %2, annotation %3")
+                            .arg(sheet + 1)
+                            .arg(view)
+                            .arg(annotation);
+  m_pendingView = view;
+  m_pendingAnnotation = annotation;
+  if (sheet != m_sheet) {
+    // Selected when the sheet is shown (showSheet).
+    switchSheet(sheet);
+    return;
+  }
+  selectNow(view, annotation);
+}
+
+bool DrawingWorkspace::selectNow(int view, int annotation) {
+  if (view != 0 && m_sheetView->view(view) != nullptr) {
+    m_pendingView = 0;
+    m_pendingAnnotation = 0;
+    m_sheetView->selectView(view);
+    return true;
+  }
+  if (annotation != 0 && m_sheetView->annotation(annotation) != nullptr) {
+    m_pendingView = 0;
+    m_pendingAnnotation = 0;
+    m_sheetView->selectAnnotation(annotation);
+    return true;
+  }
+  return false;
+}
+
+bool DrawingWorkspace::setItemHidden(const QString& drawing, int view, int annotation, bool hidden) {
+  QJsonObject command{{QStringLiteral("drawing"), drawing}, {QStringLiteral("hidden"), hidden}};
+  if (view != 0) {
+    command.insert(QStringLiteral("cmd"), QStringLiteral("edit_drawing_view"));
+    command.insert(QStringLiteral("view"), view);
+  } else if (annotation != 0) {
+    command.insert(QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation"));
+    command.insert(QStringLiteral("annotation"), annotation);
+  } else {
+    return false;
+  }
+  return run(command);
+}
+
+void DrawingWorkspace::selectionFollowed() {
+  fillPanel();
+  emit selectionShown(m_sheetView->selectedView(), m_sheetView->selectedAnnotation());
+}
+
+void DrawingWorkspace::addHiddenRow(const QString& text, int view, int annotation) {
+  auto* said = new QLabel(text);
+  said->setObjectName(QStringLiteral("drawingItemHidden"));
+  said->setWordWrap(true);
+  m_form->addRow(said);
+  auto* show = new QPushButton(tr("Show on Sheet"));
+  show->setObjectName(QStringLiteral("drawingItemShow"));
+  show->setToolTip(tr("Draws it on the sheet again, as it was"));
+  show->setAutoDefault(false);
+  const QString drawing = m_drawing;
+  connect(show, &QPushButton::clicked, this, [this, drawing, view, annotation] {
+    // After the click: the model's change rebuilds the panel.
+    QTimer::singleShot(0, this, [this, drawing, view, annotation] { setItemHidden(drawing, view, annotation, false); });
+  });
+  m_form->addRow(QString(), show);
 }
 
 } // namespace mitcad::drawings

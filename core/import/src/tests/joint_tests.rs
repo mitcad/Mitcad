@@ -1161,3 +1161,87 @@ fn the_joint_test_model() {
     }
     assert_eq!(checked, 12, "{q}");
 }
+
+/// Unground items (mitcad#2706): a ground item that frees its occurrence
+/// (`isGrounded` false, the decoder's reading of the item's flag) frees it
+/// again. The file grounds Arm and frees it, frees Base (grounded in the
+/// occurrence tree) too, and joins them by a rigid as-built joint: nothing
+/// stays grounded, so when Arm is moved after the import the joint holds it
+/// to Base instead of failing because neither side can move (the reported
+/// assembly package's planetary gear sets, whose as-built joints between
+/// two parts the file had freed again failed so in the top design).
+#[test]
+fn unground_items_free_their_occurrences_again() {
+    let arm = shift([30.0, 0.0, 5.0]);
+    let frame = shift([12.0, 3.0, 4.0]);
+    let records = json!([
+        {"occurrence": occurrence(json!([200])), "frame": cm(&inverse(&arm).after(&frame))},
+        {"occurrence": occurrence(json!([100])), "frame": cm(&frame)}]);
+    let ground = |index: i64, name: &str, id: u64, on: bool| {
+        json!({"index": index, "name": name, "objectType": "GroundOccurrence",
+               "_f3d": {"component": 3},
+               "detail": {"occurrence": occurrence(json!([id])), "isGrounded": on}})
+    };
+    let rigid = json!({"_type": "RigidJointMotion", "_f3d": {"type_code": 11, "values": []}});
+    let items = vec![
+        ground(0, "Ground1", 200, true),
+        ground(1, "Ground2", 200, false),
+        ground(2, "Ground3", 100, false),
+        json!({"index": 3, "name": "As-built1", "objectType": "AsBuiltJoint",
+               "_f3d": {"component": 3},
+               "detail": {"occurrenceOne": occurrence(json!([200])),
+                          "occurrenceTwo": occurrence(json!([100])),
+                          "geometry": null, "jointMotion": rigid,
+                          "_f3d": {"placements": records}}}),
+    ];
+    let dump = assembly(&arm, items, Vec::new());
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    let notes: Vec<Option<&str>> = report.items[..3]
+        .iter()
+        .map(|i| i.note.as_deref())
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            Some("grounds Arm:1"),
+            Some("frees Arm:1 again"),
+            Some("frees Base:1 again")
+        ],
+        "{}",
+        report.text()
+    );
+    let j = &report.joints;
+    assert_eq!(
+        (j.grounded, j.ungrounded, j.as_built),
+        (1, 2, 1),
+        "{}",
+        report.text()
+    );
+    let (arm_o, base_o) = (
+        occurrence_named(&doc, "Arm:1"),
+        occurrence_named(&doc, "Base:1"),
+    );
+    for o in [arm_o, base_o] {
+        assert!(
+            !doc.assembly().occurrence(o).unwrap().grounded,
+            "{} is grounded",
+            doc.assembly().occurrence_name(o)
+        );
+    }
+    assert_unmoved(&doc);
+    // Arm moved elsewhere: the joint holds it to Base again.
+    doc.set_occurrence_transform(arm_o, shift([0.0, 40.0, 0.0]), false)
+        .expect("Arm is free to move");
+    let q = joint_query(&doc);
+    let joint = &q["joints"][0];
+    assert!(
+        joint["error"].is_null() && joint["state"] != "failed",
+        "{q}"
+    );
+    let relative = inverse(&doc.placement(base_o).unwrap()).after(&doc.placement(arm_o).unwrap());
+    assert!(
+        (0..3).all(|i| (relative.translation[i] - arm.translation[i]).abs() < 1e-6),
+        "{relative:?}"
+    );
+}

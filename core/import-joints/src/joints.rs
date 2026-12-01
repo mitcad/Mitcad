@@ -1847,19 +1847,27 @@ impl<K: ImportKernel> Joints<K> for Importer<'_, K> {
         let d = detail(item);
         let (_, path) = self.occurrence_path(item, &d["occurrence"], "the grounded occurrence")?;
         let o = *path.last().ok_or("it grounds no occurrence")?;
+        // An unground item frees the occurrence again (mitcad#2706): the
+        // occurrence ends grounded where its last ground item grounds it.
+        let on = d["isGrounded"].as_bool().unwrap_or(true);
         let grounded = self
             .doc
             .assembly()
             .occurrence(o)
             .is_some_and(|x| x.grounded);
-        if !grounded {
+        if grounded != on {
             self.doc
-                .set_occurrence_grounded(o, true)
+                .set_occurrence_grounded(o, on)
                 .map_err(|e| e.to_string())?;
         }
         let name = self.doc.assembly().occurrence_name(o);
-        self.note(at, Outcome::Parametric, format!("grounds {name}"));
-        self.report.joints.grounded += 1;
+        if on {
+            self.note(at, Outcome::Parametric, format!("grounds {name}"));
+            self.report.joints.grounded += 1;
+        } else {
+            self.note(at, Outcome::Parametric, format!("frees {name} again"));
+            self.report.joints.ungrounded += 1;
+        }
         Ok(())
     }
 }

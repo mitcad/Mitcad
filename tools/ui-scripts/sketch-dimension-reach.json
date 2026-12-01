@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#2809 (GitHub mitcad/Mitcad#872): Sketch1 (F1) on XY with the reported profile: c3 from (5, 3.56) to (2.5, 5) and c6 from (2.5, -5) to (5, -3.56) meet at 60 degrees at (11.16, 0), closed by c7 and c8; p2 and p4 fixed. The driving angle k1 between c6 reversed and c3 (60 degrees, what it measures) has its value placed at (-3.67, 77.37), so that its arc of 78.8 mm runs left of the profile at x of about -60. Two fixed points frame the view so that after a fit the arc crosses the view and the placed value lies above it."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [5, 3.5566243270259355]},
+      {"id": "p2", "type": "point", "at": [2.5, 5], "fixed": true},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "p4", "type": "point", "at": [2.5, -5], "fixed": true},
+      {"id": "p5", "type": "point", "at": [5, -3.5566243270259355]},
+      {"id": "c6", "type": "line", "start": "p4", "end": "p5"},
+      {"id": "c7", "type": "line", "start": "p2", "end": "p4"},
+      {"id": "c8", "type": "line", "start": "p5", "end": "p1"},
+      {"id": "p9", "type": "point", "at": [-72, -20], "fixed": true},
+      {"id": "p10", "type": "point", "at": [20, 20], "fixed": true}],
+    "constraints": []}},
+  {"cmd": "sketch.add_dimension", "sketch": "F1",
+   "dimension": {"type": "angle", "a": "c6", "b": "c3", "reverse_a": true, "reverse_b": false},
+   "text": [-3.667782812853304, 77.37036909869299]},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [],
+    "dimensions": [{"id": "k1", "type": "angle"}]}}}
+]

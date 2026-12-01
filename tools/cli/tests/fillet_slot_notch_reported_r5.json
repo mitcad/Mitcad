@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #799's design (mitcad#2697; opened with --open, never committed; tools/cli/fillet-slot-notch-reported-test.cmake), as saved. Body1 (F2.b0): a disc of radius 25 from z 0 to 50; Extrude2 (F4) cuts the part inside a circle of radius 176.1 round (0, -170.6) down to z 26; Extrude3 (F6) the band of it outside the circle of radius 165 round the same centre on down to z 20; Extrude4 (F8) a pocket from z 35 for y 13.47 and more; Extrude5 (F10) the slot: x -7.5..7.5, y from 5 out through the disc, floor at z 15; Hole1 (F13) two threaded holes from the pocket's wall (along y, 10 deep from y 13.47, at x -14.5 and 14.5); Extrude6 (F15) a recess of radius 20 from the bottom up to z 12. Fillet1 (F17) rounds the slot floor's left edge (x -7.5), Fillet2 (F18) its right edge (x 7.5), 5 each. Where the slot meets the band (y 5 up to the 176.1 circle, 5.34 at the walls), the walls are only 5 high: above z 20 lies the band's pocket."},
+  {"comment": "The sections the cases check, worked out from the sketches. At y 19 (no hole, no band): 2 (a - b) 12 + 2 a 3 + (2 a - 15) 20 + (1 - pi/4)(RL^2 + RR^2), a = sqrt(25^2 - 19^2), b = sqrt(20^2 - 19^2): the slot 15 wide, each rounding a quarter-round of its radius. At z 17: the disc less the slot (y 5 out), plus each rounding's strip there, from the slot's end at y 5 out to the disc. At z 21 (and 20.5): the disc less the band and the slot outside the band, plus each rounding's strip from the 176.1 circle out: where the band's pocket lies past the wall, nothing of the rounding stands above z 20 (no lip)."},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 19, 0], "normal": [0, 1, 0]}, "bodies": ["F2.b0"]},
+              "result": {"area": 698.215516518, "bodies": [{"uid": "F2.b0", "faces": 1}]}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 17], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1707.195131516}, "tolerance": 2e-6}},
+  {"expect": {"query": {"query": "section", "plane": {"origin": [0, 0, 21], "normal": [0, 0, 1]}, "bodies": ["F2.b0"]},
+              "result": {"area": 1125.112044296}, "tolerance": 2e-6}}
+]

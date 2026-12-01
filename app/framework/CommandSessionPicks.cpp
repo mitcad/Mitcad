@@ -80,10 +80,14 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
 
 bool CommandSession::activeTakesMore() const {
   const InputDef* input = activeInput();
-  if (input == nullptr || input->type != InputDef::Type::Selection || input->max == 1) {
+  if (input == nullptr || input->type != InputDef::Type::Selection) {
     return false;
   }
-  return input->max == 0 || m_state.items(m_active).size() < input->max;
+  const int max = input->maxWhen(isEditing()); // one in an edit (mitcad#2670)
+  if (max == 1) {
+    return false;
+  }
+  return max == 0 || m_state.items(m_active).size() < max;
 }
 
 void CommandSession::showParameterLabels() {

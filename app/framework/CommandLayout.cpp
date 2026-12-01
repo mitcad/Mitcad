@@ -644,6 +644,11 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
       }
     }
   }
+  layer.hiddenGroups = stringList(json.value(QStringLiteral("hiddenGroups")));
+  for (QString& place : layer.hiddenGroups) {
+    place = renamedTabPlace(place);
+  }
+  layer.hiddenGroups.removeDuplicates();
   const QJsonValue pins = json.value(QStringLiteral("pins"));
   if (!pins.isUndefined() && !pins.isObject()) {
     return fail(QStringLiteral("the pins are no object"));
@@ -712,6 +717,9 @@ QJsonObject LayoutUserLayer::toJson() const {
   }
   if (!hiddenTabs.isEmpty()) {
     json.insert(QStringLiteral("hiddenTabs"), QJsonArray::fromStringList(hiddenTabs));
+  }
+  if (!hiddenGroups.isEmpty()) {
+    json.insert(QStringLiteral("hiddenGroups"), QJsonArray::fromStringList(hiddenGroups));
   }
   return json;
 }
@@ -798,6 +806,13 @@ void LayoutUserLayer::setTabHidden(const QString& tab, bool hidden) {
   }
 }
 
+void LayoutUserLayer::setGroupHidden(const QString& place, bool hidden) {
+  hiddenGroups.removeAll(place);
+  if (hidden) {
+    hiddenGroups.append(place);
+  }
+}
+
 void LayoutUserLayer::resetTab(const QString& tab) {
   const QString prefix = tab + QLatin1Char('/');
   changes.erase(std::remove_if(changes.begin(), changes.end(),
@@ -807,6 +822,7 @@ void LayoutUserLayer::resetTab(const QString& tab) {
                                }),
                 changes.end());
   pins.remove(tab);
+  hiddenGroups.removeIf([&prefix](const QString& place) { return place.startsWith(prefix); });
 }
 
 void LayoutUserLayer::setButtonShown(const CommandLayout& defaults, const QString& place, const QString& id,
@@ -913,6 +929,52 @@ QStringList LayoutUserLayer::movedGroup(const QStringList& order, const QStringL
   QStringList moved = order;
   moved.swapItemsAt(from, to);
   return moved;
+}
+
+bool LayoutUserLayer::moveGroupToTab(const CommandLayout& defaults, const QString& from, const QString& to,
+                                     const QString& group, const QString& oldAfter) {
+  const LayoutTab* fromTab = defaults.tab(from);
+  if (fromTab == nullptr || defaults.group(from, group) != nullptr || defaults.group(to, group) == nullptr) {
+    return false;
+  }
+  const QString oldPlace = from + QLatin1Char('/') + group;
+  const QString newPlace = to + QLatin1Char('/') + group;
+  bool changed = false;
+  bool pastGroup = false;
+  for (LayoutChange& change : changes) {
+    if (change.op == LayoutChange::Op::Group) {
+      pastGroup = pastGroup || (change.place == from && (change.id == group || change.after == group));
+      continue;
+    }
+    if (change.place == oldPlace || change.place.startsWith(oldPlace + QLatin1Char('/'))) {
+      change.place = newPlace + change.place.mid(oldPlace.size());
+      changed = true;
+    }
+  }
+  if (!pastGroup) {
+    return changed;
+  }
+  // The earlier version's groups of the tab: the default's with the group
+  // after `oldAfter`; the user's moves applied in turn as applied() does
+  // (a move past a group the order lacks skipped), then the group left out.
+  QStringList defaultOrder;
+  for (const LayoutGroup& tabGroup : fromTab->groups) {
+    defaultOrder << tabGroup.key;
+  }
+  QStringList order = defaultOrder;
+  const qsizetype afterIndex = order.indexOf(oldAfter);
+  order.insert(afterIndex >= 0 ? afterIndex + 1 : order.size(), group);
+  for (const LayoutChange& change : changes) {
+    if (change.op != LayoutChange::Op::Group || change.place != from || !order.contains(change.id) ||
+        change.after == change.id || (!change.after.isEmpty() && !order.contains(change.after))) {
+      continue;
+    }
+    order.removeAll(change.id);
+    order.insert(change.after.isEmpty() ? 0 : order.indexOf(change.after) + 1, change.id);
+  }
+  order.removeAll(group);
+  setGroupOrder(from, order, defaultOrder);
+  return true;
 }
 
 CommandLayout LayoutUserLayer::applied(const CommandLayout& base) const {
@@ -1103,7 +1165,15 @@ void CommandLayoutStore::load() {
     }
   }
   // The toolbar's pins of an earlier version (mitcad#1951), once.
-  if (migratePins()) {
+  const bool pinsMoved = migratePins();
+  // The Assemble group on a tab of its own (mitcad#2690): a layer of an
+  // earlier version keeps its changes of the group there, once.
+  const bool groupMoved = m_user.moveGroupToTab(m_defaults, QStringLiteral("SOLID"), QStringLiteral("ASSEMBLY"),
+                                                QStringLiteral("ASSEMBLE"), QStringLiteral("MODIFY"));
+  if (groupMoved) {
+    qInfo().noquote() << QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE moved to ASSEMBLY/ASSEMBLE");
+  }
+  if (pinsMoved || groupMoved) {
     save();
   }
   apply();

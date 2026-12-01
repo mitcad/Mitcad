@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Thickness Analysis (mitcad#2639), the shared input script of
+# tools/ui-thickness-analysis-test.sh (Linux),
+# tools/ui-windows-thickness-analysis-test.ps1 (Windows) and
+# tools/ui-macos-thickness-analysis-test.sh (macOS), on
+# thickness-analysis.json saved as thickness-analysis-part.mitcad in the work
+# folder: a 40 x 30 mm plate 2 mm thick (Body1) with a 3 x 3 mm boss 5 mm
+# high from its bottom. The walls: 2 mm through the plate, 5 mm through the
+# boss's top, 3 mm across the boss, and along the plate from its sides (40
+# mm in x, 30 mm in y: a ray along the inward normal). ASCII only: the
+# Windows runner copies it as ASCII.
+#   1. Inspect > Thickness Analysis with the shown body, the limits from the
+#      Plastic Rules (the design has none: 0.8 mm, no maximum): thinnest 2
+#      mm, thickest 40 mm, both marked, the faces colored from 2 to 40 mm.
+#   2. Its own limits: Minimum 2.5 mm marks the plate's top and bottom,
+#      Maximum 4 mm the boss's top and the plate's sides.
+#   3. The Color Scale between the limits: the legend runs from 2.5 to 4 mm.
+#   4. OK keeps it as Thickness1, shown; its light bulb hides and shows it;
+#      a double-click edits it with its limits; saved (the runner checks the
+#      file); deleted from its context menu and undone.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. The panel with the shown body and the Plastic Rules' limits.
+mark
+command inspect.thickness_analysis
+wait-log '^Command Thickness Analysis started' 20
+wait-log '^Thickness Analysis Bodies: 1 body' 20
+wait-log '^Inspect Thickness Analysis: thinnest 2[.]000 mm on Body1, thickest 40[.]000 mm on Body1, under 0[.]8 mm: 0 region[(]s[)] 0[.]0 mm\^2, no maximum$' 60
+wait-log '^Print overlay: 0 overhang triangle[(]s[)] #[0-9a-f]{6}, 0 thin triangle[(]s[)] #[0-9a-f]{6} [(]0[.]0 mm\^2[)], marker Thinnest 2[.]00 mm at [(][^)]*[)], marker Thickest 40[.]00 mm at [(][^)]*[)], thickness [1-9][0-9]* piece[(]s[)]; legend Thickness Analysis: #[0-9a-f]{6} Under 0[.]8 mm [|] #74d3b0 2[.]00 mm [|] #3f8fd2 21[.]00 mm [|] #2e2a8c 40[.]00 mm$' 30
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/thickness-found.png'
+
+# --- 2. Its own limits: 2.5 mm and 4 mm.
+mark
+click-logged '^Panel Thickness Analysis input rules at '
+wait-log '^Panel Thickness Analysis input minimum at [0-9]+,[0-9]+$' 20
+wait-idle 60
+mark
+type-in '^Panel Thickness Analysis input minimum at [0-9]+,[0-9]+$' '2.5 mm'
+wait-log '^Inspect Thickness Analysis: thinnest 2[.]000 mm on Body1, thickest 40[.]000 mm on Body1, under 2[.]5 mm: [1-9][0-9]* region[(]s[)] 23[0-9][0-9][.][0-9] mm\^2, no maximum$' 60
+wait-idle 60
+mark
+type-in '^Panel Thickness Analysis input maximum at [0-9]+,[0-9]+$' '4 mm'
+wait-log '^Inspect Thickness Analysis: thinnest 2[.]000 mm on Body1, thickest 40[.]000 mm on Body1, under 2[.]5 mm: [1-9][0-9]* region[(]s[)] 23[0-9][0-9][.][0-9] mm\^2, over 4 mm: [1-9][0-9]* region[(]s[)] [0-9]+[.][0-9] mm\^2$' 60
+wait-log '^Print overlay: 0 overhang triangle[(]s[)] #[0-9a-f]{6}, [1-9][0-9]* thin triangle[(]s[)] #[0-9a-f]{6} [(]23[0-9][0-9][.][0-9] mm\^2[)], .*; legend Thickness Analysis: #[0-9a-f]{6} Under 2[.]5 mm [|] #74d3b0 2[.]00 mm [|] #3f8fd2 21[.]00 mm [|] #2e2a8c 40[.]00 mm [|] #e8740c Over 4 mm$' 30
+wait-idle 60
+
+# --- 3. The colors between the limits.
+mark
+qt-choice input_scale 'Minimum to Maximum'
+wait-log 'legend Thickness Analysis: #[0-9a-f]{6} Under 2[.]5 mm [|] #74d3b0 2[.]50 mm [|] #3f8fd2 3[.]25 mm [|] #2e2a8c 4[.]00 mm [|] #e8740c Over 4 mm$' 60
+wait-idle 60
+screenshot-view '${MITCAD_TEST_WORK}/thickness-limits.png'
+
+# --- 4. Kept as Thickness1 in the Analysis folder, shown.
+capture-undo-depth before_ok
+mark
+button '^OK$'
+wait-log '^Kept Thickness Analysis as Thickness1' 30
+wait-log '^Browser Root/Analysis/Thickness1 at ' 30
+wait-log '^Thickness analysis Thickness1: thinnest 2[.]000 mm on Body1, thickest 40[.]000 mm on Body1, under 2[.]5 mm: [1-9][0-9]* region[(]s[)] 23[0-9][0-9][.][0-9] mm\^2, over 4 mm: ' 60
+wait-log 'legend Thickness1: ' 30
+wait-idle 60
+expect-undo-depth ${before_ok} 1
+expect-no-log '^Section analysis at '
+
+# The light bulb hides and shows it.
+mark
+click-logged '^Browser eye Root/Analysis/Thickness1 at '
+wait-log '^Visibility Root/Analysis/Thickness1: hidden' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+click-logged '^Browser eye Root/Analysis/Thickness1 at '
+wait-log '^Visibility Root/Analysis/Thickness1: shown' 20
+wait-log 'legend Thickness1: ' 60
+wait-idle 60
+
+# A double-click edits it with its limits; Esc leaves it as it was.
+mark
+dblclick-logged '^Browser Root/Analysis/Thickness1 at '
+wait-log '^Editing analysis Thickness1 with Thickness Analysis' 20
+wait-log '^Inspect Thickness Analysis: thinnest 2[.]000 mm on Body1, thickest 40[.]000 mm on Body1, under 2[.]5 mm: .*, over 4 mm: ' 60
+wait-idle 60
+key escape
+wait-log '^Command Thickness Analysis cancelled' 20
+wait-log '^Thickness analysis Thickness1: thinnest 2[.]000 mm on Body1, ' 60
+wait-idle 60
+
+# Saved: the runner finds the analysis in the file.
+mark
+command file.save
+wait-log 'Saved .*thickness-analysis-part[.]mitcad' 30
+wait-idle
+
+# Deleted from its context menu, and undone.
+mark
+context-menu-logged '^Browser Root/Analysis/Thickness1 at ' 'Delete'
+wait-log '^Context menu: Edit Thickness Analysis [|] Hide [|] Rename [|] Delete' 20
+wait-log '^Deleted analysis Thickness1' 20
+wait-log '^Print overlay: none' 30
+wait-idle 60
+mark
+key ctrl+z
+wait-log '^Undo: Delete Thickness1' 20
+wait-log 'legend Thickness1: ' 60
+wait-idle 60
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

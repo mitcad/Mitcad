@@ -242,7 +242,7 @@ fn commands_build_a_part_and_queries_describe_it() {
         query(&doc, json!({"query": "parameters"}))[2],
         json!({"name": "d3", "expression": "20 mm", "unit": "mm", "value": 20.0, "text": "20 mm",
                "comment": "Extrude1 distance", "kind": "model", "owner": "F2", "dependencies": [], "table_dependencies": [],
-               "favorite": false})
+               "favorite": false, "number_text": "20", "shown_expression": "20"})
     );
     assert_eq!(
         query(&doc, json!({"query": "bodies"})),
@@ -367,7 +367,8 @@ fn parameters_take_expressions_and_units() {
         params[3],
         json!({"name": "wall", "expression": "d1 / 20", "unit": "mm", "value": 4.0, "text": "4 mm",
                "comment": "rim", "kind": "user", "owner": null, "dependencies": ["d1"], "table_dependencies": [],
-               "favorite": false, "used_by": ["d3 of the feature Extrude1"]})
+               "favorite": false, "used_by": ["d3 of the feature Extrude1"],
+               "number_text": "4", "shown_expression": "d1 / 20"})
     );
     assert_eq!(params[2]["value"], 17.5);
     assert_eq!(params[4]["text"], "15 deg");

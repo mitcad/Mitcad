@@ -8,7 +8,9 @@
 # file's (none missing, none extra), and a file whose B-rep records hold
 # bodies, or whose result lists bodies, must not come in without any
 # (mitcad#1913). The line per file gives the features'
-# outcomes. A file with a STEP file of the same part next to
+# outcomes; no feature may fall back (come in as the file's stored bodies):
+# a file that does is listed in the corpus folder's lab queue and skipped
+# (lab-queue.cmake, mitcad#2739). A file with a STEP file of the same part next to
 # it (<name>.stp or <name>.step) is compared with it: the same number of
 # solids, each one's volume and area within a relative limit, 1e-6 unless
 # the folder's references.tsv gives the file another one
@@ -97,6 +99,17 @@ function(check_file file label)
   if(items)
     set(summary "${summary}; ${items}")
   endif()
+  # Fully parametric: no feature falls back to the file's stored bodies
+  # (mitcad#2739; a file known to fall back is in the lab queue).
+  set(fell "")
+  if(items MATCHES " ([0-9]+) fallback")
+    if(NOT CMAKE_MATCH_1 EQUAL 0)
+      set(status 1)
+      string(REGEX MATCHALL "\n +[0-9]+ [^\n]* fallback [^\n]*" fell "${out}")
+      string(REPLACE ";" "" fell "${fell}")
+      set(fell "\n  falls back (not in the lab queue):${fell}")
+    endif()
+  endif()
   # The parameters: every expression translated agrees with the file, and
   # with Mitcad's evaluation.
   if(expressions MATCHES "expressions: ([0-9]+) translated, ([0-9]+) agree with the stored values, ([0-9]+) differ")
@@ -148,7 +161,7 @@ function(check_file file label)
     string(REGEX MATCHALL "\n  (not built|warning)[^\n]*|\n[^\n]*(not in the replay|extra body|mismatched)[^\n]*" problems "${out}")
     string(REGEX MATCHALL "\n    [^\n]*" differences "${out}")
     string(REGEX MATCHALL "\n  [^\n]*INVALID[^\n]*" invalid "${out}")
-    message("FAILED ${label}:${summary}; ${compared}${err}${invalid}${problems}${differences}")
+    message("FAILED ${label}:${summary}; ${compared}${err}${invalid}${problems}${differences}${fell}")
     set(file_failed TRUE PARENT_SCOPE)
   endif()
 endfunction()
@@ -174,6 +187,26 @@ list(REMOVE_DUPLICATES files)
 list(SORT files)
 if(NOT files)
   message("ipt corpus: skipped (set MITCAD_IPT_CORPUS to folders of .ipt files)")
+  return()
+endif()
+# The files that fall back wait in the lab queue, not checked (mitcad#2739).
+include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
+lab_queue_read(queued ${corpus})
+set(checked "")
+set(left_out "")
+foreach(file IN LISTS files)
+  label_of("${file}" label)
+  list(FIND queued "${label}" at)
+  if(at GREATER -1)
+    list(APPEND left_out "${label}")
+  else()
+    list(APPEND checked "${file}")
+  endif()
+endforeach()
+set(files "${checked}")
+if(NOT files)
+  lab_queue_line("ipt corpus" ${left_out})
+  message("ipt corpus: no file to check")
   return()
 endif()
 
@@ -224,6 +257,7 @@ else()
   endforeach()
 endif()
 list(LENGTH failed failures)
+lab_queue_line("ipt corpus" ${left_out})
 message("ipt corpus: ${count} files, ${compared} with a STEP reference, ${failures} failed")
 if(failed)
   message(FATAL_ERROR "failed: ${failed}")

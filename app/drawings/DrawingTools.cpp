@@ -484,11 +484,20 @@ QJsonObject weldSymbol(const QString& drawing, int /*sheet*/, const ToolPicks& p
 
 // Weld symbols proposed for the BUILD joints of the members picked on a
 // view (one at least), placed by a click beside them; each a fillet with
-// the panel's size and tail.
+// the panel's size and tail. With From the Model (mitcad#2644): the
+// symbols of the model's welds of the parts picked, as the welds give
+// them (no size or tail of the panel's).
 QJsonObject proposeWelds(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
                          const QHash<QString, QString>& options) {
   if (picks.view <= 0 || picks.picks.isEmpty()) {
     return {};
+  }
+  if (toolOption("drawing.propose_welds", options, "from_model") == QStringLiteral("true")) {
+    return {{QStringLiteral("cmd"), QStringLiteral("propose_drawing_welds")},
+            {QStringLiteral("drawing"), drawing},
+            {QStringLiteral("view"), picks.view},
+            {QStringLiteral("picks"), picks.picks},
+            {QStringLiteral("from_model"), true}};
   }
   QJsonObject weld{{QStringLiteral("arrow_side"), QJsonObject{{QStringLiteral("symbol"), QStringLiteral("fillet")}}}};
   for (const char* field : {"size", "tail"}) {
@@ -556,7 +565,9 @@ void addWeldTools(QVector<DrawingToolDef>& tools) {
   tools.append({QStringLiteral("drawing.propose_welds"), Text::tr("Propose Welds"), QStringLiteral("weld-propose"),
                 Text::tr("Proposes a weld symbol for each joint of the BUILD members clicked"), SheetPick::Picks,
                 Text::tr("Click the members whose joints are welded, then beside them"),
-                {text(QStringLiteral("size"), Text::tr("Size")), text(QStringLiteral("tail"), Text::tr("Tail"))},
+                {text(QStringLiteral("size"), Text::tr("Size")), text(QStringLiteral("tail"), Text::tr("Tail")),
+                 // The model's welds instead of BUILD's joints (mitcad#2644).
+                 check(QStringLiteral("from_model"), Text::tr("From the Model"))},
                 &proposeWelds, false, QString(), &openPicks, &weldType, true});
 }
 

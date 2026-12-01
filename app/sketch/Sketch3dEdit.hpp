@@ -4,7 +4,8 @@
 // Editing a 3D sketch without the view (mitcad#1526): the relations and
 // dimensions the 3D Sketch Palette and the SKETCH tab's constraints add
 // from the selection (Coincident, Point on Curve, Midpoint, Tangent,
-// Equal, Fix and Unfix, X, Y and Z alignment of lines and arc normals, On
+// Equal, Fix and Unfix, X, Y and Z alignment of lines and arc normals
+// along the sketch's or the design's axes (mitcad#2662), On
 // Sketch Plane, Release from Plane, Release Plane, Detach; Parallel,
 // Perpendicular, Angle, Symmetric, Concentric, Same Center, Curvature and
 // On Plane, mitcad#1661; Length, Delta X, Y and Z, Radius, Diameter, Arc
@@ -56,6 +57,11 @@ enum class Relation3 {
   SameCenter,    // two arcs or circles: one centre only
   Curvature,     // G2 where a spline ends and a line, arc or spline joins
   OnPlane,       // points on a picked plane
+  // mitcad#2662: lines (and free normals) along the design's X, Y or Z,
+  // which a tilted sketch plane's own X, Y and Z are not.
+  DesignX,
+  DesignY,
+  DesignZ,
 };
 
 // The dimensions an edit adds from the selection (Angle and Tangent
@@ -97,6 +103,43 @@ struct EditSelection {
 // Whether a relation takes a plane picked after its button (Symmetric, On
 // Plane).
 bool takesPlane(Relation3 relation);
+
+// Axis alignment (mitcad#2662). Align X, Y and Z keep lines along the
+// sketch's own axes (`align`, `normal_align`); Align Design X, Y and Z
+// along the design's (`align_along`, `normal_along` with the design axis
+// in the sketch's local coordinates, Sketch3dModel::designAxes; `align`
+// where the design axis is one of the sketch's).
+bool isAxisRelation(Relation3 relation);
+bool isDesignAxis(Relation3 relation);
+// The axis (0 X, 1 Y, 2 Z) of an axis relation; -1 for another.
+int relationAxis(Relation3 relation);
+// Its direction in the sketch's local coordinates; none for another.
+std::optional<Xyz> axisDirection(const Sketch3dModel& model, Relation3 relation);
+// "the sketch's X axis", "the design's Z axis" (translated).
+QString axisFrameWords(Relation3 relation);
+
+// The guide the view draws while an axis relation's button is under the
+// pointer (mitcad#2662): through each selected line's middle (an arc's or
+// circle's center, its normal) along the candidate direction.
+struct AxisGuide {
+  QString curve;
+  Xyz through{};
+  Xyz along{};
+};
+std::vector<AxisGuide> axisGuides(const Sketch3dModel& model, Relation3 relation, const EditSelection& selection);
+
+// A saved dimension's label beside what it measures (mitcad#2662): the
+// palette list's name and value ("Length 1: 30.00 mm", "Offset 1, Delta
+// Z: (20.00 mm)", a driven value in brackets, an angle in degrees) at the
+// middle of its points and curves (a line's middle, an arc's middle point),
+// in local coordinates.
+struct DimensionLabel {
+  QString id;
+  QString text;
+  Xyz at{};
+  bool driven = false;
+};
+std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QString& unit, double millimetres);
 
 // The commands of an edit (one undo step), or why the selection takes
 // none (`problem`, translated).

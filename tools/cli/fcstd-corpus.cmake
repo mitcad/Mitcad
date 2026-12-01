@@ -4,16 +4,18 @@
 # is imported with mitcad-cli import-fcstd; one with a dump next to it
 # (<name>.json, tools/freecad-export/dump.py) is compared with it: the
 # volumes, areas and world centres of mass of its bodies, parts and links.
-# A reference model whose script (tools/freecad-export/models/<name>.py)
-# says "# Mitcad expects: no fallback" must replay its history without a
-# fallback. A model whose script has "# Mitcad change: <parameter> =
+# Every file must come in fully parametric: no object and no feature of its
+# history falls back to FreeCAD's stored shape; a file known to fall back is
+# listed in the corpus folder's lab queue and skipped (lab-queue.cmake,
+# mitcad#2739; the reference models' "# Mitcad expects: no fallback" lines
+# now hold for every file). A model whose script has "# Mitcad change: <parameter> =
 # <expression>" lines and a variant <name>_changed (the same change made
 # in FreeCAD) is imported again with those parameters changed
 # (import-fcstd --set) and compared with the variant's dump. Prints a line
 # per file; skipped without the corpus. A file whose history fell back
-# says how many fallbacks of each group (mitcad#539: missing in MitCad, no
-# parametric counterpart, other; the report's `fallback_group`), and the
-# last line has the totals, so that a regression shows.
+# fails and says how many fallbacks of each group (mitcad#539: missing in
+# MitCad, no parametric counterpart, other; the report's `fallback_group`),
+# and the last line has the totals.
 #
 # cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DRUNNER=<mitcad_run_parallel>]
 #       -P fcstd-corpus.cmake
@@ -52,18 +54,18 @@ function(check_file file)
     endif()
   endif()
   set(file_groups "${groups}" PARENT_SCOPE)
-  # The model's expectation of the history.
-  set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../freecad-export/models/${stem}.py")
-  if(status EQUAL 0 AND EXISTS "${script}")
-    file(STRINGS "${script}" expects REGEX "^# Mitcad expects: no fallback")
-    if(expects AND NOT summary MATCHES " 0 fallback")
-      set(status 1)
-      string(REGEX MATCHALL "\n  feature [^\n]*: fallback[^\n]*\n    note: [^\n]*" fallbacks "${out}")
-      string(REPLACE ";" "" fallbacks "${fallbacks}")
-      string(REPLACE "\n  feature" "\n    feature" fallbacks "${fallbacks}")
-      set(out "\n    expected no fallback:${fallbacks}")
-    endif()
+  # Fully parametric: no object and no feature of its history falls back
+  # to FreeCAD's stored shape (mitcad#2739; a file known to fall back is in
+  # the lab queue). The objects' count and the features' groups both: a
+  # feature of an object counted otherwise can fall back alone.
+  if(status EQUAL 0 AND (NOT summary MATCHES ", 0 fallback," OR groups))
+    set(status 1)
+    string(REGEX MATCHALL "\n  feature [^\n]*: fallback[^\n]*\n    note: [^\n]*" fallbacks "${out}")
+    string(REPLACE ";" "" fallbacks "${fallbacks}")
+    string(REPLACE "\n  feature" "\n    feature" fallbacks "${fallbacks}")
+    set(out "\n    falls back (not in the lab queue):${fallbacks}")
   endif()
+  set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../freecad-export/models/${stem}.py")
   # The model's parameters changed as its variant has them in FreeCAD
   # ("# Mitcad change: <parameter> = <expression>"): the result against
   # the variant's dump.
@@ -86,6 +88,15 @@ function(check_file file)
         set(status 1)
         string(REGEX MATCHALL "\n    [^\n]*" changed_differences "${changed_out}")
         set(out "\n    after ${shown}:${changed_err}${changed_differences}")
+      elseif(NOT changed_out MATCHES ", 0 fallback,"
+             OR (changed_out MATCHES "fallbacks by group:" AND NOT changed_out MATCHES
+                 "fallbacks by group: 0 missing in MitCad, 0 without a parametric counterpart, 0 other"))
+        # The changed model is fully parametric too.
+        set(status 1)
+        string(REGEX MATCHALL "\n  feature [^\n]*: fallback[^\n]*\n    note: [^\n]*" fallbacks "${changed_out}")
+        string(REPLACE ";" "" fallbacks "${fallbacks}")
+        string(REPLACE "\n  feature" "\n    feature" fallbacks "${fallbacks}")
+        set(out "\n    after ${shown}, falls back:${fallbacks}")
       endif()
     endif()
   endif()
@@ -137,6 +148,29 @@ list(REMOVE_DUPLICATES files)
 list(SORT files)
 if(NOT files)
   message("FreeCAD corpus: skipped (set MITCAD_FCSTD_CORPUS to folders of .FCStd files)")
+  return()
+endif()
+# The files that fall back wait in the lab queue, not checked (mitcad#2739):
+# named as on their lines, <folder>/<name>.
+include("${CMAKE_CURRENT_LIST_DIR}/lab-queue.cmake")
+lab_queue_read(queued ${corpus})
+set(checked "")
+set(left_out "")
+foreach(file IN LISTS files)
+  get_filename_component(dir "${file}" DIRECTORY)
+  get_filename_component(stem "${file}" NAME_WE)
+  get_filename_component(parent "${dir}" NAME)
+  list(FIND queued "${parent}/${stem}" at)
+  if(at GREATER -1)
+    list(APPEND left_out "${parent}/${stem}")
+  else()
+    list(APPEND checked "${file}")
+  endif()
+endforeach()
+set(files "${checked}")
+if(NOT files)
+  lab_queue_line("FreeCAD corpus" ${left_out})
+  message("FreeCAD corpus: no file to check")
   return()
 endif()
 
@@ -196,6 +230,7 @@ else()
   endforeach()
 endif()
 list(LENGTH failed failures)
+lab_queue_line("FreeCAD corpus" ${left_out})
 message("FreeCAD corpus: ${count} files, ${compared} with a dump, ${failures} failed; "
         "fallbacks: ${total_missing} missing in MitCad, ${total_none} without a parametric "
         "counterpart, ${total_other} other")

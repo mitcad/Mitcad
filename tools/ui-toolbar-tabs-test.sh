@@ -34,6 +34,8 @@ run_layout() {
   ui_expect_log 'TestDriver: done' "the tabs menu ($1)"
   ui_expect_log 'Ribbon tab SURFACE hidden' "Surface hidden ($1)"
   ui_expect_log 'Ribbon tab SURFACE shown' "Surface shown again ($1)"
+  ui_expect_log 'Ribbon tab ASSEMBLY hidden' "Assembly hidden ($1)"
+  ui_expect_log 'Ribbon tab ASSEMBLY shown' "Assembly shown again ($1)"
   ui_expect_log 'Customize Toolbar SOLID: solid.sweep on' "Sweep's button from Customize Toolbar ($1)"
   ui_expect_log 'Toolbar reset: SOLID' "the Solid tab reset ($1)"
 }

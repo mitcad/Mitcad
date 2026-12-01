@@ -276,7 +276,7 @@ fn an_asme_callout_dragged_across_the_centre_turns_to_the_other_side() {
         let seen = [circle(None)];
         let mut a = ViewAnnotation::new(1, kind, Vec::new());
         // Dragged 25 mm left from its default place, right of the centre.
-        moved(&mut a, &seen, &f, [-25.0, 0.0]);
+        moved(&mut a, &seen, &f, None, [-25.0, 0.0]);
         let bend = add2(default_bend(), [-25.0, 0.0]);
         assert!(bend[0] < C[0]);
         let g = lay_out(&a, &seen, &f, Some(&words("R5")), &[])
@@ -294,7 +294,7 @@ fn an_asme_callout_dragged_across_the_centre_turns_to_the_other_side() {
         let rim = leader_rim(&g, bend).unwrap_or_else(|| panic!("{kind:?}: {:?}", g.items));
         assert!(rim[0] < C[0], "{rim:?}");
         // Dragged back: on the right again.
-        moved(&mut a, &seen, &f, [25.0, 0.0]);
+        moved(&mut a, &seen, &f, None, [25.0, 0.0]);
         let g = lay_out(&a, &seen, &f, Some(&words("R5")), &[])
             .unwrap()
             .group;
@@ -314,7 +314,7 @@ fn a_drag_of_an_arcs_callout_starts_where_it_is_drawn() {
     let before = lay_out(&a, &seen, &f, Some(&words("R5")), &[])
         .unwrap()
         .group;
-    moved(&mut a, &seen, &f, [0.0, 0.0]);
+    moved(&mut a, &seen, &f, None, [0.0, 0.0]);
     let out = 15.0 * FRAC_1_SQRT_2;
     let offset = a.text_offset.unwrap();
     assert!(near(offset[0], -out) && near(offset[1], out), "{offset:?}");

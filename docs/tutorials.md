@@ -98,7 +98,9 @@ is not followed ([What a page cannot do](#what-a-page-cannot-do)).
 MitCad writes what a page logs as `console.log("mitcad:tutorial:<text>")`
 into its own log as `Tutorial page says: <text>`, at most 300 characters,
 with line breaks and other control characters written as escapes (`\n`).
-Use it for your own checks and for the tests.
+Use it for your own checks and for the tests. What the page logged before
+a call of `window.mitcad` is in the log before the call is answered, also
+when the call leaves the tutorial (`leave`, `show_tutorials`).
 
 ## The strict policy
 
@@ -147,10 +149,21 @@ else's (mitcad#2615):
   reason.
 - **Its source is shown.** The pane names where the tutorial comes from
   under its title (*From github.com/mitcad/tutorials*).
+- **Other sources only in the sandbox** (mitcad#2679). The browser runs
+  its pages in Chromium's sandbox where the platform and the system allow
+  it (on Linux: user namespaces, or the setuid helper; not yet on Windows
+  and macOS; [The web browser component](development.md#the-web-browser-component)).
+  A tutorial from another source than MitCad's public repository opens
+  only there, and not in a run whose browser was started for Component
+  from Web (which may draw 3D previews in software, SwiftShader); it is
+  refused with a message that says why, before any design is made for
+  it. A browser started for a tutorial draws nothing in software for the
+  rest of the run. MitCad's own tutorials open everywhere.
 
 The web browser component keeps these rules from the version that has
 them; a MitCad with an older component shows no tutorials until the
-component has updated itself.
+component has updated itself (and, with a component from before the
+sandbox, only MitCad's own).
 
 ## The bridge
 
@@ -725,7 +738,10 @@ the keys held (`modifiers`, as above), and `"key": "F4"` for the one with
 F4 held:
 
 - The mouse: a drag with the `left`, `middle` or `right` button, then the
-  `wheel`, which zooms in every scheme whatever keys are held.
+  `wheel`, which zooms in every scheme whatever keys are held, then
+  `move`, the mouse moved with every button up and the keys held
+  (mitcad#2784: in the Move without a click scheme Shift pans, Alt orbits,
+  Ctrl + Shift zooms).
 - The trackpad (a touchpad too, and a mouse's touch surface): `slide`,
   two fingers moved on the pad (`"fingers": 2`), as the scheme has it: in
   the Trackpad schemes it pans, orbits with one key and zooms with
@@ -733,8 +749,9 @@ F4 held:
   `{"input": "slide", "modifiers": ["alt"]}`), with Custom as the user set
   it, in the other schemes every slide zooms; `pinch`, two fingers moved apart or together, which zooms
   in every scheme whatever keys are held; `drag`, the pad (or its button)
-  pressed and moved (`"fingers": 1`), which is the mouse's left button.
-  They are in that order.
+  pressed and moved (`"fingers": 1`), which is the mouse's left button;
+  `move`, one finger moved without pressing the pad (`"fingers": 1`),
+  with the keys held, as the mouse's `move`. They are in that order.
 
 A gesture that needs more keys than another one of the same input for the
 same action is left out (when the plain slide zooms, so does Shift +
@@ -744,10 +761,11 @@ one by one.
 
 `orbit`, `pan` and `zoom` at the top are the answer's first form, kept for
 the pages that read it: the same gestures as the scheme's table has them,
-`input` `left`, `middle`, `right` or `scroll` (the wheel and the
-two-finger slide alike), in the order left, middle, right, scroll, then
-F4. A new page reads `mouse` and `trackpad`: with a trackpad scheme the
-first form's `scroll` is the slide, while the wheel still zooms.
+`input` `left`, `middle`, `right`, `scroll` (the wheel and the
+two-finger slide alike) or `move` (the pointer moved with every button
+up), in the order left, middle, right, scroll, move, then F4. A new page
+reads `mouse` and `trackpad`: with a trackpad scheme the first form's
+`scroll` is the slide, while the wheel still zooms.
 
 `mitcad.demonstrate`, `mitcad.stopDemonstration`, `mitcad.shortcut` and
 `mitcad.navigation` came with MitCad's tutorial hints; `mitcad.call` with

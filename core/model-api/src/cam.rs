@@ -104,6 +104,18 @@ named_enum! {
     }
 }
 
+/// The `cam_setup_work` query.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SetupWorkQuery {
+    /// The setup edited; a new one when left out.
+    #[serde(default)]
+    setup: Option<SetupRef>,
+    /// Its fields as `cam_setup_add` or `cam_setup_edit` takes them.
+    #[serde(default)]
+    changes: Box<CamSetupInput>,
+}
+
 /// The `cam_operations` query.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -121,6 +133,15 @@ pub(super) struct ToolpathsQuery {
     operations: Option<Vec<u32>>,
 }
 
+/// The `cam_points_path` query.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PointsPathQuery {
+    setup: SetupRef,
+    /// A points profile's rows, as a lathe setup's `profiles` keep them.
+    points: Vec<mitcad_model::cam::PointsRow>,
+}
+
 /// The `cam_post` query.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -132,6 +153,28 @@ pub(super) struct PostQuery {
     /// `millimetres` or `inches` in place of the setup's.
     #[serde(default)]
     units: Option<Units>,
+}
+
+/// The `cam_auto_bottom` query (mitcad#2792): the Bottom an operation's
+/// panel would get with Bottom empty.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AutoBottomQuery {
+    setup: SetupRef,
+    /// The operation's fields, as `cam_operation_add` (a new one, `kind`
+    /// needed) or `cam_operation_edit` (with `edited`) takes them.
+    operation: Box<CamOperationInput>,
+    /// The saved operation the fields change; a new one when left out.
+    #[serde(default)]
+    edited: Option<u32>,
+}
+
+/// The `cam_auto_bottom` query.
+pub(super) fn auto_bottom<K: Kernel>(
+    doc: &Document<K>,
+    query: AutoBottomQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_auto_bottom_json(&query.setup, query.edited, *query.operation)?)
 }
 
 /// The `cam_library` query.
@@ -236,6 +279,14 @@ pub(super) fn run_cam_command<K: Kernel>(
     })
 }
 
+/// The `cam_setup_work` query.
+pub(super) fn setup_work<K: Kernel>(
+    doc: &Document<K>,
+    query: SetupWorkQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_setup_work_json(query.setup.as_ref(), *query.changes)?)
+}
+
 /// The `cam_operations` query.
 pub(super) fn operations<K: Kernel>(
     doc: &Document<K>,
@@ -250,6 +301,14 @@ pub(super) fn toolpaths<K: Kernel>(
     query: &ToolpathsQuery,
 ) -> Result<Value, ApiError> {
     Ok(doc.cam_toolpaths_json(&query.setup, query.operations.as_deref())?)
+}
+
+/// The `cam_points_path` query.
+pub(super) fn points_path<K: Kernel>(
+    doc: &Document<K>,
+    query: &PointsPathQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_points_path_json(&query.setup, &query.points)?)
 }
 
 /// The `cam_post` query.

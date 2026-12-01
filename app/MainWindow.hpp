@@ -519,7 +519,6 @@ public:
   // Motion studies and contact sets (mitcad#454; MainWindowMotion.cpp).
   void openMotionStudy(const QString& name) override;
   void editContactSet(const QString& name) override;
-  void setIsolation(const Selection& items) override;
   const Selection& isolation() const override { return m_isolation; }
   void setOriginShown(bool shown) override;
   bool originShown() const override { return m_originShown; }
@@ -551,6 +550,8 @@ public:
   void updateLink(const QString& component) override;
   // Choose Linked Parts… (mitcad#2130, files/MainWindowLinks.cpp).
   void chooseLinkedParts(const QString& component) override;
+  // Locate Missing File… (mitcad#2658, files/MainWindowLinks.cpp).
+  void locateMissingFile(const QString& component) override;
   // Edit in Place (mitcad#2321, files/MainWindowEditInPlace.cpp): the
   // linked design of `component` edited inside this design, in its own
   // document (its tab's, lent while the mode lasts, or read without a tab);
@@ -798,6 +799,17 @@ private:
   // panel from the settings of its last OK, the selections empty
   // (mitcad#1686).
   void repeatCommand(const QString& id);
+  // Repeat in a sketch (mitcad#2659, MainWindowContextMenu.cpp): a feature
+  // command's start is remembered as the model's last command, or, for a
+  // sketch command, as the sketch's (rememberSketchCommand: a new panel of
+  // the SKETCH tab, no edit); a sketch tool's start is remembered by
+  // markSketchTool and the 3D sketch's in trigger. The sketch's context
+  // menu offers the sketch's last command while it is available and no 3D
+  // sketch tool runs (repeatableSketchCommand), first, as Repeat <name>.
+  void rememberStartedCommand(const CommandDef& def, bool fresh);
+  void rememberSketchCommand(const QString& id);
+  const CommandDef* repeatableSketchCommand() const;
+  void addSketchRepeat(QMenu& menu, QStringList& entries);
 
   // Model access. command() runs a model command as a job (MainWindowJobs.cpp)
   // and throws rust::Error when the model rejects it, ComputationCancelled
@@ -2019,6 +2031,12 @@ private:
   void withTutorialComponent(const std::function<bool(const BrowserComponentInfo&)>& then);
   bool showTutorialPane(const BrowserComponentInfo& component, const QString& folder, const QString& page,
                         const QString& title);
+  // Whether the installed tutorial in `folder` may open in the component's
+  // browser (mitcad#2679, tutorialrules::tutorialOpening): one from another
+  // source than MitCad's own only with the browser's sandbox and without
+  // WebGL in software; false after telling the user why. Logged once per
+  // tutorial and call.
+  bool tutorialMayOpen(const BrowserComponentInfo& component, const QString& folder);
   void ensureTutorialPane();
   bool tutorialOpen() const;
   void closeTutorialPane();
@@ -2218,16 +2236,20 @@ private:
   drawings::DrawingWorkspace* m_drawingWorkspace = nullptr;
   QString m_drawingDesign; // the design the open drawing is of (designId)
   // The Drawing workspace's Drawings card (mitcad#1990,
-  // drawings/DrawingsPanel; Floating only): the design's drawings and their
-  // sheets in the left column in place of the Browser's card while a
-  // drawing is open (updateDrawingChrome), following the model
-  // (followDrawing) and the sheet shown.
+  // drawings/DrawingsPanel): the design's drawings and their sheets in the
+  // left column in place of the Browser's card while a drawing is open
+  // (updateDrawingChrome), following the model (followDrawing), the sheet
+  // shown and, with each sheet's frame, title block, views and annotations
+  // (mitcad#2620), the selection on the sheet. In the Docked layout the
+  // same list is the Drawings dock under the Browser, shown while a
+  // drawing is open (updateDrawingDocks).
   void addDrawingsCard();
   void refreshDrawingsCard();
   // The cards an open drawing keeps (FloatingLayout::showOnlyCards): the
   // Drawings card.
   QStringList drawingCards() const;
   GlassCard* m_drawingsCard = nullptr;
+  QDockWidget* m_drawingsDock = nullptr;
   drawings::DrawingsPanel* m_drawingsPanel = nullptr;
   // 3D Print (mitcad#13, mitcad#234; files/MainWindowPrint.cpp): a panel of
   // the bodies to send, picked in the view, and the format, refinement and
@@ -2422,6 +2444,21 @@ private:
   ModelWorker* m_worker = &m_documentSession->worker();
   bool m_closePending = false; // the window closes when the job is back
   QHash<QString, ProfileFace> m_profileFaces; // by "<sketch>|<region>"
+  // The faces itemShape gave for selected profiles, unplaced (laid onto a
+  // sketch's curved face where it has one), by "<sketch>|<region>", each
+  // with what it was built from: the model's stamp of the region's pieces
+  // (Document::profile_stamp) and the sketch surface's signature. Kept
+  // while those stay the same (mitcad#2719: a command's arrow, highlights
+  // and Cut Targets asked for a detailed profile's face about five times
+  // per typed distance, and each built and checked it anew). Like
+  // m_profileFaces, built from the region's numbers on the UI thread and
+  // read there (itemShape cannot run while a job computes the model).
+  struct ItemProfileFace {
+    std::string stamp;
+    QString surface;
+    TopoDS_Shape face;
+  };
+  mutable QHash<QString, ItemProfileFace> m_itemProfileFaces;
   QJsonArray m_currentProfiles; // exact region keys, including hidden profiles
   // Answers of queries while the actions are updated (updateActions).
   QHash<QString, QJsonValue>* m_queryMemo = nullptr;
@@ -2586,6 +2623,22 @@ private:
   QString m_sketchingSketch;
   int m_sketchingAdded = 0;
   void resumeSketchingCommand();
+  // A read-only inspection over a modeling command (mitcad#2769, GitHub
+  // mitcad/Mitcad#823; CommandDef::opensOverCommands, Measure;
+  // MainWindowOverCommand.cpp): the command set aside with its panel page
+  // while the inspection's panel is open; its end brings them back
+  // (returnToOverCommand). overCommandRefusal: why the inspection cannot
+  // open over the running command now (empty: it can; also empty for a def
+  // that does not open over commands at all).
+  QPointer<CommandSession> m_overSession;
+  QPointer<QWidget> m_overPage;
+  bool opensOverCommand(const CommandDef& def) const;
+  QString overCommandRefusal(const CommandDef& def) const;
+  void openOverCommand(const CommandDef& def);
+  void returnToOverCommand(const QString& closed);
+  // Cancels the inspection over a command and then the command (closing
+  // the window, read-only): nothing stays set aside.
+  void cancelCommands();
   QLabel* m_idleInfo = nullptr;
   QHash<QString, QString> m_idleMeasurements;
   // How long the last updateIdleView took for its highlights and its card,
@@ -2698,6 +2751,7 @@ private:
   // Another tab saved `path` (WindowManager::designSaved).
   void linkedDesignSaved(const QString& path);
   // The files the watcher watches: those the snapshot's linked designs name.
+  bool refreshSnapshot();
   void refreshLinkWatch();
   LinkWatcher* m_linkWatcher = nullptr;
   // Edit in Place (mitcad#2321; files/MainWindowEditInPlace.cpp). While the
@@ -2726,7 +2780,7 @@ private:
   QPointer<MainWindow> m_inPlaceBorrower;
   void registerEditInPlaceCommands();
   // Save in the mode: the linked design's file.
-  bool saveInPlaceDesign();
+  bool saveInPlaceDesign(bool withDescription = false);
   // Writes `document`, the linked design edited in place, to its `file` as
   // a save in its own tab would (mitcad#2353): refused in words when the
   // project's edit lock is someone else's (`tab`, which lent the design,
@@ -2734,7 +2788,8 @@ private:
   // and released after it), a version recorded in a project with version
   // history; the other tabs that link it offer Update. False when it was
   // not written.
-  bool writeInPlaceDesign(Document& document, const QString& file, const QPointer<MainWindow>& tab);
+  bool writeInPlaceDesign(Document& document, const QString& file, const QPointer<MainWindow>& tab,
+                          bool withDescription = false);
   // The holder's Save: the linked design's unsaved in-place edits written
   // first, the link recording the file; false when that failed.
   bool saveInPlaceEdits();
@@ -2785,6 +2840,7 @@ private:
   bool& m_commandInSketch = m_documentSession->state().commandInSketch;
   QPointer<CommandSession>& m_session = m_documentSession->state().activeCommand;
   QString& m_lastCommand = m_documentSession->state().lastCommand;
+  QString& m_lastSketchCommand = m_documentSession->state().lastSketchCommand; // mitcad#2659
   QHash<QString, PanelSettings>& m_repeatSettings = m_documentSession->state().repeatSettings;
   // The command Repeat starts now (repeatCommand): its panel starts from
   // m_repeatSettings (mitcad#1686).
@@ -3442,16 +3498,37 @@ private:
   CommandDef camSetupCommand();
   CommandDef camOperationCommand(const QString& type);
   bool acceptCamSetup(const CommandState& state);
+  // New Setup's start (mitcad#2805): the default machine for new setups
+  // (Machines and Tools…) copied from your library into a design that has
+  // no copy of it, its own undo step; what the panel then says when that
+  // could not be done (empty: nothing).
+  QString addDefaultCamMachine();
   bool acceptCamOperation(const CommandState& state, const QString& type);
   // Turning on a lathe setup (mitcad#1869, cam/MainWindowCamTurning.cpp).
   void registerCamTurningCommands();
   CommandDef camTurningCommand(const QString& type);
   bool acceptCamTurning(const CommandState& state, const QString& type);
+  // A lathe setup's points profiles (rows of points a turning operation
+  // may follow in place of the model): new, edited or removed.
+  CommandDef camPointsProfileCommand();
+  bool acceptCamPointsProfile(const CommandState& state);
+  // The contour of the Points Profile panel's rows drawn in the view while
+  // it is open (cam_points_path); why there is none, empty when drawn or
+  // when there is nothing to draw (no rows yet, the panel ending).
+  QString previewCamPointsProfile(const QJsonObject& def);
+  // A turning operation's points profile edited from its panel (Geometry's
+  // Edit…, mitcad#2767): the operation confirmed as OK does, then Points
+  // Profile on the profile, then the operation again.
+  void editPointsProfileOf(int setup, int profile);
+  // Points Profile on a setup's profile; the operation `reopen` (0: none)
+  // opens again for editing when it closes.
+  void openPointsProfile(int setup, int profile, int reopen);
   QJsonObject camPanelData() const;
   int camDefaultSetup() const;
   // The Browser's CAM rows (DocumentHost).
   void editCamSetup(int setup) override;
   void editCamOperation(int operation) override;
+  void editCamPointsProfile(int setup, int profile) override;
   void runCamAction(const QString& action, int setup) override;
   void setCurrentCamOperation(int operation) override;
   // Generate: cam_generate of a setup (0: every one), its result per
@@ -3465,6 +3542,12 @@ private:
   // current operation's highlighted, Simulate's tool).
   void followCam();
   void updateCamToolpaths();
+  // The visible setups' work zeros with the setup panel's (its setup as
+  // the panel has it, while it is open) to the view.
+  void showCamWorkZeros();
+  // The setup panel's work zero for its fields (`cam_setup_work`); empty
+  // fields take it away.
+  void previewCamSetupWorkZero(const QJsonObject& fields);
   void drawCamScene();
   // Simulate: a setup's toolpaths played back in CamSimulateDialog, the
   // tool drawn at the place its slider gives.
@@ -3540,18 +3623,36 @@ private:
   struct CamPlaybackOperation {
     int id = 0;
     QString name;
+    QString bottomDescription;
     double diameter = 0.0;
     int moves = 0;
   };
   std::vector<CamLines> m_camLines;
+  // The Points Profile panel's contour while it is open (previewCamPointsProfile).
+  cam::PathLines m_camPointsPreview;
+  // The shown lathe setups' shown points profiles, drawn faint
+  // (Look::Profile, mitcad#2767; updateCamToolpaths).
+  std::vector<float> m_camProfileLines;
   std::vector<cam::PlaybackPoint> m_camPlayback;
   std::vector<CamPlaybackOperation> m_camPlaybackOperations;
   cam::Point3 m_camPlaybackAxis{0.0, 0.0, 1.0};
   std::optional<cam::ToolpathScene::Tool> m_camTool; // Simulate's
   QPointer<CamSimulateDialog> m_camSimulate;
   int m_camCurrentSetup = 0;      // the setup new operations go into
+  // The visible setups' work zeros (updateCamToolpaths), the setup panel's
+  // setup (0: a new one), whether it is open and its work zero then
+  // (mitcad#2762).
+  std::vector<cam::WorkZero> m_camWorkZeros;
+  int m_camPanelSetup = 0;
+  bool m_camPanelOpen = false;
+  std::optional<cam::WorkZero> m_camPanelWorkZero;
   int m_camCurrentOperation = 0;  // its Browser row selected, or Simulate's
   int m_camEditedOperation = 0;   // its panel open
+  int m_camLastTurning = 0;       // the turning operation last added or edited (mitcad#2767)
+  // Geometry's Edit… waiting for its operation's OK: the setup and the
+  // points profile Points Profile opens on after it (0: none).
+  int m_camProfileAfterSetup = 0;
+  int m_camProfileAfter = 0;
   QByteArray m_camDrawnKey;       // the setups and eyes the toolpaths were read for
   QString m_loggedCamStates;      // the last "CAM states: …" line
   // Live MCP's input tools (mitcad#1735; MainWindowMcpInput.cpp), only in a

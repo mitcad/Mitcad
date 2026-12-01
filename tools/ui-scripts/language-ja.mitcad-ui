@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# Japanese (mitcad#2655): ribbon labels, a model refusal, search by an
+# English command name, and the language's name in the preferences.
+expect-ever '^Language: ja [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels スタート ソリッド サーフェス 板材 アセンブリ 建築 3Dプリント レーザー CNC 管理
+
+# The model's refusal in plain Japanese, with the feature id removed.
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error フィーチャーがありません$' 10
+
+# Fit has the same English name across platforms. The preferences command
+# itself is called Settings on macOS.
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+command tools.preferences
+focus-dialog '^(基本設定|設定)$'
+qt-choice preferencesLanguage '日本語'
+expect-widget-property preferencesLanguage currentText '日本語'
+expect-widget-whole preferencesLanguage
+
+# Both context-sensitive labels come from the shipped application catalogue.
+key Escape
+focus-main
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+expect-widget-property autoselect_drawn text '作図のみ (1)'
+command solid.extrude
+expect-widget-property input_start currentText 'プロファイル平面'
+key Escape
+focus-main

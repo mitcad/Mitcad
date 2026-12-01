@@ -77,6 +77,9 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"cut_sheet.nest", QT_TRANSLATE_NOOP("RibbonLabel", "Nest")},
     {"cut_sheet.cutting_paths", QT_TRANSLATE_NOOP("RibbonLabel", "Paths")},
     {"cut_sheet.post", QT_TRANSLATE_NOOP("RibbonLabel", "Program")},
+    // Manage's Libraries (mitcad#2774).
+    {"tools.library_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Components")},
+    {"tools.publish_library", QT_TRANSLATE_NOOP("RibbonLabel", "Publish")},
 };
 
 } // namespace

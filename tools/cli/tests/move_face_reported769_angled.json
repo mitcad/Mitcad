@@ -1,0 +1,24 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub mitcad/Mitcad#769 (mitcad#2667, follow-up of mitcad#2632), the reporter's design, opened by cli.move_face_reported (move-face-reported-test.cmake): a plate x -26.475684..60.515849, y -31.370348..50.504036, z 0..10 (Extrude1 F2, Body1); on it a boss 10 high (Extrude2 F13, joined), x from 9.559169, y 7.823460..17.823460, its end an arc through (38.360026, 7.823460) and (38.360026, 17.823460) about (33.463362, 12.823460), 4.896665 behind its ends (radius 6.998380), which meets the boss's sides at an angle: 11 faces. The volumes: the plate's (71223.781405) and the boss's (3025.033279); a move of the arc alone along x adds the distance times the boss's section, 10 x 10."},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 74248.814684645, "tolerance": 1e-7, "faces": 11}},
+  {"expect": {"body": "Body1", "has_face": "F13:side(c17[c9,c11])"}},
+
+  {"comment": "The report's first case: the arc alone moved 5.1 mm along +x (MoveFace1 F14, the file's next feature number), past the 4.996 mm the report found (0.75.0 refused anything past the arc's centre's distance behind its ends: a corner went to the far crossing of the moved arc's circle with the side's line). Previewed, then committed: one body grown by 510, 11 faces, the arc found by its name."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 5.1, "y": 0, "z": 0}}}},
+  {"cmd": "add_feature", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 5.1, "y": 0, "z": 0}}},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 74758.814684645, "tolerance": 1e-7, "faces": 11, "has_face": "F13:side(c17[c9,c11])"}},
+
+  {"comment": "Edited to 15 mm, the arc's tip at 55.461742, short of the plate's side: previewed, committed and recomputed, one body grown by 1500, 11 faces."},
+  {"preview": {"cmd": "edit_feature", "uid": "F14", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 15, "y": 0, "z": 0}}}},
+  {"cmd": "edit_feature", "uid": "F14", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 15, "y": 0, "z": 0}}},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 75748.814684645, "tolerance": 1e-7, "faces": 11, "has_face": "F13:side(c17[c9,c11])"}},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 75748.814684645, "tolerance": 1e-7, "faces": 11, "has_face": "F13:side(c17[c9,c11])"}}
+]

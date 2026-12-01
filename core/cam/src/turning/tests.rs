@@ -425,6 +425,7 @@ fn lathe() -> Machine {
             sub_spindle: SubSpindle::default(),
             turret_body: None,
             station_bodies: Vec::new(),
+            change_g30: false,
         }),
     }
 }

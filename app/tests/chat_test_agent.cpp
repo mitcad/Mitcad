@@ -42,8 +42,14 @@
 // that Codex's own tools are off with the keys the current Codex knows, and
 // starts that bridge), turn/start (the same words as above, as agentMessage
 // deltas, mcpToolCall items and turn/completed) and turn/interrupt ("wait"
-// ends as interrupted). Its starts record the thread requests' parameters
-// (the model among them), its messages the turn's model too.
+// ends as interrupted; "cube" adds one 10 mm cube). Its starts record the
+// thread requests' parameters (the model among them), its messages the
+// turn's model too. Like Codex
+// under approval policy never (mitcad#2757), it declines a call of a tool
+// that is not read-only and is marked destructive (by the bridge's
+// tools/list) without passing it on, unless the thread gives the bridge
+// default_tools_approval_mode "approve"; each such call is recorded in
+// codex-declined.jsonl.
 //
 // Copied as `acp-test-agent` it is a custom command that speaks the Agent
 // Client Protocol (mitcad#1198, core/mcp/src/chat/acp.rs) in the shapes of
@@ -236,6 +242,24 @@ public:
     return structured;
   }
 
+  // Whether a client that decides by the tools' annotations asks before a
+  // call (Codex's default mode for an MCP server): every tool not marked
+  // read-only whose destructive hint is true or missing. The bridge's
+  // tools/list is read once.
+  bool asksFirst(const QString& name) {
+    if (!m_listed) {
+      m_listed = true;
+      const QJsonObject listed = call(QStringLiteral("tools/list"), QJsonObject(), 30000);
+      for (const QJsonValue& tool : listed.value(QStringLiteral("result")).toObject().value(QStringLiteral("tools")).toArray()) {
+        m_annotations.insert(tool.toObject().value(QStringLiteral("name")).toString(),
+                             tool.toObject().value(QStringLiteral("annotations")).toObject());
+      }
+    }
+    const QJsonObject annotations = m_annotations.value(name).toObject();
+    return !annotations.value(QStringLiteral("readOnlyHint")).toBool(false) &&
+           annotations.value(QStringLiteral("destructiveHint")).toBool(true);
+  }
+
 private:
   void write(const QJsonObject& message) {
     m_process.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
@@ -263,6 +287,8 @@ private:
 
   QProcess m_process;
   int m_next = 1;
+  bool m_listed = false;
+  QJsonObject m_annotations; // tool name -> its annotations
 };
 
 class Conversation {
@@ -706,8 +732,8 @@ QJsonObject testModel(const QString& id, const QString& name, bool isDefault) {
 
 class CodexTurn {
 public:
-  CodexTurn(QString thread, QString turn, Bridge& bridge)
-      : m_thread(std::move(thread)), m_turn(std::move(turn)), m_bridge(bridge) {}
+  CodexTurn(QString thread, QString turn, Bridge& bridge, bool bridgeApproves)
+      : m_thread(std::move(thread)), m_turn(std::move(turn)), m_bridge(bridge), m_bridgeApproves(bridgeApproves) {}
 
   void answer(const QString& text) {
     ++m_items;
@@ -741,7 +767,17 @@ public:
                                             {QStringLiteral("turnId"), m_turn},
                                             {QStringLiteral("startedAtMs"), nowMs()},
                                             {QStringLiteral("item"), item}});
-    const QJsonObject result = m_bridge.tool(name, arguments, error);
+    QJsonObject result;
+    if (!m_bridgeApproves && m_bridge.asksFirst(name)) {
+      // As Codex does under approval policy never (mitcad#2757): a call it
+      // would ask for first is declined before it reaches MitCad, unless
+      // the bridge's default_tools_approval_mode is "approve".
+      *error = true;
+      result.insert(QStringLiteral("error"), QStringLiteral("MCP tool call requires approval, but approval policy is never"));
+      appendLine(QStringLiteral("codex-declined.jsonl"), {{QStringLiteral("tool"), name}});
+    } else {
+      result = m_bridge.tool(name, arguments, error);
+    }
     QJsonArray content;
     content.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                {QStringLiteral("text"), QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact))}});
@@ -778,6 +814,7 @@ private:
   QString m_thread;
   QString m_turn;
   Bridge& m_bridge;
+  bool m_bridgeApproves;
   int m_items = 0;
 };
 
@@ -818,6 +855,7 @@ int appServer(const QStringList& args) {
   Bridge bridge;
   bool connected = false;
   bool bridgeStarted = false;
+  bool bridgeApproves = false;
   bool initialized = false;
   QString thread;
   QString model;
@@ -856,6 +894,16 @@ int appServer(const QStringList& args) {
         replyError(id, QStringLiteral("test agent: unexpected thread configuration"));
         continue;
       }
+      // The bridge's approval mode of this thread: "approve" passes every
+      // call to MitCad, which applies the chat's approvals itself.
+      bridgeApproves = params.value(QStringLiteral("config"))
+                           .toObject()
+                           .value(QStringLiteral("mcp_servers"))
+                           .toObject()
+                           .value(QStringLiteral("mitcad"))
+                           .toObject()
+                           .value(QStringLiteral("default_tools_approval_mode"))
+                           .toString() == QStringLiteral("approve");
       if (method == QStringLiteral("thread/resume")) {
         const QString wanted = params.value(QStringLiteral("threadId")).toString();
         if (wanted.isEmpty() || !QFileInfo::exists(threads.filePath(wanted))) {
@@ -909,7 +957,7 @@ int appServer(const QStringList& args) {
                                                          {QStringLiteral("context"), context},
                                                          {QStringLiteral("pictures"), pictures},
                                                          {QStringLiteral("model"), params.value(QStringLiteral("model"))}});
-      CodexTurn turn(thread, turnId, bridge);
+      CodexTurn turn(thread, turnId, bridge, bridgeApproves);
       if (!connected) {
         turn.answer(QStringLiteral("MitCad's tools are not connected."));
         turn.end(QStringLiteral("failed"), QStringLiteral("MitCad's tools are not connected."));
@@ -936,6 +984,13 @@ int appServer(const QStringList& args) {
         turn.call(QStringLiteral("model_command"), box(document, 0, 20, 30, 10), &error);
         turn.call(QStringLiteral("model_command"), box(document, 40, 10, 10, 10), &error);
         turn.answer(QStringLiteral("Two boxes are in the design."));
+        turn.end(QStringLiteral("completed"), QString());
+      } else if (text.contains(QStringLiteral("cube"))) {
+        // One model edit (mitcad#2757): a 10 mm cube.
+        turn.answer(QStringLiteral("Adding the cube."));
+        const QString document = turn.document();
+        turn.call(QStringLiteral("model_command"), box(document, 0, 10, 10, 10), &error);
+        turn.answer(error ? QStringLiteral("The model is unchanged.") : QStringLiteral("The cube is in the design."));
         turn.end(QStringLiteral("completed"), QString());
       } else if (text.contains(QStringLiteral("save"))) {
         turn.answer(QStringLiteral("Saving the design."));

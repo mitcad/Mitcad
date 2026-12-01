@@ -8,7 +8,8 @@
 #
 #   1. New Machine… > Lathe: the lathe's defaults on the Fanuc turning
 #      dialect, then Edit Machine… with the lathe's fields (an 8-station
-#      turret typed), and a keep-out zone in its X/Z axes (mitcad#2258);
+#      turret typed, the tool change position by G30 ticked, mitcad#2765),
+#      and a keep-out zone in its X/Z axes (mitcad#2258);
 #   2. Add Tool… offers the lathe's kinds: a turning tool (the default
 #      kind) and a parting tool, each with the model's default name;
 #   3. New Setup on the new lathe, Turn Facing with the turning tool,
@@ -41,10 +42,15 @@ wait-log '^CAM machine set: lathe \(new\)$'
 wait-log '^CAM machines dialog: 1 machine\(s\): lathe 0 tool\(s\)$'
 focus-dialog '^Edit Machine$'
 wait-log '^CAM machine form: lathe: lathe$'
-wait-log '^CAM machine controllers: lathe: fanuc_turning, linuxcnc_turning$'
+wait-log '^CAM machine controllers: lathe: fanuc_turning, linuxcnc_turning, linuxcnc_turning_t_station_offset, linuxcnc_turning_t_offset_station$'
 focus-widget camMachineTurret
 key Ctrl+a
 type '8'
+# The tool change position by the controller's G30 (mitcad#2765).
+expect-widget-property camMachineChangeG30 checked false
+focus-widget camMachineChangeG30
+key space
+expect-widget-property camMachineChangeG30 checked true
 focus-widget camMachineTabs
 key Right
 expect-widget-property camMachineZoneList columnCount 3
@@ -72,6 +78,7 @@ button '^OK$'
 wait-log '^CAM machine set: lathe$' 30
 wait-log '^CAM lathe shown: lathe: fanuc_turning, turret 8 stations, chuck 160 x 50 mm$'
 wait-log '^CAM machine zones: lathe: \[(?=.*"min":\[100,0,-150\])(?=.*"max":\[127,0,-130\])(?=.*"name":"Chuck Guard").*\]$'
+wait-log '^CAM machine tool change by G30: lathe$'
 
 # 2. The lathe's tools: a turning tool and a parting tool.
 mark
@@ -145,6 +152,8 @@ focus-dialog '^Import from Library$'
 button '^OK$'
 wait-log '^CAM machine imported: lathe from user library$'
 wait-log '^CAM machine zones: lathe: \[(?=.*"min":\[100,0,-150\])(?=.*"max":\[127,0,-130\])(?=.*"name":"Chuck Guard").*\]$'
+# The library's lathe keeps its tool change position by G30 (mitcad#2765).
+wait-log '^CAM machine tool change by G30: lathe$'
 
 # 5. A mill has Y bounds. Edit the stored zone on the next opening.
 focus-dialog '^Machines and Tools$'

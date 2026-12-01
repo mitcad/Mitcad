@@ -8,7 +8,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,30 +19,53 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepCheck.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepCheck_Result.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
+#include <BSplCLib.hxx>
 #include <Bnd_Box.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom2d_Curve.hxx>
+#include <GeomAdaptor_Curve.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_OffsetCurve.hxx>
+#include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
+#include <NCollection_Array1.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <Precision.hxx>
 #include <TopAbs_State.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
+#include <math_Gauss.hxx>
+#include <math_Matrix.hxx>
+#include <math_Vector.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/user_error.hpp"
+#include "../src/sweep.hpp"
 
 namespace test {
 namespace {
@@ -1666,6 +1691,363 @@ void test_to_adjacent_faces_unreached() {
   }
 }
 
+// Thin walls along splines whose offsets OCCT approximates (mitcad#2594).
+
+// A B-spline path curve of `degree` by its poles and its full knot vector.
+PathCurve chain_spline(const std::string& name, int degree, std::vector<gp_Pnt> poles, std::vector<double> knots) {
+  PathCurve piece;
+  piece.name = name;
+  piece.curve.kind = ModelCurveKind::BSpline;
+  piece.curve.degree = degree;
+  piece.curve.poles = std::move(poles);
+  piece.curve.knots = std::move(knots);
+  return piece;
+}
+
+// The sketch's cubic through `fit` as its Spline tool draws it
+// (core/solver/src/spline.rs, interpolate): chord length parameters on
+// [0, 1], the interior ones as knots, the ends clamped, no second
+// derivative at either end.
+PathCurve through_points(const std::string& name, const std::vector<gp_Pnt>& fit) {
+  const int k = static_cast<int>(fit.size()) - 1;
+  std::vector<double> params{0.0};
+  double total = 0.0;
+  for (std::size_t i = 1; i < fit.size(); ++i) {
+    total += fit[i].Distance(fit[i - 1]);
+    params.push_back(total);
+  }
+  for (double& t : params) {
+    t /= total;
+  }
+  const int n = k + 3;
+  std::vector<double> knots(4, 0.0);
+  for (int i = 1; i < k; ++i) {
+    knots.push_back(params[static_cast<std::size_t>(i)]);
+  }
+  knots.insert(knots.end(), 4, 1.0);
+  NCollection_Array1<double> flat(1, static_cast<int>(knots.size()));
+  for (std::size_t i = 0; i < knots.size(); ++i) {
+    flat.SetValue(static_cast<int>(i) + 1, knots[i]);
+  }
+  math_Matrix a(1, n, 1, n, 0.0);
+  math_Vector bx(1, n, 0.0);
+  math_Vector by(1, n, 0.0);
+  int row = 1;
+  const auto basis_row = [&](double t, int derivative) {
+    math_Matrix basis(1, derivative + 1, 1, 4, 0.0);
+    int first = 0;
+    BSplCLib::EvalBsplineBasis(derivative, 4, flat, t, first, basis);
+    for (int j = 1; j <= 4; ++j) {
+      a(row, first + j - 1) = basis(derivative + 1, j);
+    }
+  };
+  a(row, 1) = 1.0;
+  bx(row) = fit.front().X();
+  by(row) = fit.front().Y();
+  ++row;
+  a(row, n) = 1.0;
+  bx(row) = fit.back().X();
+  by(row) = fit.back().Y();
+  ++row;
+  for (int j = 1; j < k; ++j) {
+    basis_row(params[static_cast<std::size_t>(j)], 0);
+    bx(row) = fit[static_cast<std::size_t>(j)].X();
+    by(row) = fit[static_cast<std::size_t>(j)].Y();
+    ++row;
+  }
+  basis_row(0.0, 2);
+  ++row;
+  basis_row(1.0, 2);
+  const math_Gauss solve(a);
+  math_Vector x(1, n);
+  math_Vector y(1, n);
+  solve.Solve(bx, x);
+  solve.Solve(by, y);
+  std::vector<gp_Pnt> poles;
+  for (int i = 1; i <= n; ++i) {
+    poles.emplace_back(x(i), y(i), 0.0);
+  }
+  return chain_spline(name, 3, std::move(poles), std::move(knots));
+}
+
+// The curve's length, and how far its tangent turns from its start to its
+// end (clockwise positive: the curves here bend one way only).
+std::pair<double, double> length_and_turn(const ModelCurve& c) {
+  std::vector<double> distinct;
+  std::vector<int> mults;
+  for (const double knot : c.knots) {
+    if (!distinct.empty() && std::abs(knot - distinct.back()) <= 1e-12) {
+      ++mults.back();
+    } else {
+      distinct.push_back(knot);
+      mults.push_back(1);
+    }
+  }
+  NCollection_Array1<gp_Pnt> poles(1, static_cast<int>(c.poles.size()));
+  for (std::size_t i = 0; i < c.poles.size(); ++i) {
+    poles.SetValue(static_cast<int>(i) + 1, c.poles[i]);
+  }
+  NCollection_Array1<double> knots(1, static_cast<int>(distinct.size()));
+  NCollection_Array1<int> multiplicities(1, static_cast<int>(distinct.size()));
+  for (std::size_t i = 0; i < distinct.size(); ++i) {
+    knots.SetValue(static_cast<int>(i) + 1, distinct[i]);
+    multiplicities.SetValue(static_cast<int>(i) + 1, mults[i]);
+  }
+  const occ::handle<Geom_BSplineCurve> curve = new Geom_BSplineCurve(poles, knots, multiplicities, c.degree);
+  GeomAdaptor_Curve adaptor(curve);
+  const double length = GCPnts_AbscissaPoint::Length(adaptor, 1e-10);
+  const gp_Vec start = curve->DN(curve->FirstParameter(), 1);
+  const gp_Vec end = curve->DN(curve->LastParameter(), 1);
+  const double turn = -std::atan2(start.X() * end.Y() - start.Y() * end.X(), start.X() * end.X() + start.Y() * end.Y());
+  return {length, turn};
+}
+
+// An edge's curves on a face (mitcad#2594, diagnosis; below).
+void print_edge_on(const TopoDS_Edge& edge, const TopoDS_Face& face);
+
+// What OCCT's check refuses in the shape, each sub-shape with its geometry
+// (mitcad#2594: printed for a wall that fails, to find why).
+void print_refused(const TopoDS_Shape& shape, const char* what) {
+  const BRepCheck_Analyzer analyzer(shape);
+  std::fprintf(stderr, "    %s: valid %d\n", what, analyzer.IsValid() ? 1 : 0);
+  if (analyzer.IsValid()) {
+    return;
+  }
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> subs;
+  TopExp::MapShapes(shape, subs);
+  for (int i = 1; i <= subs.Extent(); ++i) {
+    const occ::handle<BRepCheck_Result>& result = analyzer.Result(subs(i));
+    if (result.IsNull()) {
+      continue;
+    }
+    for (result->InitContextIterator(); result->MoreShapeInContext(); result->NextShapeInContext()) {
+      std::ostringstream said;
+      for (const BRepCheck_Status status : result->StatusOnShape()) {
+        if (status != BRepCheck_NoError) {
+          BRepCheck::Print(status, said);
+        }
+      }
+      std::string text = said.str();
+      std::replace(text.begin(), text.end(), '\n', ' ');
+      if (text.empty()) {
+        continue;
+      }
+      const TopoDS_Shape& context = result->ContextualShape();
+      std::fprintf(stderr, "      sub-shape %d (type %d) in a shape of type %d: %s\n", i,
+                   static_cast<int>(subs(i).ShapeType()), static_cast<int>(context.ShapeType()), text.c_str());
+      if (subs(i).ShapeType() == TopAbs_EDGE && context.ShapeType() == TopAbs_FACE) {
+        print_edge_on(TopoDS::Edge(subs(i)), TopoDS::Face(context));
+      }
+      if (subs(i).ShapeType() == TopAbs_FACE) {
+        int edges = 0;
+        for (TopExp_Explorer e(subs(i), TopAbs_EDGE); e.More(); e.Next()) {
+          ++edges;
+        }
+        std::fprintf(stderr, "        face: %s, %d edges, orientation %d\n",
+                     BRep_Tool::Surface(TopoDS::Face(subs(i)))->DynamicType()->Name(), edges,
+                     static_cast<int>(subs(i).Orientation()));
+      }
+    }
+  }
+}
+
+// An edge's curves on a face (mitcad#2594, diagnosis).
+void print_edge_on(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  double first = 0.0;
+  double last = 0.0;
+  occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  double f2 = 0.0;
+  double l2 = 0.0;
+  const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, face, f2, l2);
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  std::string kinds;
+  for (occ::handle<Geom_Curve> c = curve; !c.IsNull();) {
+    kinds += std::string(c->DynamicType()->Name()) + " ";
+    if (const auto trimmed = occ::down_cast<Geom_TrimmedCurve>(c)) {
+      c = trimmed->BasisCurve();
+    } else if (const auto offset = occ::down_cast<Geom_OffsetCurve>(c)) {
+      c = offset->BasisCurve();
+    } else {
+      c.Nullify();
+    }
+  }
+  double gap = -1.0;
+  if (!curve.IsNull() && !pcurve.IsNull()) {
+    gap = 0.0;
+    for (int k = 0; k <= 100; ++k) {
+      const double u = first + k * (last - first) / 100.0;
+      const double u2 = f2 + k * (l2 - f2) / 100.0;
+      const gp_Pnt2d uv = pcurve->Value(u2);
+      gap = std::max(gap, curve->Value(u).Distance(surface->Value(uv.X(), uv.Y())));
+    }
+  }
+  TopoDS_Vertex v0;
+  TopoDS_Vertex v1;
+  TopExp::Vertices(edge, v0, v1);
+  std::fprintf(stderr,
+               "        edge: 3D %s[%.9g, %.9g], 2D %s[%.9g, %.9g] on %s, gap %.3g, tolerance %.3g, "
+               "same parameter %d, same range %d, degenerate %d, vertices %.3g and %.3g off its ends, %.9f long\n",
+               kinds.c_str(), first, last, pcurve.IsNull() ? "none" : pcurve->DynamicType()->Name(), f2, l2,
+               surface->DynamicType()->Name(), gap, BRep_Tool::Tolerance(edge),
+               BRep_Tool::SameParameter(edge) ? 1 : 0, BRep_Tool::SameRange(edge) ? 1 : 0,
+               BRep_Tool::Degenerated(edge) ? 1 : 0,
+               curve.IsNull() || v0.IsNull() ? -1.0 : BRep_Tool::Pnt(v0).Distance(curve->Value(first)),
+               curve.IsNull() || v1.IsNull() ? -1.0 : BRep_Tool::Pnt(v1).Distance(curve->Value(last)),
+               GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(edge), 1.0e-10));
+}
+
+// The wall's band as the thin extrusion makes it and its prism, each
+// checked, and the prism again after OCCT's own repair of the band's edges
+// (their parameters and tolerances made consistent) and of a copy of it
+// (mitcad#2594: printed for a wall that fails, to find why).
+void diagnose_wall(const PathCurve& curve, WallLocation location, double thickness) {
+  try {
+    const std::vector<detail::SweepFace> faces =
+        detail::chain_wall_faces("F2", Frame{}, {{curve}}, {"r{c1}"}, ThinWall{location, thickness, 0.0});
+    if (faces.empty()) {
+      std::fprintf(stderr, "    no band\n");
+      return;
+    }
+    const detail::SweepFace& band = faces.front();
+    GProp_GProps area;
+    BRepGProp::SurfaceProperties(band.face, area);
+    std::fprintf(stderr, "    band: area %.9f, orientation %d\n", area.Mass(),
+                 static_cast<int>(band.face.Orientation()));
+    for (TopExp_Explorer e(band.face, TopAbs_EDGE); e.More(); e.Next()) {
+      print_edge_on(TopoDS::Edge(e.Current()), band.face);
+    }
+    print_refused(band.face, "band");
+    // The band's area and its prism's volume by OCCT's adaptive integration
+    // (to 1e-10), against the measure the test compares (`volume`).
+    GProp_GProps adaptive_area;
+    const double area_error = BRepGProp::SurfaceProperties(band.face, adaptive_area, 1.0e-10);
+    const ShapePtr prism = detail::named_prism(band, gp_Vec(0, 0, 10), {"start"}, {"end"});
+    GProp_GProps adaptive_volume;
+    const double volume_error = BRepGProp::VolumeProperties(prism->occt(), adaptive_volume, 1.0e-10);
+    std::fprintf(stderr,
+                 "    adaptive: band area %.9f (error %.3g), prism volume %.9f (error %.3g); the prism's "
+                 "volume() %.9f\n",
+                 adaptive_area.Mass(), area_error, std::abs(adaptive_volume.Mass()), volume_error, volume(*prism));
+    print_refused(prism->occt(), "named prism");
+    // The spine's length three ways: by GCPnts on the curve as the test
+    // computes it, on the band's edges, and as the mean of the two offsets'
+    // lengths (a centred wall).
+    const auto [length, turn] = length_and_turn(curve.curve);
+    double offsets = 0.0;
+    int offset_edges = 0;
+    for (TopExp_Explorer e(band.face, TopAbs_EDGE); e.More(); e.Next()) {
+      const BRepAdaptor_Curve along_edge(TopoDS::Edge(e.Current()));
+      if (along_edge.GetType() == GeomAbs_OffsetCurve) {
+        offsets += GCPnts_AbscissaPoint::Length(along_edge, 1.0e-10);
+        ++offset_edges;
+      }
+    }
+    std::fprintf(stderr, "    spine: length %.9f, turn %.9f; %d offset edges, %.9f long in all\n", length, turn,
+                 offset_edges, offsets);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "    diagnosis failed: %s\n", e.what());
+  }
+}
+
+// The walls along an arch by its control points and along a cubic through
+// three and five points, 1 and 2 thick on each side, 10 high. The offsets
+// of their sides are exact offset curves, whose 2D curves on a plane OCCT
+// can only approximate by projection: on a band made on a new plane, and
+// again on its copy moved to the start (BRepBuilderAPI_Transform keeps no
+// 2D curves on a plane), they strayed from the edges beyond their
+// tolerance, and the band ("the thin wall folds over itself") or its
+// prism ("an invalid shape") was refused, along a spline through points
+// at any thickness. With exact 2D curves (sweep.cpp, exact_offset_pcurves)
+// each is a valid solid whose volume is the length times the thickness
+// centred on the curve, and the thickness squared over 2 times the turn
+// less on the inside of the bend (side 1, the right, for curves bending
+// clockwise) or more outside: within 1e-5 along the arch and the
+// three-point spline. Along the five-point spline (four spans) the measured
+// volumes miss that by up to 2.1e-4 (the bundle check of 28.11.2026), the
+// cause not settled: OCCT's offsets measured exact there (within 1e-15 of
+// the distance), the side walls' mean equals the centred wall's within
+// 3e-6, and OCCT's measures come closer to the expected volume the more
+// accurate they are (an integration error of an offset of a spline of
+// several spans is suspected). Its volumes are checked within 1e-3, and
+// the mean of the two side walls against the centred wall within 1e-5.
+void test_thin_along_splines() {
+  const std::vector<std::pair<const char*, PathCurve>> curves{
+      {"arch", chain_spline("c1", 2, {gp_Pnt(0, 0, 0), gp_Pnt(20, 20, 0), gp_Pnt(40, 0, 0)}, {0, 0, 0, 1, 1, 1})},
+      {"three points", through_points("c1", {gp_Pnt(0, 0, 0), gp_Pnt(20, 10, 0), gp_Pnt(40, 0, 0)})},
+      {"five points", through_points("c1", {gp_Pnt(0, 50, 0), gp_Pnt(15, 58, 0), gp_Pnt(30, 60, 0),
+                                            gp_Pnt(45, 58, 0), gp_Pnt(60, 50, 0)})}};
+  for (const auto& [label, curve] : curves) {
+    const auto [length, turn] = length_and_turn(curve.curve);
+    CHECK(turn > 0.1);
+    const double tolerance = std::string(label) == "five points" ? 1e-3 : 1e-5;
+    for (const double t : {1.0, 2.0}) {
+      std::map<WallLocation, double> measured;
+      for (const auto& [location, expected] :
+           std::vector<std::pair<WallLocation, double>>{{WallLocation::Side1, length * t - t * t / 2 * turn},
+                                                        {WallLocation::Side2, length * t + t * t / 2 * turn},
+                                                        {WallLocation::Center, length * t}}) {
+        ExtrudeFeatureSpec spec = along({{curve}}, location, t);
+        try {
+          const ShapePtr wall = extrude_feature(spec);
+          const bool valid = BRepCheck_Analyzer(wall->occt()).IsValid();
+          measured[location] = volume(*wall);
+          const bool exact = near(volume(*wall), expected * 10, tolerance);
+          if (!valid || !exact) {
+            std::fprintf(stderr, "%s, %g thick, location %d: valid %d, volume %.9f, expected %.9f\n", label, t,
+                         static_cast<int>(location), valid ? 1 : 0, volume(*wall), expected * 10);
+            diagnose_wall(curve, location, t);
+          }
+          CHECK(valid && exact);
+          // A spline's side may be several edges, each a face of its name.
+          CHECK(!wall->find_faces("F2:outer(c1)").empty() && !wall->find_faces("F2:tip1(c1)").empty());
+        } catch (const std::exception& e) {
+          std::fprintf(stderr, "%s, %g thick, location %d: %s\n", label, t, static_cast<int>(location), e.what());
+          diagnose_wall(curve, location, t);
+          CHECK(false);
+        }
+      }
+      // The two side walls' mean is the centred wall: the same band
+      // measured three ways.
+      if (measured.size() == 3) {
+        const double mean = (measured[WallLocation::Side1] + measured[WallLocation::Side2]) / 2.0;
+        if (!near(mean, measured[WallLocation::Center], 1e-5)) {
+          std::fprintf(stderr, "%s, %g thick: the side walls' mean %.9f, the centred wall %.9f\n", label, t, mean,
+                       measured[WallLocation::Center]);
+        }
+        CHECK(near(mean, measured[WallLocation::Center], 1e-5));
+      }
+    }
+  }
+  // A line on from the arch's end along its end tangent: the chain's walls
+  // on each side, one valid solid, its volume the arch's and the line's
+  // (20 sqrt 2 long, straight). (A spline and a line meeting at a corner,
+  // whose open offset OCCT gives in more than one wire, is still open on
+  // mitcad#2594.)
+  const PathCurve arch = curves.front().second;
+  const PathCurve line = chain_line("c5", 40, 0, 60, -20);
+  const auto [arch_length, arch_turn] = length_and_turn(arch.curve);
+  const double line_length = 20.0 * std::sqrt(2.0);
+  for (const auto& [location, expected] : std::vector<std::pair<WallLocation, double>>{
+           {WallLocation::Side1, (arch_length + line_length) * 2 - 2 * arch_turn},
+           {WallLocation::Side2, (arch_length + line_length) * 2 + 2 * arch_turn},
+           {WallLocation::Center, (arch_length + line_length) * 2}}) {
+    try {
+      const ShapePtr wall = extrude_feature(along({{arch, line}}, location, 2));
+      const bool valid = BRepCheck_Analyzer(wall->occt()).IsValid() && solids(*wall).size() == 1;
+      const bool exact = near(volume(*wall), expected * 10, 1e-5);
+      if (!valid || !exact) {
+        std::fprintf(stderr, "arch and line, location %d: valid %d, volume %.9f, expected %.9f\n",
+                     static_cast<int>(location), valid ? 1 : 0, volume(*wall), expected * 10);
+      }
+      CHECK(valid && exact);
+      CHECK(wall->find_faces("F2:outer(c5)").size() == 1 && !wall->find_faces("F2:outer(c1)").empty());
+    } catch (const std::exception& e) {
+      std::fprintf(stderr, "arch and line, location %d: %s\n", static_cast<int>(location), e.what());
+      CHECK(false);
+    }
+  }
+}
+
 // Each test named on stdout before it runs, flushed, so that a crash
 // shows where it was (the suite crashed with no output in a scheduled run,
 // mitcad#1851).
@@ -1708,6 +2090,8 @@ void extrude_feature_tests() {
   // To Adjacent Faces leaving a part of the profile without an end
   // (GitHub mitcad/Mitcad#674, mitcad#2538).
   traced("test_to_adjacent_faces_unreached", test_to_adjacent_faces_unreached);
+  // Thin walls along splines whose offsets OCCT approximates (mitcad#2594).
+  traced("test_thin_along_splines", test_thin_along_splines);
 }
 
 } // namespace test

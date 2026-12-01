@@ -202,8 +202,9 @@ public:
   virtual void openMotionStudy(const QString& name) = 0;
   virtual void editContactSet(const QString& name) = 0;
 
-  // Isolate: only these bodies and components are shown (none: all).
-  virtual void setIsolation(const Selection& items) = 0;
+  // Isolate: only these bodies and components are shown (none: all). The
+  // Browser changes it as a light bulb (runVisibilityCommands' set_isolation,
+  // mitcad#2769), also during a command.
   virtual const Selection& isolation() const = 0;
   // The origin planes, axes and point (the root's Origin folder).
   virtual void setOriginShown(bool shown) = 0;
@@ -328,6 +329,11 @@ public:
   virtual void editInPlace(const QString& /*component*/) {}
   virtual void finishEditInPlace() {}
   virtual bool editingInPlace() const { return false; }
+  // Locate Missing File… (mitcad#2658) of the empty component (a uid) an
+  // .iam import made for a file it did not find: a file chosen and
+  // imported into it, its occurrences keeping their placements, as one
+  // undo step.
+  virtual void locateMissingFile(const QString& /*component*/) {}
 
   // CAM (mitcad#1013, cam/MainWindowCam.cpp): a setup or an operation (by
   // id) edited in its panel; a setup's toolpaths generated, simulated or
@@ -336,6 +342,9 @@ public:
   // command (cam_setup_edit's `visible`), as a body's.
   virtual void editCamSetup(int /*setup*/) {}
   virtual void editCamOperation(int /*operation*/) {}
+  // A lathe setup's points profile in Points Profile (its Browser row,
+  // mitcad#2767).
+  virtual void editCamPointsProfile(int /*setup*/, int /*profile*/) {}
   virtual void runCamAction(const QString& /*action*/, int /*setup*/) {}
   virtual void setCurrentCamOperation(int /*operation*/) {}
 

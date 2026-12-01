@@ -926,7 +926,11 @@ impl SketchEdit<'_> {
             .map(|p| self.point(*p))
             .collect::<Result<Vec<_>, _>>()?;
         let kind = match degree {
-            None => EntityKind::FittedSpline { points, closed },
+            None => EntityKind::FittedSpline {
+                points,
+                closed,
+                tangents: Vec::new(),
+            },
             Some(degree) => EntityKind::Spline {
                 degree,
                 control: points,

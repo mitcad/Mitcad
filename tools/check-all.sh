@@ -147,7 +147,8 @@
 #                   cores / the test slots, about the square root of that
 #                   many tests at once (with the runner the tests at once
 #                   only with --corpus-tests). A child runs at most
-#                   CORPUS_TIMEOUT (300 s, MITCAD_CORPUS_TIMEOUT).
+#                   CORPUS_TIMEOUT (300 s, MITCAD_CORPUS_TIMEOUT; times
+#                   MITCAD_TEST_TIME_SCALE).
 #   --memory SIZE   the memory the whole run may use (default
 #                   $MITCAD_CHECK_MEMORY, else "auto"; "none": no limit), in
 #                   a systemd slice of its own (MemoryMax, no swap) beneath
@@ -234,6 +235,13 @@
 # pass then shows as "ok-again" and counts (mitcad#657: tests that count
 # events in a wall-clock window miss under load), a second failure fails
 # the check.
+#
+# On a slower machine, MITCAD_TEST_TIME_SCALE (a whole number from 1 to
+# 100, default 1; e.g. 3) makes every time limit that many times as long
+# (mitcad#2683, tools/test-time-scale.sh): the ctests' timeouts (when the
+# configure step configures the build), the corpus children's limit, the UI
+# tests' UI_TIMEOUT (1800 s) and the tests that check their own speed. The
+# log's head names the factor when it is not 1.
 set -uo pipefail
 # Never a test on the desktop: since mitcad#2031 the app picks Wayland when
 # WAYLAND_DISPLAY is set, ahead of the Xvfb display a test gives it.
@@ -291,6 +299,9 @@ CORPUS_SOURCES+=(core/import-appearances)
 # FreeCAD documents reported with import faults (mitcad#998).
 CORPUS_SOURCES+=(tools/cli/fcstd-reported.cmake)
 CORPUS_CRATES+=(mitcad-import-appearances)
+# The corpora's lab queues, read by the corpus tests, and the FreeCAD designs
+# (mitcad#2739).
+CORPUS_SOURCES+=(tools/cli/lab-queue.cmake tools/cli/fcstd-designs.cmake)
 CORPUS_PASSED=${XDG_CACHE_HOME:-$HOME/.cache}/mitcad/corpus-passed
 # The build files every UI test depends on, what the application is built
 # from (which the smoke set depends on), the smoke set, and the test
@@ -321,6 +332,16 @@ CTEST_PASSED=${XDG_CACHE_HOME:-$HOME/.cache}/mitcad/ctest-passed
 # The memory a corpus test's child may commit, and its time.
 CORPUS_MEMORY=${MITCAD_CORPUS_MEMORY:-1536M}
 CORPUS_TIMEOUT=${MITCAD_CORPUS_TIMEOUT:-300}
+# The time scale of a slower machine (MITCAD_TEST_TIME_SCALE, mitcad#2683,
+# tools/test-time-scale.sh): the UI tests' and the layout probe's limits
+# here; the ctests' timeouts when configuring, the corpus children's and the
+# tests' own speed checks when they run, from the same variable.
+# shellcheck source=tools/test-time-scale.sh
+source "$ROOT/tools/test-time-scale.sh"
+test_time_scale_read || exit 2
+UI_TIMEOUT_WRITTEN=$UI_TIMEOUT
+UI_TIMEOUT=$((UI_TIMEOUT * TIME_SCALE))
+LAYOUT_TIMEOUT=$((120 * TIME_SCALE))
 
 UI_JOBS=${MITCAD_UI_JOBS:-4}
 UI_JOBS_GIVEN=0
@@ -535,6 +556,7 @@ elif [ -n "${MITCAD_CHECK_SCOPE:-}" ]; then
   echo "== memory limit $MITCAD_CHECK_SCOPE (systemd scope)"
 fi
 echo "== $MEMORY_MODE"
+test_time_scale_head "$UI_TIMEOUT_WRITTEN" "$CORPUS_TIMEOUT"
 export CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-$(($(nproc) / 2))}
 # At most 8 cargo jobs: ctest runs the debug and the release cargo builds
 # at once, and at 16 jobs each a fresh build peaked at 12.7G, past the
@@ -859,7 +881,7 @@ ui_declares_geometry() {
 # not be asked; the line itself is kept as check-logs/ui-layout.txt.
 ui_layout_fingerprint() {
   local layout
-  layout=$(timeout -k 10 120 bash tools/ui-layout.sh 2> "$LOGS/ui-layout.log" | grep '^Window layout: ') ||
+  layout=$(timeout -k 10 "$LAYOUT_TIMEOUT" bash tools/ui-layout.sh 2> "$LOGS/ui-layout.log" | grep '^Window layout: ') ||
     return 1
   echo "$layout" > "$LOGS/ui-layout.txt"
   md5sum <<< "$layout" | cut -d' ' -f1
@@ -1345,6 +1367,12 @@ fi
 # rows follow the ctest step's.
 bg_join lint
 
+# Each UI test within UI_TIMEOUT; each language's walk is a test of its own
+# (ui-language-walk-<code>), so the limit applies to each language.
+run_ui_script() {
+  timeout -k 30 "$UI_TIMEOUT" bash "tools/ui-$1-test.sh"
+}
+
 # run_ui name: one UI test, with its exit status and time in <log>.status.
 # The logs of a run that failed (the test's, and the application's that a
 # failed test keeps, ui_keep_log) are kept as ui-<name>.failed.log and
@@ -1359,7 +1387,7 @@ run_ui() {
     done
   fi
   start=$(now_us)
-  MITCAD_UI_LOG_DIR=$LOGS timeout -k 30 "$UI_TIMEOUT" bash "tools/ui-$1-test.sh" > "$LOGS/ui-$1.log" 2>&1 9>&-
+  MITCAD_UI_LOG_DIR=$LOGS run_ui_script "$1" > "$LOGS/ui-$1.log" 2>&1 9>&-
   status=$?
   echo "$status $(seconds_since "$start")" > "$LOGS/ui-$1.status"
 }
@@ -1450,8 +1478,8 @@ reap_ui() {
   if [ "$crashed" = 1 ]; then
     echo "   ui-$name crashed: once more under gdb (ui-$name.gdb.log)"
     mkdir -p "$LOGS/ui-$name.gdb"
-    UI_GDB=1 MITCAD_UI_LOG_DIR=$LOGS/ui-$name.gdb timeout -k 30 "$UI_TIMEOUT" \
-      bash "tools/ui-$name-test.sh" > "$LOGS/ui-$name.gdb.log" 2>&1 9>&-
+    UI_GDB=1 MITCAD_UI_LOG_DIR=$LOGS/ui-$name.gdb run_ui_script "$name" \
+      > "$LOGS/ui-$name.gdb.log" 2>&1 9>&-
   fi
   if [ "${result%-again}" = ok ] && [ "$BUILT" = 1 ] && [ "$UI_LAYOUT_FINGERPRINT" != unknown ]; then
     mkdir -p "$UI_PASSED"

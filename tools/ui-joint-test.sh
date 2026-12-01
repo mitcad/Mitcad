@@ -5,8 +5,9 @@
 # Joints between components (mitcad#55) through the real UI, on a design
 # mitcad-cli makes: Plate:1 (a 40 x 40 x 10 block, grounded), Pin:1 (a
 # 10 x 10 x 20 block at x = 100) and Cap:1 (a 10 x 10 x 5 block at y = 100):
-#   - The ASSEMBLE group in the ribbon.
-#   - Joint (J): the pin's top face onto the plate's top face, revolute,
+#   - The Assemble group on the Assembly tab (mitcad#2690), not on Solid.
+#   - Joint (the Assembly tab's button): the pin's top face onto the
+#     plate's top face, revolute,
 #     flipped, limited, at rest 30 degrees; the preview shows the pin where
 #     the joint puts it; the handles of the offset and the angle stand on
 #     the joint's frame. The panel's Animate (mitcad#1790) plays the turn
@@ -16,6 +17,7 @@
 #     stands on the plate, turned 30 degrees.
 #   - The browser's Joints folder: the joint's row, the component's degrees
 #     of freedom; the joint edited from the timeline (rest 60 degrees).
+#   - New Component from the Assembly tab's button, after the checked save.
 #   - Drive Joint from the joint's row in the browser: 45 degrees, kept as
 #     the joint's position.
 #   - Animate Joint (mitcad#1701, mitcad#1790): back and forth through the
@@ -160,12 +162,20 @@ animation_stopped() {
 ui_start_display
 ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6
-ui_expect_log "Ribbon SOLID/ASSEMBLE at" "the ASSEMBLE group is in the ribbon"
+# The Assemble group on the Assembly tab (mitcad#2690, GitHub #773), none
+# on the Solid tab; New Component and Joint its buttons.
+ui_expect_log "Ribbon tab ASSEMBLY " "the Assembly tab is in the toolbar"
+grep -q "^Ribbon SOLID/ASSEMBLE at" "$UI_LOG" && ui_fail "the Solid tab still has the Assemble group"
+ui_mark
+ui_step "the Assembly tab"               ui_click_tab ASSEMBLY
+ui_expect_new "Ribbon ASSEMBLY/ASSEMBLE at" "the Assemble group on the Assembly tab"
+ui_expect_log "Ribbon button solid.new_component at" "New Component on the Assembly tab"
+ui_expect_log "Ribbon button assemble.joint at" "Joint on the Assembly tab"
 
 echo "--- Joint: the pin's top face onto the plate's top face"
 ui_mark
-ui_step "joint (J)"                      ui_key j
-ui_expect_new "Command Joint started" "Joint started"
+ui_step "joint (the Assembly tab)"       ui_click_logged "Ribbon button assemble.joint"
+ui_expect_new "Command Joint started" "Joint started from the Assembly tab"
 ui_expect_new "Pick places:" "Joint logs where its picks are"
 ui_step "pick the pin's top face"        ui_click_pick "face F4.b0/F4:end("
 ui_expect_log "Joint Origin A: 1 face [face F4:end($RECT) of F4.b0 in O2]" "origin A on the pin"
@@ -358,6 +368,18 @@ check "the saved design has the joints, the joint origin and the group" \
   '{"expect": {"query": {"query": "datum", "uid": "F8"}, "result": {"origin": [5, 5, 10]}}}'
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+# New Component from the Assembly tab (mitcad#2690), after the save: the
+# app is stopped below without saving, so the design stays as checked.
+echo "--- New Component from the Assembly tab"
+ui_step "the Assembly tab"               ui_click_tab ASSEMBLY
+ui_wait_idle
+ui_mark
+ui_step "new component (Assembly tab)"   ui_click_logged "Ribbon button solid.new_component"
+ui_expect_new "Command New Component started" "New Component started from the Assembly tab"
+ui_step "name it Bracket"                ui_type_in "Panel New Component input name" "Bracket"
+ui_step "OK (Enter)"                     ui_key Return
+ui_expect_new "New component Bracket" "the component made from the Assembly tab"
 
 # mitcad#1745 (GitHub #296): a joint whose origin B is on the side that
 # moves. Collar (C4, Collar:1 O4): a cylinder of diameter 20 and height 10,

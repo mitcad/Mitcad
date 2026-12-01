@@ -330,6 +330,48 @@ fn analysis_def() -> Value {
         "required": ["type"],
         "additionalProperties": false
     });
+    // Accessibility Analysis (mitcad#2638).
+    let obstacle = json!({
+        "type": "object",
+        "description": "A body ({\"body\"}: its every placement; with \"occurrence\": the one it places) or a component ({\"occurrence\"} alone: every body it places)",
+        "properties": {
+            "body": text("The body (uid, F2.b0)"),
+            "occurrence": text("The occurrence, a path from the root (O1/O4): the body's, or alone a component's")
+        },
+        "additionalProperties": false
+    });
+    let accessibility = json!({
+        "type": "object",
+        "description": "The bodies' faces by whether a tool reaches them from a direction or a plane with the rest of the design in the way: accessible, partly accessible or not accessible (the accessibility_analysis query gives the areas and the faces)",
+        "properties": {
+            "type": {"const": "accessibility"},
+            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The bodies whose faces are analysed (uids, F2.b0)"},
+            "method": {"enum": ["direction", "plane"], "default": "direction", "description": "direction: from far away along a direction; plane: square to a plane, from either side, as far as the plane"},
+            "direction": json!({"type": ["string", "object", "null"], "description": "The direction method's direction towards the tool: a plane's normal or a line's direction, as a draft analysis' pull; null: the design's +Z"}),
+            "plane": reference("The plane method's plane: an origin plane, a construction plane, a planar face or a fixed plane"),
+            "occurrence": text("The direction's or the plane's occurrence, a path from the root (O1/O4)"),
+            "flip": flag(false, "The direction reversed (the direction method only)"),
+            "tool_radius": json!({"type": "number", "minimum": 0, "default": 0, "description": "The tool's radius, mm: a ball of it must reach the face; 0: a ray"}),
+            "obstacles": {"type": "array", "items": obstacle, "description": "The bodies and components in the way besides the analysed bodies; left out: every shown body"}
+        },
+        "required": ["type", "bodies"],
+        "additionalProperties": false
+    });
+    // Thickness Analysis (mitcad#2639).
+    let thickness = json!({
+        "type": "object",
+        "description": "Thickness Analysis: every face of the bodies colored by the wall thickness behind it (a ray along the inward normal to where it leaves the material), walls under the minimum and over the maximum marked; the numbers come from the thickness_analysis query",
+        "properties": {
+            "type": {"const": "thickness"},
+            "bodies": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Bodies whose every face is analysed (uids, F2.b0)"},
+            "minimum": positive("Walls thinner than this are marked, mm; left out: the Plastic Rules' min_thickness (with rules), else 0.8"),
+            "maximum": positive("Walls thicker than this are marked, mm; left out: the Plastic Rules' max_thickness (with rules), else none"),
+            "rules": flag(true, "Limits left out are the design's Plastic Rules'"),
+            "scale": {"enum": ["found", "limits"], "default": "found", "description": "The color scale from the thinnest wall found to the thickest, or from the minimum to the maximum"}
+        },
+        "required": ["type", "bodies"],
+        "additionalProperties": false
+    });
     // Interference checks (mitcad#2664): kept, not drawn; the pairs come
     // from the interference query with the check's name.
     let interference = json!({
@@ -344,8 +386,8 @@ fn analysis_def() -> Value {
     });
     json!({
         "type": "object",
-        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment or interference",
-        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, interference]
+        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference or thickness",
+        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness]
     })
 }
 
@@ -606,10 +648,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_group", "name": "Base", "new_name": "Housing"}]
         }),
         "add_analysis" => json!({
-            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve or environment analysis, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
+            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility or thickness analysis, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
             "properties": {
                 "def": analysis_def(),
-                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n> or Interference<n> when left out")
+                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n> or Thickness<n> when left out")
             },
             "required": ["def"],
             "examples": [
@@ -619,7 +661,9 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 {"cmd": "add_analysis", "def": {"type": "min_radius", "bodies": ["F2.b0"], "limit": 3}},
                 {"cmd": "add_analysis", "def": {"type": "minimum_distance", "first": [{"body": "F2.b0"}], "second": [{"occurrence": "O1"}], "clearance": 2}},
                 {"cmd": "add_analysis", "def": {"type": "curvature", "bodies": ["F2.b0"], "kind": "mean"}},
-                {"cmd": "add_analysis", "def": {"type": "interference", "bodies": ["F2.b0", "F4.b0"]}}
+                {"cmd": "add_analysis", "def": {"type": "accessibility", "bodies": ["F2.b0"], "direction": "xy", "tool_radius": 3}},
+                {"cmd": "add_analysis", "def": {"type": "interference", "bodies": ["F2.b0", "F4.b0"]}},
+                {"cmd": "add_analysis", "def": {"type": "thickness", "bodies": ["F2.b0"], "minimum": 1.5, "maximum": 4, "scale": "limits"}}
             ]
         }),
         "edit_analysis" => json!({

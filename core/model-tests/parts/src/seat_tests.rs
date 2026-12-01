@@ -570,7 +570,8 @@ fn a_gear_sits_on_a_shaft_and_meshes() {
         "{values}"
     );
 
-    // Ring gears and racks have no bore; a bevel pair is not seated.
+    // Ring gears and racks have no bore; a bevel gear making its mate
+    // (mitcad#2607: as a worm making its wheel) is not seated.
     let message = rejected(
         &mut doc,
         json!({"type": "gear", "kind": "ring", "module": 2, "teeth": 40, "face_width": 10,
@@ -589,7 +590,7 @@ fn a_gear_sits_on_a_shaft_and_meshes() {
                "pair": true, "seat": {"shaft": side}, "operation": "new_body"}),
     );
     assert!(
-        message.contains("a bevel pair is not placed on a shaft"),
+        message.contains("a bevel gear making its mate is not placed on a shaft"),
         "{message}"
     );
     let message = rejected(

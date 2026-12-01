@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use mitcad_model::notice::{self, Notice, NoticeLevel};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub use crate::components::ComponentReport;
 
@@ -517,7 +517,8 @@ impl RelationshipReport {
 /// (mitcad#6). Where the file's light bulb is not known (not decoded, an
 /// older file), Mitcad's default decides: a sketch is hidden while a
 /// feature uses it, construction geometry is shown.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LightBulbReport {
     /// Sketches imported (each once, not the copies made for other
     /// components).
@@ -528,6 +529,12 @@ pub struct LightBulbReport {
     pub construction_bulbs: usize,
     /// Of them, those whose light bulb the file does not tell.
     pub construction_bulbs_unknown: usize,
+    /// Source sketches and construction features hidden by the file's
+    /// light bulb, even when it agrees with the default.
+    pub hidden_by_file: usize,
+    /// Source sketches and construction features hidden when the file
+    /// does not tell their light bulb.
+    pub hidden_by_default: usize,
     /// Light bulbs kept because they differ from the default: a used
     /// sketch shown, an unused one hidden, construction geometry hidden.
     pub bulbs_set: usize,
@@ -538,6 +545,78 @@ pub struct LightBulbReport {
     /// own import (mitcad#2449: the copies showed the sketches a document
     /// hides).
     pub copies_differ: usize,
+    /// Of the sketches whose light bulb the file tells, those shown after
+    /// the import, and those the file shows (mitcad#2709: the counts to
+    /// compare, "shown / in the file shown").
+    pub sketches_shown: usize,
+    pub sketches_shown_in_file: usize,
+    /// The same of the construction planes, axes and points.
+    pub construction_shown: usize,
+    pub construction_shown_in_file: usize,
+    /// Sketches and construction features whose light bulb the file tells
+    /// that came in shown where the file hides them, or hidden where it
+    /// shows them.
+    pub differ_from_file: usize,
+    /// Fixed planes the import made to carry sketches whose face or plane
+    /// it did not find (a copy of a sketch in another component), hidden
+    /// as they were made: the file has no such plane (mitcad#2704).
+    pub carrier_planes: usize,
+}
+
+impl LightBulbReport {
+    /// Add counts from another replayed design to an assembly report.
+    pub fn add_design(&mut self, design: &Self) {
+        self.sketch_bulbs += design.sketch_bulbs;
+        self.sketch_bulbs_unknown += design.sketch_bulbs_unknown;
+        self.construction_bulbs += design.construction_bulbs;
+        self.construction_bulbs_unknown += design.construction_bulbs_unknown;
+        self.hidden_by_file += design.hidden_by_file;
+        self.hidden_by_default += design.hidden_by_default;
+        self.bulbs_set += design.bulbs_set;
+        self.copied += design.copied;
+        self.copies_differ += design.copies_differ;
+        self.carrier_planes += design.carrier_planes;
+        self.sketches_shown += design.sketches_shown;
+        self.sketches_shown_in_file += design.sketches_shown_in_file;
+        self.construction_shown += design.construction_shown;
+        self.construction_shown_in_file += design.construction_shown_in_file;
+        self.differ_from_file += design.differ_from_file;
+    }
+
+    /// Write the light bulb summary when source items were imported.
+    pub fn write_summary(&self, out: &mut String) {
+        if self.sketch_bulbs + self.construction_bulbs > 0 {
+            let _ = writeln!(
+                out,
+                "  light bulbs: {} sketches ({} unknown), {} construction features ({} unknown), \
+                 {} kept where they differ from Mitcad's default",
+                self.sketch_bulbs,
+                self.sketch_bulbs_unknown,
+                self.construction_bulbs,
+                self.construction_bulbs_unknown,
+                self.bulbs_set,
+            );
+            let _ = writeln!(
+                out,
+                "  visibility: {} hidden by the file, {} hidden by default",
+                self.hidden_by_file, self.hidden_by_default,
+            );
+            if self.sketch_bulbs + self.construction_bulbs
+                > self.sketch_bulbs_unknown + self.construction_bulbs_unknown
+            {
+                let _ = writeln!(
+                    out,
+                    "  light bulbs shown / in the file shown: {} / {} sketches, {} / {} \
+                     construction features; {} shown or hidden otherwise than in the file",
+                    self.sketches_shown,
+                    self.sketches_shown_in_file,
+                    self.construction_shown,
+                    self.construction_shown_in_file,
+                    self.differ_from_file
+                );
+            }
+        }
+    }
 }
 
 /// How the file's joints, as-built joints, joint origins and ground items
@@ -571,6 +650,9 @@ pub struct JointReport {
     pub skipped: usize,
     /// Rigid groups that came in as rigid groups (mitcad#81).
     pub rigid_groups: usize,
+    /// Ground items that free their occurrence again (unground items,
+    /// mitcad#2706).
+    pub ungrounded: usize,
 }
 
 impl JointReport {
@@ -881,18 +963,7 @@ impl DesignReport {
             }
         }
         let b = &self.light_bulbs;
-        if b.sketch_bulbs + b.construction_bulbs > 0 {
-            let _ = writeln!(
-                out,
-                "  light bulbs: {} sketches ({} unknown), {} construction features ({} unknown), \
-                 {} kept where they differ from Mitcad's default",
-                b.sketch_bulbs,
-                b.sketch_bulbs_unknown,
-                b.construction_bulbs,
-                b.construction_bulbs_unknown,
-                b.bulbs_set
-            );
-        }
+        b.write_summary(&mut out);
         if b.copied > 0 {
             let _ = writeln!(
                 out,
@@ -901,13 +972,20 @@ impl DesignReport {
                 b.copied, b.copies_differ
             );
         }
+        if b.carrier_planes > 0 {
+            let _ = writeln!(
+                out,
+                "  planes made to carry sketches: {}, hidden",
+                b.carrier_planes
+            );
+        }
         let j = &self.joints;
         if j.any() {
             let _ = writeln!(
                 out,
                 "  joints: {} as joints ({} sides on fixed frames, {} on components of other \
                  documents), {} kept as as-built joints, {} as-built joints, {} joint origins, {} \
-                 grounded, {} captured positions, {} rigid groups, {} left out",
+                 grounded, {} freed again, {} captured positions, {} rigid groups, {} left out",
                 j.joints,
                 j.fixed_sides,
                 j.inserted_sides,
@@ -915,6 +993,7 @@ impl DesignReport {
                 j.as_built,
                 j.origins,
                 j.grounded,
+                j.ungrounded,
                 j.positions,
                 j.rigid_groups,
                 j.skipped

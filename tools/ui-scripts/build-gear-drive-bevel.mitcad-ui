@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Gear Drive (mitcad#2608), Bevel Pair, on build-gear-drive.json: a shaft
+# (F1.b0) 8 mm across standing on XY, 30 high.
+#   1. Gear Drive, Type Bevel Pair, Place On the shaft's top edge: 20 and
+#      30 teeth at right angles (module 2); the note shows the ratio 1.5 : 1
+#      and the pitch angles (33.69 and 56.31 degrees).
+#   2. A face width of 20 mm, more than half the cone distance, is refused
+#      in words; 10 mm again previews.
+#   3. OK makes the pair in one undo step; the model's drive has the ratio
+#      1.5.
+# Run by tools/ui-build-gear-drive-test.sh (Linux),
+# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
+# tools/ui-macos-build-gear-drive-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+
+# 1. The first gear on the shaft's axis.
+mark
+command build.gear_drive
+wait-log '^Command Gear Drive started' 30
+wait-idle
+mark
+click-logged '^Panel Gear Drive input type=bevel_pair at '
+wait-idle
+mark
+click-logged '^Panel Gear Drive input at at '
+wait-log '^Pick places:' 20
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Place Gear Drive: axis edge E[{]F1:side0[|]F1:top[}] of F1[.]b0' 30
+wait-log '^Preview Gear Drive: ok' 120
+wait-log '^Panel Gear Drive note: Ratio 1[.]5 : 1, pitch angles 33[.]69. and 56[.]31.' 30
+wait-idle
+
+# 2. Too wide for the cones, in words.
+mark
+type-in '^Panel Gear Drive input face_width at ' '20'
+wait-log '^Preview Gear Drive: not built: The face width must be less than half the gears. cone distance' 30
+wait-idle
+mark
+type-in '^Panel Gear Drive input face_width at ' '10'
+wait-log '^Preview Gear Drive: ok' 120
+wait-idle
+
+# 3. OK: one undo step.
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Added gear drive [(]bevel_pair[)], ratio 1[.]5$' 120
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number ratio '{"query": "gear_drive", "component": "Bevel Pair"}' values.ratio
+expect-near ${ratio} 1.5
+expect-never 'TestDriver: FAIL'

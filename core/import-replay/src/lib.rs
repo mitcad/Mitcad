@@ -593,6 +593,10 @@ pub struct Importer<'a, K: Kernel> {
     /// The body objects cut and pasted into other components, with the
     /// last item that does so (`records.rs`), worked out once.
     pub cut_sources: std::cell::OnceCell<HashMap<u64, i64>>,
+    /// The extrusions' definitions, and the items that failed in the file
+    /// with the feature whose tool holds theirs, for later mirrors of them
+    /// (`unchanged.rs`, mitcad#2711).
+    pub unchanged: unchanged::Unchanged,
 }
 
 /// The families of the replay in the crates above this one (mitcad#785):
@@ -717,6 +721,7 @@ impl<'a, K: Kernel> Importer<'a, K> {
             mesh_bodies: Vec::new(),
             translating: None,
             cut_sources: std::cell::OnceCell::new(),
+            unchanged: Default::default(),
         }
     }
 }
@@ -1094,6 +1099,10 @@ use scaffold::{CandidateCore, substitute};
 mod drafts;
 // A design modelled with another up direction stood on Z up (mitcad#1937).
 pub mod upright;
+// Items that changed nothing in the file, named by a later mirror
+// (mitcad#2711).
+#[doc(hidden)]
+pub mod unchanged;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1844,6 +1853,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // The components of other documents, filled from those documents
         // where the caller has imported them (mitcad#196).
         self.fill_references();
+        if self.abandoned() {
+            trace!("given up by the watchdog before the timeline");
+            return;
+        }
         self.report.history.states = self.oracle.count();
         if self.oracle.enabled {
             // The replay starts with no bodies: the first state without
@@ -1999,7 +2012,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 _ => continue,
             };
             // Imported as what it is (not as a fallback's base feature).
-            let Some(uid) = uid.filter(|uid| self.doc.feature_shown(*uid).is_some()) else {
+            let Some(uid) = uid else {
+                continue;
+            };
+            let Some(shown) = self.doc.feature_shown(uid) else {
                 continue;
             };
             let bulb = item.light_bulb();
@@ -2012,8 +2028,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 report.construction_bulbs_unknown += usize::from(bulb.is_none());
             }
             let Some(on) = bulb else {
+                report.hidden_by_default += usize::from(!shown);
                 continue;
             };
+            report.hidden_by_file += usize::from(!on && !shown);
             // Its copies in other components too (mitcad#1802: a copy whose
             // feature fell back to the file's bodies uses it no more, and
             // the default showed it where the file hides the sketch).
@@ -2029,18 +2047,34 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                 copies.sort();
                 uids.extend(copies);
             }
-            for uid in uids {
-                if self.doc.feature_shown(uid) == Some(on) {
+            for target in uids {
+                if self.doc.feature_shown(target) == Some(on) {
                     continue;
                 }
-                match self.doc.set_feature_visible(uid, on) {
-                    Ok(()) => self.report.light_bulbs.bulbs_set += 1,
+                match self.doc.set_feature_visible(target, on) {
+                    Ok(()) => {
+                        let report = &mut self.report.light_bulbs;
+                        report.bulbs_set += 1;
+                        report.hidden_by_file += usize::from(!on && target == uid);
+                    }
                     Err(e) => self
                         .report
                         .warnings
                         .push(format!("light bulb of {}: {e}", item.name().unwrap_or("?"))),
                 }
             }
+            // Shown after the import against shown in the file
+            // (mitcad#2709), the item itself (not its copies).
+            let shown = self.doc.feature_shown(uid) == Some(true);
+            let report = &mut self.report.light_bulbs;
+            if sketch {
+                report.sketches_shown += usize::from(shown);
+                report.sketches_shown_in_file += usize::from(on);
+            } else {
+                report.construction_shown += usize::from(shown);
+                report.construction_shown_in_file += usize::from(on);
+            }
+            report.differ_from_file += usize::from(shown != on);
         }
     }
 
@@ -3051,6 +3085,13 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         if let Some(first) = own {
             self.features.insert(index, first);
             self.adopt(index, first);
+            // An extrusion's definition, for a later item whose tool its
+            // tool holds (mitcad#2711).
+            if let (Some(def), Some(FeatureDef::Extrude(_))) =
+                (c.defs.last(), self.doc.feature(first).map(|f| &f.def))
+            {
+                self.unchanged.keep_tool(first, index, def);
+            }
         }
         // All of a fillet's features (one per tangent chain), and a tapped
         // hole's thread (mitcad#719), for patterns and mirrors of it
@@ -3360,6 +3401,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                         let revised_index = entry.index;
                         let revised_note = entry.note.clone();
                         self.learn_revised_definition(revised_index, def, revised_note.as_deref());
+                        self.unchanged.edited(f, def);
                         self.alternatives.remove(&f);
                         self.after_match(at, index, item, c, &[], state, d, 0.0);
                         return true;
@@ -4142,6 +4184,11 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             self.commit(Before::Keep, Some(state), None);
             self.note(at, Outcome::Skipped, failed);
             self.placeholder(at);
+            // An extrusion whose tool an earlier one's holds: a later
+            // mirror of it mirrors that one's tool (mitcad#2711).
+            if !shares && let Some(uid) = self.unchanged.failed(index) {
+                trace!("{name}: its tool lies in {uid}'s");
+            }
             let depth = self.doc.undo_depth();
             match self.fallback_to(state, None) {
                 Ok(Some(uid)) => {
@@ -4479,6 +4526,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             Ok(c) if c.is_empty() => last_error = "nothing to try".to_owned(),
             Ok(mut candidates) => {
                 self.defined.insert(index);
+                // Its extrusion definitions, should it fail in the file
+                // (mitcad#2711).
+                self.unchanged
+                    .keep_tried(index, candidates.iter().filter_map(|c| c.defs.last()));
                 // The bodies a definition without participants changed:
                 // limited to participants that include them it gives the
                 // same result, which is not built again (on large bodies

@@ -56,6 +56,9 @@ struct DimensionShape {
   QPointF textAt;
   QString text;
   bool valid = false;
+  // Its value drawn on the part of its arc in reach, not where it was
+  // placed (mitcad#2809, dimensionShape's `reach`).
+  bool valueMoved = false;
 };
 
 // Maps sketch coordinates to the view.
@@ -71,8 +74,14 @@ struct Projection {
 };
 
 // Lays out a dimension of a sketch (a placed one, or one being placed).
+// `reach` (view pixels): where a value's middle keeps it readable and
+// clickable in the view; an angle whose placed value lies outside it while
+// part of its arc is inside draws the value there, on its arc
+// (valueInReach, mitcad#2809), and keeps its arc, its side and its placed
+// value. None: every value where it was placed.
 DimensionShape dimensionShape(const DimensionData& dimension, const SketchModel& model,
-                              const Projection& projection, const QString& text);
+                              const Projection& projection, const QString& text,
+                              const std::optional<QRectF>& reach = std::nullopt);
 // The default place of a dimension's value; a full circle's radius or
 // diameter keeps clear of the values already near it in the view
 // (mitcad#1673).
@@ -234,6 +243,8 @@ private:
     // A place of its own instead of beside `entity`: a Perpendicular with a
     // circle or an arc, where the curves meet (mitcad#2114).
     std::optional<V2> at;
+    // The first symbol of a row carries its leader when the row moves far.
+    std::optional<QLineF> leader = std::nullopt;
   };
   struct DimensionLayout {
     QString id;
@@ -281,6 +292,8 @@ private:
   // The Curvature comb option's combs (mitcad#2520): the teeth and their
   // envelope in the inspection's colour, each inflection point a ring.
   void paintCurvatureComb(QPainter& painter) const;
+  // The tangent handles of the selected fit point splines (mitcad#2627).
+  void paintSplineHandles(QPainter& painter) const;
   // What a command's panel shows in the sketch (mitcad#1563): the points
   // its inputs picked with the sketch's snaps (Point to Point's, joined
   // from the first to the second), its handle (Move/Copy's arrow pair)

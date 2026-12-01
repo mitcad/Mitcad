@@ -13,12 +13,14 @@ add_library(mitcad_geometry_analysis STATIC
   src/mesh_section.hpp
   src/properties.cpp
   src/section.cpp
+  src/trimmed_box.cpp
   include/mitcad/analysis/common.hpp
   include/mitcad/analysis/compare.hpp
   include/mitcad/analysis/interference.hpp
   include/mitcad/analysis/measure.hpp
   include/mitcad/analysis/properties.hpp
-  include/mitcad/analysis/section.hpp)
+  include/mitcad/analysis/section.hpp
+  include/mitcad/analysis/trimmed_box.hpp)
 target_include_directories(mitcad_geometry_analysis PUBLIC include)
 # TKG3d is public for GProp_GProps (common.hpp's integrals).
 target_link_libraries(mitcad_geometry_analysis

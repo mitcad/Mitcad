@@ -584,7 +584,7 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"project", "project", tr("Project")},
       {"project_again", "project", tr("Project Again")},
       {"intersect", "sketch-intersect", tr("Intersect")},
-      {"convert_projected", "convert-projected", tr("Convert to Sketch Geometry")},
+      {"convert_projected", "convert-projected", tr("Convert to Unlinked Sketch Geometry")},
       {"add_dimension", "dimension", tr("Sketch Dimension")},
       {"add_equal_spacing", "equal-spacing", tr("Equal Spacing")},
       {"edit_equal_spacing", "equal-spacing", tr("Equal Spacing")},

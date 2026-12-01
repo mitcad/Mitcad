@@ -468,6 +468,19 @@ constexpr OwnMaterialName kBuiltInMaterials[] = {
     {"resin_standard", QT_TRANSLATE_NOOP("MaterialName", "Resin - Standard")},
 };
 
+// The same names as a command's choices give them (physicalMaterialSources,
+// the 3D print analysis' Material row): the panel looks a choice's label up
+// in the context Choice (mitcad#2737).
+[[maybe_unused]] const char* const kBuiltInMaterialChoices[] = {
+    QT_TRANSLATE_NOOP("Choice", "Steel"),         QT_TRANSLATE_NOOP("Choice", "Stainless Steel"),
+    QT_TRANSLATE_NOOP("Choice", "Cast Iron"),     QT_TRANSLATE_NOOP("Choice", "Aluminum"),
+    QT_TRANSLATE_NOOP("Choice", "Copper"),        QT_TRANSLATE_NOOP("Choice", "Brass"),
+    QT_TRANSLATE_NOOP("Choice", "Titanium"),      QT_TRANSLATE_NOOP("Choice", "ABS Plastic"),
+    QT_TRANSLATE_NOOP("Choice", "PLA Plastic"),   QT_TRANSLATE_NOOP("Choice", "Nylon"),
+    QT_TRANSLATE_NOOP("Choice", "Polycarbonate"), QT_TRANSLATE_NOOP("Choice", "Glass"),
+    QT_TRANSLATE_NOOP("Choice", "Water"),         QT_TRANSLATE_NOOP("Choice", "Resin - Standard"),
+};
+
 // The built-in woods and panels after them (mitcad#1706,
 // core/model/src/material.rs, BUILT_IN_WOODS): not printed, so not among
 // the print analysis' materials.
@@ -477,6 +490,13 @@ constexpr OwnMaterialName kBuiltInWoods[] = {
     {"wood_birch", QT_TRANSLATE_NOOP("MaterialName", "Wood - Birch")},
     {"plywood_birch", QT_TRANSLATE_NOOP("MaterialName", "Plywood - birch")},
     {"mdf_raw", QT_TRANSLATE_NOOP("MaterialName", "MDF - raw")},
+};
+
+// Their names as choices give them (physicalMaterialSources, mitcad#2737).
+[[maybe_unused]] const char* const kBuiltInWoodChoices[] = {
+    QT_TRANSLATE_NOOP("Choice", "Wood - Pine"),    QT_TRANSLATE_NOOP("Choice", "Wood - Oak"),
+    QT_TRANSLATE_NOOP("Choice", "Wood - Birch"),   QT_TRANSLATE_NOOP("Choice", "Plywood - birch"),
+    QT_TRANSLATE_NOOP("Choice", "MDF - raw"),
 };
 
 // The base library's materials whose names have words to translate
@@ -503,6 +523,17 @@ const QVector<QPair<QString, QString>>& physicalMaterials() {
     return made;
   }();
   return list;
+}
+
+QVector<QPair<QString, QString>> physicalMaterialSources() {
+  QVector<QPair<QString, QString>> made;
+  for (const OwnMaterialName& material : kBuiltInMaterials) {
+    made.append({QString::fromLatin1(material.id), QString::fromLatin1(material.name)});
+  }
+  for (const OwnMaterialName& material : kBuiltInWoods) {
+    made.append({QString::fromLatin1(material.id), QString::fromLatin1(material.name)});
+  }
+  return made;
 }
 
 bool isBuiltInWood(const QString& id) {

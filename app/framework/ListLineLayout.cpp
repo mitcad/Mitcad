@@ -121,29 +121,36 @@ const char* ListLineLayout::arrangementName(Arrangement arrangement) {
 }
 
 int ListLineLayout::readableWidth(const QLineEdit* edit) {
+  return readableWidth(edit, kReadableText);
+}
+
+int ListLineLayout::readableWidth(const QLineEdit* edit, const QString& shown) {
   if (edit == nullptr) {
     return 0;
   }
   const QStyle* style = edit->style();
   const QFontMetrics metrics = edit->fontMetrics();
   const QMargins text = edit->textMargins();
-  int width = metrics.horizontalAdvance(kReadableText) + text.left() + text.right() + 2 * kLineEditTextMargin;
-  // The trailing (and leading) buttons, as QLineEdit lays them out: a
-  // button the line edit icon size and 6 pixels wide after a margin, a
-  // widget action's widget at its own width.
-  const int iconMargin = style->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, edit);
-  const int iconRoom = style->pixelMetric(QStyle::PM_LineEditIconSize, nullptr, edit) + 6 + iconMargin;
+  const QMargins contents = edit->contentsMargins();
+  // The text, the caret after it (QLineEdit scrolls the text sideways
+  // unless it has its width and the caret's beside it) and the line edit's
+  // own margins.
+  int width = metrics.horizontalAdvance(shown) + 1 + style->pixelMetric(QStyle::PM_TextCursorWidth, nullptr, edit) +
+              text.left() + text.right() + contents.left() + contents.right() + 2 * kLineEditTextMargin;
+  // The trailing (and leading) buttons, as QLineEdit makes room for them
+  // (its effective text margins): each one shown, a button or a widget
+  // action's widget (the step buttons) whatever its own size hint, the
+  // line edit icon size and 6 pixels wide after a margin. A widget's own
+  // size hint undercounted the step buttons, which have none (mitcad#2688).
+  const int iconRoom = style->pixelMetric(QStyle::PM_LineEditIconSize, nullptr, edit) + 6 +
+                       style->pixelMetric(QStyle::PM_LineEditIconMargin, nullptr, edit);
   for (const QAction* action : edit->actions()) {
     if (!action->isVisible()) {
       continue;
     }
     const auto* widgetAction = qobject_cast<const QWidgetAction*>(action);
     const QWidget* widget = widgetAction != nullptr ? widgetAction->defaultWidget() : nullptr;
-    if (widget != nullptr) {
-      if (!widget->isHidden()) {
-        width += widget->sizeHint().width() + iconMargin;
-      }
-    } else {
+    if (widget == nullptr || !widget->isHidden()) {
       width += iconRoom;
     }
   }
@@ -158,7 +165,12 @@ int ListLineLayout::readableWidth(const QLineEdit* edit) {
   }
   option.features = QStyleOptionFrame::None;
   const QSize framed = style->sizeFromContents(QStyle::CT_LineEdit, &option, QSize(width, metrics.height()), edit);
-  return std::max(framed.width(), edit->minimumSizeHint().width());
+  // And the room the line edit paints its text in: the style's contents
+  // rectangle, which a style may inset by more than its size from contents
+  // adds (a padding of its own), measured at a width of that size.
+  option.rect = QRect(0, 0, std::max(framed.width(), 1), std::max(edit->height(), framed.height()));
+  const int inset = option.rect.width() - style->subElementRect(QStyle::SE_LineEditContents, &option, edit).width();
+  return std::max({framed.width(), width + inset, edit->minimumSizeHint().width()});
 }
 
 std::vector<QLayoutItem*> ListLineLayout::items() const {
@@ -442,6 +454,102 @@ void ListLineLayout::invalidate() {
   m_cachedWidth = -1;
   m_cachedHeight = -1;
   QLayout::invalidate();
+}
+
+ReadableFieldBox::ReadableFieldBox(QWidget* parent) : QWidget(parent) {}
+
+void ReadableFieldBox::setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest) {
+  if (m_textChanged) {
+    disconnect(m_textChanged);
+    m_textChanged = QMetaObject::Connection();
+  }
+  m_edit = edit;
+  m_text = text;
+  m_widest = widest;
+  m_form = form;
+  if (m_edit != nullptr && !m_widest.isEmpty()) {
+    // A typed or shown value wider than the sample (mitcad#2759).
+    m_textChanged = connect(m_edit, &QLineEdit::textChanged, this, [this] { followText(); });
+  }
+  m_measured = readableText();
+  updateGeometry();
+}
+
+QString ReadableFieldBox::widestText() const {
+  if (m_edit == nullptr || m_widest.isEmpty()) {
+    return m_widest;
+  }
+  // In a font whose digits differ in width (a proportional one, the ISO
+  // lettering font, hinted to whole pixels) -1234.56 mm can be wider than
+  // -0000.000 mm: each digit of the widest text is measured as the font's
+  // widest digit, so that a value with no more digits always fits within it
+  // (mitcad#2835).
+  const QFontMetrics metrics = m_edit->fontMetrics();
+  QChar widestDigit = QLatin1Char('0');
+  int digitWidth = metrics.horizontalAdvance(widestDigit);
+  for (char digit = '1'; digit <= '9'; ++digit) {
+    const int width = metrics.horizontalAdvance(QLatin1Char(digit));
+    if (width > digitWidth) {
+      digitWidth = width;
+      widestDigit = QLatin1Char(digit);
+    }
+  }
+  QString text = m_widest;
+  for (QChar& c : text) {
+    if (c >= QLatin1Char('0') && c <= QLatin1Char('9')) {
+      c = widestDigit;
+    }
+  }
+  return text;
+}
+
+QString ReadableFieldBox::readableText() const {
+  if (m_edit == nullptr || m_widest.isEmpty()) {
+    return m_text;
+  }
+  const QFontMetrics metrics = m_edit->fontMetrics();
+  const QString own = m_edit->text();
+  const int width = metrics.horizontalAdvance(own);
+  if (width <= metrics.horizontalAdvance(m_text)) {
+    return m_text;
+  }
+  const QString widest = widestText();
+  return width <= metrics.horizontalAdvance(widest) ? own : widest;
+}
+
+void ReadableFieldBox::followText() {
+  // Only a text wider than the sample changes the minimum: an ordinary
+  // value typed lays nothing out again.
+  const QString measured = readableText();
+  if (measured != m_measured) {
+    m_measured = measured;
+    updateGeometry();
+  }
+}
+
+int ReadableFieldBox::readableWidth() const {
+  if (m_edit == nullptr || m_edit->isHidden() || m_text.isEmpty()) {
+    return 0;
+  }
+  return ListLineLayout::readableWidth(m_edit, readableText());
+}
+
+int ReadableFieldBox::formSpacing() const {
+  return m_form != nullptr ? std::max(0, m_form->horizontalSpacing()) : 0;
+}
+
+QSize ReadableFieldBox::minimumSizeHint() const {
+  QSize size = QWidget::minimumSizeHint();
+  if (const int readable = readableWidth(); readable > 0) {
+    size.setWidth(std::max(size.width(), readable + formSpacing()));
+  }
+  return size;
+}
+
+QSize ReadableFieldBox::sizeHint() const {
+  // Never less than the minimum: a form puts a wrapped field across its
+  // width only when its size hint is wider than the field column.
+  return QWidget::sizeHint().expandedTo(minimumSizeHint());
 }
 
 } // namespace mitcad

@@ -25,6 +25,10 @@ python3 "$here/ui-tutorials-test.py" prepare-start-page "$MITCAD_TEST_WORK" "$ex
 export MITCAD_REMEMBER_PANEL_VALUES=0 MITCAD_LOG_TYPED_TEXT=1
 # The web browser component the build made (no download).
 export MITCAD_BROWSER_COMPONENT_DIR=$4
+# The test's sources are not MitCad's public repository, and the macOS
+# helpers have no sandbox yet (mitcad#2679): their tutorials open in this
+# test run all the same.
+export MITCAD_TEST_UNSANDBOXED_TUTORIALS=1
 UI_TIMEOUT=300
 for case in launch closed modified; do
   start_page=0

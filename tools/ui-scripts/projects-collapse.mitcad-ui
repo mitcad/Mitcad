@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# mitcad#2619 (GitHub mitcad/Mitcad#691): Collapse All in the Projects
+# panel, the first start on a fresh settings profile. The runner
+# (tools/ui-projects-collapse-test.sh) made two Local projects in the
+# projects folder, each with folders three or four levels deep:
+#   Shop: plate.mitcad, notes.txt, frame/posts/post.mitcad,
+#         frame/rails/ends/cap.mitcad, parts/small/pin.mitcad
+#   Yard: gates/gate.mitcad, posts/bases/base.mitcad,
+#         posts/caps/round/tops/top.mitcad
+# It runs this script once in the Floating layout and once in the Docked
+# one, each time on a fresh profile, then tools/ui-scripts/
+# projects-collapse-restart.mitcad-ui after a restart. The line "Projects
+# folders <project>: <folder>/ open|folded, ..." is the rows' state, also
+# of folders under closed rows.
+#
+# The rows are walked with the arrow keys ("Projects panel selected
+# <row>"): Up and Down pass over the rows in sight only, so the rows
+# selected one after another show which rows a folded folder hides, and the
+# current row is scrolled into sight whatever the panel's height (the
+# Docked panel shows only a few rows). All designs are synthetic.
+wait-idle
+expect-ever '^Projects row Shop at ' 30
+expect-ever '^Projects row Yard at ' 30
+
+# 0. A fresh profile: every folder open, as before.
+expect-ever '^Projects folders Shop: frame/ open, frame/posts/ open, frame/rails/ open, frame/rails/ends/ open, parts/ open, parts/small/ open$' 10
+expect-ever '^Projects folders Yard: gates/ open, posts/ open, posts/bases/ open, posts/caps/ open, posts/caps/round/ open, posts/caps/round/tops/ open$' 10
+
+# 1. Yard opened, posts/caps/round/ closed by hand (its tops/ stays open
+# under it), and Yard's row closed again: the second project's own state.
+# Below Yard: gates/, gate, posts/, bases/, base, caps/, round/.
+mark
+click-logged '^Projects row Yard at '
+focus-widget projectsTree
+wait-log '^Projects panel selected Yard$' 10
+key Right
+wait-log '^Projects row Yard/gates/ at ' 10
+mark
+key Down Down Down Down Down Down Down
+wait-log '^Projects panel selected Yard/posts/caps/round/$' 10
+key Left
+wait-log '^Projects folders Yard: gates/ open, posts/ open, posts/bases/ open, posts/caps/ open, posts/caps/round/ folded, posts/caps/round/tops/ open$' 10
+mark
+key Up Up Up Up Up Up Up
+wait-log '^Projects panel selected Yard$' 10
+key Left
+expect-no-log '^Projects folders Yard: '
+
+# 2. Shop opened, then Collapse All on its row: the row stays open, every
+# folder below it is folded, Yard keeps its state. In sight below Shop:
+# frame/, parts/ (their folders hidden), plate, notes.txt, then Yard.
+mark
+key Up
+wait-log '^Projects panel selected Shop$' 10
+key Right
+wait-log '^Projects row Shop/frame/ at ' 10
+mark
+context-menu-logged '^Projects row Shop at ' 'Collapse All'
+wait-log '^Projects panel: collapse all in Shop \(6 folder\(s\) folded\)$' 10
+wait-log '^Projects folders Shop: frame/ folded, frame/posts/ folded, frame/rails/ folded, frame/rails/ends/ folded, parts/ folded, parts/small/ folded$' 10
+expect-no-log '^Projects folders Yard: '
+expect-no-log '^Projects panel: (open|delete|move|rename)'
+mark
+focus-widget projectsTree
+key Down
+wait-log '^Projects panel selected Shop/frame/$' 10
+key Down
+wait-log '^Projects panel selected Shop/parts/$' 10
+key Down
+wait-log '^Projects panel selected Shop/plate\.mitcad$' 10
+key Down
+wait-log '^Projects panel selected Shop/notes\.txt$' 10
+key Down
+wait-log '^Projects panel selected Yard$' 10
+
+# 3. frame/ opened again: its folders stay folded (Down from posts/ goes
+# to rails/); frame/rails/ opened by hand, its ends/ stays folded.
+mark
+key Up Up Up Up
+wait-log '^Projects panel selected Shop/frame/$' 10
+key Right
+wait-log '^Projects folders Shop: frame/ open, frame/posts/ folded, frame/rails/ folded, frame/rails/ends/ folded, parts/ folded, parts/small/ folded$' 10
+mark
+key Down
+wait-log '^Projects panel selected Shop/frame/posts/$' 10
+key Down
+wait-log '^Projects panel selected Shop/frame/rails/$' 10
+key Right
+wait-log '^Projects folders Shop: frame/ open, frame/posts/ folded, frame/rails/ open, frame/rails/ends/ folded, parts/ folded, parts/small/ folded$' 10
+
+# 4. Shop's row closed, Yard's opened: Collapse All on posts/caps/ folds it
+# and its folders, also tops/ under the closed round/; its parent posts/,
+# its sibling bases/ and gates/ keep their state, and Shop its own. caps/
+# is the sixth row below Yard: selected, it is in sight (its place logged
+# again after a scroll) for its context menu.
+mark
+key Up Up Up
+wait-log '^Projects panel selected Shop$' 10
+key Left
+key Down
+wait-log '^Projects panel selected Yard$' 10
+key Right
+wait-log '^Projects row Yard/gates/ at ' 10
+mark
+key Down Down Down Down Down Down
+wait-log '^Projects panel selected Yard/posts/caps/$' 10
+expect-ever '^Projects row Yard/posts/caps/ at ' 10
+mark
+context-menu-logged '^Projects row Yard/posts/caps/ at ' 'Collapse All'
+wait-log '^Projects panel: collapse all in Yard/posts/caps/ \(3 folder\(s\) folded\)$' 10
+wait-log '^Projects folders Yard: gates/ open, posts/ open, posts/bases/ open, posts/caps/ folded, posts/caps/round/ folded, posts/caps/round/tops/ folded$' 10
+expect-no-log '^Projects folders Shop: '
+
+# 5. The panel hidden and shown again reads the projects: the folders
+# stay as they were left.
+mark
+command view.projects
+wait-log '^Projects panel: hidden$' 10
+command view.projects
+wait-log '^Projects panel: shown$' 10
+wait-log '^Projects folders Shop: frame/ open, frame/posts/ folded, frame/rails/ open, frame/rails/ends/ folded, parts/ folded, parts/small/ folded$' 30
+wait-log '^Projects folders Yard: gates/ open, posts/ open, posts/bases/ open, posts/caps/ folded, posts/caps/round/ folded, posts/caps/round/tops/ folded$' 30
+expect-never 'TestDriver: FAIL'

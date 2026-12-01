@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! A sketch on a planar face starts with the face's outline
-//! (`sketch.create` with `project_face`), and Convert to Sketch Geometry
-//! takes a profile (`sketch.convert_projected` with `profiles`;
+//! (`sketch.create` with `project_face`), and Convert to Unlinked Sketch
+//! Geometry takes a profile (`sketch.convert_projected` with `profiles`;
 //! mitcad#2051), with the mock kernel.
 
 use serde_json::{Value, json};

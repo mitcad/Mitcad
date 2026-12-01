@@ -75,7 +75,7 @@ pub use usdz_animation::{
 
 // URDF robot descriptions for ROS 2 in a package folder (mitcad#2100).
 pub mod urdf;
-pub use urdf::{UrdfExported, UrdfOptions};
+pub use urdf::{UrdfExported, UrdfOptions, UrdfPlan};
 // Faces coloured on their own in STEP and IGES files as face appearances,
 // and face appearances written as the faces' colours (mitcad#2313).
 mod face_colors;

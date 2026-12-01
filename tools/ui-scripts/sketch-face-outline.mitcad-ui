@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: MIT
 # A sketch on a planar face starts with the face's outline, and Convert to
-# Sketch Geometry takes a profile (mitcad#2051, GitHub mitcad/Mitcad#426),
-# on sketch-face-outline.json (a 60 x 40 x 20 block; the sketch's x and y
-# on its top face are the design's):
+# Unlinked Sketch Geometry takes a profile (mitcad#2051, GitHub
+# mitcad/Mitcad#426), on sketch-face-outline.json (a 60 x 40 x 20 block;
+# the sketch's x and y on its top face are the design's):
 #   1. Create Sketch on the block's top face, the preference Project the
 #      face's edges into a sketch on a face on (the wrappers set
 #      MITCAD_SKETCH_PROJECT_FACE=1): Sketch2 starts with the face's
 #      outline as one linked projection, in the undo step that adds it;
 #      its one profile is shaded.
-#   2. A click inside the outline selects its profile; Convert to Sketch
-#      Geometry frees the outline's four lines in one undo step (no
+#   2. A click inside the outline selects its profile; the command search
+#      finds Convert to Unlinked Sketch Geometry by that name, enabled
+#      (mitcad#2689, GitHub mitcad/Mitcad#797: the name says that the
+#      link goes); it frees the outline's four lines in one undo step (no
 #      linked projection left), and a dragged edge moves. Undo the drag,
 #      then one undo brings the linked outline back.
 #   3. A rectangle drawn inside: a click inside it selects its profile of
-#      ordinary curves, whose context menu has no Convert to Sketch
-#      Geometry. Finish: the new sketch's edit is one undo step with its
-#      creation (mitcad#2225), so one undo takes Sketch2 back with the
+#      ordinary curves, whose context menu has no Convert to Unlinked
+#      Sketch Geometry. Finish: the new sketch's edit is one undo step with
+#      its creation (mitcad#2225), so one undo takes Sketch2 back with the
 #      rectangle.
 #   4. The preference turned off in Preferences › Sketch: logged and saved.
 #   5. Create Sketch on the top face again: the new sketch starts empty, its
 #      one profile the face's region. A click there selects it, and its
-#      context menu's Convert to Sketch Geometry projects and frees the
-#      outline in one undo step, which one undo takes back.
+#      context menu's Convert to Unlinked Sketch Geometry projects and
+#      frees the outline in one undo step, which one undo takes back.
 # Run by tools/ui-sketch-face-outline-test.sh (Linux),
 # tools/ui-windows-sketch-face-outline-test.ps1 (Windows) and
 # tools/ui-macos-sketch-face-outline-test.sh (macOS).
@@ -49,6 +51,18 @@ expect-profiles 1
 mark
 sketch-click 30 20
 expect-selection 1 1
+# The command search finds it by the name that says the link goes
+# (mitcad#2689), enabled for the selected profile.
+command tools.search
+focus-widget commandSearchInput
+type 'Unlinked Sketch Geometry'
+expect-command-search 'Unlinked Sketch Geometry' sketch.convert_projected
+key Escape
+focus-main
+wait-idle
+mark
+sketch-click 30 20
+expect-selection 1 1
 capture-undo-depth converting
 mark
 command sketch.convert_projected
@@ -69,7 +83,7 @@ wait-log '^Undo: Drag in Sketch2'
 wait-idle
 mark
 key ctrl+z
-wait-log '^Undo: Convert to Sketch Geometry in Sketch2'
+wait-log '^Undo: Convert to Unlinked Sketch Geometry in Sketch2'
 wait-log '^Sketch Sketch2: 1 linked projection\(s\)'
 wait-idle
 expect-undo-depth ${start} 1
@@ -92,7 +106,7 @@ expect-selection 1 1
 mark
 sketch-click 15 15 right
 wait-log '^Context menu: '
-expect-no-log '^Context menu: .*Convert to Sketch Geometry'
+expect-no-log '^Context menu: .*Convert to Unlinked Sketch Geometry'
 key Escape
 wait-idle
 mark
@@ -137,14 +151,14 @@ expect-selection 1 1
 capture-undo-depth freeing
 mark
 sketch-click 30 20 right
-wait-log '^Context menu: .*Convert to Sketch Geometry'
-popup 'Convert to Sketch Geometry'
+wait-log '^Context menu: .*Convert to Unlinked Sketch Geometry'
+popup 'Convert to Unlinked Sketch Geometry'
 wait-log '^Converted to sketch geometry: c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+'
 wait-idle
 expect-undo-depth ${freeing} 1
 mark
 key ctrl+z
-wait-log '^Undo: Convert to Sketch Geometry in Sketch[0-9]+'
+wait-log '^Undo: Convert to Unlinked Sketch Geometry in Sketch[0-9]+'
 wait-idle
 expect-undo-depth ${freeing} 0
 mark

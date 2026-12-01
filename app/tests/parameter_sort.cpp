@@ -142,6 +142,30 @@ void textColumnTests() {
         list({"Width", "angle", "len10", "len2", "label", "count"}));
 }
 
+// Expression sorts as its cells show it (mitcad#2672): a saved 10 mm and
+// a saved bare 10 in millimetres both show 10 and keep their creation
+// order (by the saved texts 10 would come before 10 mm); 1 in keeps its
+// unit and comes first (1 before 9 before 10).
+void expressionTests() {
+  QJsonObject explicitMm = parameter(QStringLiteral("explicit"), QStringLiteral("mm"), QStringLiteral("10 mm"),
+                                     QStringLiteral("10 mm"), 10.0);
+  explicitMm.insert(QStringLiteral("shown_expression"), QStringLiteral("10"));
+  QJsonObject bare =
+      parameter(QStringLiteral("bare"), QStringLiteral("mm"), QStringLiteral("10"), QStringLiteral("10 mm"), 10.0);
+  bare.insert(QStringLiteral("shown_expression"), QStringLiteral("10"));
+  QJsonObject nine =
+      parameter(QStringLiteral("nine"), QStringLiteral("mm"), QStringLiteral("9 mm"), QStringLiteral("9 mm"), 9.0);
+  nine.insert(QStringLiteral("shown_expression"), QStringLiteral("9"));
+  QJsonObject inch =
+      parameter(QStringLiteral("inch"), QStringLiteral("mm"), QStringLiteral("1 in"), QStringLiteral("25.4 mm"), 25.4);
+  inch.insert(QStringLiteral("shown_expression"), QStringLiteral("1 in"));
+  const QJsonArray parameters{explicitMm, bare, nine, inch};
+  CHECK(sortedNames(parameters, ParameterColumn::Expression, Qt::AscendingOrder) ==
+        list({"inch", "nine", "explicit", "bare"}));
+  CHECK(sortedNames(parameters, ParameterColumn::Expression, Qt::DescendingOrder) ==
+        list({"explicit", "bare", "nine", "inch"}));
+}
+
 void limitAndBoxTests() {
   QJsonArray parameters = mixed();
   // len2: its own minimum 1 in (25.4 mm) and maximum 40 mm, a slider, strict.
@@ -196,6 +220,7 @@ int parameterSortTests() {
   nameTests();
   valueTests();
   textColumnTests();
+  expressionTests();
   limitAndBoxTests();
   return failures;
 }

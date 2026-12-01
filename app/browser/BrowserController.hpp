@@ -265,8 +265,11 @@ public:
   // that Keyboard Shortcuts binds. isolateItems isolates what the items
   // are, each once (isolationTargets): the bodies of the faces, edges,
   // vertices and bodies, in the occurrence picked, and the occurrences of
-  // the components (not the root); one undo step (MainWindow::setIsolation),
-  // logged "Isolated body F2.b0, component C1 in O1". False when the items
+  // the components (not the root); one undo step run as the light bulbs
+  // run theirs (runVisibilityCommands: during a command outside its undo
+  // range, mitcad#2769), logged "Isolated body F2.b0, component C1 in O1"
+  // once it applied ("... (during Extrude)" in a command; "Isolate ...
+  // refused" when refused, the reason said where). False when the items
   // have none. unisolate shows everything again ("Unisolated"); false when
   // nothing is isolated. The row menu's Isolate (its row alone) and
   // Unisolate run the same.

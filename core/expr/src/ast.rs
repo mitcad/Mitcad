@@ -89,6 +89,40 @@ impl Expr {
         }
     }
 
+    /// The number of an expression that is one literal written in `unit`
+    /// (mitcad#2672), as `text` (the text it was parsed from) writes it:
+    /// `10` of `10 mm` and `-2.5` of `-2.5mm` or `(-2.5) mm` in
+    /// millimetres. None for a bare number, a literal in another unit and
+    /// anything computed (`2 * 5 mm`, `w + 1 mm`).
+    pub fn number_in_unit(&self, text: &str, unit: Unit) -> Option<String> {
+        let literal = |node: &Node| match node.kind {
+            NodeKind::Number(_) => text
+                .get(node.span.start..node.span.end)
+                .map(|number| number.trim().to_owned()),
+            _ => None,
+        };
+        let signed = |node: &Node| match &node.kind {
+            NodeKind::Neg(inner) => literal(inner).map(|number| format!("-{number}")),
+            _ => literal(node),
+        };
+        match &self.root.kind {
+            // `-2.5 mm`: the sign before the unit.
+            NodeKind::Neg(inner) => match &inner.kind {
+                NodeKind::WithUnit {
+                    value,
+                    unit: written,
+                } if *written == unit => literal(value).map(|number| format!("-{number}")),
+                _ => None,
+            },
+            // `2.5 mm` or `(-2.5) mm`.
+            NodeKind::WithUnit {
+                value,
+                unit: written,
+            } if *written == unit => signed(value),
+            _ => None,
+        }
+    }
+
     /// The table columns the expression uses (mitcad#667), as `(table,
     /// column)` pairs, each once, in order of first appearance: `Screws.dk`
     /// is `("Screws", "dk")`. Parameter names are [`Expr::references`].

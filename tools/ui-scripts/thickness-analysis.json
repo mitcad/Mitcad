@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Thickness Analysis' plate (mitcad#2639, tools/ui-scripts/thickness-analysis.mitcad-ui): a 40 x 30 mm plate 2 mm thick (F1.b0, Body1) with a 3 x 3 mm boss on its top at x 18, y 13, 5 mm high from the plate's bottom."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 30, "height": 2, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"origin": [0, 0, 2], "normal": [0, 0, 1], "x_axis": [1, 0, 0]}, "corner": [18, 13],
+    "length": 3, "width": 3, "height": 3, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"bodies": 1}}
+]

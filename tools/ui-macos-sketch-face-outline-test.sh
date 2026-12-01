@@ -38,7 +38,7 @@ sed -e 's/\^Preferences\$/^Settings$/g' \
 MITCAD_TEST_INPUT=$script \
   ui_run_app sketch-face-outline --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/block.mitcad"
 ui_expect_log "starts with the face's outline: " 'a new sketch on a face starts with its outline'
-ui_expect_log 'Undo: Convert to Sketch Geometry in Sketch2' 'the converted outline restored by one undo'
+ui_expect_log 'Undo: Convert to Unlinked Sketch Geometry in Sketch2' 'the converted outline restored by one undo'
 ui_expect_log 'Preferences: project the face' 'the preference turned off'
 ui_expect_log 'TestDriver: done' 'outline, Convert of its profile, no Convert of ordinary curves, the preference off'
 ui_expect_no_log 'TestDriver: FAIL|OCCT view event failed' 'all assertions passed'

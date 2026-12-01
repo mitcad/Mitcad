@@ -37,6 +37,19 @@
 #include "FlexRoute.hpp"
 #include "SketchNormal.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kFlexCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Automatic"),
+    QT_TRANSLATE_NOOP("Choice", "XY Plane"),
+    QT_TRANSLATE_NOOP("Choice", "YZ Plane"),
+    QT_TRANSLATE_NOOP("Choice", "ZX Plane"),
+    QT_TRANSLATE_NOOP("Choice", "Rectangular"),
+    QT_TRANSLATE_NOOP("Choice", "Round"),
+    QT_TRANSLATE_NOOP("Choice", "Outline"),
+    QT_TRANSLATE_NOOP("Choice", "Default"),
+};
+
 namespace mitcad {
 namespace cmd {
 namespace {
@@ -1076,10 +1089,10 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
       // Where clicks off the model land (mitcad#1713): as a 3D sketch's
       // drawing tools choose their placement plane, Tab steps it.
       choiceInput(kPlaneChoice, QObject::tr("Free Nodes On"),
-                  {{kPlaneAuto, QObject::tr("Automatic")},
-                   {kPlaneXy, QObject::tr("XY Plane")},
-                   {kPlaneYz, QObject::tr("YZ Plane")},
-                   {kPlaneZx, QObject::tr("ZX Plane")}},
+                  {{kPlaneAuto, QStringLiteral("Automatic")},
+                   {kPlaneXy, QStringLiteral("XY Plane")},
+                   {kPlaneYz, QStringLiteral("YZ Plane")},
+                   {kPlaneZx, QStringLiteral("ZX Plane")}},
                   kPlaneAuto)
           .withTooltip(QObject::tr("The plane, through the last node, that clicks beside the model land on (Tab)"))
           .withTabCycle({kPlaneAuto, kPlaneXy, kPlaneYz, kPlaneZx})
@@ -1114,11 +1127,11 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
             return ring(index == 0 ? a : b, gp_Dir(gp_Vec(a, b)));
           }),
       choiceInput(kSection, QObject::tr("Section"),
-                  {{kRound, QObject::tr("Round")}, {kRectangular, QObject::tr("Rectangular")}}, kRound)
+                  {{kRound, QStringLiteral("Round")}, {kRectangular, QStringLiteral("Rectangular")}}, kRound)
           .withChoices([shared](const CommandState& state) {
-            Choices options{{kRound, QObject::tr("Round")}, {kRectangular, QObject::tr("Rectangular")}};
+            Choices options{{kRound, QStringLiteral("Round")}, {kRectangular, QStringLiteral("Rectangular")}};
             if (flexSectionOf(baseItem(state, *shared)).type == kOutline) {
-              options.append(qMakePair(kOutline, QObject::tr("Outline")));
+              options.append(qMakePair(kOutline, QStringLiteral("Outline")));
             }
             return options;
           })
@@ -1171,7 +1184,7 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
           .withAuto([](const CommandState&, const CommandContext&) { return QObject::tr("Does not bend this way"); }),
       choiceInput(kAppearance, QObject::tr("Appearance"), {}, QString())
           .withChoices([shared](const CommandState&) {
-            Choices options{{QString(), QObject::tr("Default")}};
+            Choices options{{QString(), QStringLiteral("Default")}};
             options += shared->appearances;
             return options;
           }),

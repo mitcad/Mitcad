@@ -18,7 +18,7 @@
 //!   read).
 //! - Each base material colour becomes one document appearance named after
 //!   the material (made unique); the bodies also keep the colour as their
-//!   colour.
+//!   colour. Triangle colours become appearances on the mesh faces.
 //! - A mesh that is not closed comes in as a mesh body with a warning
 //!   (Convert Mesh refuses it later, as for STL); a file that cannot be read
 //!   (not a zip archive, no model part, an extension it requires that is
@@ -26,17 +26,17 @@
 //!
 //! One undo step; nothing stays of a failed import.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use super::{
-    BaseInput, ImportBody, ImportWrapper, Imported, ImportedComponent, ImportedFile, file_name,
-    invalid,
+    BaseInput, FaceColor, ImportBody, ImportWrapper, Imported, ImportedComponent, ImportedFile,
+    file_name, invalid,
 };
 use crate::appearance::{self, AppearanceChange};
 use crate::document::{Document, ModelError};
 use crate::ids::BodyUid;
-use crate::kernel::Kernel;
+use crate::kernel::{Kernel, KernelError};
 use crate::transform::Transform;
 
 /// Whether the file at `path` is a 3MF file by its extension (`.3mf`, any
@@ -130,6 +130,62 @@ fn plan(model: mitcad_3mf::Model) -> (Vec<PlannedBody>, Vec<PlannedComponent>, u
     (top, components, baked)
 }
 
+type ColoredShape<S> = (S, Vec<FaceColor>);
+
+/// One mesh body, with a triangulated face for each color group. A mesh
+/// face has one appearance, so triangles of different colors need
+/// separate faces. The groups still form one body at its original placement.
+fn colored_body<K: Kernel>(
+    kernel: &K,
+    mesh: &mitcad_3mf::Mesh,
+    body_color: Option<[f64; 3]>,
+) -> Result<ColoredShape<K::Shape>, KernelError> {
+    if mesh.triangle_colors.is_empty() {
+        return kernel
+            .triangle_body(&mesh.vertices, &mesh.triangles)
+            .map(|shape| (shape, Vec::new()));
+    }
+    let bytes = |color: [f64; 3]| color.map(|c| (c * 255.0).round() as u8);
+    let body_color = body_color.map(bytes);
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for (&triangle, &color) in mesh.triangles.iter().zip(&mesh.triangle_colors) {
+        let color = color.map(bytes).filter(|color| Some(*color) != body_color);
+        groups.entry(color).or_default().push(triangle);
+    }
+    let mut shapes = Vec::with_capacity(groups.len());
+    let mut face_colors = Vec::new();
+    for (face, (color, triangles)) in groups.into_iter().enumerate() {
+        // Give each face only the vertices its triangulation uses.
+        let mut indices = HashMap::new();
+        let mut vertices = Vec::new();
+        let triangles: Vec<_> = triangles
+            .into_iter()
+            .map(|triangle| {
+                triangle.map(|index| {
+                    *indices.entry(index).or_insert_with(|| {
+                        let local = vertices.len() as u32;
+                        vertices.push(mesh.vertices[index as usize]);
+                        local
+                    })
+                })
+            })
+            .collect();
+        shapes.push(kernel.triangle_body(&vertices, &triangles)?);
+        if let Some(color) = color {
+            face_colors.push(FaceColor {
+                face,
+                color: color.map(|channel| f64::from(channel) / 255.0),
+            });
+        }
+    }
+    let shape = if shapes.len() == 1 {
+        shapes.pop().expect("one mesh face")
+    } else {
+        kernel.compound(&shapes)?
+    };
+    Ok((shape, face_colors))
+}
+
 impl<K: Kernel> Document<K> {
     /// Imports a 3MF file (see the module): with `wrap` into a new
     /// component named after the file. One undo step (`Import <file>`).
@@ -165,13 +221,14 @@ impl<K: Kernel> Document<K> {
                 warnings.push(format!("{} has no triangles: left out", planned.name));
                 return None;
             }
-            match kernel.triangle_body(&planned.mesh.vertices, &planned.mesh.triangles) {
-                Ok(shape) => Some((
+            let color = colors[planned.part];
+            match colored_body(kernel, &planned.mesh, color) {
+                Ok((shape, face_colors)) => Some((
                     ImportBody {
                         name: Some(planned.name),
-                        color: colors[planned.part],
+                        color,
                         shape,
-                        face_colors: Vec::new(),
+                        face_colors,
                     },
                     planned.part,
                 )),
@@ -212,6 +269,7 @@ impl<K: Kernel> Document<K> {
                 self.merge_undo(depth, &label);
                 let file = match file {
                     ImportedFile::Base(mut imported) => {
+                        warnings.append(&mut imported.warnings);
                         imported.warnings = warnings;
                         ImportedFile::Base(imported)
                     }

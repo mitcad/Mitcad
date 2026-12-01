@@ -124,6 +124,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"trackpad-scroll", 5, 6, TestDriver::kInputOfMain},
     {"native-pinch", 3, 3, TestDriver::kInputOfMain},
     {"qt-pinch", 3, 3, TestDriver::kInputOfMain},
+    {"expect-view-projection", 1, 1, TestDriver::kIdle},
     {"capture-view-height", 1, 1, TestDriver::kIdle},
     {"expect-view-zoom", 2, 4, TestDriver::kIdle},
     {"expect-view-pan", 2, 2, TestDriver::kIdle},
@@ -134,6 +135,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A 3D mouse's axes and buttons (mitcad#951).
     {"space-mouse", 6, 7, TestDriver::kInputOfMain},
     {"space-mouse-button", 1, 1, TestDriver::kInputOfMain},
+    // A 3D mouse button's press and release whatever window is active,
+    // Preferences open too, as a device's (mitcad#2678).
+    {"space-mouse-press", 1, 1, TestDriver::kPlain},
+    // A fit framed in the part of the view the panels leave free (mitcad#2684).
+    {"expect-view-framed-free", 0, 0, TestDriver::kIdle},
 };
 
 } // namespace
@@ -230,6 +236,21 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
       qInfo().noquote() << QStringLiteral("TestDriver: the view panned the %1 way")
                                .arg(same ? QStringLiteral("same") : QStringLiteral("opposite"));
     });
+  } else if (name == QLatin1String("expect-view-projection")) {
+    const QString expected = a.at(0);
+    if (expected != QLatin1String("orthographic") && expected != QLatin1String("perspective") &&
+        expected != QLatin1String("stereo")) {
+      fail(line, QStringLiteral("expect-view-projection orthographic|perspective|stereo"));
+      return;
+    }
+    whenReady([this, expected] {
+      auto* view = qobject_cast<OcctViewer*>(viewer());
+      if (!view) return false;
+      const QString actual = view->isStereo() ? QStringLiteral("stereo") :
+          view->isPerspective() ? QStringLiteral("perspective") : QStringLiteral("orthographic");
+      m_waitDetail = QStringLiteral("actual camera projection %1").arg(actual);
+      return actual == expected;
+    }, 6, QStringLiteral("the camera projection did not become %1").arg(expected));
   } else if (name == QLatin1String("capture-view-height")) {
     auto* view = qobject_cast<OcctViewer*>(viewer());
     if (!view || !std::isfinite(view->camera().height) || view->camera().height <= 0) {
@@ -375,8 +396,47 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
     }
     window->spaceMouse()->connection().button(number - 1, true);
     window->spaceMouse()->connection().button(number - 1, false);
+  } else if (name == QLatin1String("space-mouse-press")) {
+    // As space-mouse-button, without waiting for the main window to be
+    // free of dialogs: a device's press reaches MitCad while any of its
+    // windows is active, so that Preferences' 3D Mouse tab takes it
+    // (mitcad#2678).
+    bool ok = false;
+    const int number = a.at(0).toInt(&ok);
+    auto* window = qobject_cast<MainWindow*>(m_main.data());
+    if (!ok || number < 1 || number > 32 || window == nullptr || window->spaceMouse() == nullptr) {
+      fail(line, QStringLiteral("space-mouse-press <1..32> requires the main window"));
+      return;
+    }
+    window->spaceMouse()->connection().button(number - 1, true);
+    window->spaceMouse()->connection().button(number - 1, false);
 
     // --- The system
+  } else if (name == QLatin1String("expect-view-framed-free")) {
+    // mitcad#2684: the box a fit frames (the shown objects') lies inside
+    // the part of the view the panels leave free (the Floating layout's
+    // toolbar rows and cards; the whole view in the Docked layout) and is
+    // centred in it, within a twentieth of its size.
+    whenReady([this] {
+      auto* view = qobject_cast<OcctViewer*>(viewer());
+      if (!view) return false;
+      const QRectF free = view->uncoveredArea();
+      const QRectF shown = view->fittedScreenBox();
+      if (shown.isEmpty() || free.isEmpty()) {
+        m_waitDetail = QStringLiteral("nothing shown or no free area");
+        return false;
+      }
+      const QPointF off = shown.center() - free.center();
+      m_waitDetail = QStringLiteral("the fitted box at %1,%2 to %3,%4, the free area at %5,%6 to %7,%8")
+                         .arg(qRound(shown.left())).arg(qRound(shown.top()))
+                         .arg(qRound(shown.right())).arg(qRound(shown.bottom()))
+                         .arg(qRound(free.left())).arg(qRound(free.top()))
+                         .arg(qRound(free.right())).arg(qRound(free.bottom()));
+      return free.adjusted(-2.0, -2.0, 2.0, 2.0).contains(shown) &&
+             std::abs(off.x()) <= 0.05 * free.width() + 2.0 && std::abs(off.y()) <= 0.05 * free.height() + 2.0;
+    }, 6, QStringLiteral("the fitted model is not centred inside the free part of the view"), [] {
+      qInfo().noquote() << QStringLiteral("TestDriver: the model is framed in the free part of the view");
+    });
   }
 }
 

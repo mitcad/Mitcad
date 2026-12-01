@@ -158,8 +158,13 @@
 //! `direction`, `occurrence`, `stripes`, `width`; `curvature` with
 //! `bodies`, `faces`, `kind`, `limit`; `isocurve` with `bodies`, `faces`,
 //! `count`, `curvature`, `limit`; `environment` with `bodies`, `faces`,
-//! `image`, mitcad#2517; `interference` with `bodies`, none for every body,
-//! always `"visible": false`, mitcad#2664).
+//! `image`, mitcad#2517; `accessibility` with `bodies`, `method`,
+//! `direction`, `plane`, `occurrence`, `flip`, `tool_radius`, `obstacles`
+//! (picks: `body`, `occurrence`), mitcad#2638; `interference` with
+//! `bodies`, none for every body, always `"visible": false`, mitcad#2664;
+//! a body as its uid or as `{"body", "occurrence"}`, mitcad#2685;
+//! `thickness` with `bodies`, `minimum`, `maximum`, `rules`, `scale`,
+//! mitcad#2639).
 //!
 //! Motion studies and contact sets (mitcad#454), when there are any:
 //! `motion_studies` (`name`, `steps`, `keys`: `joint`, `motion`, `points`
@@ -684,8 +689,12 @@ impl<K: Kernel> Document<K> {
     pub fn to_json(&self) -> String {
         // Without the assembly shown while it is edited in place
         // (mitcad#2321).
+        self.json_from_state(&self.saved_state())
+    }
+
+    fn json_from_state(&self, state: &DocState) -> String {
         v2::save_with(
-            &self.saved_state(),
+            state,
             &self.design_statistics(),
             self.kept_design_preview().as_ref(),
         )
@@ -700,8 +709,14 @@ impl<K: Kernel> Document<K> {
     pub fn to_project_json(&self, store: &dyn BlobStore) -> std::io::Result<String> {
         // Without the assembly shown while it is edited in place
         // (mitcad#2321).
-        let saved = self.saved_state();
-        let state: &DocState = &saved;
+        self.project_json_from_state(&self.saved_state(), store)
+    }
+
+    fn project_json_from_state(
+        &self,
+        state: &DocState,
+        store: &dyn BlobStore,
+    ) -> std::io::Result<String> {
         let statistics = self.design_statistics();
         let preview = self.kept_design_preview();
         if state.display.is_default()
@@ -749,9 +764,18 @@ impl<K: Kernel> Document<K> {
     /// ([`Project::local_state_path`]; as far as it can be written: it is
     /// no part of the design).
     pub fn save_file(&self, path: &Path, format: FileFormat) -> Result<String, DesignError> {
+        self.write_design_file(path, format, &self.saved_state())
+    }
+
+    fn write_design_file(
+        &self,
+        path: &Path,
+        format: FileFormat,
+        state: &DocState,
+    ) -> Result<String, DesignError> {
         let absolute = std::path::absolute(path)
             .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))?;
-        let (json, project) = self.file_text(path, format)?;
+        let (json, project) = self.file_text(path, format, state)?;
         write_atomically(path, json.as_bytes())
             .map_err(|e| DesignError::Io(format!("cannot write {}: {e}", path.display())))?;
         if let Some(local) = project.and_then(|p| p.local_state_path(path)) {
@@ -835,6 +859,7 @@ impl<K: Kernel> Document<K> {
         &self,
         path: &Path,
         format: FileFormat,
+        state: &DocState,
     ) -> Result<(String, Option<Project>), DesignError> {
         let project = match format {
             FileFormat::Single => None,
@@ -845,14 +870,16 @@ impl<K: Kernel> Document<K> {
             ),
         };
         let json = match &project {
-            Some(project) => self.to_project_json(&project.store()).map_err(|e| {
-                DesignError::Io(format!(
-                    "cannot write the B-rep data of {} to {}: {e}",
-                    path.display(),
-                    project.store().dir().display()
-                ))
-            })?,
-            None => self.to_json(),
+            Some(project) => self
+                .project_json_from_state(state, &project.store())
+                .map_err(|e| {
+                    DesignError::Io(format!(
+                        "cannot write the B-rep data of {} to {}: {e}",
+                        path.display(),
+                        project.store().dir().display()
+                    ))
+                })?,
+            None => self.json_from_state(state),
         };
         Ok((json, project))
     }
@@ -888,9 +915,53 @@ impl<K: Kernel> Document<K> {
         stamp: &SaveStamp,
         preview: Option<DesignPreview>,
     ) -> Result<String, DesignError> {
+        self.save_previewed_state(path, format, stamp, preview, &self.saved_state())
+    }
+
+    /// Saves a previously named design as another file, preserving the
+    /// targets of its relative design links (mitcad#2754). A failed save
+    /// leaves the document and its edit history at the old location.
+    pub fn save_file_as_previewed(
+        &mut self,
+        previous: &Path,
+        path: &Path,
+        format: FileFormat,
+        stamp: &SaveStamp,
+        preview: Option<DesignPreview>,
+    ) -> Result<String, DesignError> {
+        let absolute = |path: &Path| {
+            std::path::absolute(path)
+                .map_err(|e| DesignError::Io(format!("cannot resolve {}: {e}", path.display())))
+        };
+        let previous = absolute(previous)?;
+        let target = absolute(path)?;
+        let (Some(from), Some(to)) = (previous.parent(), target.parent()) else {
+            return self.save_file_previewed(path, format, stamp, preview);
+        };
+        if from == to {
+            return self.save_file_previewed(path, format, stamp, preview);
+        }
+        let rebase = DocState::link_rebaser(from, to);
+        let json = {
+            let mut state = self.saved_state().into_owned();
+            rebase(&mut state);
+            self.save_previewed_state(path, format, stamp, preview, &state)?
+        };
+        self.rebase_link_paths(rebase);
+        Ok(json)
+    }
+
+    fn save_previewed_state(
+        &self,
+        path: &Path,
+        format: FileFormat,
+        stamp: &SaveStamp,
+        preview: Option<DesignPreview>,
+        state: &DocState,
+    ) -> Result<String, DesignError> {
         let before = self.kept_statistics();
         let preview_before = self.kept_design_preview();
-        let (unstamped, _) = self.file_text(path, format)?;
+        let (unstamped, _) = self.file_text(path, format, state)?;
         let unchanged = std::fs::read(path).is_ok_and(|bytes| bytes == unstamped.as_bytes());
         if !unchanged {
             self.set_kept_statistics(before.stamped(stamp));
@@ -898,10 +969,11 @@ impl<K: Kernel> Document<K> {
                 self.set_kept_design_preview(Some(preview));
             }
         }
-        self.save_file(path, format).inspect_err(|_| {
-            self.set_kept_statistics(before);
-            self.set_kept_design_preview(preview_before);
-        })
+        self.write_design_file(path, format, state)
+            .inspect_err(|_| {
+                self.set_kept_statistics(before);
+                self.set_kept_design_preview(preview_before);
+            })
     }
 
     /// The preview the design's file carries, or the one the last save

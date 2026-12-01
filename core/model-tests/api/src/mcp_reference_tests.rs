@@ -26,7 +26,10 @@ fn every_permitted_name_keeps_its_reference_for_agents() {
 #[test]
 fn the_agents_reference_leaves_out_what_they_cannot_use() {
     let agents = reference_text(&permitted());
-    let whole = include_str!("../../../model-api/src/commands.md");
+    let whole = concat!(
+        include_str!("../../../model-api/src/commands.md"),
+        include_str!("../../../model-api/src/commands-2.md")
+    );
     let sections = |text: &str| {
         text.lines()
             .filter(|line| line.starts_with("## ") || line.starts_with("### "))

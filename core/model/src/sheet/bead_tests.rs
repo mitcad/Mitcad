@@ -357,3 +357,163 @@ fn the_outline_rounds_the_ends_and_the_outer_corner_and_cuts_back_the_inner() {
     };
     assert_eq!(short.outline(&s).unwrap_err(), SHORT_CORNER);
 }
+
+#[test]
+fn a_corner_between_a_line_and_an_arc_cuts_back_where_the_offsets_cross() {
+    // The line (0, 0) - (20, 0) turns right into an eighth of a circle of
+    // radius 15 about (35, 0) (mitcad#2682).
+    let s = section(BeadProfile::Round, BeadDirection::Out, BeadEnd::Round)
+        .section()
+        .unwrap();
+    let arc = BeadElement::Arc {
+        center: [35.0, 0.0],
+        radius: 15.0,
+        start: PI,
+        sweep: PI / 4.0,
+    };
+    let bead = SheetBead {
+        panel: PanelId {
+            feature: "F3".parse().unwrap(),
+            slot: 0,
+        },
+        side: SheetReferenceSide::Front,
+        chains: chains(&[line([0.0, 0.0], [20.0, 0.0]), arc]).unwrap(),
+        section: section(BeadProfile::Round, BeadDirection::Out, BeadEnd::Round),
+    };
+    assert!((turn(&bead.chains[0].elements[0], &arc) + FRAC_PI_2).abs() < 1e-12);
+    let outline = bead.outline(&s).unwrap();
+    let h = s.half;
+    // The inner (right) side: the line's offset at -h meets the arc's
+    // offset of radius 15 + h; both end there.
+    let meet = [35.0 - ((15.0 + h).powi(2) - h * h).sqrt(), -h];
+    let ends_at_meet = |g: &SegmentGeometry| match *g {
+        SegmentGeometry::Line { start, end } => {
+            len2(sub2(start, meet)) < 1e-9 || len2(sub2(end, meet)) < 1e-9
+        }
+        SegmentGeometry::Arc {
+            center,
+            radius,
+            start_angle,
+            end_angle,
+        } => [start_angle, end_angle]
+            .iter()
+            .any(|a| len2(sub2(polar(center, radius, *a), meet)) < 1e-9),
+        _ => false,
+    };
+    let at_meet: Vec<_> = outline.iter().filter(|g| ends_at_meet(g)).collect();
+    assert_eq!(at_meet.len(), 2, "{outline:?}");
+    assert!(
+        at_meet
+            .iter()
+            .any(|g| matches!(g, SegmentGeometry::Line { .. }))
+    );
+    assert!(at_meet.iter().any(
+        |g| matches!(g, SegmentGeometry::Arc { radius, .. } if (radius - 15.0 - h).abs() < 1e-12)
+    ));
+    // The outer side: a quarter circle of the half width about the corner;
+    // the round ends half circles. Two lines, five arcs.
+    let arcs: Vec<_> = outline
+        .iter()
+        .filter_map(|g| match g {
+            SegmentGeometry::Arc {
+                center,
+                radius,
+                start_angle,
+                end_angle,
+            } => Some((*center, *radius, end_angle - start_angle)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(arcs.len(), 5, "{outline:?}");
+    assert_eq!(outline.len(), 7, "{outline:?}");
+    let quarter = arcs
+        .iter()
+        .find(|(c, r, _)| len2(sub2(*c, [20.0, 0.0])) < 1e-12 && (r - h).abs() < 1e-12)
+        .unwrap();
+    assert!((quarter.2 - FRAC_PI_2).abs() < 1e-12);
+    // Every surface of the section stays a thickness apart: the corner
+    // only changes the path (the section is the one checked above).
+    for p in points(&s.face) {
+        assert!((nearest(p, &s.other) - 1.0).abs() < 1e-6);
+    }
+    // An arc at a corner with too little room on the inner side.
+    let short = SheetBead {
+        chains: chains(&[
+            line([0.0, 0.0], [20.0, 0.0]),
+            BeadElement::Arc {
+                center: [35.0, 0.0],
+                radius: 15.0,
+                start: PI,
+                sweep: 0.05,
+            },
+        ])
+        .unwrap(),
+        ..bead
+    };
+    assert_eq!(short.outline(&s).unwrap_err(), SHORT_CORNER);
+}
+
+#[test]
+fn a_drawing_is_kept_where_it_lies_in_a_region() {
+    // The square 0..40 x -20..20 (mitcad#2682).
+    let boundary = [
+        line([0.0, -20.0], [40.0, -20.0]),
+        line([40.0, -20.0], [40.0, 20.0]),
+        line([40.0, 20.0], [0.0, 20.0]),
+        line([0.0, 20.0], [0.0, -20.0]),
+    ];
+    let inside = |p: [f64; 2]| p[0] > 0.0 && p[0] < 40.0 && p[1].abs() < 20.0;
+    let drawing = [
+        SegmentGeometry::Line {
+            start: [-10.0, 0.0],
+            end: [10.0, 0.0],
+        },
+        SegmentGeometry::Circle {
+            center: [0.0, 0.0],
+            radius: 5.0,
+            start: 0.0,
+        },
+        // Wholly inside: kept as it is.
+        SegmentGeometry::Line {
+            start: [5.0, 5.0],
+            end: [30.0, 5.0],
+        },
+        // Wholly outside: left out.
+        SegmentGeometry::Line {
+            start: [-30.0, 5.0],
+            end: [-5.0, 5.0],
+        },
+    ];
+    let kept = kept_inside(&drawing, &boundary, &inside);
+    let lines: Vec<_> = kept
+        .iter()
+        .filter_map(|g| match g {
+            SegmentGeometry::Line { start, end } => Some((*start, *end)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines.len(), 2, "{kept:?}");
+    assert!(len2(sub2(lines[0].0, [0.0, 0.0])) < 1e-12, "{kept:?}");
+    assert!(len2(sub2(lines[0].1, [10.0, 0.0])) < 1e-12, "{kept:?}");
+    assert_eq!(lines[1], ([5.0, 5.0], [30.0, 5.0]));
+    // The circle's right half, in two arcs about its start.
+    let mut turned = 0.0;
+    for g in &kept {
+        if let SegmentGeometry::Arc {
+            center,
+            radius,
+            start_angle,
+            end_angle,
+        } = *g
+        {
+            assert_eq!(center, [0.0, 0.0]);
+            assert_eq!(radius, 5.0);
+            assert!(end_angle > start_angle);
+            for a in [start_angle, end_angle, (start_angle + end_angle) / 2.0] {
+                assert!(a.cos() > -1e-9, "{kept:?}");
+            }
+            turned += end_angle - start_angle;
+        }
+    }
+    assert!((turned - PI).abs() < 1e-9, "{kept:?}");
+}

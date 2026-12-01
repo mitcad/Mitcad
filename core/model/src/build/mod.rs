@@ -284,7 +284,8 @@ impl fmt::Display for BuildRole {
 }
 
 impl crate::document::DocState {
-    /// The library sources the derived parts use.
+    /// The library sources the derived parts use, and those of designs
+    /// linked with their components and options (mitcad#2695).
     fn used_library_sources(&self) -> std::collections::BTreeSet<SourceId> {
         self.features
             .iter()
@@ -292,6 +293,12 @@ impl crate::document::DocState {
                 crate::features::FeatureDef::DerivedPart(part) => Some(part.source),
                 _ => None,
             })
+            .chain(
+                self.assembly
+                    .components
+                    .iter()
+                    .filter_map(|c| Some(c.link.as_ref()?.tree.as_ref()?.options.as_ref()?.source)),
+            )
             .collect()
     }
 

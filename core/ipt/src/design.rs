@@ -33,6 +33,24 @@ pub const END_OF_PART: [u8; 16] = type_id("24fd418fd211ac6e00082aab32a3dc09");
 /// The table of history states (see [`history_states`]).
 pub const STATE_TABLE: [u8; 16] = type_id("b6212145d511d614100061a6bba647b5");
 
+/// The header flag of a sketch, work plane, work axis or work point the
+/// browser shows: its light bulb on (mitcad#2649). Clear on the origin's
+/// planes, axes and point and on the sketches a feature consumed, as the
+/// file's own defaults hide them; set on most sketches no feature uses
+/// *(seen on the private corpus's 900 parts: 1 of the 2,702 sketches
+/// under a feature has it, 1 of the 6,300 origin planes, axes and points,
+/// 55 of the 64 sketches at the top of the browser that no feature uses,
+/// 2 of the 46 there that a feature uses (the flag `0x00400000`, which
+/// every sketch under a feature has), 39 of the 122 work planes, 3 of the
+/// 40 work axes and 1 of the 27 work points at the top)*.
+pub const SHOWN: u32 = 0x0000_4000;
+
+/// The light bulb of a sketch or work feature record: on where its header
+/// has [`SHOWN`]; None when the record has no header.
+pub fn light_bulb(dc: &Definitions, record: usize) -> Option<bool> {
+    dc.header(record).map(|h| h.flags & SHOWN != 0)
+}
+
 /// Feature kinds by their labels' class ids, as the dump's object types.
 const KINDS: [(&str, &str); 19] = [
     ("3111a90cd0118b83000819b00524dc09", "ExtrudeFeature"),
@@ -1119,6 +1137,14 @@ pub fn design_of_file(
         if let Some(s) = state {
             item["_ipt"]["state"] = json!(s);
         }
+        // The file's light bulb of a sketch or work plane (mitcad#2649),
+        // as the `.f3d` decoder gives it: the import keeps it where it
+        // differs from Mitcad's default.
+        if matches!(object_type, "Sketch" | "ConstructionPlane")
+            && let Some(on) = light_bulb(dc, record)
+        {
+            item["props"] = json!({ "isLightBulbOn": on });
+        }
         items.push(item);
         infos.push(ItemInfo {
             index,
@@ -1307,6 +1333,8 @@ pub fn design_of_file(
             "CoilFeature" => Some(crate::features::coil(&cx, record, sketch, sketch_record)),
             "CombineFeature" => Some(crate::features::combine(&cx, record)),
             "ShellFeature" => Some(crate::features::shell(&cx, record)),
+            // Face drafts (mitcad#2789).
+            "DraftFeature" => Some(crate::draft::face_draft(&cx, record, &resolver)),
             "SweepFeature" => Some(crate::features::sweep(&cx, record, &child_sketches)),
             // Sheet metal (mitcad#211).
             "SheetMetalFaceFeature" => Some(crate::sheet::face(
@@ -2502,6 +2530,40 @@ mod tests {
                 normal["pointEntity"]["geometry"]["origin"],
                 json!([0.0, 0.0, 3.0])
             );
+        }
+    }
+
+    /// The browser's light bulbs come as the items' `isLightBulbOn`, as
+    /// the `.f3d` decoder gives them (mitcad#2649): the used sketch hidden
+    /// or shown as the file keeps it, the sketches no feature uses and the
+    /// work planes each as its own header flag says; features have none.
+    #[test]
+    fn reads_the_light_bulbs_of_sketches_and_work_planes() {
+        for major in [21, 24, 25, 28] {
+            for used_shown in [false, true] {
+                let records = crate::testdesign::light_bulbs_design(major, used_shown);
+                let dc = Definitions::from_records(major, &records);
+                let d = design(&dc, DisplayUnit::Mm, "bulbs.ipt", None);
+                let bulbs: Vec<(&str, Option<bool>)> = d
+                    .dump
+                    .timeline_items()
+                    .iter()
+                    .map(|i| (i.name().unwrap_or_default(), i.light_bulb()))
+                    .collect();
+                assert_eq!(
+                    bulbs,
+                    [
+                        ("Sketch1", Some(used_shown)),
+                        ("Extrusion1", None),
+                        ("Sketch2", Some(true)),
+                        ("Sketch3", Some(false)),
+                        ("Work Plane1", Some(false)),
+                        ("Work Plane2", Some(true)),
+                    ],
+                    "major {major}: {:?}",
+                    d.left_out
+                );
+            }
         }
     }
 

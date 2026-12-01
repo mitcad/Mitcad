@@ -90,7 +90,8 @@ contiguous block, appended at the end:
   `target_sources` of `mitcad_bridge`), `geometry/CMakeLists.txt`: one
   block per family; new families in new files.
 - `core/model-api/src/commands.md` and README sections: a section of
-  your own.
+  your own (a new one at the end of `commands.md`; older sections
+  continue in `commands-2.md`, read with it as one text).
 - `tools/dev-env/versions.sh`: tool pins shared by `setup-user.sh` and
   `setup-macos.sh` (`setup-windows.ps1` mirrors them by hand).
 

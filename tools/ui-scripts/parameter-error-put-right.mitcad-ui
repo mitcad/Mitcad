@@ -31,7 +31,7 @@ mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
 focus-dialog '^Parameters$'
-expect-parameter-cell depth 2 '^600 mm$' visible
+expect-parameter-cell depth 2 '^600$' visible
 wait-log '^Parameters new name at '
 wait-idle
 dialog-click-logged '^Parameters new name at '

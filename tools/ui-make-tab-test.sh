@@ -15,11 +15,11 @@
 # plate with its flat pattern (Body1) and a 40 x 30 x 10 block with a
 # counterbored hole (Body2) that sets Walls 5 of its own; the design prints
 # with the printer Bench and the process Standard:
-#   - The tabs Solid, Surface, Sheet Parts, Build and Manage
-#     (mitcad#1975), 3D Print, Laser and CNC in the Make workspace; the Solid tab's groups without the moved commands
+#   - The tabs Solid, Surface, Sheet Parts, Assembly (mitcad#2690), Build
+#     and Manage (mitcad#1975), 3D Print, Laser and CNC in the Make
+#     workspace; the Solid tab's groups without the moved commands
 #     (Modify without Edit Materials…, Inspect without Remove Section
-#     Analysis, Assemble without Insert Component, no Sheet Parts or
-#     Surface group, Render with Render Image… alone).
+#     Analysis, no Sheet Parts, Surface, Assemble or Render group).
 #   - 3D Print's groups Printers and Prepare (every command a button),
 #     Laser's Export, CNC's Setup, 2D Milling, 3D Milling, Turning and
 #     Toolpath, and on each tab Materials (the Material tool, mitcad#1975),
@@ -204,14 +204,14 @@ ui_expect_log "Browser Make markers: none" "no markers on the Solid tab"
 echo "--- The tabs, and the Solid tab without the moved commands"
 # The toolbar panel shows the Design workspace's tabs; Make is a workspace
 # of its own, chosen from the selector (mitcad#1990, ui_click_tab).
-for tab in SOLID SURFACE "SHEET PARTS" BUILD MANAGE; do
+for tab in SOLID SURFACE "SHEET PARTS" ASSEMBLY BUILD MANAGE; do
   ui_expect_log "Ribbon tab $tab at" "the $tab tab"
 done
 for tab in MAKE_PRINT MAKE_LASER MAKE_CNC; do
   ui_expect_log "Ribbon tab $tab out of sight" "the $tab tab in the Make workspace"
 done
 ui_expect_log "Ribbon workspace at" "the workspace selector"
-for group in "SOLID/MODIFY:Edit Materials" "SOLID/INSPECT:Remove Section Analysis" "SOLID/ASSEMBLE:Insert Component"; do
+for group in "SOLID/MODIFY:Edit Materials" "SOLID/INSPECT:Remove Section Analysis"; do
   ui_mark
   ui_step "open the ${group%%:*} menu"      ui_click_logged "Ribbon ${group%%:*}"
   ui_expect_new "Ribbon menu ${group%%:*}: " "the ${group%%:*} menu opened"
@@ -231,6 +231,9 @@ echo "ok   no Make group on the Solid tab"
 # Surface and Sheet Parts are tabs of their own (mitcad#1975).
 grep -E "Ribbon SOLID/(SURFACE|SHEET PARTS) at" "$UI_LOG" && ui_fail "a Surface or Sheet Parts group on the Solid tab"
 echo "ok   no Surface or Sheet Parts group on the Solid tab"
+# The Assemble group is the Assembly tab's (mitcad#2690).
+grep -F "Ribbon SOLID/ASSEMBLE at" "$UI_LOG" && ui_fail "an Assemble group on the Solid tab"
+echo "ok   no Assemble group on the Solid tab"
 
 echo "--- The Make workspace's tabs and their groups"
 ui_mark
@@ -274,7 +277,7 @@ done
 group_menu "MAKE_CNC/SETUP" "New Setup | Machines and Tools…"
 group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Pocket | Adaptive Clearing | Rest Machining | Drill"
 group_menu "MAKE_CNC/3D MILLING" "3D Roughing | Raster Finishing | Waterline Finishing"
-group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading"
+group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading | Points Profile"
 group_menu "MAKE_CNC/TOOLPATH" "Generate | Simulate | Post Process…"
 group_menu "MAKE_CNC/INSPECT" "$inspect"
 
@@ -374,6 +377,43 @@ ui_step "Note"                             ui_click_logged "Ribbon button make.n
 ui_expect_new "Command Note started" "Note started"
 ui_step "pick the top face"                ui_click_pick "face F5.b0/F5:end(r{c1"
 ui_expect_new "Note Pick: 1 face" "the top face picked"
+# The text still blank (mitcad#2796): the panel asks for it as a hint, not
+# as a failure, and previews no note; Enter is refused, the panel and its
+# pick stay, and no note is added.
+note_text_asked() { # $1: what was done
+  ui_expect_new "Preview Note: not built: Type the note's text." "$1: the text asked for"
+  ui_sync
+  grep -qF "Panel Note error: " < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+    ui_fail "$1: a failure shown for the blank text"
+  grep -qF -e "Annotation preview: Note" -e "Annotation preview drawn: Note" \
+    < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "$1: a note previewed without text"
+  echo "ok   $1: no failure, no note previewed"
+}
+note_add_refused() { # $1: what the text is
+  ui_mark
+  ui_step "add (Enter) with $1"              ui_key Return
+  ui_expect_new "Note: OK refused" "Add refused with $1"
+  note_text_asked "Enter with $1"
+  grep -qF -e "Annotation kept: " -e "Done Note" -e "Command Note cancelled" \
+    < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Enter with $1 added a note or closed the panel"
+  echo "ok   the panel open, nothing added with $1"
+}
+note_text_asked "the pick with the text blank"
+note_add_refused "the text blank"
+ui_mark
+ui_type_in "Panel Note input text" "   "
+note_text_asked "only spaces typed"
+note_add_refused "only spaces"
+# Text typed: the note is previewed on the pick kept; cleared back to
+# blank, its preview goes without a failure.
+ui_mark
+ui_type_in "Panel Note input text" "Deburr"
+ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the pick kept"
+ui_mark
+ui_step "clear the text"                   eval 'ui_click_logged "Panel Note input text"; ui_sync; ui_key ctrl+a BackSpace'
+ui_expect_new "Annotation preview drawn: none" "the preview gone with the text"
+note_text_asked "the text cleared"
+ui_mark
 ui_type_in "Panel Note input text" "Deburr"
 # Its preview before Add (mitcad#1097): the note the model places in the
 # view, drawn dimmed; added, the note is where its preview was.

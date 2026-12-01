@@ -82,6 +82,10 @@ pub struct InsertOptions {
     /// follows them. None: its bodies as they are (or as its row makes
     /// them).
     pub parameters: Option<BTreeMap<String, crate::features::ValueInput>>,
+    /// Linked in a configuration row of the design (mitcad#2695), with
+    /// `parameters` or alone (as with `parameters: {}`); None: the
+    /// design's default row.
+    pub config: Option<String>,
     /// Linked parts of the design only (mitcad#2130): the occurrences and
     /// root bodies chosen. None: the whole design.
     pub parts: Option<super::link_parts::LinkPartsInput>,
@@ -96,6 +100,7 @@ impl Default for InsertOptions {
             base: None,
             mount: None,
             parameters: None,
+            config: None,
             parts: None,
         }
     }
@@ -475,6 +480,40 @@ impl<K: Kernel> Document<K> {
         })
     }
 
+    /// Marks a component as the empty one an importer made for a
+    /// referenced file it did not find (mitcad#2658), by the file's path as
+    /// the importing file saved it, or clears the mark (None): Locate
+    /// Missing File fills such a component later. An undo step of its own
+    /// (an importer merges it into its import's step); the root is never
+    /// one.
+    pub fn set_component_missing_file(
+        &mut self,
+        uid: ComponentUid,
+        saved: Option<&str>,
+    ) -> Result<(), ModelError> {
+        self.state.require_component(uid)?;
+        if uid.is_root() {
+            return Err(invalid("the root component stands for no missing file"));
+        }
+        self.state.editable(uid)?;
+        let saved = saved.map(str::to_owned);
+        if self
+            .state
+            .assembly
+            .component(uid)
+            .is_some_and(|c| c.missing_file == saved)
+        {
+            return Ok(());
+        }
+        self.apply_with(|state| {
+            let name = state.assembly.name(uid).to_owned();
+            if let Some(c) = state.assembly.component_mut(uid) {
+                c.missing_file = saved;
+            }
+            Ok((format!("Missing File of {name}"), (), false))
+        })
+    }
+
     /// Places a component again, in `parent`, which must not be in it.
     pub fn add_occurrence(
         &mut self,
@@ -619,9 +658,11 @@ impl<K: Kernel> Document<K> {
     /// without changing the other occurrences of the component (an
     /// importer's: occurrences of a component inside a copy of another
     /// document that the design arranges differently, mitcad#196). The
-    /// occurrence keeps its uid and placement. Returns the new component
-    /// and what was copied, each occurrence and feature of the original
-    /// with its copy.
+    /// occurrence keeps its uid and placement. Joints and other features
+    /// of outer components whose occurrence paths lead through it name the
+    /// copy's occurrences and geometry after it from then on (mitcad#2705).
+    /// Returns the new component and what was copied, each occurrence and
+    /// feature of the original with its copy.
     pub fn make_unique(
         &mut self,
         uid: OccurrenceUid,
@@ -663,6 +704,17 @@ impl<K: Kernel> Document<K> {
                 .expect("the occurrence exists");
             o.component = made;
             o.number = 1;
+            // The copy's features go before the first feature of an outer
+            // component that reaches into the occurrence, else at the
+            // marker: such a feature names them from now on (mitcad#2705),
+            // and a feature names earlier ones only.
+            let marker = state.marker;
+            let at = state.features[..marker]
+                .iter()
+                .position(|f| crate::joints::leads_through(&f.def, uid))
+                .unwrap_or(marker);
+            let count = state.features.len();
+            state.marker = at;
             let (_, copy) = state.copy_component_mapped(
                 &source_state,
                 &source_path,
@@ -670,6 +722,10 @@ impl<K: Kernel> Document<K> {
                 None,
                 CopySource::SameDocument,
             )?;
+            state.marker = marker + (state.features.len() - count);
+            // Joints of outer components that reach into the occurrence
+            // name what is inside the copy now (mitcad#2705).
+            state.follow_unique_copy(uid, &copy);
             let label = format!("Make {name} unique");
             Ok((label, (made, copy)))
         })
@@ -1423,13 +1479,26 @@ impl<K: Kernel> Document<K> {
         path: &str,
         options: &InsertOptions,
     ) -> Result<super::mounts::Inserted, ModelError> {
-        if let Some(parameters) = &options.parameters {
+        if options.parameters.is_some() || options.config.is_some() {
             if options.parts.is_some() {
                 return Err(invalid(
                     "a design linked with options takes the whole design, not chosen parts",
                 ));
             }
-            return self.insert_file_with_options(path, options, parameters);
+            if !options.link {
+                return Err(invalid(
+                    "a copy has the design's own parameters: insert it linked to give it options, \
+                     or change the copy's parameters",
+                ));
+            }
+            let parameters = options.parameters.clone().unwrap_or_default();
+            // A design with components keeps them, read in its options
+            // (mitcad#2695); one without is made by a derived part.
+            let (source, text, resolved) = self.read_file_to_insert(path, options)?;
+            if super::link_tree::has_components(&source) {
+                return self.insert_tree_with_options(path, options, &source, &text, &resolved);
+            }
+            return self.insert_file_with_options(path, options, &parameters);
         }
         check_transform(&options.transform)?;
         let parent = self.state.assembly.active;
@@ -1607,6 +1676,21 @@ impl<K: Kernel> Document<K> {
         parent: ComponentUid,
         transform: Transform,
     ) -> Result<(ComponentUid, OccurrenceUid), ModelError> {
+        self.add_component_copy_mapped(source, name, parent, transform)
+            .map(|(made, occurrence, _)| (made, occurrence))
+    }
+
+    /// [`Document::add_component_copy`], also returning the copied
+    /// occurrences and features, each of the source's with its copy (the
+    /// `.iam` import compares the copies' light bulbs with the part's,
+    /// mitcad#2709).
+    pub fn add_component_copy_mapped(
+        &mut self,
+        source: &Document<K>,
+        name: Option<&str>,
+        parent: ComponentUid,
+        transform: Transform,
+    ) -> Result<(ComponentUid, OccurrenceUid, ComponentCopy), ModelError> {
         check_transform(&transform)?;
         self.state.editable(parent)?;
         let directory = source.source_directory();
@@ -1617,7 +1701,7 @@ impl<K: Kernel> Document<K> {
                 .map(|n| state.free_component_name(n));
             let made = state.assembly.create(name.as_deref(), None);
             let occurrence = state.assembly.place(made, parent, transform);
-            state.copy_component(
+            let (_, copy) = state.copy_component_mapped(
                 source,
                 &[],
                 made,
@@ -1625,7 +1709,7 @@ impl<K: Kernel> Document<K> {
                 CopySource::Document(directory.as_deref()),
             )?;
             let label = format!("Copy into {}", state.assembly.name(made));
-            Ok((label, (made, occurrence)))
+            Ok((label, (made, occurrence, copy)))
         })
     }
 
@@ -1841,6 +1925,21 @@ impl<K: Kernel> Document<K> {
             found,
             names: part_names,
         })
+    }
+
+    /// The design of a file to insert, its text and the file (mitcad#2695).
+    fn read_file_to_insert(
+        &self,
+        path: &str,
+        options: &InsertOptions,
+    ) -> Result<(DocState, String, PathBuf), ModelError> {
+        let resolved = std::path::absolute(resolve_path(path, options.base.as_deref()))
+            .map_err(|e| invalid(format!("cannot resolve {path}: {e}")))?;
+        let text = std::fs::read_to_string(&resolved)
+            .map_err(|e| invalid(format!("cannot read {path}: {e}")))?;
+        let (source, _) = crate::file::load_state_at(&text, &resolved)
+            .map_err(|e| invalid(format!("{path}: {e}")))?;
+        Ok((source, text, resolved))
     }
 
     /// The design of a file to insert and the name its component takes

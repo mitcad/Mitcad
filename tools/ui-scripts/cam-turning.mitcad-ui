@@ -9,7 +9,8 @@
 #
 #   1. New Setup on the lathe, the bar by its diameter and length
 #      (mitcad#2550): 2 mm over the part's radius, 1 mm to face and 5 mm
-#      behind it; canned cycles on;
+#      behind it; canned cycles on; its work zero drawn from the panel's
+#      inputs while it is open, then the setup's own (mitcad#2762);
 #   2. Turn Facing, Turn Roughing, Turn Finishing, Threading (a 40 mm
 #      thread from Z 0 to -8) and Parting Off from their panels, each with
 #      the tool its kind needs by default;
@@ -33,6 +34,10 @@ mark
 command make.cam_setup
 wait-log '^Command New Setup started'
 wait-log '^CAM setup panel: machine lathe$'
+# The setup's work zero drawn while the panel is open (mitcad#2762), from
+# the panel's inputs: X and Z on the spindle axis through the block's
+# middle, at the part's face.
+wait-log '^CAM work zeros: new setup \(lathe\) at \(20, 15, 10\)$' 30
 # The bar by its size (mitcad#2550): 44 mm across (2 mm over the part's
 # radius) and 16 mm long from its face, 1 mm in front of the part's face
 # (5 mm behind its back); the side and bottom margins stay at 0 mm.
@@ -41,6 +46,8 @@ type-in '^Panel New Setup input stock_diameter at ' '44 mm'
 type-in '^Panel New Setup input stock_length at ' '16 mm'
 key Return
 wait-log '^CAM setup added: Setup 1$'
+# The panel closed: the setup's own work zero, where the preview was.
+wait-log '^CAM work zeros: Setup 1 \(lathe\) at \(20, 15, 10\)$' 30
 capture-model-number barRadius '{"query":"cam_setups"}' setups.0.work.turning.part.stock_radius
 expect-near ${barRadius} 22 1e-6
 capture-model-number barBack '{"query":"cam_setups"}' setups.0.work.turning.stock_back

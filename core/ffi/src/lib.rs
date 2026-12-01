@@ -125,7 +125,7 @@ use command_memory::guard_command_memory;
 use mcp::run_mcp_raytraced;
 // The component browser's zip downloads (mitcad#1579).
 mod web_downloads;
-use web_downloads::{zip_extract, zip_list};
+use web_downloads::{copy_web_gltf_resources, zip_extract, zip_list, zip_web_extract};
 // Kernel calls given up by a Cancel or the time limit (mitcad#1917).
 use kernel::abandon::bridge::{kernel_time_limit, set_kernel_time_limit, set_test_kernel_hang};
 // Edit in Place: a linked component edited inside its holder (mitcad#2321).
@@ -346,6 +346,11 @@ mod ffi {
         /// reference with the key means (the best match when the key changed
         /// with the sketch, as features find it).
         fn profile_shape(self: &Document, sketch: &str, region: &str) -> SharedPtr<Shape>;
+        /// What profile_shape builds its face from (the sketch's frame and
+        /// the region's pieces), hashed: the same while the face would be,
+        /// empty when there is no such region. The app keeps the faces it
+        /// built by it (mitcad#2719).
+        fn profile_stamp(self: &Document, sketch: &str, region: &str) -> String;
         /// A body after the previewed command, or null.
         fn preview_body_shape(self: &Document, uid: &str) -> SharedPtr<Shape>;
         /// The tool body of the previewed feature, or null.
@@ -652,6 +657,15 @@ mod ffi {
             format: &str,
             preview: &[u8],
         ) -> Result<String>;
+        /// Save As for an already named design, keeping relative links at
+        /// their original targets if its folder changes.
+        fn save_design_as_stamped(
+            self: &mut Document,
+            previous: &str,
+            path: &str,
+            format: &str,
+            preview: &[u8],
+        ) -> Result<String>;
         /// What opening the file changed or could not find (missing B-rep
         /// data, renamed parameters).
         fn load_warnings(self: &Document) -> Vec<String>;
@@ -926,6 +940,11 @@ mod ffi {
         /// `target`, its folders made; refused for an encrypted entry or
         /// one over the reader's limits.
         fn zip_extract(zip: &str, name: &str, target: &str) -> Result<()>;
+        /// Unpacks selected web models (a JSON array of names) with their
+        /// glTF sidecars, into a new directory under the download folder.
+        fn zip_web_extract(zip: &str, chosen: &str, root: &str) -> Result<()>;
+        /// Keeps a waiting glTF web model's sidecars beside its copy.
+        fn copy_web_gltf_resources(source: &str, target: &str) -> Result<()>;
     }
 
     // Kernel calls given up by a Cancel or the time limit (mitcad#1917,
@@ -1167,6 +1186,25 @@ impl Document {
             .map_err(|e| ApiError(e.to_string()))
     }
 
+    fn save_design_as_stamped(
+        &mut self,
+        previous: &str,
+        path: &str,
+        format: &str,
+        preview: &[u8],
+    ) -> Result<String, ApiError> {
+        let preview = mitcad_model::file::DesignPreview::from_png(preview).ok();
+        self.0
+            .save_file_as_previewed(
+                std::path::Path::new(previous),
+                std::path::Path::new(path),
+                design_format(format)?,
+                &mitcad_model::SaveStamp::now(),
+                preview,
+            )
+            .map_err(|e| ApiError(e.to_string()))
+    }
+
     fn load_warnings(&self) -> Vec<String> {
         self.0.load_warnings().to_vec()
     }
@@ -1193,6 +1231,9 @@ impl Document {
                         | "import_solidcraft"
                         | "import_dwg"
                         | "import_3dm"
+                        // A missing file of an .iam import located later
+                        // (mitcad#2658): imported into its component.
+                        | "locate_missing_file"
                 )
             )
         };
@@ -1277,6 +1318,7 @@ impl Document {
             Some("import_solidcraft") => self.import_solidcraft_command(command),
             Some("import_dwg") => self.import_dwg_command(command),
             Some("import_3dm") => self.import_3dm_command(command),
+            Some("locate_missing_file") => self.locate_missing_file_command(command),
             _ => self.import_f3d_command(command),
         }?;
         // Every import's warnings as notices too (mitcad#1040), beside
@@ -1366,6 +1408,24 @@ impl Document {
                 OcctKernel.profile(&frame, &regions).ok()
             })
             .unwrap_or_else(SharedPtr::null)
+    }
+
+    fn profile_stamp(&self, sketch: &str, region: &str) -> String {
+        let (Ok(sketch), Ok(region)) = (sketch.parse::<FeatureUid>(), region.parse::<RegionKey>())
+        else {
+            return String::new();
+        };
+        // Each piece's hash (with the frame), as profile_shape takes them.
+        self.0
+            .profile_pieces(sketch, &region)
+            .map(|(frame, regions, _)| {
+                regions
+                    .into_iter()
+                    .map(|piece| mitcad_model_api::profile_hash(&frame, piece))
+                    .collect::<Vec<_>>()
+                    .join("|")
+            })
+            .unwrap_or_default()
     }
 
     fn preview_body_shape(&self, uid: &str) -> SharedPtr<Shape> {

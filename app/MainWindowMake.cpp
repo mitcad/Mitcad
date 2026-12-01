@@ -185,14 +185,25 @@ void MainWindow::registerAnnotateCommands() {
                              {QStringLiteral("note"), QStringLiteral("leader"), QStringLiteral("text")});
   note.inputs = {selectionInput(QStringLiteral("a"), tr("Pick"), picks | SelectKind::Body, 1, 1),
                  textInput(QStringLiteral("text"), tr("Text"))};
+  // A blank or whitespace-only Text is input still to come, not a failure
+  // (mitcad#2796): the panel asks for it as a hint, previews nothing and
+  // keeps Add off; the pick stays. A pick that cannot carry a leader is
+  // said first.
   note.build = [leaderPick, noteText](const CommandState& state, const CommandContext&) {
-    if (state.text(QStringLiteral("text")).trimmed().isEmpty()) {
-      return Built::failure(tr("Type the note's text."), QStringLiteral("text"));
+    Built built = leaderPick(state, false,
+                             tr("Pick where the note points: a face, edge or vertex, or a body where clicked."),
+                             QStringLiteral("note"), noteText(state));
+    if (built.error.isEmpty() && state.text(QStringLiteral("text")).trimmed().isEmpty()) {
+      return Built::asking(tr("Type the note's text."), QStringLiteral("text"));
     }
-    return leaderPick(state, false, tr("Pick where the note points: a face, edge or vertex, or a body where clicked."),
-                      QStringLiteral("note"), noteText(state));
+    return built;
   };
   note.accept = [this, noteText](const CommandState& state, const CommandContext&) {
+    // Never a note without text, whatever asked for Add.
+    if (state.text(QStringLiteral("text")).trimmed().isEmpty()) {
+      showHint(tr("Type the note's text."));
+      return false;
+    }
     return addAnnotationFrom(state, QStringLiteral("note"), noteText(state));
   };
   m_registry->add(note);

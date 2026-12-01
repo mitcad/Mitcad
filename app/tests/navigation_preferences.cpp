@@ -185,6 +185,18 @@ int navigationPreferencesTests() {
   }
   CHECK(!form.chosen().reversePanHorizontal && form.chosen().reversePanVertical && form.chosen().reverseScrollOrbit);
 
+  // Turning onto a face fits by default; Keep zoom on face views keeps the
+  // zoom (mitcad#2684).
+  auto* keepZoom = form.findChild<QCheckBox*>(QStringLiteral("navigationKeepZoomOnFaces"));
+  CHECK(keepZoom);
+  if (keepZoom) {
+    CHECK(!keepZoom->isChecked() && keepZoom->text() == QStringLiteral("Keep zoom on face views"));
+    const int before = changes;
+    keepZoom->setChecked(true);
+    CHECK(changes > before);
+  }
+  CHECK(form.chosen().keepZoomOnFaces);
+
   // The 3D mouse's tab (mitcad#951): its speed, a reversed axis, an axis
   // off, a lock and a button's command go into the settings.
   auto* spaceSpeed = form.findChild<QSlider*>(QStringLiteral("navigationSpaceMouseSpeed"));
@@ -271,6 +283,8 @@ int navigationPreferencesTests() {
     auto* reopenedY = reopened.findChild<QCheckBox*>(QStringLiteral("navigationReversePanVertical"));
     auto* reopenedX = reopened.findChild<QCheckBox*>(QStringLiteral("navigationReversePanHorizontal"));
     CHECK(reopenedY && reopenedY->isChecked() && reopenedX && !reopenedX->isChecked());
+    auto* reopenedKeepZoom = reopened.findChild<QCheckBox*>(QStringLiteral("navigationKeepZoomOnFaces"));
+    CHECK(reopened.chosen().keepZoomOnFaces && reopenedKeepZoom && reopenedKeepZoom->isChecked());
     CHECK(reopened.chosen().spaceMouse.speed == 2.0 && reopened.chosen().spaceMouse.reversed[0] &&
           !reopened.chosen().spaceMouse.axisOn[5] && reopened.chosen().spaceMouse.lockRotation);
     CHECK(reopened.chosen().spaceMouse.buttons == (QStringList{QStringLiteral("view.home"), QString()}));
@@ -380,6 +394,80 @@ int navigationPreferencesTests() {
     }
     group->hide();
     neighbour->hide();
+  }
+
+  // Pointer moves with every button up (mitcad#2784): the Move without a
+  // click preset lists its rows, the row without a key is reserved for the
+  // hover, an edited row makes Custom, and the table survives a restart.
+  {
+    QVector<QPair<NavigationScheme, QString>> withMove = schemes;
+    withMove.insert(withMove.size() - 1, {NavigationScheme::PointerMove, QStringLiteral("Move without a click")});
+    NavigationSettings moves;
+    moves.scheme = NavigationScheme::PointerMove;
+    NavigationPreferences page(moves, withMove);
+    auto* moveScheme = page.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
+    auto* moveSeed = page.findChild<QComboBox*>(QStringLiteral("navigationStartFrom"));
+    auto* moveTable = page.findChild<QTableWidget*>(QStringLiteral("navigationBindings"));
+    auto* moveGuide = page.findChild<QWidget*>(QStringLiteral("navigationVisualGuide"));
+    CHECK(moveScheme && moveSeed && moveTable && moveGuide);
+    if (moveScheme && moveSeed && moveTable && moveGuide) {
+      CHECK(moveScheme->currentData().toInt() == int(NavigationScheme::PointerMove));
+      CHECK(moveSeed->findData(int(NavigationScheme::PointerMove)) >= 0);
+      const QString described = moveGuide->accessibleDescription();
+      CHECK(described.contains(QStringLiteral("Shift + Pointer move: Pan")));
+      CHECK(described.contains(QStringLiteral("Two-finger scroll: Pan")));
+      const auto rows = navigationBindings(NavigationScheme::PointerMove);
+      CHECK(moveTable->rowCount() == rows.size());
+      int plain = -1;
+      int ctrl = -1;
+      for (int row = 0; row < rows.size() && row < moveTable->rowCount(); ++row) {
+        if (rows[row].input != NavigationInput::PointerMove) continue;
+        auto* label = moveTable->item(row, 0);
+        auto* editor = qobject_cast<QComboBox*>(moveTable->cellWidget(row, 1));
+        CHECK(label && label->text().contains(QStringLiteral("Pointer move")) && editor);
+        if (rows[row].modifiers == Qt::NoModifier) plain = row;
+        if (rows[row].modifiers == Qt::ControlModifier) ctrl = row;
+      }
+      CHECK(plain >= 0 && ctrl >= 0);
+      if (plain >= 0) {
+        auto* editor = qobject_cast<QComboBox*>(moveTable->cellWidget(plain, 1));
+        CHECK(editor && !editor->isEnabled());
+        CHECK(moveTable->item(plain, 0)->text().contains(QStringLiteral("(reserved)")));
+      }
+      if (ctrl >= 0) {
+        auto* editor = qobject_cast<QComboBox*>(moveTable->cellWidget(ctrl, 1));
+        CHECK(editor && editor->isEnabled());
+        if (editor) editor->setCurrentIndex(editor->findData(int(NavigationAction::Orbit)));
+      }
+      const NavigationSettings edited = page.chosen();
+      CHECK(edited.scheme == NavigationScheme::Custom);
+      CHECK(navigationAction(edited, NavigationInput::PointerMove, Qt::ControlModifier) == NavigationAction::Orbit);
+      CHECK(navigationAction(edited, NavigationInput::PointerMove, Qt::ShiftModifier) == NavigationAction::Pan);
+      CHECK(navigationAction(edited, NavigationInput::PointerMove, Qt::NoModifier) == NavigationAction::None);
+      QTemporaryDir movesFolder;
+      CHECK(movesFolder.isValid());
+      if (movesFolder.isValid()) {
+        const QString path = movesFolder.filePath(QStringLiteral("navigation.ini"));
+        {
+          QSettings store(path, QSettings::IniFormat);
+          saveNavigationDetails(store, edited);
+          store.sync();
+          CHECK(store.status() == QSettings::NoError);
+        }
+        NavigationSettings restarted;
+        restarted.scheme = NavigationScheme::Custom;
+        {
+          QSettings store(path, QSettings::IniFormat);
+          loadNavigationDetails(store, restarted);
+        }
+        CHECK(navigationAction(restarted, NavigationInput::PointerMove, Qt::ControlModifier) ==
+              NavigationAction::Orbit);
+        CHECK(navigationAction(restarted, NavigationInput::PointerMove, Qt::ShiftModifier) == NavigationAction::Pan);
+        CHECK(navigationAction(restarted, NavigationInput::PointerMove, Qt::AltModifier) == NavigationAction::Orbit);
+        CHECK(navigationAction(restarted, NavigationInput::PointerMove, Qt::ControlModifier | Qt::ShiftModifier) ==
+              NavigationAction::Zoom);
+      }
+    }
   }
   return failures;
 }

@@ -85,7 +85,7 @@ key ctrl+a
 type '0.15 mm'
 key Return
 expect-log 'Parameter thread_flank_clearance expression: 0.15 mm = 0.15 mm' 60
-expect-parameter-cell thread_flank_clearance 3 '^0.15 mm$' visible
+expect-parameter-cell thread_flank_clearance 3 '^0.15$' visible
 button '^OK$'
 focus-main
 expect-model-parameter thread_flank_clearance 0.15

@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: MIT
+# Turning straight onto a face, fitted or at the view's zoom (mitcad#2684,
+# GitHub mitcad/Mitcad#794), on view-face-zoom.json (a 30 mm cube F1.b0
+# whose top edge at x 30 is bevelled by 20: the bevel F2:chamfer(...) is an
+# oblique planar face through 22,15,18), in the Floating layout, with the
+# orientation cube's places logged (MITCAD_LOG_ORIENTATION_CUBE=1).
+# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
+# its changes.
+#   1. Keep zoom on face views is off by default. Orthographic: from a
+#      close-up the cube's top face, from a wide view View › Front, and
+#      from a close-up Look At on the bevel each fit the view: the model
+#      inside the part of the view the toolbar rows and the cards leave
+#      free, centered in it.
+#   2. Keep zoom on face views turned on in Preferences › Navigation:
+#      saved.
+#   3. Orthographic: the cube's top face, View › Front and Look At on the
+#      oblique bevel each keep the height the view shows at the target,
+#      from a close-up and from a wide view.
+#   4. Perspective with Orthographic Faces: the cube's front face from a
+#      close-up and View › Top from a wide view end orthographic at the
+#      same height.
+#   5. With the selection cleared, Fit still fits the whole model into the
+#      free part of the view.
+# Run by tools/ui-view-face-zoom-test.sh, then, in a new process with the
+# same settings, view-face-zoom-restored.mitcad-ui.
+expect-ever 'View area' 30
+wait-idle
+expect-viewport
+# (From a face, so that Home turns the view and the cube's places are
+# logged again.)
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up ' 30
+wait-idle
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+
+# 1. Off by default: each path fits, into the free part of the view.
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+expect-widget-property navigationKeepZoomOnFaces checked false
+expect-widget-property navigationKeepZoomOnFaces text 'Keep zoom on face views'
+focus-widget navigationKeepZoomOnFaces
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+
+# The cube's top face from a close-up.
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+
+# View › Front from a wide view.
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 -4
+wait-idle
+sleep 500
+capture-view-height wide
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+wait-idle
+expect-view-zoom ${wide} in
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+
+# Look At on the bevel from a close-up.
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 22,15,18 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-view-point 22,15,18 right
+wait-log '^Context menu: .*Look At' 20
+popup 'Look At'
+wait-log '^Look at .*F2:chamfer' 30
+wait-log '^Camera direction -0[.]707 -?0 -0[.]707 up ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+
+# 2. Keep zoom on face views on: saved.
+mark
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+focus-widget navigationKeepZoomOnFaces
+key Space
+expect-widget-property navigationKeepZoomOnFaces checked true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+expect-setting view/keepZoomOnFaces true
+expect-log '^View face turns: keep the zoom$'
+
+# 3. Orthographic: the height at the target kept.
+# The cube's top face from a close-up.
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+
+# The cube's top face from a wide view.
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 -4
+wait-idle
+sleep 500
+capture-view-height wide
+mark
+click-logged '^Orientation cube top at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-view-zoom ${wide} unchanged
+
+# View › Front from a close-up and from a wide view.
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+command view.front
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 -4
+wait-idle
+sleep 500
+capture-view-height wide
+mark
+command view.front
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+wait-idle
+expect-view-zoom ${wide} unchanged
+
+# Look At on the oblique bevel from a close-up and from a wide view.
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 22,15,18 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-view-point 22,15,18 right
+wait-log '^Context menu: .*Look At' 20
+popup 'Look At'
+wait-log '^Look at .*F2:chamfer' 30
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]707 -?0 -0[.]707 up ' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 22,15,18 -4
+wait-idle
+sleep 500
+capture-view-height wide
+mark
+click-view-point 22,15,18 right
+wait-log '^Context menu: .*Look At' 20
+popup 'Look At'
+wait-log '^Look at .*F2:chamfer' 30
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]707 -?0 -0[.]707 up ' 30
+wait-idle
+expect-view-zoom ${wide} unchanged
+
+# 4. Perspective with Orthographic Faces: orthographic at the face, the
+#    height kept.
+mark
+command view.perspective_orthographic_faces
+expect-log '^Camera perspective with orthographic faces$'
+mark
+command view.home
+wait-log '^Camera direction .* [(]perspective, perspective with orthographic faces[)]$' 30
+wait-log '^Orientation cube front at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube front at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]orthographic, perspective with orthographic faces[)]$' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+mark
+command view.home
+wait-log '^Camera direction .* [(]perspective, perspective with orthographic faces[)]$' 30
+wait-idle
+wheel-view-point 15,15,15 -4
+wait-idle
+sleep 500
+capture-view-height wide
+mark
+command view.top
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -?0 -?0 -1 up .* [(]orthographic, perspective with orthographic faces[)]$' 30
+wait-idle
+expect-view-zoom ${wide} unchanged
+
+# 5. Fit still fits, into the free part of the view. (The right-clicks on
+#    the bevel selected it, and Fit frames a selection: Escape clears it
+#    first, so that Fit frames the whole model.)
+focus-widget modelView
+key Escape
+wait-idle
+expect-selection 0 0
+mark
+command view.fit
+wait-idle
+sleep 500
+expect-view-zoom ${wide} in
+expect-view-framed-free
+expect-never '^(TestDriver: FAIL|OCCT view event failed|View operation failed)'

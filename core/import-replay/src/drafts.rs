@@ -8,9 +8,10 @@
 //! controlled model, a side face drafted 5 degrees about the bottom face,
 //! grows by the wedge: the material is on the other side). MitCad pulls
 //! from a face into its material and along a plane's normal, so a face
-//! draft is `flip` and a plane draft is not; the other way is tried after
-//! it where the history checks the item. What the file does not settle comes as
-//! guesses only the history can confirm: a second angle (whether the
+//! draft is `flip` and a plane draft is not (the `.ipt` decoder reads the
+//! pull direction and gives the flip for it, `_ipt_flip`, mitcad#2789);
+//! the other way is tried after it where the history checks the item.
+//! What the file does not settle comes as guesses only the history can confirm: a second angle (whether the
 //! draft is two-sided or symmetric is not decoded) and a parting-line
 //! draft, whose faces turn about the line where they meet the parting
 //! tool: MitCad's draft turns them about one plane, which is the same only
@@ -99,7 +100,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             c.input_provenance = InputProvenance::Inferred;
             c
         };
-        let flip = neutral.face;
+        // The `.ipt` decoder reads the pull direction and gives MitCad's flip
+        // for it (mitcad#2789); the `.f3d` file pulls along the neutral
+        // face's outward normal.
+        let flip = d
+            .other
+            .get("_ipt_flip")
+            .and_then(Value::as_bool)
+            .unwrap_or(neutral.face);
         // A parting line, or a second angle whose sides option is not
         // decoded: guesses only.
         let unsettled = neutral.parting || angle_two.is_some();

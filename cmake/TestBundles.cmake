@@ -20,6 +20,12 @@
 
 set(MITCAD_TEST_BUNDLE_DIR "${PROJECT_SOURCE_DIR}/tools/test-bundle")
 
+# The time scale of a slower machine for the tests that check their own
+# speed (tools/test-bundle/test_time_scale.hpp, mitcad#2683): the bundles
+# have it on their include path; other test programs link this.
+add_library(mitcad_test_time_scale INTERFACE)
+target_include_directories(mitcad_test_time_scale INTERFACE "${MITCAD_TEST_BUNDLE_DIR}")
+
 # mitcad_add_test_bundle(<target>): a bundle's program, its tests added by
 # the files mitcad_include_bundled_tests includes.
 function(mitcad_add_test_bundle target)

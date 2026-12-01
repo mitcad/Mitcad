@@ -150,6 +150,10 @@ named_enum! {
             /// user parameters, expressions of this design's parameters.
             #[serde(default)]
             parameters: Option<BTreeMap<String, ValueInput>>,
+            /// Linked in a configuration row of the design (mitcad#2695),
+            /// with `parameters` or alone.
+            #[serde(default)]
+            config: Option<String>,
             /// Linked from outside the project (mitcad#1719): the file,
             /// and the designs it links outside too, are copied into the
             /// project's `parts/` folder first and the copy is linked.
@@ -326,6 +330,10 @@ named_enum! {
             /// The replacement's name when it is inserted.
             #[serde(default)]
             name: Option<String>,
+            /// A file or library part inserted with options (mitcad#2677,
+            /// as `insert_component`'s: an open table's options).
+            #[serde(default)]
+            parameters: Option<BTreeMap<String, ValueInput>>,
         },
     }
 }
@@ -400,6 +408,9 @@ pub(crate) fn link_parts_json<K: Kernel>(
         "occurrences": tree.occurrences.iter().map(node).collect::<Vec<_>>(),
         "bodies": bodies,
         "chosen": link_parts_value(tree.chosen.as_deref()),
+        // Its configuration rows, which an insert offers (mitcad#2695).
+        "rows": tree.rows,
+        "default_row": tree.default_row,
     }))
 }
 
@@ -775,9 +786,17 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 base,
                 mount,
                 parameters,
+                config,
                 copy_into_project,
                 parts,
             } => {
+                if config.is_some() && library.is_some() {
+                    return Err(ApiError(
+                        "a library part's row is its `library.config`; `config` is a linked \
+                         design file's row"
+                            .to_owned(),
+                    ));
+                }
                 if parts.is_some() && library.is_some() {
                     return Err(ApiError(
                         "a library part is inserted whole; chosen parts are for a linked design \
@@ -792,6 +811,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     base: base.map(PathBuf::from),
                     mount: mount.map(|m| *m),
                     parameters,
+                    config,
                     parts,
                 };
                 // A file the link would not follow, copied into the project
@@ -1033,6 +1053,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 all,
                 base,
                 name,
+                parameters,
             } => {
                 let occurrence = match (occurrence, component) {
                     (Some(occurrence), None) => self.occurrence_ref(&occurrence)?,
@@ -1077,6 +1098,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                     with,
                     base: base.map(PathBuf::from),
                     name,
+                    parameters,
                 };
                 let done = self.replace_component(&options)?;
                 replaced_json(&done)
@@ -1282,9 +1304,22 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // names it.
             if tree.is_some() {
                 value["link_tree"] = json!(true);
+                // Read in options of its own (mitcad#2695): the row it
+                // starts from, its values as written, the row its values
+                // match and what is wrong with them; null without.
+                value["link_options"] = self.component_options(uid).map_or(Value::Null, |o| {
+                    json!({"config": o.config, "parameters": o.parameters,
+                           "row": o.combination.row, "error": o.error})
+                });
             }
             if let Some(linked) = a.linked_in(uid) {
                 value["linked_in"] = json!(linked);
+            }
+            // The empty component of a referenced file an import did not
+            // find: the file's path as saved (mitcad#2658, Locate Missing
+            // File).
+            if let Some(saved) = def.and_then(|d| d.missing_file.as_deref()) {
+                value["missing_file"] = json!(saved);
             }
             value
         };

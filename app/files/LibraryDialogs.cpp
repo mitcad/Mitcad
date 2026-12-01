@@ -44,6 +44,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../library/PartFavourites.hpp"
+#include "../library/PartGridLook.hpp"
 #include "../library/PartPicker.hpp"
 #include "../library/SupplierShops.hpp"
 #include "../platform/MacDialogs.hpp"
@@ -538,7 +539,10 @@ LibraryBrowser::LibraryBrowser(View view, QWidget* parent) : QDialog(parent), m_
   m_grid->addFilter(m_license);
   m_grid->addFilter(m_unlicensed);
   auto* split = new QSplitter;
-  m_grid->setMinimumWidth(560);
+  // At least what its search rows and groups need (mitcad#2727): an explicit
+  // minimum below them cut the search field and the filters at the window's
+  // smallest size.
+  keepMinimumWidth(m_grid, 560);
   split->addWidget(m_grid);
   auto* right = new QWidget;
   auto* side = new QVBoxLayout(right);

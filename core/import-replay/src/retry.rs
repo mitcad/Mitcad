@@ -83,10 +83,15 @@ pub trait AskUser: Send + Sync {
 
 /// The choice of [`RetryBodies`] for an import: given, or asked once.
 pub struct RetryChoice {
-    chosen: Mutex<Option<RetryBodies>>,
+    decision: Mutex<RetryDecision>,
     ask: Option<Box<dyn AskUser>>,
-    /// Where it was asked, and the answer.
-    asked: Mutex<Option<RetryQuestionReport>>,
+}
+
+#[derive(Default)]
+struct RetryDecision {
+    /// The item that first asked, kept while waiting and for the report.
+    item: Option<String>,
+    choice: Option<RetryBodies>,
 }
 
 impl fmt::Debug for RetryChoice {
@@ -105,62 +110,71 @@ impl RetryChoice {
     /// The choice given.
     pub fn new(choice: RetryBodies) -> Self {
         Self {
-            chosen: Mutex::new(Some(choice)),
+            decision: Mutex::new(RetryDecision {
+                item: None,
+                choice: Some(choice),
+            }),
             ask: None,
-            asked: Mutex::new(None),
         }
     }
 
     /// Asked the first time a retry would replace a body that matches.
     pub fn ask(ask: Box<dyn AskUser>) -> Self {
         Self {
-            chosen: Mutex::new(None),
+            decision: Mutex::new(RetryDecision::default()),
             ask: Some(ask),
-            asked: Mutex::new(None),
         }
     }
 
-    /// The choice, once it is made (None: it is to be asked).
+    /// The choice, once it is made (None: no answer yet).
     pub fn chosen(&self) -> Option<RetryBodies> {
-        *self.chosen.lock().unwrap_or_else(PoisonError::into_inner)
+        self.decision
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .choice
     }
 
     /// Where the user was asked, and the answer.
     pub fn asked(&self) -> Option<RetryQuestionReport> {
-        self.asked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        let decision = self.decision.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(RetryQuestionReport {
+            item: decision.item.as_ref()?.clone(),
+            answer: decision.choice?,
+        })
     }
 
-    /// The choice: made before, else asked (`question`, at item `item`)
-    /// and waited for while `waiting` says so (the import's ticks its
-    /// watchdog: the user may take long); not answered, the bodies are
-    /// kept and the question stays open. (The import asks; `mitcad-ffi`
-    /// asks a test question at the start for the application's UI test.)
+    /// The choice already made or the answer to the import's one question.
+    /// The first caller asks `question` at `item`. All callers tick their
+    /// watchdogs through `waiting` while the question is open. A caller that
+    /// stops waiting keeps its bodies and leaves the question open for the
+    /// other documents and later tries.
     pub fn decide(
         &self,
         item: &str,
         question: &str,
         mut waiting: impl FnMut() -> bool,
     ) -> RetryBodies {
-        if let Some(choice) = self.chosen() {
-            return choice;
-        }
-        let Some(ask) = &self.ask else {
-            return RetryBodies::Keep;
-        };
-        ask.ask(question);
         loop {
-            if let Some(answer) = ask.answer() {
-                let choice = RetryBodies::parse(&answer).unwrap_or_default();
-                *self.chosen.lock().unwrap_or_else(PoisonError::into_inner) = Some(choice);
-                *self.asked.lock().unwrap_or_else(PoisonError::into_inner) =
-                    Some(RetryQuestionReport {
-                        item: item.to_owned(),
-                        answer: choice,
-                    });
-                return choice;
+            {
+                // Linked documents replay concurrently. Publish the question
+                // and consume its answer under the same lock, so a retry can
+                // neither replace a pending question nor miss its answer.
+                let mut decision = self.decision.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(choice) = decision.choice {
+                    return choice;
+                }
+                let Some(ask) = &self.ask else {
+                    return RetryBodies::Keep;
+                };
+                if decision.item.is_none() {
+                    ask.ask(question);
+                    decision.item = Some(item.to_owned());
+                }
+                if let Some(answer) = ask.answer() {
+                    let choice = RetryBodies::parse(&answer).unwrap_or_default();
+                    decision.choice = Some(choice);
+                    return choice;
+                }
             }
             if !waiting() {
                 return RetryBodies::Keep;

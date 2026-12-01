@@ -165,7 +165,7 @@ void test_plate_of_three_thousand_six_hundred_holes_within_ten_seconds() {
   const double             seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("topological check of a face of 3 600 holes: %.2f s\n", seconds);
   CHECK(valid);
-  CHECK(seconds < 10.0);
+  CHECK(mitcad::test_time::within(seconds, 10.0, "the topological check of a face of 3 600 holes"));
 }
 
 } // namespace

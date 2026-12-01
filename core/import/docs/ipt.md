@@ -92,7 +92,12 @@ child process of its own, several at once (`mitcad_run_parallel`;
 `MITCAD_CORPUS_JOBS=1` checks them in the script's process). Every body
 must be built and valid, every expression of the part's parameters must
 agree with its stored value (in the file and in MitCad), and the final
-bodies must be the file's; the line per file gives the features' outcomes.
+bodies must be the file's; the line per file gives the features' outcomes,
+and no feature may fall back (come in as the file's stored bodies). A file
+that does is listed in the corpus folder's `lab-queue.txt` and skipped,
+with one line on the queue; it leaves the queue when the import lab gets
+it fully parametric, with its narrow test (mitcad#2739,
+[development.md](../../../docs/development.md#the-lab-queue-files-that-fall-back)).
 A file with a STEP file of the same part next to it (`<name>.stp` or
 `.step`) is compared with it: as many solids, each one's volume and area
 within 1e-6 relative, unless the folder's `references.tsv` gives the file

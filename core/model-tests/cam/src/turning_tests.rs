@@ -106,6 +106,185 @@ fn turned() -> Document<MockKernel> {
     doc
 }
 
+/// A lathe setup's work zero along the spindle axis: the part's front
+/// (also what a stock point gives), the stock's front, the part's back, or
+/// a point or a flat face across the axis picked; Origin Z gives that place
+/// a Z of its own. The block's part runs from Z 0 to -10 at its front, the
+/// stock 1 mm in front of it and 5 behind.
+#[test]
+fn a_lathe_setup_puts_its_work_zero_where_it_is_told() {
+    let mut doc = turned();
+    // (origin, Origin Z) -> the stock's face and back, the part's face
+    // and back, the work zero's design Z.
+    let cases = [
+        (
+            json!({"kind": "stock", "corner": "top_front_left"}),
+            None,
+            [1.0, -15.0, 0.0, -10.0, 10.0],
+        ),
+        (
+            json!({"kind": "part_front"}),
+            None,
+            [1.0, -15.0, 0.0, -10.0, 10.0],
+        ),
+        (
+            json!({"kind": "stock_front"}),
+            None,
+            [0.0, -16.0, -1.0, -11.0, 11.0],
+        ),
+        (
+            json!({"kind": "part_back"}),
+            None,
+            [11.0, -5.0, 10.0, 0.0, 0.0],
+        ),
+        (
+            json!({"kind": "part_front"}),
+            Some(5),
+            [6.0, -10.0, 5.0, -5.0, 5.0],
+        ),
+        (
+            json!({"kind": "part_back"}),
+            Some(-10),
+            [1.0, -15.0, 0.0, -10.0, 10.0],
+        ),
+        // The plane the block stands on, across the axis: its back.
+        (
+            json!({"kind": "point", "at": "xy"}),
+            None,
+            [11.0, -5.0, 10.0, 0.0, 0.0],
+        ),
+    ];
+    for (origin, origin_z, [stock_face, stock_back, face, back, zero]) in cases {
+        let lathe = match origin_z {
+            Some(z) => json!({"program_number": 2001, "origin_z": z}),
+            None => json!({"program_number": 2001}),
+        };
+        command(
+            &mut doc,
+            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+                "wcs": {"origin": origin}, "lathe": lathe}}),
+        );
+        let setups = query(&doc, json!({"query": "cam_setups"}));
+        let work = &setups["setups"][0]["work"];
+        let turning = &work["turning"];
+        let case = format!("{origin} {origin_z:?}: {work}");
+        assert_eq!(turning["part"]["stock_face"], json!(stock_face), "{case}");
+        assert_eq!(turning["stock_back"], json!(stock_back), "{case}");
+        let outside = turning["part"]["outside"].as_array().unwrap();
+        assert_eq!(outside.first().unwrap()["z"], json!(face), "{case}");
+        assert_eq!(outside.last().unwrap()["z"], json!(back), "{case}");
+        assert_eq!(work["origin"][2], json!(zero), "{case}");
+    }
+    // The program follows: with Z 0 at the stock's front, the facing cuts
+    // down to the part's front at Z -1.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+            "wcs": {"origin": {"kind": "stock_front"}}, "lathe": {"program_number": 2001}}}),
+    );
+    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = post["text"].as_str().unwrap();
+    assert!(
+        text.contains("\nZ-1.\n") || text.contains(" Z-1.\n"),
+        "{text}"
+    );
+
+    // A face that is not across the axis is refused in words.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {
+            "wcs": {"origin": {"kind": "point",
+                               "at": {"origin": [0, 0, 0], "normal": [1, 0, 1]}}}}}),
+    );
+    let setups = query(&doc, json!({"query": "cam_setups"}));
+    let work = setups["setups"][0]["work"].to_string();
+    assert!(
+        work.contains("The face picked as the work zero must be flat across the spindle axis."),
+        "{work}"
+    );
+
+    // A mill's setup does not take a lathe's own work zero.
+    let mut mill = Document::new(MockKernel::default());
+    command(
+        &mut mill,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+        ]),
+    );
+    assert_eq!(
+        refused(
+            &mut mill,
+            json!({"cmd": "cam_setup_add", "setup": {"wcs": {"origin": {"kind": "stock_front"}}}})
+        ),
+        "The front or back of the part and the front of the stock are work zeros of a lathe: \
+         pick a stock point or a point."
+    );
+}
+
+/// The work a setup would have with the setup panel's fields
+/// (`cam_setup_work`): an edited setup's with its changes, a new one's, or
+/// the reason it would be refused; the design itself unchanged.
+#[test]
+fn the_setup_panel_sees_where_its_work_zero_would_be() {
+    let doc = turned();
+    let before = query(&doc, json!({"query": "cam_setups"}));
+    assert_eq!(before["setups"][0]["work"]["origin"][2], json!(10.0));
+    // Unchanged fields: the very frame the setup and its toolpaths have,
+    // so the work zero drawn lies where the paths are.
+    let same = query(
+        &doc,
+        json!({"query": "cam_setup_work", "setup": 1, "changes": {}}),
+    );
+    assert_eq!(same["work"], before["setups"][0]["work"], "{same}");
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    assert_eq!(same["work"], paths["work"], "{paths}");
+    // Setup 1 with its work zero at a point picked: the part's back.
+    let moved = query(
+        &doc,
+        json!({"query": "cam_setup_work", "setup": 1, "changes": {
+            "wcs": {"origin": {"kind": "point", "at": {"point": [0, 0, 0]}}}}}),
+    );
+    assert_eq!(moved["work"]["origin"][2], json!(0.0), "{moved}");
+    assert_eq!(
+        moved["work"]["turning"]["part"]["stock_face"],
+        json!(11.0),
+        "{moved}"
+    );
+    assert_eq!(query(&doc, json!({"query": "cam_setups"})), before);
+    // A new setup: the design's only machine, the lathe, so it turns.
+    let new = query(&doc, json!({"query": "cam_setup_work"}));
+    assert_eq!(new["work"]["origin"][2], json!(10.0), "{new}");
+    assert!(new["work"]["turning"].is_object(), "{new}");
+    // Fields the setup would be refused for.
+    let refused = query(
+        &doc,
+        json!({"query": "cam_setup_work", "setup": 1, "changes": {"work_offset": 9}}),
+    );
+    assert!(
+        refused["work"]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("G54 to G59")),
+        "{refused}"
+    );
+    // A controller MitCad does not write for, refused as the commands
+    // refuse it.
+    let unknown = query(
+        &doc,
+        json!({"query": "cam_setup_work", "setup": 1, "changes": {"dialect": "no_such_controller"}}),
+    );
+    assert!(
+        unknown["work"]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("does not write G-code")),
+        "{unknown}"
+    );
+    assert_eq!(query(&doc, json!({"query": "cam_setups"})), before);
+}
+
 #[test]
 fn a_lathe_setup_turns_posts_checks_and_simulates() {
     let mut doc = turned();
@@ -439,7 +618,18 @@ fn a_lathe_on_linuxcnc_posts_longhand() {
     for code in ["G71", "G70", "G76", "G50", "G99", "G32"] {
         assert!(!text.contains(code), "{code} in {text}");
     }
-    assert!(text.ends_with("M2\n%\n"), "{text}");
+    // Parting off, the last operation, runs at a constant surface speed;
+    // after it the change position and the spindle stop, and G97 before
+    // M2: the program goes back to a constant speed itself (mitcad#2803).
+    assert!(text.rfind("\nG96 D") > text.rfind("\nG97 S"), "{text}");
+    let tail: Vec<&str> = text.lines().rev().take(5).collect();
+    assert_eq!(tail[..4], ["%", "M2", "G97", "M5"], "{text}");
+    // The change position, as its rapid before the first tool change.
+    let lines: Vec<&str> = text.lines().collect();
+    let first = lines.iter().position(|l| l.starts_with('T')).unwrap();
+    let change = lines[first - 1].trim_start_matches("G0 ");
+    assert!(change.starts_with('X') && change.contains(" Z"), "{text}");
+    assert!(tail[4].ends_with(change), "{text}");
 
     // The milling dialect of the same control does not post for a lathe.
     let refused_post = doc
@@ -450,7 +640,8 @@ fn a_lathe_on_linuxcnc_posts_longhand() {
         refused_post,
         "MitCad does not write lathe G-code for that controller."
     );
-    // Both turning dialects are listed for lathes.
+    // The turning dialects are listed for lathes, the remapped T words
+    // (mitcad#2804) after LinuxCNC's own.
     let dialects = query(&doc, json!({"query": "cam_dialects"}));
     let lathe_ids: Vec<&str> = dialects["dialects"]
         .as_array()
@@ -459,7 +650,15 @@ fn a_lathe_on_linuxcnc_posts_longhand() {
         .filter(|d| d["lathe"] == json!(true))
         .map(|d| d["id"].as_str().unwrap())
         .collect();
-    assert_eq!(lathe_ids, ["fanuc_turning", "linuxcnc_turning"]);
+    assert_eq!(
+        lathe_ids,
+        [
+            "fanuc_turning",
+            "linuxcnc_turning",
+            "linuxcnc_turning_t_station_offset",
+            "linuxcnc_turning_t_offset_station"
+        ]
+    );
     // A mill on the turning dialect says which kind it writes for.
     assert_eq!(
         refused(
@@ -844,4 +1043,175 @@ fn a_controller_of_another_build_opens_and_only_the_post_refuses() {
         refused_post,
         "MitCad does not write lathe G-code for that controller."
     );
+}
+
+/// A lathe whose tool change position is the controller's own G30
+/// (mitcad#2765): the machine keeps `lathe` `change_g30` (left out when
+/// off) and so does its library copy; the program goes there by
+/// `G30 U0. W0.` before each tool change and at the end in place of the
+/// rapid to the setup's change position, the rest as without it, and on
+/// LinuxCNC by `G30` alone; `cam_post` reads each back.
+#[test]
+fn a_lathe_goes_to_its_tool_change_position_by_g30() {
+    let mut doc = turned();
+    let machines = query(&doc, json!({"query": "cam_machines"}));
+    assert!(
+        machines["machines"][0]["machine"]["lathe"]
+            .get("change_g30")
+            .is_none(),
+        "{machines}"
+    );
+    let plain = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let plain = plain["text"].as_str().unwrap().to_owned();
+    assert!(!plain.contains("G30"), "{plain}");
+    let lines: Vec<&str> = plain.lines().collect();
+    let changes = lines.iter().filter(|l| l.starts_with('T')).count();
+    assert!(changes >= 3, "{plain}");
+    // The change position's rapid before the first tool change.
+    let first = lines.iter().position(|l| l.starts_with('T')).unwrap();
+    let rapid = lines[first - 1];
+    assert!(rapid.starts_with("G0 X") && rapid.contains(" Z"), "{plain}");
+    let bare = rapid.trim_start_matches("G0 ");
+
+    let mut machine = lathe();
+    machine["machine"]["lathe"]["change_g30"] = json!(true);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine.clone()}),
+    );
+    let machines = query(&doc, json!({"query": "cam_machines"}));
+    assert_eq!(
+        machines["machines"][0]["machine"]["lathe"]["change_g30"],
+        json!(true),
+        "{machines}"
+    );
+    let text = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = text["text"].as_str().unwrap();
+    let expected: String = lines
+        .iter()
+        .map(|l| {
+            if *l == rapid || *l == bare {
+                "G30 U0. W0.\n".to_owned()
+            } else {
+                format!("{l}\n")
+            }
+        })
+        .collect();
+    assert_eq!(text, expected);
+    assert_eq!(
+        text.matches("\nG30 U0. W0.\n").count(),
+        changes + 1,
+        "{text}"
+    );
+    assert!(text.ends_with("G30 U0. W0.\nM5\nM30\n%\n"), "{text}");
+
+    // Its library copy keeps it.
+    let project = unique_temp_dir("cam-lathe-g30");
+    let folder = project.display().to_string();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_to_library", "machine": "lathe", "library": "project",
+               "project": folder}),
+    );
+    let mut other = Document::new(MockKernel::default());
+    command(
+        &mut other,
+        json!({"cmd": "cam_machine_from_library", "library": "project", "id": "lathe",
+               "project": folder}),
+    );
+    let copied = query(&other, json!({"query": "cam_machines"}));
+    assert_eq!(
+        copied["machines"][0]["machine"]["lathe"]["change_g30"],
+        json!(true),
+        "{copied}"
+    );
+    remove_temp(&project);
+
+    // LinuxCNC: G30 alone.
+    machine["machine"]["controller"] = json!("linuxcnc_turning");
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine}),
+    );
+    let text = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let text = text["text"].as_str().unwrap();
+    assert_eq!(text.matches("\nG30\n").count(), changes + 1, "{text}");
+    assert!(!text.contains(bare), "{text}");
+    assert!(text.ends_with("G30\nM5\nG97\nM2\n%\n"), "{text}");
+}
+
+/// A LinuxCNC lathe whose T word is remapped (mitcad#2804): with either
+/// order as the lathe's controller, saved and opened again, Post Process
+/// writes LinuxCNC's program with each tool change as the two-digit T word
+/// and no G43 (the document's tools take their station's offset number:
+/// `T0303`), the tools listed by the same word, threads as G33; with the
+/// tool change position by G30, `G30` alone before each change.
+#[test]
+fn a_lathe_on_linuxcnc_with_a_remapped_t_word() {
+    let mut doc = turned();
+    let mut machine = lathe();
+    machine["machine"]["controller"] = json!("linuxcnc_turning");
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine.clone()}),
+    );
+    let plain = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let plain = plain["text"].as_str().unwrap().to_owned();
+    let remapped = |text: &str| {
+        let mut text = text.to_owned();
+        for n in 1..=4 {
+            text = text
+                .replace(&format!("(T{n} "), &format!("(T{n:02}{n:02} "))
+                .replace(&format!("T{n} M6 G43\n"), &format!("T{n:02}{n:02} M6\n"));
+        }
+        text
+    };
+    for (id, label) in [
+        (
+            "linuxcnc_turning_t_station_offset",
+            "LinuxCNC (turning, T remap: station, offset)",
+        ),
+        (
+            "linuxcnc_turning_t_offset_station",
+            "LinuxCNC (turning, T remap: offset, station)",
+        ),
+    ] {
+        machine["machine"]["controller"] = json!(id);
+        machine["machine"]["lathe"]["change_g30"] = json!(false);
+        command(
+            &mut doc,
+            json!({"cmd": "cam_machine_put", "machine": machine.clone()}),
+        );
+        // Saved and opened again, the lathe keeps its controller.
+        let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default())
+            .unwrap_or_else(|e| panic!("the design does not open: {e}"));
+        reopened.recompute();
+        let setups = query(&reopened, json!({"query": "cam_setups"}));
+        assert_eq!(setups["machines"][0]["controller"], json!(id));
+        let post = query(&reopened, json!({"query": "cam_post", "setup": 1}));
+        assert_eq!(post["dialect"], json!(id));
+        assert_eq!(post["label"], json!(label));
+        assert_eq!(post["extension"], json!("ngc"));
+        let text = post["text"].as_str().unwrap();
+        assert_eq!(text, remapped(&plain), "{id}");
+        assert!(text.contains("(T0303 THREAD)\n"), "{text}");
+        assert!(text.contains("T0101 M6\nG96 D3000 S200 M3\n"), "{text}");
+        assert!(text.contains("T0303 M6\nG97 S796 M3\n"), "{text}");
+        assert!(!text.contains("G43"), "{text}");
+        assert!(text.contains("G33 Z") && text.contains(" K1.5\n"), "{text}");
+        assert!(text.ends_with("M2\n%\n"), "{text}");
+
+        // The tool change position by G30: `G30` alone before each change.
+        machine["machine"]["lathe"]["change_g30"] = json!(true);
+        command(
+            &mut doc,
+            json!({"cmd": "cam_machine_put", "machine": machine.clone()}),
+        );
+        let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
+        let text = post["text"].as_str().unwrap();
+        assert!(text.contains("\nG30\nT0101 M6\n"), "{text}");
+        assert!(text.contains("\nG30\nT0303 M6\n"), "{text}");
+        assert!(text.ends_with("G30\nM5\nG97\nM2\n%\n"), "{text}");
+        assert!(!text.contains("U0."), "{text}");
+    }
 }

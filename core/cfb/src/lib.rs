@@ -1003,7 +1003,11 @@ mod tests {
             Err(e) => panic!("expected a corrupt directory, got {e}"),
             Ok(_) => panic!("a 20 000-deep directory was accepted"),
         }
-        assert!(took < std::time::Duration::from_secs(1), "took {took:?}");
+        mitcad_test_time::assert_within(
+            "parsing the 20 000-deep directory",
+            took,
+            std::time::Duration::from_secs(1),
+        );
     }
 
     #[test]
@@ -1078,7 +1082,11 @@ mod tests {
             Err(e) => panic!("expected a corrupt directory, got {e}"),
             Ok(_) => panic!("the long paths were accepted"),
         }
-        assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+        mitcad_test_time::assert_within(
+            "parsing the long paths",
+            took,
+            std::time::Duration::from_secs(5),
+        );
     }
 
     #[test]

@@ -38,6 +38,36 @@
 #include "PatternOptions.hpp"
 #include "SketchConstraintKeys.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kSketchCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Sharp"),
+    QT_TRANSLATE_NOOP("Choice", "Round"),
+    QT_TRANSLATE_NOOP("Choice", "Equal Distance"),
+    QT_TRANSLATE_NOOP("Choice", "Distance and Distance"),
+    QT_TRANSLATE_NOOP("Choice", "Distance and Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Tangent"),
+    QT_TRANSLATE_NOOP("Choice", "Curvature"),
+    QT_TRANSLATE_NOOP("Choice", "Translate"),
+    QT_TRANSLATE_NOOP("Choice", "Rotate"),
+    QT_TRANSLATE_NOOP("Choice", "Point to Point"),
+    QT_TRANSLATE_NOOP("Choice", "Scale with Geometry"),
+    QT_TRANSLATE_NOOP("Choice", "Keep Values"),
+    QT_TRANSLATE_NOOP("Choice", "Explicit: y(x)"),
+    QT_TRANSLATE_NOOP("Choice", "Parametric: x(t), y(t)"),
+    QT_TRANSLATE_NOOP("Choice", "Polar: r(t)"),
+    QT_TRANSLATE_NOOP("Choice", "Plain number"),
+    QT_TRANSLATE_NOOP("Choice", "Length"),
+    QT_TRANSLATE_NOOP("Choice", "Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Left"),
+    QT_TRANSLATE_NOOP("Choice", "Center"),
+    QT_TRANSLATE_NOOP("Choice", "Right"),
+    QT_TRANSLATE_NOOP("Choice", "Baseline"),
+    QT_TRANSLATE_NOOP("Choice", "Top"),
+    QT_TRANSLATE_NOOP("Choice", "Middle"),
+    QT_TRANSLATE_NOOP("Choice", "Bottom"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -103,8 +133,8 @@ QJsonObject base(SketchController& c, const char* command) {
 // arc about the source's corner at each outer corner of lines and arcs
 // (Round, mitcad#1786).
 InputDef offsetCornersInput() {
-  const QVector<QPair<QString, QString>> corners = {{QStringLiteral("sharp"), QObject::tr("Sharp")},
-                                                    {QStringLiteral("round"), QObject::tr("Round")}};
+  const QVector<QPair<QString, QString>> corners = {{QStringLiteral("sharp"), QStringLiteral("Sharp")},
+                                                    {QStringLiteral("round"), QStringLiteral("Round")}};
   return choiceInput(QStringLiteral("corners"), QObject::tr("Corners"), corners, QStringLiteral("sharp"))
       .withTooltip(QObject::tr("Round: an arc about each outer corner, as far from it as the offset"));
 }
@@ -193,6 +223,86 @@ void addMirror(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
+// --- The sketch Circular Pattern's direction and radial rows (mitcad#2693)
+
+QString pointPositions(const sketch::SketchModel& model, const QStringList& entities);
+
+bool alwaysShown(const CommandState&) { return true; }
+
+// The rows after Quantity that Circular Pattern and Edit Pattern share:
+// Total Angle, Symmetric (the originals in the middle of an odd quantity,
+// the angle centered on them, as the body Circular Pattern's), Flip (the
+// copies turned the other way: the angle negated; hidden while Symmetric
+// is on), and Radial Quantity rows outward from the center, Radial Spacing
+// apart. `shown` says when they are shown (Edit Pattern: a circular
+// pattern picked).
+QVector<InputDef> circularPatternInputs(const std::function<bool(const CommandState&)>& shown = alwaysShown) {
+  const auto flipShown = [shown](const CommandState& s) {
+    return shown(s) && !s.checked(QStringLiteral("symmetric"));
+  };
+  return {
+      valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
+          .withVisible(shown),
+      checkInput(QStringLiteral("symmetric"), QObject::tr("Symmetric"), false)
+          .withTooltip(QObject::tr("Copies on both sides of the original, the angle centered on it"))
+          .withVisible(shown),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
+          .withTooltip(QObject::tr("Copies turned the other way round"))
+          .withVisible(flipShown),
+      valueInput(QStringLiteral("radial_quantity"), QObject::tr("Radial Quantity"), ValueKind::Unitless,
+                 QStringLiteral("1"))
+          .withStepMinimum(1)
+          .withTooltip(QObject::tr("Rows outward from the center, the first row included"))
+          .withVisible(shown),
+      valueInput(QStringLiteral("radial_spacing"), QObject::tr("Radial Spacing"), ValueKind::Length,
+                 QStringLiteral("10"))
+          .withTooltip(QObject::tr("The distance between the rows, along the line from the center"))
+          .withVisible(shown),
+  };
+}
+
+// The instances a circular pattern's rows ask for: Quantity times Radial
+// Quantity.
+long circularInstances(const CommandState& s) {
+  const double rows = s.value(QStringLiteral("radial_quantity"));
+  return std::lround(s.value(QStringLiteral("quantity"))) *
+         (std::isfinite(rows) ? std::max(1L, std::lround(rows)) : 1L);
+}
+
+// The shared rows' values into a `sketch.circular_pattern` or
+// `sketch.edit_pattern` command (commands.md): `count`, the signed `angle`
+// (negated by Flip), `symmetric`, and with more than one radial row
+// `radial_count` and `radial_spacing`. Edit Pattern (`edit`) sends
+// `symmetric` and `radial_count` always, so that it can take them back.
+// A refusal when the quantities make no pattern.
+std::optional<Built> addCircularOptions(const CommandState& s, QJsonObject& cmd, bool edit = false) {
+  const int count = static_cast<int>(std::lround(s.value(QStringLiteral("quantity"))));
+  const int rows = static_cast<int>(std::lround(s.value(QStringLiteral("radial_quantity"))));
+  if (rows < 1) {
+    return Built::failure(QObject::tr("The radial quantity must be at least 1."), QStringLiteral("radial_quantity"));
+  }
+  if (count < 1 || (rows == 1 && count < 2)) {
+    return Built::failure(QObject::tr("The quantity must be at least 2."), QStringLiteral("quantity"));
+  }
+  const bool symmetric = s.checked(QStringLiteral("symmetric"));
+  if (symmetric && count % 2 == 0) {
+    return Built::failure(QObject::tr("A symmetric direction needs an odd quantity."), QStringLiteral("quantity"));
+  }
+  const QString angle = s.expression(QStringLiteral("angle"));
+  cmd.insert(QStringLiteral("count"), count);
+  cmd.insert(QStringLiteral("angle"), !symmetric && s.checked(QStringLiteral("flip")) ? negated(angle) : angle);
+  if (symmetric || edit) {
+    cmd.insert(QStringLiteral("symmetric"), symmetric);
+  }
+  if (rows > 1) {
+    cmd.insert(QStringLiteral("radial_count"), rows);
+    cmd.insert(QStringLiteral("radial_spacing"), s.expression(QStringLiteral("radial_spacing")));
+  } else if (edit) {
+    cmd.insert(QStringLiteral("radial_count"), 1);
+  }
+  return std::nullopt;
+}
+
 void addCircularPattern(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.circular_pattern", QObject::tr("Circular Pattern"),
                                  "circular-pattern", CommandDef::Kind::Feature);
@@ -205,29 +315,47 @@ void addCircularPattern(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("center"), QObject::tr("Center Point"), SelectKind::SketchPoint, 0, 1)
           .withAccepts(ofSketch(c)),
       valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
-      valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg")),
+  };
+  def.inputs += circularPatternInputs();
+  // Where the copies are once a preview is shown, as Rectangular Pattern
+  // logs them (mitcad#2693): "Preview Circular Pattern copies: p9
+  // (14.142, 14.142), …".
+  const QString commandName = def.name;
+  def.sketchPreviewShown = [&c, commandName](const QJsonObject& answer) {
+    const QJsonArray made = answer.value(QStringLiteral("constraints")).toArray();
+    const QString id = made.isEmpty() ? QString() : made.at(0).toString();
+    for (const sketch::PatternData& p : c.model().patterns) {
+      if (p.id == id) {
+        qDebug().noquote() << QStringLiteral("Preview %1 copies: %2").arg(commandName, pointPositions(c.model(), p.copies));
+      }
+    }
+  };
+  // The sketch's origin point as the command starts (mitcad#2693): the
+  // sketch shown during a preview has the fixed point the preview made at
+  // the origin for a sketch without one, which the next preview, taken
+  // back first, no longer has, so the builds never look it up again.
+  def.init = [&c](CommandState& s, const CommandContext&) {
+    s.setObject(QStringLiteral("origin"), QJsonObject{{QStringLiteral("point"), c.model().originPoint()}});
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
-    const int count = static_cast<int>(std::lround(s.value(QStringLiteral("quantity"))));
-    if (count < 2) {
-      return Built::failure(QObject::tr("The quantity must be at least 2."), QStringLiteral("quantity"));
-    }
     QJsonObject cmd = base(c, "sketch.circular_pattern");
+    if (const std::optional<Built> refused = addCircularOptions(s, cmd)) {
+      return *refused;
+    }
     QJsonArray entities = names(s.items(QStringLiteral("entities")));
     const Selection& center = s.items(QStringLiteral("center"));
+    const QString origin = s.object(QStringLiteral("origin")).value(QStringLiteral("point")).toString();
     cmd.insert(QStringLiteral("entities"), entities);
-    cmd.insert(QStringLiteral("center"),
-               !center.isEmpty()                    ? QJsonValue(center.first().name)
-               : !c.model().originPoint().isEmpty() ? QJsonValue(c.model().originPoint())
-                                                    : QJsonValue(QJsonArray{0.0, 0.0}));
-    cmd.insert(QStringLiteral("count"), count);
-    cmd.insert(QStringLiteral("angle"), s.expression(QStringLiteral("angle")));
+    cmd.insert(QStringLiteral("center"), !center.isEmpty()   ? QJsonValue(center.first().name)
+                                         : !origin.isEmpty() ? QJsonValue(origin)
+                                                             : QJsonValue(QJsonArray{0.0, 0.0}));
     return Built::of(cmd);
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
-    return QStringLiteral("Circular pattern of %1 object(s), %2 in all")
+    return QStringLiteral("Circular pattern of %1 object(s), %2 in all%3")
         .arg(s.items(QStringLiteral("entities")).size())
-        .arg(std::lround(s.value(QStringLiteral("quantity"))));
+        .arg(circularInstances(s))
+        .arg(s.checked(QStringLiteral("symmetric")) ? QStringLiteral(", symmetric") : QString());
   };
   registry.add(def);
 }
@@ -522,6 +650,12 @@ void addProject(CommandRegistry& registry, SketchController& c) {
         cmd.insert(QStringLiteral("body"), item.owner);
       }
       cmd.insert(QStringLiteral("linked"), s.checked(QStringLiteral("linked")));
+      // The Construction (X) mode for new geometry (mitcad#2786), not the
+      // palette box, which shows the selection's state when curves are
+      // selected: the new curves are guides that bound no profile.
+      if (c.construction()) {
+        cmd.insert(QStringLiteral("construction"), true);
+      }
       // Where it was picked: another component's geometry comes through
       // a link (mitcad#100).
       cmd.insert(QStringLiteral("occurrence"), item.occurrence);
@@ -529,7 +663,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
     }
     return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
   };
-  def.describe = [](const CommandState& s, const CommandContext&) {
+  def.describe = [&c](const CommandState& s, const CommandContext&) {
     const Selection& items = s.items(QStringLiteral("geometry"));
     // Other sketches' geometry and Intersection Curves by name (mitcad#904,
     // mitcad#1417).
@@ -540,6 +674,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
       }
     }
     return QStringLiteral("Projected %1 item(s)").arg(items.size()) +
+           (c.construction() ? QStringLiteral(" as construction geometry") : QString()) +
            (sketched.isEmpty() ? QString() : QStringLiteral(": ") + sketched.join(QStringLiteral(", ")));
   };
   registry.add(def);
@@ -769,17 +904,20 @@ void addProjectAgain(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
-// Convert to Sketch Geometry (mitcad#257): the selected projected curves and
-// points become ordinary free sketch geometry that no longer follows its
-// source, at once, as one undo step. Enabled while the selection holds
-// projected geometry (SketchController::selectionHasProjected); also in the
-// context menu of projected geometry.
+// Convert to Unlinked Sketch Geometry (mitcad#257; named so since
+// mitcad#2689, GitHub mitcad/Mitcad#797, so that the label says the link
+// goes): the selected projected curves and points, a profile's projected
+// outline and an offset's curves become ordinary free sketch geometry that
+// no longer follows its source, at once, as one undo step. Enabled while the
+// selection holds projected geometry (SketchController::selectionHasProjected);
+// also in the context menu of projected geometry. The sketch item list
+// (SketchItemList::describeStep) names its step with the same words.
 void addConvertProjected(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.convert_projected", QObject::tr("Convert to Sketch Geometry"),
+  CommandDef def = sketchCommand("sketch.convert_projected", QObject::tr("Convert to Unlinked Sketch Geometry"),
                                  "convert-projected", CommandDef::Kind::Action);
   def.run = [&c] { c.convertProjected(); };
   def.enabled = [&c] { return c.selectionHasProjected(); };
-  def.tooltip = QObject::tr("Turns the selected projected geometry into ordinary sketch geometry");
+  def.tooltip = QObject::tr("Makes the selected linked geometry editable; it stops following its source");
   def.keywords = {QStringLiteral("projected"), QStringLiteral("unlink"), QStringLiteral("reference"),
                   QStringLiteral("convert")};
   registry.add(def);
@@ -934,9 +1072,9 @@ void addChamfer(CommandRegistry& registry, SketchController& c) {
   def.sketchCommand = true;
   def.tooltip = QObject::tr("Bevels the corner of two lines");
   const QVector<QPair<QString, QString>> types = {
-      {QStringLiteral("equal_distance"), QObject::tr("Equal Distance")},
-      {QStringLiteral("two_distances"), QObject::tr("Distance and Distance")},
-      {QStringLiteral("distance_angle"), QObject::tr("Distance and Angle")}};
+      {QStringLiteral("equal_distance"), QStringLiteral("Equal Distance")},
+      {QStringLiteral("two_distances"), QStringLiteral("Distance and Distance")},
+      {QStringLiteral("distance_angle"), QStringLiteral("Distance and Angle")}};
   def.inputs = {
       selectionInput(QStringLiteral("a"), QObject::tr("First Line"), SelectKind::SketchCurve, 1, 1)
           .withAccepts(linesOf(c)),
@@ -1031,8 +1169,8 @@ void addBlendCurve(CommandRegistry& registry, SketchController& c) {
         })
         .withTooltip(QObject::tr("Pick the curve near the end to join"));
   };
-  const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QObject::tr("Tangent")},
-                                                       {QStringLiteral("curvature"), QObject::tr("Curvature")}};
+  const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QStringLiteral("Tangent")},
+                                                       {QStringLiteral("curvature"), QStringLiteral("Curvature")}};
   def.inputs = {
       curveInput("curve1", QObject::tr("Curve 1")),
       curveInput("curve2", QObject::tr("Curve 2")),
@@ -1154,9 +1292,9 @@ void addMove(CommandRegistry& registry, SketchController& c) {
   def.sketchCommand = true;
   def.shortcut = QKeySequence(Qt::Key_M);
   def.tooltip = QObject::tr("Moves or copies sketch geometry and texts; a move keeps its constraints");
-  const QVector<QPair<QString, QString>> types = {{QStringLiteral("translate"), QObject::tr("Translate")},
-                                                   {QStringLiteral("rotate"), QObject::tr("Rotate")},
-                                                   {QStringLiteral("point_to_point"), QObject::tr("Point to Point")}};
+  const QVector<QPair<QString, QString>> types = {{QStringLiteral("translate"), QStringLiteral("Translate")},
+                                                   {QStringLiteral("rotate"), QStringLiteral("Rotate")},
+                                                   {QStringLiteral("point_to_point"), QStringLiteral("Point to Point")}};
   const auto typeIs = [](const char* type) {
     const QString wanted = QString::fromLatin1(type);
     return [wanted](const CommandState& s) {
@@ -1357,8 +1495,8 @@ void addScale(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("Scales sketch geometry and texts about a base point");
   def.keywords = {QStringLiteral("resize"), QStringLiteral("enlarge"), QStringLiteral("shrink")};
   const QVector<QPair<QString, QString>> dimensionChoices = {
-      {QStringLiteral("scale"), QObject::tr("Scale with Geometry")},
-      {QStringLiteral("keep"), QObject::tr("Keep Values")}};
+      {QStringLiteral("scale"), QStringLiteral("Scale with Geometry")},
+      {QStringLiteral("keep"), QStringLiteral("Keep Values")}};
   InputDef basePoint = selectionInput(QStringLiteral("center"), QObject::tr("Base Point"), SelectKind::SketchPoint, 0, 1)
                            .withAccepts([&c](const SelectionItem& item) {
                              return item.owner == c.uid() &&
@@ -1479,8 +1617,11 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
                      1, 1)
           .withAccepts(editable(c, lookup)),
       valueInput(QStringLiteral("quantity"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
-      valueInput(QStringLiteral("angle"), QObject::tr("Total Angle"), ValueKind::Angle, QStringLiteral("360 deg"))
-          .withVisible(circular),
+  };
+  // A circular pattern's Total Angle, Symmetric, Flip and radial rows
+  // (mitcad#2693), as Circular Pattern has them.
+  def.inputs += circularPatternInputs(circular);
+  def.inputs += {
       valueInput(QStringLiteral("distance1"), QObject::tr("Spacing"), ValueKind::Length, QStringLiteral("10"))
           .withVisible(rectangular),
       flipInput(QStringLiteral("flip1"), QObject::tr("Flip"))
@@ -1512,7 +1653,16 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
     s.setChoice(QStringLiteral("kind"), p->type);
     s.setText(QStringLiteral("quantity"), QString::number(p->count));
     if (p->type == QStringLiteral("circular")) {
+      // The stored signed angle with Flip off, as Rectangular Pattern's
+      // spacings; the radial spacing stays at its default until the
+      // pattern has one (mitcad#2693).
       s.setText(QStringLiteral("angle"), p->values.value(0));
+      s.setChecked(QStringLiteral("symmetric"), p->symmetric);
+      s.setChecked(QStringLiteral("flip"), false);
+      s.setText(QStringLiteral("radial_quantity"), QString::number(p->count2));
+      if (p->values.size() > 1) {
+        s.setText(QStringLiteral("radial_spacing"), p->values.value(1));
+      }
     } else {
       s.setText(QStringLiteral("quantity2"), QString::number(p->count2));
       s.setChecked(QStringLiteral("square2"), !p->direction2.has_value());
@@ -1539,11 +1689,9 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
     QJsonObject cmd = base(c, "sketch.edit_pattern");
     cmd.insert(QStringLiteral("pattern"), p->id);
     if (p->type == QStringLiteral("circular")) {
-      if (n1 < 2) {
-        return Built::failure(QObject::tr("The quantity must be at least 2."), QStringLiteral("quantity"));
+      if (const std::optional<Built> refused = addCircularOptions(s, cmd, true)) {
+        return *refused;
       }
-      cmd.insert(QStringLiteral("count"), n1);
-      cmd.insert(QStringLiteral("angle"), s.expression(QStringLiteral("angle")));
     } else {
       const int n2 = static_cast<int>(std::lround(s.value(QStringLiteral("quantity2"))));
       if (n1 < 1 || n2 < 1 || n1 * n2 < 2) {
@@ -1577,10 +1725,9 @@ void addEditPattern(CommandRegistry& registry, SketchController& c) {
     const sketch::PatternData* p = picked.isEmpty() ? nullptr : c.model().patternOf(picked.first().name);
     return QStringLiteral("Edited pattern %1: %2 in all")
         .arg(p != nullptr ? p->id : QString())
-        .arg(std::lround(s.value(QStringLiteral("quantity"))) *
-             (s.choice(QStringLiteral("kind")) == QStringLiteral("rectangular")
-                  ? std::lround(s.value(QStringLiteral("quantity2")))
-                  : 1));
+        .arg(s.choice(QStringLiteral("kind")) == QStringLiteral("rectangular")
+                 ? std::lround(s.value(QStringLiteral("quantity"))) * std::lround(s.value(QStringLiteral("quantity2")))
+                 : circularInstances(s));
   };
   // Where the copies are once a preview is shown, as Rectangular Pattern
   // logs them (mitcad#1969: the stored second direction kept): "Preview
@@ -1718,6 +1865,12 @@ InputDef fontInput(SketchController& c) {
   InputDef input = choiceInput(QStringLiteral("font"), QObject::tr("Font"), {}, QStringLiteral("Droid Sans"));
   input.choicesFor = [](const CommandState& s) { return fontChoices(s.choice(QStringLiteral("font"))); };
   input.choiceImage = [](const QString& value) { return sketch::fontPreview(value); };
+  // The sample in the text's colour on either theme, a line high, and the
+  // family's name readable beside it and File… (mitcad#2758, GitHub
+  // mitcad/Mitcad#821: a 48 px sample left one letter of the name).
+  input.choiceImageMask = true;
+  input.choiceImageSize = 24;
+  input.choiceShownLength = 12;
   input.buttonText = QObject::tr("File…");
   input.buttonTooltip = QObject::tr("Chooses a font file (.ttf, .otf, .woff, .woff2); its outlines are kept in the "
                                     "design");
@@ -1913,12 +2066,12 @@ std::function<bool(const CommandState&)> equationRangeIs(const char* suffix) {
 // Construction.
 QVector<InputDef> equationInputs() {
   const QVector<QPair<QString, QString>> modes = {
-      {QStringLiteral("explicit"), QObject::tr("Explicit: y(x)")},
-      {QStringLiteral("parametric"), QObject::tr("Parametric: x(t), y(t)")},
-      {QStringLiteral("polar"), QObject::tr("Polar: r(t)")}};
-  const QVector<QPair<QString, QString>> units = {{QStringLiteral("none"), QObject::tr("Plain number")},
-                                                  {QStringLiteral("length"), QObject::tr("Length")},
-                                                  {QStringLiteral("angle"), QObject::tr("Angle")}};
+      {QStringLiteral("explicit"), QStringLiteral("Explicit: y(x)")},
+      {QStringLiteral("parametric"), QStringLiteral("Parametric: x(t), y(t)")},
+      {QStringLiteral("polar"), QStringLiteral("Polar: r(t)")}};
+  const QVector<QPair<QString, QString>> units = {{QStringLiteral("none"), QStringLiteral("Plain number")},
+                                                  {QStringLiteral("length"), QStringLiteral("Length")},
+                                                  {QStringLiteral("angle"), QStringLiteral("Angle")}};
   const QString unit = QStringLiteral("variable_unit");
   const QString ofX = QObject::tr("A formula of x (in the length unit) and the parameters, such as x^2 / 20");
   const QString ofT = QObject::tr("A formula of t and the parameters, such as 10 * cos(t); angles in radians");
@@ -2200,19 +2353,19 @@ void addEditText(CommandRegistry& registry, SketchController& c) {
       checkInput(QStringLiteral("bold"), QObject::tr("Bold")),
       checkInput(QStringLiteral("italic"), QObject::tr("Italic")),
       choiceInput(QStringLiteral("align"), QObject::tr("Horizontal Alignment"),
-                  {{QStringLiteral("left"), QObject::tr("Left")},
-                   {QStringLiteral("center"), QObject::tr("Center")},
-                   {QStringLiteral("right"), QObject::tr("Right")}},
+                  {{QStringLiteral("left"), QStringLiteral("Left")},
+                   {QStringLiteral("center"), QStringLiteral("Center")},
+                   {QStringLiteral("right"), QStringLiteral("Right")}},
                   QStringLiteral("left")),
       checkInput(QStringLiteral("wrap"), QObject::tr("Wrap in Frame"))
           .withTooltip(QObject::tr("Breaks the lines at spaces to fit the frame's width; a word wider than the "
                                    "frame stays whole"))
           .withVisible(wrapShown),
       choiceInput(QStringLiteral("valign"), QObject::tr("Vertical Alignment"),
-                  {{QStringLiteral("baseline"), QObject::tr("Baseline")},
-                   {QStringLiteral("top"), QObject::tr("Top")},
-                   {QStringLiteral("middle"), QObject::tr("Middle")},
-                   {QStringLiteral("bottom"), QObject::tr("Bottom")}},
+                  {{QStringLiteral("baseline"), QStringLiteral("Baseline")},
+                   {QStringLiteral("top"), QStringLiteral("Top")},
+                   {QStringLiteral("middle"), QStringLiteral("Middle")},
+                   {QStringLiteral("bottom"), QStringLiteral("Bottom")}},
                   QStringLiteral("baseline"))
           .withVisible([onPath](const CommandState& s) { return !onPath(s); }),
       valueInput(QStringLiteral("spacing"), QObject::tr("Character Spacing (%)"), ValueKind::Unitless,

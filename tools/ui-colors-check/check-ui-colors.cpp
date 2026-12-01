@@ -72,7 +72,6 @@ const Allowed kAllowed[] = {
     {"view/MeasurementDrawing.cpp", 3, "the measurement annotations' inks: printed with the design"},
     {"view/CommentMarkup.cpp", 6, "Capture and Annotate's inks: drawn into a comment's picture (mitcad#2011)"},
     {"view/CommentImages.cpp", 1, "the dimming around Capture and Annotate's rectangle, as a crop's"},
-    {"sketch/FontFiles.cpp", 1, "a font's preview sample"},
     {"print/MaterialsDialog.cpp", 1, "a filament without a color: its neutral swatch"},
     {"browser/BrowserMaterialMenu.cpp", 1, "a material without a color: its neutral swatch"},
     {"thumbnails/ThumbnailHandler.hpp", 1, "the thumbnail handler's class id (a GUID's last eight bytes), not a color"},
@@ -110,7 +109,7 @@ const Allowed kAllowed[] = {
      "the sketch points' 1 px marker outlines: darker variants of the sketch roles for small marks (mitcad#946)"},
     {"framework/ManipulatorOverlay.cpp", 4, "a belt's pitch line (the command's own geometry) and a marker's label"},
     {"library/PartStar.cpp", 1, "the favorite star: yellow, told apart from a warning by its shape"},
-    {"framework/Icons.cpp", 60,
+    {"framework/Icons.cpp", 63,
      "the icon artwork's source colors, each the key of an icon role (the error, success and warning ones "
      "drawn in their roles of the role table), the icon roles' own paints, and the masks that read them"},
     {"platform/macos/NativeCollection.mm", 2,

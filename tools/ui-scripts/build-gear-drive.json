@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Gear Drive UI tests (mitcad#2608; tools/ui-build-gear-drive-test.sh): Shaft (F1, its body F1.b0), a cylinder 8 mm across and 30 high standing on XY at the origin; its top edge E{F1:side0|F1:top} is the axis a drive is placed on, at z = 30. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 8, "height": 30,
+    "operation": "new_body"}, "name": "Shaft"},
+  {"expect": {"bodies": 1}}
+]

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -15,6 +16,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
@@ -25,6 +27,7 @@
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
@@ -40,6 +43,7 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
@@ -394,10 +398,184 @@ int solid_count(const TopoDS_Shape& shape) {
   return count;
 }
 
+// The face on the part of its surface its edges span (its parameter
+// bounds), on the face's own surface and with its location: a face with
+// the notch or hole a joined feature left in it, filled over the
+// feature's foot again. Null where the surface gives no such face.
+std::optional<TopoDS_Face> filled(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+  if (surface.IsNull()) {
+    return std::nullopt;
+  }
+  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  if (!(u1 - u0 > Precision::PConfusion()) || !(v1 - v0 > Precision::PConfusion())) {
+    return std::nullopt;
+  }
+  return face_on(surface, u0, u1, v0, v1, location);
+}
+
+// A face of the body behind the region the replaced faces sweep, filled
+// over the foot of the feature the faces end (filled), with its names.
+struct Behind {
+  TopoDS_Face face;
+  NameList names;
+};
+
+// The faces of the body a feature that the replaced faces end stands on
+// (mitcad#2742, GitHub mitcad/Mitcad#817): those that share edges with
+// the faces' neighbours on two or more of the walls (`wall_of`, the wall
+// each of `neighbours` lies on), such as the curved wall a rib's sides and
+// top run into. Not the faces themselves or their neighbours, and none on
+// the surface of a wall, the target or a replaced face (`skip`): the
+// region lies on those already.
+std::vector<Behind> faces_behind(const Shape& body, const std::set<int>& sources,
+                                 const std::vector<int>& neighbours, const std::vector<int>& wall_of,
+                                 const std::vector<TopoDS_Face>& skip) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+      ancestors;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, ancestors);
+  // Each face beside the neighbours, with the walls it meets.
+  std::map<int, std::set<int>> beside;
+  for (std::size_t k = 0; k < neighbours.size(); ++k) {
+    for (TopExp_Explorer it(body.face(neighbours[k]), TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (BRep_Tool::Degenerated(edge) || !ancestors.Contains(edge)) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : ancestors.FindFromKey(edge)) {
+        const int f = body.face_index(other);
+        if (f >= 0 && sources.count(f) == 0 &&
+            std::find(neighbours.begin(), neighbours.end(), f) == neighbours.end()) {
+          beside[f].insert(wall_of[k]);
+        }
+      }
+    }
+  }
+  std::vector<Behind> result;
+  for (const auto& [f, walls] : beside) {
+    if (walls.size() < 2) {
+      continue;
+    }
+    const TopoDS_Face& face = body.face(f);
+    if (std::any_of(skip.begin(), skip.end(), [&](const TopoDS_Face& other) { return lies_on(face, other); })) {
+      continue;
+    }
+    if (const std::optional<TopoDS_Face> patch = filled(face)) {
+      result.push_back({*patch, body.face_names(f)});
+    }
+  }
+  return result;
+}
+
+// The part of a cell to remove from the body that ends at the faces behind
+// it (mitcad#2742): the cell split by those faces (filled), the pieces that
+// hold a piece of the replaced faces (`source_images`). The pieces past a
+// face behind are the material the feature stands on (a curved wall where
+// a rib's end is moved into it, and the space past that wall), which
+// stays. The images of the cell's faces on the target and the walls are
+// added to `target_images` and `wall_images`, the kept pieces' faces on a
+// face behind to `behind_images` with that face's names in
+// `behind_names`. The cell itself where no face behind divides it.
+TopoDS_Shape trimmed_behind(const TopoDS_Shape& cell, const std::vector<Behind>& behind,
+                            const ShapeMap& source_images, ShapeMap& target_images,
+                            std::vector<ShapeMap>& wall_images, ShapeMap& behind_images,
+                            std::vector<NameList>& behind_names) {
+  const Bnd_Box around = box_of(cell);
+  NCollection_List<TopoDS_Shape> tools;
+  std::vector<std::size_t> used;
+  for (std::size_t b = 0; b < behind.size(); ++b) {
+    if (!box_of(behind[b].face).IsOut(around)) {
+      tools.Append(behind[b].face);
+      used.push_back(b);
+    }
+  }
+  if (tools.IsEmpty()) {
+    return cell;
+  }
+  BRepAlgoAPI_Splitter splitter;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(cell);
+  splitter.SetArguments(arguments);
+  splitter.SetTools(tools);
+  splitter.SetNonDestructive(true);
+  splitter.SetRunParallel(false);
+  detail::build(splitter);
+  const char* failure = "the region the faces sweep could not be trimmed where it meets the faces behind it";
+  if (!splitter.IsDone() || splitter.HasErrors()) {
+    throw std::runtime_error(failure);
+  }
+  // The pieces of the replaced faces in the split cell.
+  ShapeMap touching;
+  for (TopExp_Explorer f(cell, TopAbs_FACE); f.More(); f.Next()) {
+    if (source_images.Contains(f.Current())) {
+      for (const TopoDS_Shape& image : images_in(splitter, f.Current())) {
+        touching.Add(image);
+      }
+    }
+  }
+  int pieces = 0;
+  std::vector<TopoDS_Shape> kept;
+  for (TopExp_Explorer it(splitter.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+    ++pieces;
+    for (TopExp_Explorer f(it.Current(), TopAbs_FACE); f.More(); f.Next()) {
+      if (touching.Contains(f.Current())) {
+        kept.push_back(it.Current());
+        break;
+      }
+    }
+  }
+  if (kept.empty()) {
+    throw std::runtime_error(failure);
+  }
+  if (static_cast<int>(kept.size()) == pieces) {
+    return cell;
+  }
+  // The names' maps follow the faces into the pieces.
+  std::vector<std::pair<TopoDS_Shape, int>> images; // -1 the target, w a wall
+  for (TopExp_Explorer f(cell, TopAbs_FACE); f.More(); f.Next()) {
+    int on = -2;
+    if (target_images.Contains(f.Current())) {
+      on = -1;
+    } else {
+      for (std::size_t w = 0; w < wall_images.size(); ++w) {
+        if (wall_images[w].Contains(f.Current())) {
+          on = static_cast<int>(w);
+          break;
+        }
+      }
+    }
+    if (on > -2) {
+      for (const TopoDS_Shape& image : images_in(splitter, f.Current())) {
+        images.emplace_back(image, on);
+      }
+    }
+  }
+  for (const auto& [image, on] : images) {
+    (on < 0 ? target_images : wall_images[static_cast<std::size_t>(on)]).Add(image);
+  }
+  for (const std::size_t b : used) {
+    for (const TopoDS_Shape& image : images_in(splitter, behind[b].face)) {
+      if (behind_images.FindIndex(image) == 0) {
+        behind_images.Add(image);
+        behind_names.push_back(behind[b].names);
+      }
+    }
+  }
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (const TopoDS_Shape& piece : kept) {
+    builder.Add(compound, piece);
+  }
+  return compound;
+}
+
 } // namespace
 
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
-                         const std::string& name, bool name_walls) {
+                         const std::string& name, bool name_walls, bool trim_behind) {
   const std::set<int> sources(faces.begin(), faces.end());
   // The target's faces as given.
   std::vector<TopoDS_Face> given;
@@ -478,7 +656,9 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
   // (B-splines): the merge after the boolean operations joins such faces
   // only on the same surface, so the body's faces move onto the copy.
   std::vector<std::pair<int, TopoDS_Face>> moves;
-  for (int n : neighbours_of(body, sources)) {
+  const std::vector<int> neighbours = neighbours_of(body, sources);
+  std::vector<int> wall_of; // the wall each neighbour lies on
+  for (int n : neighbours) {
     const TopoDS_Face& face = body.face(n);
     auto wall = std::find_if(walls.begin(), walls.end(),
                              [&](const Wall& w) { return lies_on(face, w.face); });
@@ -486,6 +666,7 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
       walls.push_back({extended(face, around), body.face_names(n)});
       wall = walls.end() - 1;
     }
+    wall_of.push_back(static_cast<int>(wall - walls.begin()));
     TopLoc_Location a;
     TopLoc_Location b;
     if (!elementary(face) && BRep_Tool::Surface(wall->face, a) != BRep_Tool::Surface(face, b)) {
@@ -628,8 +809,36 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     }
   }
 
+  // Faces moved into the material end where the feature they bound runs
+  // into the faces it stands on (mitcad#2742, GitHub mitcad/Mitcad#817): a
+  // rib's end moved past the curved wall the rib joins takes the rib up to
+  // that wall, and the wall and the base stay whole. The cells to remove
+  // lose their pieces past those faces (trimmed_behind).
+  ShapeMap behind_images;
+  std::vector<NameList> behind_names;
+  if (trim_behind) {
+    std::vector<TopoDS_Face> skip;
+    for (const Wall& wall : walls) {
+      skip.push_back(wall.face);
+    }
+    for (const TopoDS_Shape& face : target_faces) {
+      skip.push_back(TopoDS::Face(face));
+    }
+    for (int f : sources) {
+      skip.push_back(body.face(f));
+    }
+    const std::vector<Behind> behind = faces_behind(body, sources, neighbours, wall_of, skip);
+    for (std::size_t c = 0; c < cells.size() && !behind.empty(); ++c) {
+      if (kept[c] && cells[c].inside) {
+        cells[c].solid = trimmed_behind(cells[c].solid, behind, source_images, target_images, wall_images,
+                                        behind_images, behind_names);
+      }
+    }
+  }
+
   // The cells with names: the target's pieces `name`, the walls their
-  // neighbour's names, the faces' pieces none.
+  // neighbour's names, the faces' pieces none, the pieces on a face behind
+  // that face's names.
   std::vector<ShapePtr> added;
   std::vector<ShapePtr> removed;
   for (std::size_t c = 0; c < cells.size(); ++c) {
@@ -640,6 +849,10 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
     for (TopExp_Explorer f(cells[c].solid, TopAbs_FACE); f.More(); f.Next()) {
       if (target_images.Contains(f.Current())) {
         named.push_back({f.Current(), {name}});
+        continue;
+      }
+      if (const int b = behind_images.FindIndex(f.Current()); b > 0) {
+        named.push_back({f.Current(), behind_names[static_cast<std::size_t>(b - 1)]});
         continue;
       }
       for (std::size_t w = 0; name_walls && w < walls.size(); ++w) {
@@ -808,7 +1021,7 @@ ShapePtr move_planar_faces(const Shape& body, const std::vector<int>& faces, con
   const std::string first = primary_name(body, faces.front());
   // The faces' new place under a name of its own until it gets theirs.
   const std::string moved = face_name(feature, "moved", first);
-  const ShapePtr slab = replace_by_slab(body, faces, Tool::of_plane(plane.Translated(motion)), moved, false);
+  const ShapePtr slab = replace_by_slab(body, faces, Tool::of_plane(plane.Translated(motion)), moved, false, true);
   FaceNamer namer(slab->occt());
   for (int i = 0; i < slab->face_count(); ++i) {
     const TopoDS_Face& face = slab->face(i);
@@ -865,12 +1078,10 @@ ShapePtr moved_by(const Shape& shape, const gp_Trsf& motion) {
 
 } // namespace
 
-ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, const gp_Trsf& motion,
-                            const std::string& feature) {
+FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces) {
   if (faces.empty()) {
     throw std::invalid_argument("there are no faces to move");
   }
-  const std::string first = primary_name(body, faces.front());
 
   // The body without the faces: the faces around extended over where they
   // were (a boss's plate with its top whole, a pocket filled). Where they
@@ -918,23 +1129,35 @@ ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, co
   if (!adds && !removes) {
     throw NotAFeature("the moved faces bound no region of the body");
   }
+  FeatureRegion region;
+  region.base = base;
+  region.added = adds ? added : nullptr;
+  region.removed = removes ? removed : nullptr;
+  region.none = none;
+  return region;
+}
+
+ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const ShapePtr& added,
+                        const ShapePtr& removed, const std::vector<int>& faces, int first_face,
+                        const std::string& feature) {
+  const std::string first = primary_name(body, first_face);
 
   // The feature moved and joined to the body again (or cut from it): the
   // faces around are trimmed where they meet it.
   const char* joined = "the moved faces could not be joined to the rest of the body at their new place";
   const char* lost = "the moved faces would no longer meet the rest of the body: nothing would hold them "
                      "at their new place";
-  ShapePtr result = base;
-  if (adds) {
-    result = apply(BRepAlgoAPI_Fuse(), *result, {moved_by(*added, motion)}, joined);
+  ShapePtr result = region.base;
+  if (added) {
+    result = apply(BRepAlgoAPI_Fuse(), *result, {added}, joined);
     if (solid_count(result->occt()) > std::max(1, solid_count(body.occt()))) {
       throw std::runtime_error(lost);
     }
   }
-  if (removes) {
+  if (removed) {
     const double before = std::abs(volume_of(result->occt()));
-    result = apply(BRepAlgoAPI_Cut(), *result, {moved_by(*removed, motion)}, joined);
-    if (!(before - std::abs(volume_of(result->occt())) > none)) {
+    result = apply(BRepAlgoAPI_Cut(), *result, {removed}, joined);
+    if (!(before - std::abs(volume_of(result->occt())) > region.none)) {
       throw std::runtime_error(lost);
     }
   }
@@ -969,6 +1192,14 @@ ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, co
   }
   require_valid(result->occt(), "moving the faces");
   return result;
+}
+
+ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, const gp_Trsf& motion,
+                            const std::string& feature) {
+  const FeatureRegion region = feature_region(body, faces);
+  return feature_joined(body, region, region.added ? moved_by(*region.added, motion) : nullptr,
+                        region.removed ? moved_by(*region.removed, motion) : nullptr, faces, faces.front(),
+                        feature);
 }
 
 } // namespace mitcad::geometry::detail

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Both outside corners by the right wall of fillet-joined-corners.json
+# remain pickable in Fillet. Before mitcad#2783 the Join lost the names
+# of the outer walls and the corner clicks selected faces.
+expect-ever 'View area'
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+
+# Pick the near corner first in an empty Edges input.
+mark
+command solid.fillet
+wait-log '^Pick places:' 30
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '0.5 mm'
+mark
+click-view-point 60,-20,9
+wait-log '^Fillet Edges: 1 edge \[edge E\{F2:side\(c1\[c4,c2\]\)\|F2:side\(c2\[c1,c3\]\)\} of F2[.]b0\]$'
+wait-log '^Preview Fillet: ok' 30
+key Escape
+wait-idle
+
+# Start with the far corner, then add the near one over the live preview.
+mark
+command solid.fillet
+wait-log '^Pick places:' 30
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '0.5 mm'
+mark
+click-view-point 60,20,9
+wait-log '^Fillet Edges: 1 edge \[edge E\{F2:side\(c2\[c1,c3\]\)\|F2:side\(c3\[c2,c4\]\)\} of F2[.]b0\]$'
+wait-log '^Preview Fillet: ok' 30
+wait-idle
+mark
+click-view-point 60,-20,9
+wait-log '^Fillet Edges: 2 edges .*c1\[c4,c2\].*'
+expect-log '^Fillet Edges: 2 edges .*c3\[c2,c4\].*'
+wait-log '^Preview Fillet: ok' 30
+mark
+button '^OK$'
+wait-log '^Added fillet on 2 edge[(]s[)]$' 30
+wait-log '^Added Fillet as F5$' 30
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

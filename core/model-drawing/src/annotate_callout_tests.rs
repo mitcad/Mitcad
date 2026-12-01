@@ -115,7 +115,7 @@ fn dragging_a_hole_callouts_text_moves_its_arrow_round_the_hole() {
     let (before, _) = leader(&a, &frame);
     assert!(before[0] > CENTER[0] && before[1] > CENTER[1]);
     // Dragged to the lower left: the arrow goes round to that side.
-    moved(&mut a, &seen, &frame, [-60.0, -40.0]);
+    moved(&mut a, &seen, &frame, None, [-60.0, -40.0]);
     assert_eq!(a.text_offset, Some([-30.0, -30.0]));
     let (after, knee) = leader(&a, &frame);
     assert!(near(knee, [90.0, 110.0]), "{knee:?}");
@@ -126,7 +126,7 @@ fn dragging_a_hole_callouts_text_moves_its_arrow_round_the_hole() {
     let snap = snap_leader(&a, &seen, &frame, &[], [-1.0, 0.0]).expect("snapped");
     assert!((snap.angle - 225.0).abs() < 1e-9, "{snap:?}");
     let mut snapped = a.clone();
-    moved(&mut snapped, &seen, &frame, snap.to);
+    moved(&mut snapped, &seen, &frame, None, snap.to);
     let (_, knee) = leader(&snapped, &frame);
     let run = sub2(knee, CENTER);
     assert!((run[0] - run[1]).abs() < 1e-9, "{run:?}");
@@ -156,7 +156,7 @@ fn a_hole_callout_saved_before_keeps_its_text_where_it_was_drawn() {
     // Its first move stores its text from the centre, where it was drawn
     // and moved; written so from then on.
     let mut moved_once = old.clone();
-    moved(&mut moved_once, &seen, &frame, [0.0, 5.0]);
+    moved(&mut moved_once, &seen, &frame, None, [0.0, 5.0]);
     assert!(moved_once.text_from_center);
     assert_eq!(
         moved_once.text_offset,
@@ -220,7 +220,7 @@ fn a_hole_callout_on_a_round_face_seen_from_the_side_keeps_its_arrow() {
     let (from, knee) = leader_line(&a, &side, &frame, &[]).unwrap();
     assert!(near(from, tip));
     assert!(near(knee, [150.0, 130.0]));
-    moved(&mut a, &side, &frame, [5.0, 0.0]);
+    moved(&mut a, &side, &frame, None, [5.0, 0.0]);
     let (again, knee) = leader_line(&a, &side, &frame, &[]).unwrap();
     assert!(near(again, tip), "the arrow stays: {again:?}");
     assert!(near(knee, [155.0, 130.0]));

@@ -431,10 +431,13 @@ QJsonObject MainWindow::mcpDialog(const QJsonObject& arguments) {
                  .arg(m_session->def().name, mcp::echoed(press)));
     }
     const QString name = m_session->def().name;
+    // That panel: Measure's Close brings back the command it was opened
+    // over (mitcad#2769), which stays open.
+    const QPointer<CommandSession> panel = m_session;
     m_session->cancel();
-    waitFor([this] { return !m_session; }, 60000);
+    waitFor([this, panel] { return !panel || m_session.data() != panel.data(); }, 60000);
     qInfo().noquote() << QStringLiteral("MCP: an agent closed the panel of %1").arg(name);
-    return {{QStringLiteral("closed"), !m_session},
+    return {{QStringLiteral("closed"), !panel || m_session.data() != panel.data()},
             {QStringLiteral("kind"), QStringLiteral("panel")},
             {QStringLiteral("button"), QStringLiteral("Cancel")},
             {QStringLiteral("title"), name}};

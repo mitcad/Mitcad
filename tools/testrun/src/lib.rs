@@ -17,3 +17,4 @@ pub mod report;
 pub mod runner;
 pub mod schedule;
 pub mod sys;
+pub mod time_scale;

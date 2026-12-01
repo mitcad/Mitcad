@@ -29,3 +29,5 @@ mod sheet_corner_flag_tests;
 mod cut_sheet_cutting_tests;
 // Beads pressed into a sheet along sketch lines (mitcad#2645).
 mod sheet_bead_tests;
+// Sheet Cut to a plane (mitcad#2675).
+mod sheet_cut_plane_tests;

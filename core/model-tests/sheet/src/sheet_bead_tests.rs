@@ -212,12 +212,14 @@ fn beads_that_do_not_fit_are_refused_in_words() {
         bead(body, off, json!(["c1"]), json!({})),
         "must lie on a flat face of the sheet",
     );
-    // Too near the plate's edge for half its width.
-    let near = line_sketch(&mut doc, "xy", [3.0, 30.0], [60.0, 30.0]);
+    // Its lip along the plate's top edge (mitcad#2682): the round 10 x 3
+    // bead reaches sqrt(37) = 6.0828 mm on its face, the line is 6.08 mm
+    // below the edge.
+    let along = line_sketch(&mut doc, "xy", [20.0, 53.92], [60.0, 53.92]);
     refused(
         &mut doc,
-        bead(body, near, json!(["c1"]), json!({})),
-        "does not fit on its face",
+        bead(body, along, json!(["c1"]), json!({})),
+        "runs along the bead's lip",
     );
     // A round bead deeper than half its width.
     let line = line_sketch(&mut doc, "xy", [20.0, 30.0], [60.0, 30.0]);
@@ -236,19 +238,6 @@ fn beads_that_do_not_fit_are_refused_in_words() {
             json!({"ends":"run_out","run_out":25}),
         ),
         "holds its ramp",
-    );
-    // A line and an arc at a corner (the arc leaves the line's end square to
-    // it): c1, then the arc c4 about (55, 30) from the line's end p3.
-    let corner = line_sketch(&mut doc, "xy", [20.0, 30.0], [40.0, 30.0]);
-    command(
-        &mut doc,
-        json!({"cmd":"sketch.arc","sketch":corner,"mode":"center","center":[55,30],
-               "start":"p3","end":[55,45]}),
-    );
-    refused(
-        &mut doc,
-        bead(body, corner, json!(["c1", "c4"]), json!({})),
-        "turns at a corner only where two lines meet",
     );
     // An arc tighter than half the bead's width.
     let made = command(&mut doc, json!({"cmd":"sketch.create","plane":"xy"}));
@@ -275,4 +264,114 @@ fn beads_that_do_not_fit_are_refused_in_words() {
         bead(body, close, json!(["c1"]), json!({})),
         "beads overlap",
     );
+}
+
+/// The lines and arcs of a Flat Pattern bead's drawing.
+fn pieces(drawing: &Value) -> Vec<Value> {
+    drawing.as_array().unwrap().clone()
+}
+
+fn point(value: &Value) -> [f64; 2] {
+    [value[0].as_f64().unwrap(), value[1].as_f64().unwrap()]
+}
+
+#[test]
+fn a_bead_runs_off_the_plates_edge_and_is_drawn_on_the_plate() {
+    let (mut doc, body) = plate();
+    // From 10 mm off the left edge into the plate (mitcad#2682).
+    let sketch = line_sketch(&mut doc, "xy", [-10.0, 30.0], [40.0, 30.0]);
+    let uid = doc
+        .add_feature(&def(bead(body, sketch, json!(["c1"]), json!({}))), None)
+        .unwrap()
+        .uid;
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    // The state keeps the center line as it was sketched.
+    let state = query(&doc, json!({"query":"sheet_state","body":body}));
+    assert_eq!(
+        state["overlays"][0]["chains"][0]["elements"][0],
+        json!({"type":"line","start":[-10.0,30.0],"end":[40.0,30.0]})
+    );
+    command(&mut doc, json!({"cmd":"set_flat_pattern","body":body}));
+    let flat = query(&doc, json!({"query":"flat_pattern","body":body}));
+    assert_eq!(flat["status"], "valid", "{flat}");
+    assert_eq!(flat["area"], 4800.0);
+    let bead = &flat["beads"][0];
+    // The center line from the edge on.
+    let centre = pieces(&bead["centerlines"]);
+    assert_eq!(centre.len(), 1, "{bead}");
+    let start = point(&centre[0]["start"]);
+    let end = point(&centre[0]["end"]);
+    assert!(
+        start[0].abs() < 1e-9 && (start[1] - 30.0).abs() < 1e-9,
+        "{start:?}"
+    );
+    assert!((end[0] - 40.0).abs() < 1e-9, "{end:?}");
+    // Two sides from the edge and the round end inside: the round end off
+    // the plate is left out.
+    let outline = pieces(&bead["outline"]);
+    assert_eq!(outline.len(), 3, "{bead}");
+    for piece in &outline {
+        match piece["type"].as_str().unwrap() {
+            "line" => {
+                for at in ["start", "end"] {
+                    let p = point(&piece[at]);
+                    assert!(p[0] > -1e-9, "{piece}");
+                }
+            }
+            "arc" => {
+                assert!((point(&piece["center"])[0] - 40.0).abs() < 1e-9, "{piece}");
+            }
+            other => panic!("{other}"),
+        }
+    }
+    let dir = mitcad_model::testing::unique_temp_dir("bead-off-edge-dxf");
+    let path = dir.join("flat.dxf").to_string_lossy().into_owned();
+    command(
+        &mut doc,
+        json!({"cmd":"export_flat_pattern_dxf","body":body,"path":path}),
+    );
+    let drawing = mitcad_dxf::read_file(&path).unwrap();
+    let on_bead = drawing
+        .entities
+        .iter()
+        .filter(|e| e.layer == "BEAD")
+        .count();
+    assert_eq!(on_bead, 4, "the outline's three pieces and the centre line");
+}
+
+#[test]
+fn a_corner_between_a_line_and_an_arc_cuts_back_its_inner_side() {
+    let (mut doc, body) = plate();
+    // The line (20, 30) - (40, 30), then an arc about (55, 30) from its end,
+    // leaving it square: a right turn (mitcad#2682).
+    let corner = line_sketch(&mut doc, "xy", [20.0, 30.0], [40.0, 30.0]);
+    command(
+        &mut doc,
+        json!({"cmd":"sketch.arc","sketch":corner,"mode":"center","center":[55,30],
+               "start":"p3","end":[55,45]}),
+    );
+    let uid = doc
+        .add_feature(
+            &def(bead(body, corner, json!(["c1", "c4"]), json!({}))),
+            None,
+        )
+        .unwrap()
+        .uid;
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    command(&mut doc, json!({"cmd":"set_flat_pattern","body":body}));
+    let flat = query(&doc, json!({"query":"flat_pattern","body":body}));
+    assert_eq!(flat["status"], "valid", "{flat}");
+    // On the inner (right) side the line's offset 30 - h meets the arc's
+    // offset of radius 15 + h, h = sqrt(37) the bead's half width.
+    let h = 37f64.sqrt();
+    let meet = [55.0 - ((15.0 + h).powi(2) - h * h).sqrt(), 30.0 - h];
+    let outline = pieces(&flat["beads"][0]["outline"]);
+    let cut_back = outline.iter().any(|piece| {
+        piece["type"] == "line" && {
+            let end = point(&piece["end"]);
+            (end[0] - meet[0]).abs() < 1e-9 && (end[1] - meet[1]).abs() < 1e-9
+        }
+    });
+    assert!(cut_back, "{outline:?}");
+    assert_eq!(pieces(&flat["beads"][0]["centerlines"]).len(), 2);
 }

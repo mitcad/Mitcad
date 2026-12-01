@@ -22,7 +22,7 @@ use mitcad_model::sketch::geometry::Curve2;
 use mitcad_model::sketch::inputs::{DrawnInputs, InputPoints};
 use mitcad_model::sketch::modify::{DragTarget, Item, Map2, point_input};
 use mitcad_model::sketch::offset::derived_entities;
-use mitcad_model::sketch::pattern::{PatternChange, PatternKind};
+use mitcad_model::sketch::pattern::{CircularOptions, PatternChange, PatternKind};
 use mitcad_model::sketch::regions::Region;
 use mitcad_model::sketch::scale::ScaleDimensions;
 use mitcad_model::sketch::solve::{SketchStatus, SolverItem};
@@ -217,6 +217,10 @@ named_enum! {
             closed: bool,
             #[serde(default)]
             construction: bool,
+            /// Fit points only (mitcad#2627): each point's own tangent
+            /// `dC/ds` in the chord length, or null for an automatic one.
+            #[serde(default)]
+            tangents: Option<Vec<Option<[f64; 2]>>>,
         },
         "sketch.add_text" => AddText {
             sketch: FeatureUid,
@@ -493,6 +497,15 @@ named_enum! {
             count: u32,
             #[serde(default = "full_turn")]
             angle: ValueInput,
+            // The originals in the middle of an odd count, the others
+            // turned to both sides (mitcad#2693).
+            #[serde(default)]
+            symmetric: bool,
+            // Radial rows outward and their spacing (mitcad#2693).
+            #[serde(default)]
+            radial_count: Option<u32>,
+            #[serde(default)]
+            radial_spacing: Option<ValueInput>,
         },
         "sketch.rectangular_pattern" => RectangularPattern {
             sketch: FeatureUid,
@@ -528,6 +541,15 @@ named_enum! {
             center: Option<Value>,
             #[serde(default)]
             entities: Option<Vec<Ref>>,
+            // The originals in the middle: a circular pattern's `true` or
+            // `false`, a rectangular one's `[bool, bool]`; radial rows of a
+            // circular pattern and their spacing (mitcad#2693).
+            #[serde(default)]
+            symmetric: Option<Value>,
+            #[serde(default)]
+            radial_count: Option<u32>,
+            #[serde(default)]
+            radial_spacing: Option<ValueInput>,
         },
         "sketch.edit_offset" => EditOffset {
             sketch: FeatureUid,
@@ -561,6 +583,10 @@ named_enum! {
             /// section (Intersect, mitcad#736).
             #[serde(default)]
             section: bool,
+            /// The new curves are construction geometry (mitcad#2786):
+            /// Project with the sketch's Construction mode on.
+            #[serde(default)]
+            construction: bool,
         },
         // Sketch mode (U2): a dimension's value dragged to another place.
         "sketch.set_dimension_text" => SetDimensionText {
@@ -962,6 +988,24 @@ named_enum! {
             #[serde(default = "yes")]
             boundary: bool,
         },
+        // A fit point's tangent handle (mitcad#2627, `spline_tangents.rs`
+        // of the sketch crate): its own tangent, its handle's tip dragged
+        // to a place, or automatic again.
+        "sketch.set_spline_tangent" => SetSplineTangent {
+            sketch: FeatureUid,
+            #[serde(with = "mitcad_model::internal::ids::curve_serde")]
+            curve: EntityUid,
+            #[serde(with = "mitcad_model::sketch::internal::point_serde")]
+            point: EntityUid,
+            #[serde(default)]
+            tangent: Option<[f64; 2]>,
+            #[serde(default)]
+            to: Option<[f64; 2]>,
+            #[serde(default)]
+            side: mitcad_model::sketch::spline_tangents::HandleSide,
+            #[serde(default)]
+            automatic: bool,
+        },
     }
 }
 
@@ -1314,6 +1358,19 @@ fn pattern_count(value: &Value) -> Result<[u32; 2], String> {
     }
 }
 
+/// `sketch.edit_pattern`'s `symmetric` (mitcad#2693): `true` or `false`
+/// (a circular pattern's, the first direction's), or `[bool, bool]`.
+fn pattern_symmetric(value: &Value) -> Result<[bool; 2], String> {
+    let flag = |v: &Value| {
+        v.as_bool()
+            .ok_or_else(|| "symmetric is true or false, or [bool, bool]".to_owned())
+    };
+    match value {
+        Value::Array(items) if items.len() == 2 => Ok([flag(&items[0])?, flag(&items[1])?]),
+        other => Ok([flag(other)?, false]),
+    }
+}
+
 fn x_axis() -> [f64; 2] {
     [1.0, 0.0]
 }
@@ -1569,6 +1626,7 @@ fn refused_change(command: &SketchCommand) -> &'static str {
         C::Scale { .. } => "the scale",
         C::BlendCurve { .. } => "the blend curve",
         C::EquationCurve { .. } | C::EditEquationCurve { .. } => "the equation curve",
+        C::SetSplineTangent { .. } => "the tangent",
         _ => "the change",
     }
 }
@@ -1730,6 +1788,7 @@ pub(super) fn step_changes(command: &Value) -> Vec<EntityUid> {
         && name != "sketch.break"
         && name != "sketch.edit_equation_curve"
         && name != "sketch.remove_spline_point"
+        && name != "sketch.set_spline_tangent"
     {
         return Vec::new();
     }
@@ -1938,6 +1997,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 occurrence,
                 context,
                 section,
+                construction,
             } => {
                 let occurrence = occurrence.as_ref().map(|o| &o.0[..]);
                 let context = context.as_ref().map(|c| &c.0[..]);
@@ -1956,7 +2016,13 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                             ));
                         }
                         self.project_feature_curve(
-                            sketch, *from, linked, section, occurrence, context,
+                            sketch,
+                            *from,
+                            linked,
+                            section,
+                            occurrence,
+                            context,
+                            construction,
                         )?
                     }
                     // Another sketch's geometry (mitcad#904); as a section,
@@ -1982,14 +2048,27 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                             occurrence,
                             context,
                             section,
+                            construction,
                         )?
                     }
-                    (_, true) => {
-                        self.section_from(sketch, topo, body, linked, occurrence, context)?
-                    }
-                    (Some(ProjectSource::Topo(source)), false) => {
-                        self.project_from(sketch, source, body, linked, occurrence, context)?
-                    }
+                    (_, true) => self.section_from(
+                        sketch,
+                        topo,
+                        body,
+                        linked,
+                        occurrence,
+                        context,
+                        construction,
+                    )?,
+                    (Some(ProjectSource::Topo(source)), false) => self.project_from(
+                        sketch,
+                        source,
+                        body,
+                        linked,
+                        occurrence,
+                        context,
+                        construction,
+                    )?,
                     (None, false) => {
                         return Err(ApiError(
                             "sketch.project needs a source (only a section takes a whole body)"
@@ -2326,6 +2405,15 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                     }
                 }
                 if let Some(solved) = &solved {
+                    // A fit point spline's tangent handles (mitcad#2627).
+                    if let EntityKind::FittedSpline { .. } = &e.kind {
+                        let handles = mitcad_model::sketch::spline_tangents::tangent_handles(
+                            def, solved, e.id,
+                        );
+                        if !handles.is_empty() {
+                            value["handles"] = json!(handles);
+                        }
+                    }
                     match &e.kind {
                         EntityKind::Point { .. } => {
                             if let Some(at) = solved.points.get(&e.id) {
@@ -2726,6 +2814,16 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
         // agents' texts with the sketch's ids and the sources' names.
         let warning_messages: Vec<String> =
             warnings.iter().map(|w| notice::user_message(w)).collect();
+        let offset_point_aliases: serde_json::Map<String, Value> = output
+            .into_iter()
+            .flat_map(|o| o.offset_point_aliases.iter())
+            .map(|(point, canonical)| {
+                (
+                    Ref::Point(*point).to_string(),
+                    json!(Ref::Point(*canonical)),
+                )
+            })
+            .collect();
         let mut result = json!({
             "uid": uid,
             "name": entry.name,
@@ -2741,6 +2839,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             "warning_messages": warning_messages,
             "warning_entities": warning_entities,
             "entities": entities,
+            "offset_point_aliases": offset_point_aliases,
             "constraints": def.constraints,
             "dimensions": dimensions,
             "projections": projections,
@@ -3516,6 +3615,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             C::EquationCurve { sketch, .. } => (*sketch, "Add Equation Curve to {sketch}"),
             C::EditEquationCurve { sketch, .. } => (*sketch, "Edit Equation Curve in {sketch}"),
             C::SetProfileBoundary { sketch, .. } => (*sketch, "Profile Boundary in {sketch}"),
+            C::SetSplineTangent { sketch, .. } => (*sketch, "Change Spline Tangent in {sketch}"),
             C::Create { .. }
             | C::AddRectangle { .. }
             | C::AddCircle { .. }
@@ -3833,6 +3933,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     degree,
                     closed,
                     construction,
+                    tangents,
                     ..
                 } => {
                     let mut read = Vec::with_capacity(points.len());
@@ -3840,6 +3941,10 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         read.push(drawn.read_at(edit, "points", Some(i), p)?);
                     }
                     let id = edit.spline(&read, degree, closed, construction)?;
+                    // Fit points' own tangents (mitcad#2627).
+                    if let Some(tangents) = tangents.filter(|t| t.iter().any(Option::is_some)) {
+                        edit.set_spline_tangents(id, &tangents)?;
+                    }
                     made_ref.push(Ref::Curve(id).to_string());
                 }
                 C::AddText {
@@ -4365,6 +4470,9 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     center,
                     count,
                     angle,
+                    symmetric,
+                    radial_count,
+                    radial_spacing,
                     ..
                 } => {
                     // A centre written as expressions is a new point held by
@@ -4375,7 +4483,13 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     } else {
                         point(&center)?
                     };
-                    let id = edit.circular_pattern(&entities, center, count, &angle)?;
+                    let options = CircularOptions {
+                        symmetric,
+                        radial_count: radial_count.unwrap_or(1),
+                        radial_spacing: radial_spacing.as_ref(),
+                    };
+                    let id =
+                        edit.circular_pattern_with(&entities, center, count, &angle, options)?;
                     if held {
                         free_center(edit, id);
                     }
@@ -4409,6 +4523,9 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     direction2,
                     center,
                     entities,
+                    symmetric,
+                    radial_count,
+                    radial_spacing,
                     ..
                 } => {
                     let held = center.as_ref().is_some_and(written_as_text);
@@ -4425,6 +4542,9 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         direction2,
                         center,
                         entities,
+                        symmetric: symmetric.as_ref().map(pattern_symmetric).transpose()?,
+                        radial_count,
+                        radial_spacing,
                     };
                     edit.edit_pattern(pattern, &change)?;
                     if held {
@@ -4716,6 +4836,28 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 C::SetProfileBoundary {
                     curves, boundary, ..
                 } => edit.set_profile_boundary(&curves, boundary)?,
+                C::SetSplineTangent {
+                    curve,
+                    point,
+                    tangent,
+                    to,
+                    side,
+                    automatic,
+                    ..
+                } => {
+                    use mitcad_model::sketch::spline_tangents::TangentChange;
+                    let change = match (tangent, to, automatic) {
+                        (Some(d), None, false) => TangentChange::Set(d),
+                        (None, Some(to), false) => TangentChange::Handle { side, to },
+                        (None, None, true) => TangentChange::Automatic,
+                        _ => {
+                            return Err(
+                                "give one of \"tangent\", \"to\" or \"automatic\"".to_owned()
+                            );
+                        }
+                    };
+                    edit.set_spline_tangent(curve, point, change)?;
+                }
                 C::Create { .. }
                 | C::AddRectangle { .. }
                 | C::AddCircle { .. }
@@ -5101,10 +5243,11 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         sketch: FeatureUid,
         entities: &[Ref],
     ) -> Result<Value, ApiError> {
-        let (done, report) =
-            self.edit_sketch(sketch, "Convert to Sketch Geometry in {sketch}", |edit| {
-                edit.convert_projected(entities)
-            })?;
+        let (done, report) = self.edit_sketch(
+            sketch,
+            "Convert to Unlinked Sketch Geometry in {sketch}",
+            |edit| edit.convert_projected(entities),
+        )?;
         let points = |ids: &[EntityUid]| -> Vec<String> {
             ids.iter().map(|p| Ref::Point(*p).to_string()).collect()
         };
@@ -5358,7 +5501,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         let depth = self.undo_depth();
         let mut result = Ok(());
         for source in &sources {
-            match self.project_from(sketch, source, body, true, occurrence, context) {
+            match self.project_from(sketch, source, body, true, occurrence, context, false) {
                 Ok(report) => {
                     for r in report.entities {
                         if !refs.contains(&r) {
@@ -5372,7 +5515,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 }
             }
         }
-        let label = format!("Convert to Sketch Geometry in {name}");
+        let label = format!("Convert to Unlinked Sketch Geometry in {name}");
         let converted = result.and_then(|()| self.convert_projected(sketch, &refs));
         if converted.is_err() && self.undo_depth() > depth {
             // The projections made for it go again.
@@ -5629,6 +5772,7 @@ mod notice_tests {
             derived: false,
             round: false,
             shifts: Vec::new(),
+            point_aliases: Default::default(),
         });
         def.constraints.push(Constraint::new(
             ConstraintUid(3),

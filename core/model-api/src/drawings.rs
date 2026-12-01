@@ -17,7 +17,7 @@
 //! commands turn them into the view's coordinates through its place,
 //! scale and breaks, so the application keeps no geometry of its own.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -54,6 +54,7 @@ use mitcad_model_drawing::def::{
     StandardView, Subject, ViewBreak, ViewDirection, ViewKind, ViewStyle, section_plane,
 };
 use mitcad_model_drawing::internal::Shading;
+use mitcad_model_drawing::shade::{self, Gradient};
 use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet};
 use mitcad_model_drawing::template::SheetTemplate;
 use mitcad_model_drawing::{
@@ -326,6 +327,9 @@ pub(super) struct EditViewCommand {
     /// A Flat Pattern view's bend notes on or off (mitcad#2280).
     #[serde(default)]
     bend_notes: Option<bool>,
+    /// Hidden on the sheet, or shown again (mitcad#2620).
+    #[serde(default)]
+    hidden: Option<bool>,
 }
 
 named_enum! {
@@ -1187,8 +1191,12 @@ fn drawing_explode<K: Kernel>(
     Ok(Some(view.name.clone()))
 }
 
+/// A body's display colours: its own, and its faces' own by their index
+/// (`Document::body_display_colors`, mitcad#2660).
+type BodyColors = ([f64; 3], BTreeMap<usize, [f64; 3]>);
+
 /// The polygons of a shading inside a detail's circle.
-fn shading_inside_circle(shading: &[(Vec<P2>, f64)], center: P2, radius: f64) -> Shading {
+fn shading_inside_circle(shading: &[(Vec<P2>, Gradient)], center: P2, radius: f64) -> Shading {
     clip::polygons_inside_circle(shading, center, radius)
 }
 
@@ -1434,7 +1442,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.center_marks.is_some()
                     || c.retrieved_dimensions.is_some()
                     || c.model_annotations.is_some()
-                    || c.explode.is_some();
+                    || c.explode.is_some()
+                    || c.hidden.is_some();
                 if other {
                     return Err(ApiError(
                         "a cut sheet's part is moved and turned only (place, move, rotation)"
@@ -1937,6 +1946,19 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if !trails.is_empty() {
                     projection = Arc::new(with_trails(&projection, &spec, &trails));
                 }
+                // Cosmetic weld beads' outlines (mitcad#2745), hidden where
+                // the parts hide them, before a detail's circle or a break
+                // cuts the lines.
+                let beads = super::drawing_weld_beads::placed_beads(self, &folded);
+                if !beads.is_empty() {
+                    projection = Arc::new(super::drawing_weld_beads::with_beads(
+                        self,
+                        &projection,
+                        &spec,
+                        &folded,
+                        &beads,
+                    ));
+                }
                 // A Flat Pattern's bend lines and their notes (mitcad#2280),
                 // cut by a detail's circle and breaks as its edges are.
                 let bend_notes = matches!(
@@ -2124,10 +2146,31 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 .iter()
                 .flat_map(|(id, gone)| gone.iter().map(move |g| format!("view {id}: {g}"))),
         );
-        // The sections' lines and the details' circles.
+        // The views drawn: a hidden one (mitcad#2620) is worked out, so
+        // that the views from it follow it, but not drawn; `drawn_at`
+        // maps an index into `evaluated.views` to its index among those
+        // drawn.
+        let mut drawn_at: Vec<Option<usize>> = vec![None; evaluated.views.len()];
+        {
+            let hidden_index: BTreeSet<usize> = sheet
+                .views
+                .iter()
+                .filter(|v| v.hidden)
+                .filter_map(|v| evaluated.index_of.get(&v.id).copied())
+                .collect();
+            let mut next = 0;
+            for (i, at) in drawn_at.iter_mut().enumerate() {
+                if !hidden_index.contains(&i) {
+                    *at = Some(next);
+                    next += 1;
+                }
+            }
+        }
+        // The sections' lines and the details' circles: each drawn on its
+        // parent while both are shown.
         let mut sections = Vec::new();
         let mut details = Vec::new();
-        for view in &sheet.views {
+        for view in sheet.views.iter().filter(|v| !v.hidden) {
             match &view.kind {
                 ViewKind::Section {
                     parent,
@@ -2144,8 +2187,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         bound: None,
                     };
                     let on = match parent {
-                        Some(p) => evaluated.index_of.get(p).copied(),
-                        None => compose::edge_on_view(&evaluated.views, &plane),
+                        Some(p) => evaluated.index_of.get(p).and_then(|i| drawn_at[*i]),
+                        // The first view drawn that sees it edge on.
+                        None => evaluated.views.iter().enumerate().find_map(|(i, v)| {
+                            compose::edge_on_view(std::slice::from_ref(v), &plane).and(drawn_at[i])
+                        }),
                     };
                     if let Some(on) = on {
                         sections.push(SectionMark {
@@ -2170,9 +2216,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     radius,
                     letter,
                 } => {
-                    if let Some(on) = evaluated.index_of.get(parent) {
+                    if let Some(on) = evaluated.index_of.get(parent).and_then(|i| drawn_at[*i]) {
                         details.push(DetailMark {
-                            on: *on,
+                            on,
                             center: *center,
                             radius: *radius,
                             letter: letter.clone(),
@@ -2285,8 +2331,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         }
         phases.mark("title");
         let title_fields = super::drawing_templates::title_fields(&info);
+        // The views drawn, with the holes they tag.
+        let drawn_views = evaluated
+            .views
+            .iter()
+            .zip(&drawn_at)
+            .filter(|(_, at)| at.is_some())
+            .map(|(v, _)| v.clone())
+            .collect();
         let content = SheetContent {
-            views: evaluated.views.clone(),
+            views: drawn_views,
             sections,
             details,
             holes,
@@ -2335,6 +2389,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         "name": s.name,
                         "size": s.size.name(),
                         "views": s.views.len(),
+                        // What the sheet holds, for the Drawings card's
+                        // rows under it (mitcad#2620): whether its frame
+                        // and its title block are drawn, and its views
+                        // with their annotations.
+                        "frame": s.template.as_ref().is_none_or(|t| t.show_frame),
+                        "title_block": s.template.as_ref().is_none_or(|t| t.show_title_block),
+                        "contents": s.views.iter().map(|v| sheet_view_row(s, v)).collect::<Vec<_>>(),
                     })).collect(),
                 };
                 json!({
@@ -2415,19 +2476,29 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     if let Some(views) = value["views"].as_array_mut() {
                         for view in views {
                             let id = view["id"].as_u64().unwrap_or(0) as u32;
+                            // A hidden view (mitcad#2620) has no box on
+                            // the sheet: nothing of it is drawn or picked.
+                            let hidden = sheet.view(id).is_some_and(|v| v.hidden);
                             if let Some(e) = evaluated.errors.get(&id) {
                                 // A view that cannot be drawn keeps a box
                                 // at its place, to be picked and deleted.
                                 view["error"] = json!(e);
                                 view["broken"] = json!(true);
-                                let p = sheet.view(id).map_or([0.0, 0.0], |v| v.place);
-                                let h = BROKEN_BOX / 2.0;
-                                view["box"] = json!([[p[0] - h, p[1] - h], [p[0] + h, p[1] + h]]);
+                                if !hidden {
+                                    let p = sheet.view(id).map_or([0.0, 0.0], |v| v.place);
+                                    let h = BROKEN_BOX / 2.0;
+                                    view["box"] =
+                                        json!([[p[0] - h, p[1] - h], [p[0] + h, p[1] + h]]);
+                                }
                             }
                             // What of its chosen bodies is gone
                             // (mitcad#1293).
                             if let Some(gone) = evaluated.missing.get(&id) {
                                 view["warnings"] = json!(gone);
+                            }
+                            if hidden {
+                                view["box"] = Value::Null;
+                                continue;
                             }
                             if let Some(i) = evaluated.index_of.get(&id) {
                                 let b = evaluated.views[*i].sheet_box();
@@ -2566,8 +2637,9 @@ trait DrawingsLocal<K: Kernel> {
     fn keyed(&self, shown: &[Shown]) -> Vec<(BodyUid, u128, Transform)>;
 
     /// A shaded view's faces: the bodies' triangles seen along the view,
-    /// the farthest first, each grey by how squarely it faces the eye; a
-    /// section's without what its plane takes away.
+    /// the farthest first, each in its body's (or face's) display colour
+    /// lit by how squarely the surface faces the eye at its corners
+    /// (mitcad#2660); a section's without what its plane takes away.
     fn shaded(&self, shown: &[Shown], spec: &ViewSpec) -> Result<Arc<Shading>, String>;
 
     /// The scale of ISO 5455 at which a base view fits its sheet
@@ -2848,6 +2920,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             sketch: Vec::new(),
             lines: Vec::new(),
             explode: drawing_explode(self, c.explode.as_deref(), old.component)?,
+            hidden: false,
         });
         changed.check().map_err(ApiError)?;
         phases.mark("define");
@@ -3147,6 +3220,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             if let Some(on) = c.model_annotations {
                 view.model_annotations = on;
             }
+            // Hidden on the sheet, or shown again (mitcad#2620).
+            if let Some(hidden) = c.hidden {
+                view.hidden = hidden;
+            }
             // Its explode view (mitcad#2113), or assembled again.
             if let Some(explode) = explode {
                 view.explode = explode;
@@ -3318,7 +3395,23 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             sheet.views[i].scale = Some(s);
             align(sheet);
         }
-        let label = if moved
+        // Hidden or shown again, nothing else changed (mitcad#2620).
+        let only_hidden = c.hidden.is_some() && {
+            let mut back = changed.clone();
+            let was = old.sheets[si].view(id).is_some_and(|v| v.hidden);
+            if let Some(v) = back.sheets[si].views.iter_mut().find(|v| v.id == id) {
+                v.hidden = was;
+            }
+            back == old
+        };
+        let label = if only_hidden {
+            let verb = if c.hidden == Some(true) {
+                "Hide"
+            } else {
+                "Show"
+            };
+            format!("{verb} view {id} of {}", old.name)
+        } else if moved
             && c.scale.is_none()
             && c.style.is_none()
             && c.label.is_none()
@@ -3358,6 +3451,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 let mut a = a.clone();
                 a.place = b.place;
                 a.label_offset = b.label_offset;
+                // Hidden or shown again: its projection is as it was.
+                a.hidden = b.hidden;
                 a == *b
             });
         if !moved_only {
@@ -3420,25 +3515,52 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
     }
 
     fn shaded(&self, shown: &[Shown], spec: &ViewSpec) -> Result<Arc<Shading>, String> {
-        let key = view_key("drawing-shade-v1", &self.keyed(shown), spec);
+        // Each body's display colours (mitcad#2660), so that a new
+        // appearance shades the view anew; a Flat Pattern's blank has faces
+        // of its own, so its body's colour only.
+        let colors: Vec<BodyColors> = shown
+            .iter()
+            .map(|s| {
+                let (base, faces) = self.body_display_colors(s.body);
+                (base, if s.flat { BTreeMap::new() } else { faces })
+            })
+            .collect();
+        let mut fp = Fingerprint::new("drawing-shade-v2");
+        fp.u128(view_key("drawing-shade-v2", &self.keyed(shown), spec));
+        for (base, faces) in &colors {
+            for v in base {
+                fp.f64(*v);
+            }
+            fp.u64(faces.len() as u64);
+            for (face, color) in faces {
+                fp.u64(*face as u64);
+                for v in color {
+                    fp.f64(*v);
+                }
+            }
+        }
+        let key = fp.finish();
         if let Some(shading) = self.drawing_cache().shading(key) {
             return Ok(shading);
         }
         if cache_only() {
             return Err(NOT_CACHED.to_owned());
         }
+        // The faces with the surface's normals at their corners, each face
+        // its own corners: a curved face's light runs on smoothly across
+        // its triangles, an edge between faces stays sharp (mitcad#2660).
         let tolerance = MeshTolerance {
             deviation: 0.1,
-            angle: 0.35,
+            angle: 0.2,
             face_triangles: 0,
             max_edge: 0.0,
         };
         let eye = spec.toward_eye;
-        let mut faces: Vec<(f64, Vec<P2>, f64)> = Vec::new();
-        for s in shown {
+        let mut faces: Vec<(f64, Vec<P2>, Gradient)> = Vec::new();
+        for (s, (base, own)) in shown.iter().zip(&colors) {
             // A Flat Pattern's developed solid (mitcad#2280).
             let shape = self.shown_shape(s)?;
-            let mesh = match self.kernel().triangle_mesh(&shape, &tolerance) {
+            let mesh = match self.kernel().face_meshes(&shape, &tolerance) {
                 Ok(mesh) => mesh,
                 Err(mitcad_model::kernel::KernelError::Unsupported(_)) => continue,
                 Err(e) => return Err(format!("{}: {e}", s.name)),
@@ -3450,11 +3572,30 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 .collect();
             // A mirroring placement turns the triangles' winding over.
             let m = &s.transform.linear;
-            let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+            let det = s.transform.determinant();
             let outward = if det < 0.0 { -1.0 } else { 1.0 };
-            for t in &mesh.triangles {
+            // The normals turned by the placement's inverse transpose, up
+            // to a positive factor: the cofactors.
+            let cofactors = [cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])];
+            let facing: Vec<f64> = mesh
+                .normals
+                .iter()
+                .map(|n| {
+                    let turned = cofactors.map(|c| dot(c, *n) * outward);
+                    let length = dot(turned, turned).sqrt();
+                    if length < 1e-12 {
+                        0.0
+                    } else {
+                        (dot(turned, eye) / length).clamp(0.0, 1.0)
+                    }
+                })
+                .collect();
+            // Each triangle's face, for its colour.
+            let mut face_of = Vec::with_capacity(mesh.triangles.len());
+            for (face, count) in mesh.face_triangles.iter().enumerate() {
+                face_of.extend(std::iter::repeat_n(face, *count as usize));
+            }
+            for (k, t) in mesh.triangles.iter().enumerate() {
                 let [a, b, c] = t.map(|i| points[i as usize]);
                 let n = mitcad_vec3::cross(
                     [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
@@ -3465,8 +3606,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 if length < 1e-12 {
                     continue;
                 }
-                let facing = dot(n, eye) / length;
-                if facing <= 0.0 {
+                // Faces turned away are hidden; the triangle's own facing
+                // stands in for a corner without a normal.
+                let facing_flat = dot(n, eye) / length;
+                if facing_flat <= 0.0 {
                     continue;
                 }
                 let middle = [
@@ -3488,10 +3631,16 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         continue;
                     }
                 }
+                let projected = [spec.project(a), spec.project(b), spec.project(c)];
+                let color = face_of
+                    .get(k)
+                    .and_then(|face| own.get(face))
+                    .unwrap_or(base);
+                let corners = t.map(|i| facing.get(i as usize).copied().unwrap_or(facing_flat));
                 faces.push((
                     dot(middle, eye),
-                    vec![spec.project(a), spec.project(b), spec.project(c)],
-                    0.5 + 0.45 * facing,
+                    projected.to_vec(),
+                    shade::triangle(projected, corners, *color),
                 ));
             }
         }
@@ -3554,6 +3703,26 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
 }
 
 /// A view's definition and what follows from it, for the `drawing` query.
+/// A view as the `drawings` query lists it under its sheet (mitcad#2620):
+/// its id, type, parent, letter, label and whether it is hidden, with its
+/// annotations (`annotation`, `type`, `hidden`) in the order they were
+/// added. Worked out from the definition alone: nothing is projected.
+fn sheet_view_row(sheet: &DrawingSheet, view: &DrawingView) -> Value {
+    json!({
+        "view": view.id,
+        "type": view.kind.key(),
+        "parent": view.kind.parent(),
+        "letter": view.kind.letter(),
+        "label": sheet.label(view.id),
+        "hidden": view.hidden,
+        "annotations": view
+            .annotations
+            .iter()
+            .map(|a| json!({"annotation": a.id, "type": a.kind.key(), "hidden": a.hidden}))
+            .collect::<Vec<_>>(),
+    })
+}
+
 fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
     let mut value = json!({
         "id": view.id,
@@ -3593,6 +3762,8 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         // The explode view it shows, its base view's (mitcad#2113); null:
         // assembled.
         "explode": sheet.explode(view.id),
+        // Hidden on the sheet (mitcad#2620): listed, not drawn.
+        "hidden": view.hidden,
     });
     match &view.kind {
         ViewKind::Base { direction } => {
@@ -3680,7 +3851,10 @@ pub(super) fn group_json(group: &Group) -> Value {
                 closed,
             } => json!({"polyline": points, "closed": closed, "pen": pen_name(*pen)}),
             Item::Fill { points } => json!({ "fill": points }),
-            Item::Shade { points, grey } => json!({"shade": points, "grey": grey}),
+            // Its gradient (mitcad#2660): `colors[0]` at `from`, `colors[1]`
+            // at `to`, sRGB 0 to 1.
+            Item::Shade { points, paint } => json!({"shade": points, "from": paint.from,
+                        "to": paint.to, "colors": paint.colors}),
             // A title block's image (mitcad#1625): the file as
             // base64, stretched over its box.
             Item::Image {

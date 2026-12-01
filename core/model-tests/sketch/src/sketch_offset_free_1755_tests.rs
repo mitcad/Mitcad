@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Trim, Convert to Sketch Geometry and deleting the offset free an
-//! offset's curves from their source (mitcad#1755, GitHub mitcad/Mitcad#314).
+//! Trim, Convert to Unlinked Sketch Geometry and deleting the offset free
+//! an offset's curves from their source (mitcad#1755, GitHub mitcad/Mitcad#314).
 //!
 //! An exact offset held its copies to the source with constraints (each
 //! line parallel at the distance, each arc about the source's centre with a

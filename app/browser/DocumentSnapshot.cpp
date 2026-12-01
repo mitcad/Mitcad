@@ -364,6 +364,15 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     component.envelope = c.value(QStringLiteral("envelope")).toDouble();
     component.linkTree = c.value(QStringLiteral("link_tree")).toBool();
     component.linkedIn = c.value(QStringLiteral("linked_in")).toString();
+    // Linked with its components in a row (mitcad#2695).
+    if (const QJsonValue options = c.value(QStringLiteral("link_options")); options.isObject()) {
+      const QJsonObject linkOptions = options.toObject();
+      component.linkOptions = true;
+      component.linkConfig = linkOptions.value(QStringLiteral("config")).toString();
+      component.linkRow = linkOptions.value(QStringLiteral("row")).toString();
+      component.linkError = linkOptions.value(QStringLiteral("error")).toString();
+    }
+    component.missingFile = c.value(QStringLiteral("missing_file")).toString();
     for (const QJsonValue& body : c.value(QStringLiteral("bodies")).toArray()) {
       component.bodies << body.toString();
     }
@@ -956,6 +965,12 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("wood_joint"), QStringLiteral("wood-joint")},
       // Bead (mitcad#2645).
       {QStringLiteral("sheet_bead"), QStringLiteral("sheet-bead")},
+      // Shaft Spline (mitcad#2646).
+      {QStringLiteral("shaft_spline"), QStringLiteral("gear")},
+      // Midsurface (mitcad#2643).
+      {QStringLiteral("midsurface"), QStringLiteral("midsurface")},
+      // Weld (mitcad#2644).
+      {QStringLiteral("weld"), QStringLiteral("weld")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

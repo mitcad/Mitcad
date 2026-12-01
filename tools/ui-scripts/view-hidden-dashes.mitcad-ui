@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Anchored hidden-edge dashes (mitcad#2732, follow-up of mitcad#2661,
+# GitHub mitcad/Mitcad#752) on view-hidden-dashes.json: a box with a hole
+# in the root and the same in Placed:1, a component turned 30 degrees.
+# In Shaded with Hidden Edges and Wireframe with Hidden Edges, a pan and an
+# orbit carry the dashes with the bodies and lay none again, and a zoom
+# lays them again. Screenshots of each step go to the work folder.
+# Run by tools/ui-view-hidden-dashes-test.sh (Linux),
+# tools/ui-windows-view-hidden-dashes-test.ps1 (Windows) and
+# tools/ui-macos-view-hidden-dashes-test.sh (macOS: the core profile).
+wait-idle
+view-navigation middle-pan
+command view.iso
+wait-log '^View iso$'
+wait-log '^Camera direction -0[.]577 0[.]577 -0[.]577 up ' 30
+command view.fit
+wait-idle
+
+# 1. Shaded with Hidden Edges: the dashes laid once, then a pan and an
+# orbit move them with the bodies.
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges'
+wait-log '^View hidden-edge dash period ' 30
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/hidden-before.png'
+mark
+drag 50 50 58 55 middle
+drag 50 50 56 50 middle shift
+wait-idle
+expect-no-log '^View hidden-edge dashes laid again'
+screenshot-view '${MITCAD_TEST_WORK}/hidden-after.png'
+
+# 2. Wireframe with Hidden Edges: the same.
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges'
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/wireframe-before.png'
+mark
+drag 50 50 44 46 middle
+drag 50 50 54 52 middle shift
+wait-idle
+expect-no-log '^View hidden-edge dashes laid again'
+screenshot-view '${MITCAD_TEST_WORK}/wireframe-after.png'
+
+# 3. A zoom lays them again at their size on the screen.
+mark
+wheel 50 50 -4
+wait-log '^View hidden-edge dashes laid again: [0-9]+ bod' 30
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/wireframe-zoomed.png'
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only'

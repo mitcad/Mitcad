@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #799's design (mitcad#2697; the design: fillet_slot_notch_reported_r5.json). A rounding of the right slot floor edge wider than the slot (16 in a 15 wide slot, Fillet1 at 5 on the left): no ball of 16 touches both the floor and the right wall inside the slot, so Fillet2 fails with an error and adds no broken solid; the body stays one body."},
+  {"cmd": "edit_feature", "uid": "F18", "def": {"type": "fillet", "body": "F2.b0", "radius": 16,
+    "edges": ["E{F10:end(r{c12[c15,c13],c13[c12,c14],c14[c13,c15],c15[c14,c12]})|F10:side(c13[c12,c14])}"]}},
+  {"expect": {"feature": "Fillet1", "status": "ok"}},
+  {"expect": {"feature": "Fillet2", "status": "error"}},
+  {"expect": {"bodies": 1}}
+]

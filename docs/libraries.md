@@ -9,7 +9,7 @@ repository. It lists libraries.
 This page gives the formats, so that you can make and publish a library.
 The application's side is in the
 [user guide](user-guide.md#component-libraries). The commands are in
-[commands.md](../core/model-api/src/commands.md#component-libraries).
+[commands.md](../core/model-api/src/commands-2.md#component-libraries).
 
 ## A library repository
 
@@ -208,7 +208,7 @@ it, else the row's first (`ISO 4762 M6x10`, `DIN 912 M6x8`). A row of no
 standard is named without one and marked: `M6x6 (non-standard)`. A row
 without `standards` takes the component's `standard`, as before. The
 part records the standard it is named by and its row's articles
-(commands.md, [Standards and suppliers of library rows](../core/model-api/src/commands.md#standards-and-suppliers-of-library-rows)).
+(commands.md, [Standards and suppliers of library rows](../core/model-api/src/commands-2.md#standards-and-suppliers-of-library-rows)).
 
 **Filters.** Insert from Library, Components in This Design, Edit Options and the
 Build tab's component picker show a Standard and a Supplier filter above the
@@ -240,7 +240,7 @@ A library stores its suppliers' part numbers and no addresses. MitCad
 makes the product links when it shows the articles (mitcad#950), from its
 own list of the suppliers' shops by region
 (`core/model/src/supplier_shops.rs`; the commands are in commands.md,
-[Suppliers' shops and product links](../core/model-api/src/commands.md#suppliers-shops-and-product-links)).
+[Suppliers' shops and product links](../core/model-api/src/commands-2.md#suppliers-shops-and-product-links)).
 The list lives in MitCad, not in a library: a design keeps the library
 version it was inserted from, so addresses stored with that version would
 never follow a shop that moves, and the parts list shows the articles a
@@ -376,7 +376,7 @@ default) sets options only and allows every combination its rules
 allow; its rows are named presets. When MitCad applies a row, it changes
 parameter expressions only, as Edit Parameters does. Rules, the
 cascade and the `configure` command are in
-[commands.md](../core/model-api/src/commands.md#configurations-options-rows-and-rules)
+[commands.md](../core/model-api/src/commands-2.md#configurations-options-rows-and-rules)
 and [configurations.md](configurations.md).
 
 A table written before mitcad#798 has `selectors` and rows with
@@ -393,7 +393,7 @@ baseplate. Its design marks a Joint Origin as a **mount frame**. In
 the application, this is Joint Origin's Mount Frame check
 ([app/COMMANDS.md](../app/COMMANDS.md#joints)). In the commands, it is
 the `mount` of a `joint_origin`
-([commands.md](../core/model-api/src/commands.md#mount-frames)). The
+([commands.md](../core/model-api/src/commands-2.md#mount-frames)). The
 mark gives the frame's name, what it mounts on and how the component can
 move after you put it. A joint origin named `mount:<name>`, as Build's
 components name theirs ([Build components](#build-components)), is a face frame of
@@ -524,7 +524,7 @@ The fields of the block:
   with no library part: the outer section of any profile or tube cut to
   length (a steel tube, a bar, an angle; a slot profile too), a component
   of role `end_cap` that is no library's
-  ([End caps](../core/model-api/src/commands.md#end-caps)). A library
+  ([End caps](../core/model-api/src/commands-2.md#end-caps)). A library
   needs nothing for it but the profile's `end_a` and `end_b` frames; the
   plate takes its outline from the profile's geometry.
 - `system`: `type` (`I` or `B`), `slot` (the slot width in mm: 5, 6, 8,
@@ -554,7 +554,7 @@ The fields of the block:
   designation names it `{W}`). Rows that set several other sizes (a
   timber board's or a steel tube's `sizes`) stay a closed table chosen by
   its rows, with the length an **open option** beside them
-  (`"open": ["L"]`, [commands.md](../core/model-api/src/commands.md#open-options-of-a-closed-table)):
+  (`"open": ["L"]`, [commands.md](../core/model-api/src/commands-2.md#open-options-of-a-closed-table)):
   the rows leave it out, and the pickers offer the `stock` lengths, which
   cannot be such rows, from `build.length`. BUILD gives a component its
   length itself: its component picker leaves the length out of the
@@ -596,7 +596,7 @@ The fields of the block:
 **The direction of a frame's z axis.** Two frames that mate face each
 other. Their z axes are opposite. Thus every joint that Build makes
 between them is flipped
-([Joints Build makes](../core/model-api/src/commands.md#placement)).
+([Joints Build makes](../core/model-api/src/commands-2.md#placement)).
 
 - These frames point out of their component, towards the component that mates
   there:
@@ -673,7 +673,7 @@ profile the same way:
   smaller does not take the connector.
 
 `library_build_candidates`
-([commands.md](../core/model-api/src/commands.md#library-commands))
+([commands.md](../core/model-api/src/commands-2.md#library-commands))
 offers connectors to a junction. A connector is offered when:
 
 - Its `junctions` hold the junction's kind.
@@ -779,7 +779,7 @@ Timber construction uses Build components of its own:
 None of them has a slot system. The slot path does not offer them. The
 pickers list them only where timber is asked for (refer to **Pickers**
 below). How the Build tab places and lists them is in
-[commands.md](../core/model-api/src/commands.md#build-timber-construction).
+[commands.md](../core/model-api/src/commands-2.md#build-timber-construction).
 
 ```json
 {"id": "timber-dimensioned", "path": "dimensioned-timber/timber-dimensioned.mitcad", "name": "Dimensioned timber",
@@ -1735,7 +1735,7 @@ their limits and its rules can be typed.
   `<W>x<H>x<T>`. `default` is one of them. Each has its own build block,
   as a tube's `sizes` make it.
 - `rules` are the table's rules
-  ([commands.md](../core/model-api/src/commands.md#rules)). They should
+  ([commands.md](../core/model-api/src/commands-2.md#rules)). They should
   refuse the sizes that make no section, such as corners that do not fit
   the side: `and(RO < B / 2; RI < B / 2 - T)`.
 - `designation` names the options: `Square tube {B}x{B}x{T} L={L}`. A
@@ -2010,7 +2010,7 @@ print/processes/standard-0-20.json    a process profile
   its default appearance is not one of MitCad's library appearances, and
   an `appearances` list of the others of its list that are not, in the
   list's order, mitcad#1067) or one `profile`. The fields are those of the design's materials and profiles
-  ([commands.md](../core/model-api/src/commands.md#print-profiles)):
+  ([commands.md](../core/model-api/src/commands-2.md#print-profiles)):
   values of the print settings' key map by MitCad's keys.
 - A material's `class` (`metal`, `plastic` (General Plastic),
   `fdm_plastic`, `resin`, `other`, mitcad#1102) is the group it is listed
@@ -2055,7 +2055,7 @@ mitcad#1135), which list each item where it lives (`library_items` with
 built-in materials), copy, rename, edit and delete the items of each
 library, and import a slicer's project or preset into one. They run the
 library commands of
-[commands.md](../core/model-api/src/commands.md#print-profiles) (*Items
+[commands.md](../core/model-api/src/commands-2.md#print-profiles) (*Items
 where they live*, `import_print_profile` with `into`): on the open
 design's model, or with no design open on a model of their own, so that
 the empty window does not become a changed design. A library can also be written by hand

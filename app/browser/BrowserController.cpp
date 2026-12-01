@@ -870,6 +870,8 @@ bool BrowserController::visibilityInEveryMode(const BrowserNode& node) {
   case BrowserNode::Type::Decal:
   // mitcad#1013: a CAM setup's toolpaths, the window's display state.
   case BrowserNode::Type::CamSetup:
+  // mitcad#2767: a lathe setup's points profile, as its setup.
+  case BrowserNode::Type::CamPointsProfile:
   // mitcad#1802: a folder of a Bodies folder, its bodies' light bulbs.
   case BrowserNode::Type::BodyFolder:
   // mitcad#2103: a folder of a component's occurrences, theirs.
@@ -909,6 +911,26 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     commands.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), node.uid.toInt()},
                                            {QStringLiteral("changes"), QJsonObject{{QStringLiteral("visible"), show}}}}));
     break;
+  case BrowserNode::Type::CamPointsProfile: {
+    // Its faint contour in the view (mitcad#2767): the profile's `visible`
+    // in its setup, display state (no toolpath goes out of date), one undo
+    // step.
+    const int setup = node.camSetup.toInt();
+    const int id = node.uid.section(QLatin1Char(':'), 1).toInt();
+    QJsonObject lathe = m_snapshot.camSetup(setup).value(QStringLiteral("lathe")).toObject();
+    QJsonArray profiles = lathe.value(QStringLiteral("profiles")).toArray();
+    for (int i = 0; i < profiles.size(); ++i) {
+      QJsonObject profile = profiles.at(i).toObject();
+      if (profile.value(QStringLiteral("id")).toInt() == id) {
+        profile.insert(QStringLiteral("visible"), show);
+        profiles.replace(i, profile);
+      }
+    }
+    lathe.insert(QStringLiteral("profiles"), profiles);
+    commands.append(cmd("cam_setup_edit", {{QStringLiteral("setup"), setup},
+                                           {QStringLiteral("changes"), QJsonObject{{QStringLiteral("lathe"), lathe}}}}));
+    break;
+  }
   case BrowserNode::Type::Origin:
     // Shown: the light bulb and View › Show › Origins both on, one undo step
     // (mitcad#1642); either alone drew nothing. Hidden: the light bulb off.
@@ -1300,12 +1322,22 @@ bool BrowserController::isolateItems(const Selection& items) {
   if (targets.isEmpty()) {
     return false;
   }
-  m_host.setIsolation(targets);
   QStringList described;
   for (const SelectionItem& target : targets) {
     described << target.logDescription();
   }
-  qDebug().noquote() << QStringLiteral("Isolated %1").arg(described.join(QStringLiteral(", ")));
+  // As a light bulb (mitcad#2769, GitHub mitcad/Mitcad#823): in every mode,
+  // during a command outside its undo range, the preview and the picks
+  // following what is shown. Logged only once the change applied; a
+  // refusal says its reason where it is refused.
+  const QString during = m_host.activeCommandName();
+  if (!m_host.runVisibilityCommands(QJsonArray{isolationCommand(targets)}, QString())) {
+    qDebug().noquote() << QStringLiteral("Isolate %1 refused").arg(described.join(QStringLiteral(", ")));
+    return true;
+  }
+  qDebug().noquote() << (during.isEmpty() ? QStringLiteral("Isolated %1").arg(described.join(QStringLiteral(", ")))
+                                          : QStringLiteral("Isolated %1 (during %2)")
+                                                .arg(described.join(QStringLiteral(", ")), during));
   return true;
 }
 
@@ -1313,8 +1345,13 @@ bool BrowserController::unisolate() {
   if (m_host.isolation().isEmpty()) {
     return false;
   }
-  m_host.setIsolation({});
-  qDebug().noquote() << "Unisolated";
+  const QString during = m_host.activeCommandName();
+  if (!m_host.runVisibilityCommands(QJsonArray{isolationCommand({})}, QString())) {
+    qDebug().noquote() << "Unisolate refused";
+    return true;
+  }
+  qDebug().noquote() << (during.isEmpty() ? QStringLiteral("Unisolated")
+                                          : QStringLiteral("Unisolated (during %1)").arg(during));
   return true;
 }
 
@@ -1566,6 +1603,9 @@ void BrowserController::browserDoubleClicked(const BrowserNode& node) {
     break;
   case BrowserNode::Type::CamManualCode: // mitcad#2506: its setup's panel, which lists the blocks
     m_host.editCamSetup(node.camSetup.toInt());
+    break;
+  case BrowserNode::Type::CamPointsProfile: // mitcad#2767: Points Profile on it
+    m_host.editCamPointsProfile(node.camSetup.toInt(), node.uid.section(QLatin1Char(':'), 1).toInt());
     break;
   default:
     break;
@@ -3117,6 +3157,18 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
             });
       }
     }
+    // Locate Missing File… (mitcad#2658): the empty component an .iam
+    // import made for a file it did not find, filled from a file chosen now.
+    for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
+      if (!root && c.uid == node.uid && !c.missingFile.isEmpty()) {
+        const QString component = c.uid;
+        menu.add(QStringLiteral("open"), tr("Locate Missing File…"), [this, component] {
+          if (canChange()) {
+            m_host.locateMissingFile(component);
+          }
+        });
+      }
+    }
     // Replace Component (mitcad#2640): this component swapped for another
     // design or component, here or in all its places.
     if (!root) {
@@ -3448,6 +3500,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_host.startCommand(QStringLiteral("inspect.minimum_distance"), {}, nullptr);
       }
     });
+    // mitcad#2638
+    menu.add(QStringLiteral("accessibility-analysis"), tr("New Accessibility Analysis"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("inspect.accessibility_analysis"), {}, nullptr);
+      }
+    });
     // The surface quality analyses (mitcad#2517).
     for (const QString& type : surfaceAnalysisTypes()) {
       const QString text = type == QStringLiteral("zebra")       ? tr("New Zebra")
@@ -3464,6 +3522,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("interference"), tr("New Interference"), [this] {
       if (canChange()) {
         m_host.startCommand(QStringLiteral("inspect.interference"), {}, nullptr);
+      }
+    });
+    // mitcad#2639
+    menu.add(QStringLiteral("thickness-analysis"), tr("New Thickness Analysis"), [this] {
+      if (canChange()) {
+        m_host.startCommand(QStringLiteral("inspect.thickness_analysis"), {}, nullptr);
       }
     });
     break;
@@ -3521,8 +3585,10 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              : node.featureType == QStringLiteral("point_cloud_deviation") ? tr("Edit Point Cloud Deviation")
              : node.featureType == QStringLiteral("min_radius")            ? tr("Edit Minimum Radius") // mitcad#2518
              : node.featureType == QStringLiteral("minimum_distance")      ? tr("Edit Minimum Distance") // mitcad#2519
+             : node.featureType == QStringLiteral("accessibility") ? tr("Edit Accessibility Analysis") // mitcad#2638
              // A kept check runs again in its panel (mitcad#2664).
              : node.featureType == QStringLiteral("interference")          ? tr("Run Interference")
+             : node.featureType == QStringLiteral("thickness")             ? tr("Edit Thickness Analysis") // mitcad#2639
                                                                            : tr("Edit Section Analysis"),
              [this, node] { m_host.editAnalysis(node.uid); });
     // A section's other side (mitcad#1975: here, no longer in the
@@ -3801,6 +3867,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup] { m_host.editCamSetup(setup); });
     menu.separator();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
+    break;
+  }
+  // A lathe setup's points profile (mitcad#2767): Edit opens Points
+  // Profile on it (Save as a new profile there copies it); its eye's Show
+  // or Hide.
+  case BrowserNode::Type::CamPointsProfile: {
+    const int setup = node.camSetup.toInt();
+    const int id = node.uid.section(QLatin1Char(':'), 1).toInt();
+    menu.add(QStringLiteral("edit"), tr("Edit"), [this, setup, id] { m_host.editCamPointsProfile(setup, id); });
+    menu.separator();
+    visibility();
     break;
   }
   // A folder of bodies or of components (mitcad#2103): its eye's Show or
@@ -5673,13 +5750,22 @@ void BrowserController::editOptions(const QString& component, const QString& nam
         }
       },
       component, name, libraryTable, m_window);
+  // A design linked with its components changes its configuration row here
+  // (mitcad#2695); a derived part in its edit panel.
+  if (const DocumentSnapshot::Component* def = m_snapshot.component(component); def != nullptr && def->linkTree) {
+    dialog.offerRows();
+  }
   prepareModal(&dialog);
   qDebug().noquote() << QStringLiteral("Edit Options opened for %1").arg(name);
   if (execDialog(&dialog) != QDialog::Accepted || !dialog.hasOptions() || !canChange()) {
     qDebug() << "Edit Options closed without a change";
     return;
   }
-  if (m_host.runModelCommand(setComponentParametersCommand(component, dialog.parameters()))) {
+  QJsonObject command = setComponentParametersCommand(component, dialog.parameters());
+  if (const QString row = dialog.config(); !row.isEmpty()) {
+    command.insert(QStringLiteral("config"), row);
+  }
+  if (m_host.runModelCommand(command)) {
     qDebug().noquote() << QStringLiteral("Edit Options of %1: %2").arg(name, dialog.summary());
   }
 }
@@ -5926,9 +6012,15 @@ void BrowserController::openReplaceComponent(const QString& path) {
     }
     qDebug().noquote() << QStringLiteral("Replace Component: library part %1/%2 chosen")
                               .arg(choice.library, choice.component);
-    return QJsonObject{{QStringLiteral("library"), library},
+    QJsonObject chosen{{QStringLiteral("library"), library},
                        {QStringLiteral("link"), choice.link},
                        {QStringLiteral("name"), choice.name.isEmpty() ? choice.component : choice.name}};
+    // An open table's options, as Insert from Library passes them
+    // (mitcad#2677).
+    if (!choice.parameters.isEmpty()) {
+      chosen.insert(QStringLiteral("parameters"), choice.parameters);
+    }
+    return chosen;
   };
   const QString before = setup.component;
   ReplaceComponentDialog dialog([this](const QJsonObject& command,

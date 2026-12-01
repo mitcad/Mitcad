@@ -614,7 +614,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             let milled = self.cam_compute_with(setup, &sf, machine, &op, None)?;
-            return Ok(Self::live_program_op(machine, &op, side, milled));
+            return Ok(Self::live_program_op(machine, &op, side, milled.program));
         }
         match place {
             LivePlace::Plane => unreachable!("a plane is computed above"),
@@ -647,7 +647,12 @@ impl<K: Kernel> Document<K> {
                     }
                 }
                 let milled = self.cam_compute_with(setup, &sf, machine, &op, None)?;
-                Ok(Self::live_program_op(machine, &op, LiveSide::Face, milled))
+                Ok(Self::live_program_op(
+                    machine,
+                    &op,
+                    LiveSide::Face,
+                    milled.program,
+                ))
             }
             LivePlace::Diameter => {
                 let mut op = self.live_on_radii(op)?;
@@ -752,7 +757,7 @@ impl<K: Kernel> Document<K> {
                     machine,
                     &op,
                     LiveSide::Diameter { radius },
-                    milled,
+                    milled.program,
                 ))
             }
         }

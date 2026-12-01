@@ -402,6 +402,11 @@ struct InputDef {
   QString wholeOpeningCheck;
   int min = 1;
   int max = 1;
+  // Selection: its `max` while the panel edits a feature, when not -1
+  // (mitcad#2670: Axis Through Cylinder/Cone/Torus takes several faces
+  // for new axes, one axis each, and one face in an axis's edit).
+  int editMax = -1;
+  int maxWhen(bool editing) const { return editing && editMax >= 0 ? editMax : max; }
   QColor color; // highlight colour; the palette's next when invalid
   // The order of the picks matters (loft sections): the panel lists them
   // with buttons that move them.
@@ -690,6 +695,18 @@ struct InputDef {
   // Choice: the size of each option's picture (choiceImage) in the
   // drop-down, in pixels (mitcad#1059: a material's swatch).
   int choiceImageSize = 48;
+  // Choice: the options' pictures are masks (mitcad#2758: a font's "Ag"
+  // sample): only their coverage counts, drawn in the colour of the text
+  // beside them, which follows the theme and the row's state (maskIcon; on
+  // macOS a template image).
+  bool choiceImageMask = false;
+  // Choice: the closed field keeps room for this many characters (of the
+  // font's X) of the chosen option's label beside its picture and cuts a
+  // longer label at its end, whole in the open list and the field's tooltip;
+  // a form that wraps long rows then puts the field under its label where
+  // the two do not fit side by side (mitcad#2758: Edit Text's font name
+  // beside its sample and File…). 0: the drop-down's own sizing.
+  int choiceShownLength = 0;
 
   // List: the inputs of a row, by their own ids (CommandState::row).
   std::vector<InputDef> children;
@@ -706,6 +723,15 @@ struct InputDef {
   // rows whose order matters (mitcad#2506: a lathe setup's blocks of manual
   // G-code); CommandState::moveRow.
   bool orderedRows = false;
+  // List of values and texts: a grid, as lathe CAM programs give a table
+  // of points (a turning setup's points profile): the children's labels
+  // once as the columns' headings, then each row on one line (its number,
+  // a compact field per child, its remove button), the fields sharing the
+  // panel's width, without their fx and step buttons (a parameter name
+  // typed is still offered, and the right-click menu still inserts one).
+  // An empty field shows what its child's autoText works out for its row
+  // (CommandState::rowIndex) as its placeholder, without "Auto".
+  bool gridRows = false;
 
   // Shown only while this holds (for a list's input: of its row's state).
   std::function<bool(const CommandState&)> visible;
@@ -767,6 +793,12 @@ struct InputDef {
   // its placeholder, read after each preview that succeeded ("Auto (24.5
   // mm)", the worked-out value; "Auto" when it returns nothing).
   std::function<QString(const CommandState&, const CommandContext&)> autoText;
+  // Value: `autoText` is the model's worked-out value also in an application
+  // panel (CommandDef::accept), read after each preview while the model is
+  // idle (mitcad#2792: a CAM operation's Bottom, the depth the model
+  // resolves from the picks). An application panel reads no other autoText
+  // or rowNote (3D Print's would read the design while its jobs compute it).
+  bool autoFromModel = false;
   // Value: a mark in the field in a state (FieldMark, mitcad#980), and
   // what a click on it does: the field's input changed by it, the panel
   // shown again as after a choice (onChange's way). A frontend without
@@ -1066,6 +1098,12 @@ struct InputDef {
     autoText = std::move(text);
     return *this;
   }
+  // autoText read from the model in an application panel too (autoFromModel).
+  InputDef& withAutoFromModel(std::function<QString(const CommandState&, const CommandContext&)> text) {
+    autoText = std::move(text);
+    autoFromModel = true;
+    return *this;
+  }
   InputDef& withChoiceIcon(std::function<ChoiceIcon(const QString&)> icon) {
     choiceIcon = std::move(icon);
     return *this;
@@ -1113,6 +1151,10 @@ struct InputDef {
   }
   InputDef& withOrderedRows() {
     orderedRows = true;
+    return *this;
+  }
+  InputDef& asGrid() {
+    gridRows = true;
     return *this;
   }
 
@@ -1248,6 +1290,13 @@ public:
     all.m_prefix.clear();
     return all;
   }
+  // The row a row's state is of (row()), -1 in the whole state.
+  int rowIndex() const {
+    const qsizetype dot = m_prefix.lastIndexOf(QLatin1Char('.'), -2);
+    bool number = false;
+    const int index = dot < 0 ? -1 : m_prefix.mid(dot + 1, m_prefix.size() - dot - 2).toInt(&number);
+    return number ? index : -1;
+  }
   void removeRow(const QString& list, int index);
   // A row moved to another place in its list, the rows between shifted
   // (mitcad#2506, InputDef::orderedRows); places past the ends are refused.
@@ -1290,6 +1339,12 @@ struct Built {
   // The error only says what the command waits for next (mitcad#1713: a
   // route's first clicks): the panel shows it as a hint, not as a failure.
   bool asks = false;
+  // Further definitions OK adds after `def`, a new feature each, all of
+  // them one undo step with `def` (mitcad#2670: an axis through each
+  // picked round face). The preview shows `def`. When one is refused, the
+  // whole batch is taken back and the panel stays open with its picks.
+  // Not for an edit.
+  QVector<QJsonObject> more{};
 
   static Built of(const QJsonObject& definition) { return {definition, QString(), QString(), QString(), QString()}; }
   static Built failure(const QString& message, const QString& input = QString()) {
@@ -1372,12 +1427,19 @@ struct Inspection {
   // (DocumentHost::hoverNoticePlaces; mitcad#1979: a distance's segment,
   // {"kind": "segment", "from": [x, y, z], "to": [x, y, z]}); none: the
   // row paints nothing.
+  // A row may also have a `swatch`, a small square of that color before its
+  // name (a legend's class, Accessibility Analysis, mitcad#2638), and a
+  // `link` its click activates as a link of the result's text is
+  // (CommandPresenter::Actions::resultLinkActivated: "point:x,y,z" shows
+  // that point, "box:x0,y0,z0,x1,y1,z1" that box).
   struct Value {
     QString name;
     QString value;
     bool main = false;
     QString tip;
     QJsonArray places;
+    QColor swatch;
+    QString link;
   };
   struct Group {
     QString title;
@@ -1503,6 +1565,13 @@ struct CommandDef {
   // arrives while a command is open"). Not `inspect`, which design-changing
   // commands set too for their panel's result, nor `closeOnly`.
   bool changesNoDesign = false;
+  // A read-only inspection that opens over a modeling command's panel
+  // (mitcad#2769, GitHub mitcad/Mitcad#823: Measure during Extrude): the
+  // command is set aside with its inputs, picks and preview, this panel
+  // takes picks of its own, and its Close (or Esc) brings the command's
+  // panel back as it was (MainWindow::openOverCommand). Not over an
+  // inspection, a command started from a sketch, or one set aside already.
+  bool opensOverCommands = false;
   // The command works on the bodies where the 3D view shows them
   // (mitcad#2328): an explode view shown stays shown while its panel is
   // open (outside sketch mode), and its picks are measured there
@@ -1579,6 +1648,14 @@ struct CommandDef {
   // Apply beside OK and Cancel, not while editing (an edit's OK closes
   // it) nor in the asynchronous frontend.
   std::function<void(const CommandState& applied, CommandState& next, const CommandContext&)> applyNext;
+  // Shift + click on OK starts the next one (mitcad#2670, GitHub
+  // mitcad/Mitcad#726: the construction commands of several picks): OK
+  // as a plain click does, and once the feature is added the same command
+  // opens again as Repeat opens it, from the settings the OK left, its
+  // picks empty. A new feature's only, not an edit's; Enter and a plain
+  // click end the command as before. Cancel in the next one keeps what
+  // the first added.
+  bool okAgain = false;
   // The check input that suppresses the feature (mitcad#2293: Constraint's
   // Suppress): OK and Apply add the feature and set its suppression
   // (`suppress_feature`) in the same undo step; an edit starts from the

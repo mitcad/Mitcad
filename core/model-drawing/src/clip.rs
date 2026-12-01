@@ -340,13 +340,13 @@ fn clip_half(polygon: &[P2], side: &dyn Fn(P2) -> f64) -> Vec<P2> {
     out
 }
 
-/// Filled polygons (a shaded view's faces, with their greys) inside a
+/// Filled polygons (a shaded view's faces, with their paints) inside a
 /// detail's circle.
-pub fn polygons_inside_circle(
-    polygons: &[(Vec<P2>, f64)],
+pub fn polygons_inside_circle<T: Clone>(
+    polygons: &[(Vec<P2>, T)],
     center: P2,
     radius: f64,
-) -> Vec<(Vec<P2>, f64)> {
+) -> Vec<(Vec<P2>, T)> {
     let boundary: Vec<P2> = (0..96)
         .map(|i| {
             let a = TAU * f64::from(i) / 96.0;
@@ -355,23 +355,27 @@ pub fn polygons_inside_circle(
         .collect();
     polygons
         .iter()
-        .map(|(p, grey)| (clip_convex(p, &boundary), *grey))
+        .map(|(p, paint)| (clip_convex(p, &boundary), paint.clone()))
         .filter(|(p, _)| p.len() > 2)
         .collect()
 }
 
 /// Filled polygons with the breaks' bands taken out: each clipped to each
-/// part of the view.
-pub fn polygons_without_bands(polygons: &[(Vec<P2>, f64)], breaks: &[Band]) -> Vec<(Vec<P2>, f64)> {
+/// part of the view. A paint's gradient is of the view's plane, so a
+/// clipped piece keeps it.
+pub fn polygons_without_bands<T: Clone>(
+    polygons: &[(Vec<P2>, T)],
+    breaks: &[Band],
+) -> Vec<(Vec<P2>, T)> {
     if breaks.is_empty() {
         return polygons.to_vec();
     }
     let mut out = Vec::new();
     for cell in cells(breaks) {
-        for (p, grey) in polygons {
+        for (p, paint) in polygons {
             let clipped = clip_cell(p, cell);
             if clipped.len() > 2 {
-                out.push((clipped, *grey));
+                out.push((clipped, paint.clone()));
             }
         }
     }

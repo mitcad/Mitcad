@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# The pictures of an interface language's layout (mitcad#2779), driven by
+# tools/ui-language-look.sh, which starts MitCad in the language and the
+# layout. Each "sleep 50NN" step is one picture: the shell saves the screen
+# while it lasts (the step is logged as it starts):
+#   5001 the window with its ribbon;
+#   5002 the Box panel;
+#   5003 the Appearances dialog;
+#   5004 Preferences on its General page;
+#   5005 Preferences' language list open.
+# Commands by their ids and dialogs by any title: the same script for every
+# language.
+wait-idle
+sleep 5001
+
+command solid.box
+wait-idle
+sleep 5002
+key Escape
+focus-main
+
+command solid.appearances
+focus-dialog '.'
+wait-idle
+sleep 5003
+key Escape
+focus-main
+
+command tools.preferences
+focus-dialog '.'
+wait-idle
+sleep 5004
+focus-widget preferencesLanguage
+key F4
+sleep 5005
+key Escape
+key Escape
+focus-main

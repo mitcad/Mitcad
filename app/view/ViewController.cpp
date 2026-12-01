@@ -3,6 +3,7 @@
 #include "NavigationPreferences.hpp"
 #include "GridSpacing.hpp"
 #include "DefaultView.hpp"
+#include "FaceProjection.hpp"
 #include "../platform/SpaceMouseDevice.hpp"
 
 #include <algorithm>
@@ -76,6 +77,7 @@
 #include "../framework/Ribbon.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../files/IamMissingFiles.hpp"
 #include "../files/NewDesignSave.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/BoostButton.hpp"
@@ -240,7 +242,8 @@ struct SchemeEntry {
 };
 
 // In the order of NavigationScheme, which is also the order of the index
-// that older settings kept under "view/navigation".
+// that older settings kept under "view/navigation"; the presets appended
+// later (mitcad#2784) come before Custom, which the list shows last.
 const SchemeEntry kSchemes[] = {
     {NavigationScheme::MiddlePan, "middle-pan", QT_TRANSLATE_NOOP("View", "Middle pans, Shift + middle orbits")},
     {NavigationScheme::AltButtons, "alt-buttons",
@@ -254,6 +257,8 @@ const SchemeEntry kSchemes[] = {
      QT_TRANSLATE_NOOP("View", "Trackpad (two-finger scroll pans, pinch zooms, Alt orbits)")},
     {NavigationScheme::TrackpadShift, "trackpad-shift",
      QT_TRANSLATE_NOOP("View", "Trackpad (two-finger scroll pans, pinch zooms, Shift orbits)")},
+    {NavigationScheme::PointerMove, "pointer-move",
+     QT_TRANSLATE_NOOP("View", "Move without a click: Shift pans, Alt orbits, Ctrl + Shift zooms")},
     {NavigationScheme::Custom, "custom", QT_TRANSLATE_NOOP("View", "Custom")},
 };
 
@@ -354,9 +359,11 @@ const PreferencePage kPreferencePages[] = {
     {"suppliers", QT_TRANSLATE_NOOP("View", "Suppliers"),
      "supplier suppliers shop shops region country product link links part number filter buy"},
     // Joints whose picks lie under another component than the active one
-    // (mitcad#1856).
+    // (mitcad#1856). The folders searched for an assembly's missing files
+    // (mitcad#2658).
     {"assembly", QT_TRANSLATE_NOOP("View", "Assembly"),
-     "assembly joint joints rigid_group constraint component active holds picks ask"},
+     "assembly joint joints rigid_group constraint component active holds picks ask "
+     "missing files search folders iam import locate"},
 };
 
 // The pages whose list takes the page's height: the folder lists
@@ -407,6 +414,22 @@ QVector<QPair<QString, QString>> mouseRows(const NavigationSettings& settings) {
   }
   const QString wheel = QObject::tr("Mouse wheel");
   switch (scheme) {
+  case NavigationScheme::PointerMove: {
+    // With every pointer button up (mitcad#2784), then the Alt-orbit
+    // Trackpad preset's gestures.
+    const QString alt = altKey();
+    const QString shift = QStringLiteral("Shift");
+    return {{QObject::tr("%1 + pointer move").arg(shift), QObject::tr("Pan")},
+            {QObject::tr("%1 + pointer move").arg(alt), QObject::tr("Orbit")},
+            {QObject::tr("%1 + %2 + pointer move up or down").arg(ctrlKey(), shift), QObject::tr("Zoom")},
+            {QObject::tr("Two-finger scroll"), QObject::tr("Pan")},
+            {QObject::tr("%1 + two-finger scroll").arg(alt), QObject::tr("Orbit")},
+            {QObject::tr("%1 or %2 + two-finger scroll").arg(shift, ctrlKey()), QObject::tr("Zoom")},
+            {QObject::tr("%1 + left drag").arg(alt), QObject::tr("Orbit")},
+            {QObject::tr("%1 + %2 + left drag, middle drag").arg(shift, alt), QObject::tr("Pan")},
+            {QObject::tr("Right drag"), QObject::tr("Orbit")},
+            {wheel, QObject::tr("Zoom")}};
+  }
   case NavigationScheme::Trackpad:
   case NavigationScheme::TrackpadShift: {
     const QString alt = altKey();
@@ -1259,7 +1282,13 @@ void ViewController::setSpaceMouseSettings(const SpaceMouseSettings& settings) {
 void ViewController::showStandardView(const QString& key) {
   for (const StandardView& view : kStandardViews) {
     if (key == QLatin1String(view.key)) {
-      m_viewer.turnTo(view.direction, view.up);
+      // The six face views follow Keep zoom on face views (mitcad#2684);
+      // Isometric fits.
+      if (looksAlongFace(view.direction)) {
+        m_viewer.turnToFace(view.direction, view.up);
+      } else {
+        m_viewer.turnTo(view.direction, view.up);
+      }
       qDebug().noquote() << QStringLiteral("View %1").arg(key);
       return;
     }
@@ -2129,6 +2158,58 @@ void ViewController::showPreferences(const QString& page, const QString& query) 
     connect(jointComponent, &QComboBox::currentIndexChanged, host, saving(applyJointComponent));
   } else {
     connect(dialog.get(), &QDialog::accepted, jointComponent, applyJointComponent);
+  }
+  // The folders the Missing Files dialog of an .iam import searched
+  // (mitcad#2658), which the next imports search first: listed, the one
+  // searched last first; Remove takes the selected ones off the list. Saved
+  // when the dialog is accepted, at once in the Settings window.
+  auto* missingFolders = new QListWidget;
+  missingFolders->setObjectName(QStringLiteral("missingFileFolders"));
+  missingFolders->setAccessibleName(tr("Folders searched for missing files"));
+  missingFolders->setToolTip(tr("Folders where an assembly's missing files were found, searched first next time"));
+  missingFolders->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  missingFolders->setMinimumHeight(72);
+  for (const QString& folder : iamSearchFolders(QSettings())) {
+    missingFolders->addItem(QDir::toNativeSeparators(folder));
+  }
+  auto* removeMissingFolders = new QPushButton(tr("Remove"));
+  removeMissingFolders->setObjectName(QStringLiteral("missingFileFoldersRemove"));
+  removeMissingFolders->setToolTip(tr("Removes the selected folders from the list; the files stay"));
+  removeMissingFolders->setAutoDefault(false);
+  removeMissingFolders->setEnabled(false);
+  connect(missingFolders, &QListWidget::itemSelectionChanged, removeMissingFolders,
+          [missingFolders, removeMissingFolders] {
+            removeMissingFolders->setEnabled(!missingFolders->selectedItems().isEmpty());
+          });
+  auto* missingFoldersBox = new QVBoxLayout;
+  missingFoldersBox->addWidget(missingFolders);
+  auto* missingFoldersRow = new QHBoxLayout;
+  missingFoldersRow->addWidget(removeMissingFolders);
+  missingFoldersRow->addStretch(1);
+  missingFoldersBox->addLayout(missingFoldersRow);
+  assemblyForm->addRow(tr("Folders searched for missing files:"), missingFoldersBox);
+  const auto applyMissingFolders = [missingFolders] {
+    QStringList folders;
+    for (int i = 0; i < missingFolders->count(); ++i) {
+      folders << QDir::fromNativeSeparators(missingFolders->item(i)->text());
+    }
+    QSettings settings;
+    if (folders == iamSearchFolders(settings)) {
+      return;
+    }
+    saveIamSearchFolders(settings, folders);
+    qDebug().noquote() << QStringLiteral("Preferences: folders searched for missing files %1")
+                              .arg(folders.isEmpty() ? QStringLiteral("none") : folders.join(QStringLiteral(", ")));
+  };
+  if (window != nullptr) {
+    connect(removeMissingFolders, &QPushButton::clicked, host, [missingFolders, apply = saving(applyMissingFolders)] {
+      qDeleteAll(missingFolders->selectedItems());
+      apply();
+    });
+  } else {
+    connect(removeMissingFolders, &QPushButton::clicked, missingFolders,
+            [missingFolders] { qDeleteAll(missingFolders->selectedItems()); });
+    connect(dialog.get(), &QDialog::accepted, missingFolders, applyMissingFolders);
   }
   groups.insert(QStringLiteral("assembly"), assemblyBox);
 
@@ -4163,6 +4244,8 @@ void ViewController::showShortcutOverview() {
                                         {tr("Left drag to the right"), tr("Select what lies inside")},
                                         {tr("Left drag to the left"), tr("Select what the window crosses")},
                                         {tr("Right click"), tr("The commands that fit the selection")},
+                                        // mitcad#2663: as Home does.
+                                        {tr("Middle double-click"), tr("Home view (in every scheme)")},
                                         {tr("Trackpad: pinch"), tr("Zoom (in every scheme)")},
                                         {tr("Trackpad: two-finger rotation"), tr("Roll the view (in every scheme)")},
                                         {tr("Trackpad: two-finger double tap"), tr("Fit (in every scheme)")},

@@ -7,9 +7,12 @@
 // cut into. Nothing of it is picked. Before Simulate and after it, the
 // uncut stock of the setups shown (mitcad#2552): see-through in the
 // stock's grey with thin edges, in the view's own layer so the part is seen
-// inside it and the toolpaths over it.
+// inside it and the toolpaths over it. And each shown setup's work zero
+// (mitcad#2762): its labelled axes over everything, never picked.
 #include <algorithm>
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 #include <QColor>
 #include <QString>
@@ -17,20 +20,25 @@
 
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_InteractiveObject.hxx>
+#include <AIS_Trihedron.hxx>
 #include <Aspect_TypeOfLine.hxx>
 #include <Graphic3d_ArrayOfSegments.hxx>
 #include <Graphic3d_ArrayOfTriangles.hxx>
 #include <Graphic3d_AspectFillArea3d.hxx>
 #include <Graphic3d_AspectLine3d.hxx>
 #include <Graphic3d_Group.hxx>
+#include <Geom_Axis2Placement.hxx>
 #include <Graphic3d_MaterialAspect.hxx>
+#include <Graphic3d_TransformPers.hxx>
 #include <Graphic3d_ZLayerId.hxx>
+#include <Prs3d_DatumAspect.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
 #include <Quantity_Color.hxx>
 #include <SelectMgr_Selection.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
 #include "../cam/CamStock.hpp"
@@ -260,6 +268,68 @@ void OcctViewer::logCamUncutStock() {
     m_loggedCamUncutStock = logged;
     qDebug().noquote() << logged;
   }
+}
+
+void OcctViewer::setCamWorkZeros(const std::vector<cam::WorkZero>& zeros) {
+  for (const occ::handle<AIS_InteractiveObject>& shown : m_camWorkZeros) {
+    m_context->Remove(shown, false);
+  }
+  m_camWorkZeros.clear();
+  // The axes' own colors (ColorRole::AxisX, AxisY, AxisZ: the same on
+  // either background), labelled X, Y and Z.
+  const Quantity_Color xColor = stockColor(viewColor(ColorRole::AxisX, m_backgroundDark));
+  const Quantity_Color yColor = stockColor(viewColor(ColorRole::AxisY, m_backgroundDark));
+  const Quantity_Color zColor = stockColor(viewColor(ColorRole::AxisZ, m_backgroundDark));
+  // About 70 pixels long on the screen (the zoom persistence's units are
+  // device pixels).
+  const double length = 70.0 * lineRatio();
+  std::vector<cam::WorkZero> drawn;
+  for (const cam::WorkZero& zero : zeros) {
+    const cam::Point3& z = zero.frame.z;
+    const cam::Point3& x = zero.frame.x;
+    const gp_Vec zAxis(z[0], z[1], z[2]);
+    const gp_Vec xAxis(x[0], x[1], x[2]);
+    // A frame without two crossing axes has no arrows to draw.
+    if (zAxis.Magnitude() < 1e-9 || xAxis.Magnitude() < 1e-9 || zAxis.IsParallel(xAxis, 1e-6)) {
+      continue;
+    }
+    // About its own origin, held at the work zero at one size on the
+    // screen (the zoom persistence's anchor), the axes as the toolpaths'
+    // (cam::WorkFrame::toModel).
+    occ::handle<Geom_Axis2Placement> axes = new Geom_Axis2Placement(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(zAxis), gp_Dir(xAxis));
+    occ::handle<AIS_Trihedron> arrows = new AIS_Trihedron(axes);
+    // Solid arrows (shaded cylinders and cones), easy to see over the part.
+    arrows->SetDatumDisplayMode(Prs3d_DM_Shaded);
+    // A lathe's X and Z (Y is unused there), a mill's three. Its own datum
+    // aspect first: the axes drawn are set on it, and a new trihedron has
+    // none of its own.
+    occ::handle<Prs3d_DatumAspect> datum = new Prs3d_DatumAspect();
+    datum->SetDrawDatumAxes(zero.lathe ? Prs3d_DatumAxes_XZAxes : Prs3d_DatumAxes_XYZAxes);
+    arrows->Attributes()->SetDatumAspect(datum);
+    arrows->SetSize(length);
+    for (const auto& [axis, color] : {std::pair{Prs3d_DatumParts_XAxis, xColor},
+                                      std::pair{Prs3d_DatumParts_YAxis, yColor},
+                                      std::pair{Prs3d_DatumParts_ZAxis, zColor}}) {
+      arrows->SetDatumPartColor(axis, color);
+      arrows->SetArrowColor(axis, color);
+      arrows->SetTextColor(axis, color);
+    }
+    const cam::Point3& at = zero.frame.origin;
+    arrows->SetTransformPersistence(new Graphic3d_TransformPers(Graphic3d_TMF_ZoomPers, gp_Pnt(at[0], at[1], at[2])));
+    // In the work zeros' own layer after the topmost one: over the bodies,
+    // the stock and the toolpaths. Shown, never picked (no selection mode),
+    // so the model is picked as before.
+    arrows->SetZLayer(m_camWorkZeroLayer);
+    m_context->Display(arrows, 0, -1, false);
+    m_camWorkZeros.push_back(arrows);
+    drawn.push_back(zero);
+  }
+  const QString logged = cam::workZerosLog(drawn);
+  if (logged != m_loggedCamWorkZeros) {
+    m_loggedCamWorkZeros = logged;
+    qDebug().noquote() << logged;
+  }
+  sceneChanged();
 }
 
 } // namespace mitcad

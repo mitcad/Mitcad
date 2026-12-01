@@ -717,6 +717,13 @@ pub struct Lathe {
     /// of `turret_body` for the tools at its station.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub station_bodies: Vec<StationBody>,
+    /// The program goes to the tool change position by the controller's
+    /// own G30 (its second reference point, set at the machine) instead of
+    /// a rapid to the setup's change position (mitcad#2765): before each
+    /// tool change, before manual code and at the end. Written only when
+    /// set.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub change_g30: bool,
 }
 
 impl Default for Lathe {
@@ -730,6 +737,7 @@ impl Default for Lathe {
             sub_spindle: SubSpindle::default(),
             turret_body: None,
             station_bodies: Vec::new(),
+            change_g30: false,
         }
     }
 }

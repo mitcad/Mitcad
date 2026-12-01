@@ -101,7 +101,7 @@ if ($null -eq $shots) { Ui-Fail 'no Shots bar logged in Render' }
 if ($timeline -ne $shots) { Ui-Fail "the Shots bar is not where the timeline bar is: timeline $timeline, Shots $shots" }
 Write-Host "ok   one bottom bar in Design and Render: $timeline"
 Ui-ExpectLog 'Workspace DESIGN: the drawing closed' 'Drawing -> Design: the drawing closed'
-Ui-ExpectLog 'Ribbon more SOLID: none' 'the more menu gone in a wide window again'
+Ui-ExpectLog 'Ribbon more MAKE_CNC: none' 'the more menu gone in a wide window again'
 Ui-ExpectLog 'TestDriver: done' 'the workspace selector'
 # The project and assistant indicators in the title row: compact icon
 # buttons with a caret, their text in the tooltip (mitcad#1990).

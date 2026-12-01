@@ -255,8 +255,8 @@ QString modelMessage(const QString& english) {
     return english;
   }
   // A text the interface's catalogue translated is the application's own,
-  // not the model's.
-  if (englishText(english) != english) {
+  // not the model's, also one translated as its English text (mitcad#2651).
+  if (translatedText(english)) {
     return english;
   }
   static QMutex mutex;
@@ -295,8 +295,11 @@ QString modelMessage(const QString& english) {
       log = true;
     }
   }
-  // Outside the lock: the log's handlers may show messages too.
-  if (log) {
+  // Outside the lock: the log's handlers may show messages too. Not a text
+  // the application composed of its own translations (mitcad#2753: a
+  // command's name and its prompt, a hint with its key filled in): that is
+  // in the interface language already, no model message left English.
+  if (log && !interfaceComposed(english)) {
     qDebug().noquote() << QStringLiteral("Untranslated model message: %1").arg(english);
   }
   return shown;

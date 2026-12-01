@@ -165,6 +165,11 @@ bool SketchModel::load(const QJsonObject& sketch) {
     }
     projections.push_back(projection);
   }
+  offsetPointAliases.clear();
+  const QJsonObject aliases = sketch.value(QStringLiteral("offset_point_aliases")).toObject();
+  for (auto it = aliases.constBegin(); it != aliases.constEnd(); ++it) {
+    offsetPointAliases.insert(it.key(), it.value().toString());
+  }
   dof = sketch.value(QStringLiteral("dof")).toInt();
   points.clear();
   curves.clear();
@@ -272,6 +277,22 @@ bool SketchModel::load(const QJsonObject& sketch) {
     c.reference = flag(e, "reference");
     c.constrained = flag(e, "fully_constrained");
     c.axis = e.value(QStringLiteral("axis")).toString();
+    // A fit point spline's tangent handles (mitcad#2627).
+    for (const QJsonValue& value : e.value(QStringLiteral("handles")).toArray()) {
+      const QJsonObject h = value.toObject();
+      SplineHandle handle;
+      handle.point = h.value(QStringLiteral("point")).toString();
+      handle.at = v2(h.value(QStringLiteral("at")));
+      if (h.contains(QStringLiteral("before"))) {
+        handle.before = v2(h.value(QStringLiteral("before")));
+      }
+      if (h.contains(QStringLiteral("after"))) {
+        handle.after = v2(h.value(QStringLiteral("after")));
+      }
+      handle.own = flag(h, "own");
+      handle.drag = h.value(QStringLiteral("drag")).toString();
+      c.handles.push_back(handle);
+    }
     curves.push_back(c);
   }
   // A derived offset's spline (P4): only its ends are points to snap to and
@@ -388,7 +409,7 @@ bool SketchModel::load(const QJsonObject& sketch) {
     if (!text.isEmpty()) {
       regionTexts.insert(r.value(QStringLiteral("key")).toString(), text);
     }
-    // Convert to Sketch Geometry takes it (mitcad#2051).
+    // Convert to Unlinked Sketch Geometry takes it (mitcad#2051).
     if (r.value(QStringLiteral("projected")).toBool() || r.value(QStringLiteral("face_bounded")).toBool()) {
       convertibleRegions << r.value(QStringLiteral("key")).toString();
     }
@@ -406,6 +427,12 @@ bool SketchModel::load(const QJsonObject& sketch) {
       p.count2 = count.toArray().at(1).toInt(1);
     } else {
       p.count = count.toInt(2);
+    }
+    // A circular pattern's radial rows and Symmetric (mitcad#2693), left
+    // out at their defaults.
+    if (p.type == QStringLiteral("circular")) {
+      p.count2 = k.value(QStringLiteral("radial_count")).toInt(1);
+      p.symmetric = k.value(QStringLiteral("symmetric")).toBool(false);
     }
     for (const QJsonValue& v : k.value(QStringLiteral("values")).toArray()) {
       p.values << v.toObject().value(QStringLiteral("expression")).toString();

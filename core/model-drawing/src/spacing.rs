@@ -284,7 +284,7 @@ pub fn snap_move(
     spacing_of: impl FnMut(Family) -> Option<f64>,
 ) -> Option<Snap> {
     let mut placed = annotation.clone();
-    moved(&mut placed, seen, frame, delta);
+    moved(&mut placed, seen, frame, None, delta);
     let g = gauge(&placed, seen, frame)?;
     snap(g, g.grow, delta, spacing_of)
 }
@@ -424,7 +424,7 @@ mod tests {
         let s = snap_move(&d, &seen, &frame, [3.0, 9.0], |_| Some(10.0)).unwrap();
         assert!(near2(s.to, [3.0, 10.0]), "{s:?}");
         assert_eq!(s.multiple, 2);
-        moved(&mut d, &seen, &frame, s.to);
+        moved(&mut d, &seen, &frame, None, s.to);
         assert_eq!(d.line_offset, Some(30.0));
         assert_eq!(d.text_offset, Some([3.0, 0.0]));
     }
@@ -477,7 +477,7 @@ mod tests {
             Some(6.0)
         })
         .unwrap();
-        moved(&mut placed, &edges, &frame, s.to);
+        moved(&mut placed, &edges, &frame, None, s.to);
         assert!(near(placed.line_offset.unwrap(), 18.0), "{placed:?}");
 
         // A radius of a circle of 5 seen end on, its centre (120, 110):

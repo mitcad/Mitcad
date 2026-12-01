@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Keep zoom on face views read back in a new process (mitcad#2684), after
+# view-face-zoom.mitcad-ui saved it on, in the Docked layout, on the same
+# design (view-face-zoom.json) and with the same runners and
+# MITCAD_TEST_PREFERENCES_DONE:
+#   1. Preferences show Keep zoom on face views on.
+#   2. Perspective: the cube's right face from a close-up and Look At on the
+#      oblique bevel from a wide view keep the height at the target.
+#   3. Turned off again (saved): from a close-up View › Front and the
+#      cube's top face fit the view again, the model centered in the view
+#      the docked panels bound.
+expect-ever 'View area' 30
+wait-idle
+expect-viewport
+expect-setting view/keepZoomOnFaces true
+
+# 1. Read back.
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+expect-widget-property navigationKeepZoomOnFaces checked true
+focus-widget navigationKeepZoomOnFaces
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+
+# 2. Perspective: the height at the target kept.
+mark
+command view.perspective
+expect-log '^Camera perspective$'
+# (From a face, so that Home turns the view and the cube's places are
+# logged again.)
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 [(]perspective[)]$' 30
+wait-idle
+mark
+command view.home
+wait-log '^Camera direction .* [(]perspective[)]$' 30
+wait-log '^Orientation cube right at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube right at '
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -1 -?0 -?0 up .* [(]perspective[)]$' 30
+wait-idle
+expect-view-zoom ${close} unchanged
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 22,15,18 -4
+wait-idle
+sleep 500
+capture-view-height wide
+mark
+click-view-point 22,15,18 right
+wait-log '^Context menu: .*Look At' 20
+popup 'Look At'
+wait-log '^Look at .*F2:chamfer' 30
+wait-log '^View turn keeps the zoom$' 30
+wait-log '^Camera direction -0[.]707 -?0 -0[.]707 up ' 30
+wait-idle
+expect-view-zoom ${wide} unchanged
+
+# 3. Off again: each path fits.
+mark
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+focus-widget navigationKeepZoomOnFaces
+key Space
+expect-widget-property navigationKeepZoomOnFaces checked false
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+expect-setting view/keepZoomOnFaces false
+expect-log '^View face turns: fit$'
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+command view.front
+wait-log '^Camera direction -?0 1 -?0 up -?0 -?0 1 ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+mark
+command view.home
+wait-log '^Orientation cube top at ' 30
+wait-idle
+wheel-view-point 15,15,15 6
+wait-idle
+sleep 500
+capture-view-height close
+mark
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-view-zoom ${close} out
+expect-view-framed-free
+expect-no-log '^View turn keeps the zoom$'
+expect-never '^(TestDriver: FAIL|OCCT view event failed|View operation failed)'

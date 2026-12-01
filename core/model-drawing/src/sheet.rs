@@ -7,6 +7,7 @@
 //! serif: the standard fonts of PDF readers and browsers stand in for it).
 
 use super::P2;
+use super::shade::Gradient;
 use super::template::ImageKind;
 use mitcad_model::appearance::ImageData;
 
@@ -184,11 +185,12 @@ pub enum Item {
     Fill {
         points: Vec<P2>,
     },
-    /// A polygon filled grey (0 black, 1 white) without an outline: a
-    /// shaded view's face (mitcad#707).
+    /// A polygon filled with a linear gradient without an outline: a
+    /// shaded view's face (mitcad#707), its body's colour lit across it
+    /// (mitcad#2660, [`super::shade`]).
     Shade {
         points: Vec<P2>,
-        grey: f64,
+        paint: Gradient,
     },
     /// `height` is the height of capitals (ISO 3098's h), `angle` the
     /// baseline's direction (radians), `at` the anchor on the baseline.

@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy of an .f3d component imported into the open design (mitcad#2724).
+# Import leaves the root active. Move the occurrence from the view and the
+# Browser, then repeat with the imported component active. The occurrence
+# is placed in the root and each move updates that placement.
+wait-idle
+expect-model-text '{"query":"components"}' active '^C0$'
+capture-undo-depth beforeImport
+
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/imported.f3d"
+sleep 300
+key Return
+wait-log '^Where to Import dialog opened: imported\.f3d$'
+focus-dialog '^Where to Import$|^Import imported\.f3d into this design as a component, or as a new design\?$'
+key Return
+wait-log '^Where to Import: this design \(copy\)$'
+wait-log '^Imported imported\.f3d into this design as component imported \(copy\): [1-9][0-9]* bodies,' 180
+focus-dialog '^Import Report$' 60
+key Return
+focus-main
+wait-idle
+expect-undo-depth ${beforeImport} 1
+expect-model-text '{"query":"components"}' active '^C0$'
+expect-model-text '{"query":"components"}' occurrences.0.component '^C1$'
+expect-ever '^Browser Root/imported:1 at ' 30
+key F6
+wait-idle
+wait-log '^Body (F[0-9]+[.]b[0-9]+) in O1 at '
+capture body '^Body (F[0-9]+[.]b[0-9]+) in O1 at '
+capture-model-number xBefore '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${xBefore} 0 0 0.000001
+
+# Pick the imported component by one of its bodies in the view.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+click-logged '^Body ${body:re} in O1 at '
+wait-log '^Move/Copy Objects: 1 component .*in O1\]$'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '10 mm'
+wait-log '^Preview Move/Copy: ok'
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+capture-model-number xByBody '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${xByBody} 10 0 0.000001
+
+# Pick the same occurrence by its Browser row.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+click-logged '^Browser Root/imported:1 at '
+wait-log '^Move/Copy Objects: 1 component .*in O1\]$'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '12 mm'
+wait-log '^Preview Move/Copy: ok'
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+capture-model-number xByRow '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${xByRow} 22 0 0.000001
+
+# A selection of the active component's own body in Components mode
+# represents its occurrence, whose placement belongs to the root.
+model-command '{"cmd":"activate_component","component":"C1"}'
+expect-model-text '{"query":"components"}' active '^C1$'
+key F6
+wait-idle
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+click-logged '^Body ${body:re} in O1 at '
+wait-log '^Move/Copy Objects: 1 component .*in O1\]$'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '15 mm'
+wait-log '^Preview Move/Copy: ok'
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+capture-model-number xActiveBody '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${xActiveBody} 37 0 0.000001
+expect-model-text '{"query":"components"}' active '^C1$'
+
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+click-logged '^Browser Root/imported:1 at '
+wait-log '^Move/Copy Objects: 1 component .*in O1\]$'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '17 mm'
+wait-log '^Preview Move/Copy: ok'
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+capture-model-number xActiveRow '{"query":"components"}' occurrences.0.world.0.3
+expect-near ${xActiveRow} 54 0 0.000001
+expect-model-text '{"query":"components"}' active '^C1$'
+expect-undo-depth ${beforeImport} 6
+expect-never 'is placed in .*the component of this feature|Recompute failed|TestDriver: FAIL'

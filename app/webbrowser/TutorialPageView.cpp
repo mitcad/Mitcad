@@ -97,7 +97,9 @@ extern "C" Q_DECL_EXPORT mitcad::TutorialPage* mitcad_create_tutorial_page(mitca
     return nullptr;
   }
   QString error;
-  if (!mitcad::cef::startEngine(host->componentFolder(), host->profileFolder(), &error)) {
+  // Without WebGL in software for the rest of the run (mitcad#2679).
+  if (!mitcad::cef::startEngine(host->componentFolder(), host->profileFolder(), mitcad::cef::EngineUse::Tutorial,
+                                &error)) {
     qWarning().noquote() << QStringLiteral("Tutorial page: %1").arg(error);
     return nullptr;
   }
@@ -108,3 +110,10 @@ extern "C" Q_DECL_EXPORT mitcad::TutorialPage* mitcad_create_tutorial_page(mitca
 // TutorialPageRules.hpp): an application shows tutorials only on a module
 // that keeps them.
 extern "C" Q_DECL_EXPORT int mitcad_tutorial_page_guards() { return mitcad::tutorialrules::kTutorialPageGuards; }
+
+// How this module's browser keeps a page from the rest of the computer
+// (mitcad#2679, TutorialPageRules.hpp): the sandbox's state on this system
+// (decided once, before CEF starts, as CEF will use it), and whether CEF
+// already runs with WebGL in software. The application opens a tutorial of
+// another source than MitCad's own only with the sandbox and without it.
+extern "C" Q_DECL_EXPORT int mitcad_tutorial_page_isolation() { return mitcad::cef::isolation(); }

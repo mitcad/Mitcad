@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A hollow 60 by 40 mm housing with a 3 mm wall, extruded 18 mm. Four 6 mm bosses extruded down from the top join the inside wall and touch the outside faces tangentially."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, -20], "width": 60, "height": 40},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [3, -17], "width": 54, "height": 34},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+    {"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 18}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 10152}},
+  {"cmd": "sketch.create", "plane": "xy",
+    "frame": {"origin": [0, 0, 18], "x_axis": [1, 0, 0], "y_axis": [0, 1, 0]}},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [24, -17], "diameter": 6},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [24, 17], "diameter": 6},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [3, 0], "diameter": 6},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [57, 0], "diameter": 6},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [
+    {"sketch": "F3", "region": "r{c1}"}, {"sketch": "F3", "region": "r{c3}"},
+    {"sketch": "F3", "region": "r{c5}"}, {"sketch": "F3", "region": "r{c7}"}],
+    "extent": {"type": "distance", "distance": 18}, "flip": true,
+    "operation": "join", "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1}}
+]

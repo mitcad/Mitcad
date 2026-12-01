@@ -2,10 +2,12 @@
 // Test steps that walk the interface (mitcad#1473): every command opened and
 // closed again (walk-commands), every menu of the window filled
 // (walk-menus), and the context menu of every row of the window's lists and
-// trees opened and closed (walk-context-menus). A run with
-// MITCAD_LOG_UNTRANSLATED=1 in another language logs each text these show
-// that no catalogue translated (tools/ui-language-walk-test.sh); see
-// TestDriver.hpp.
+// trees opened and closed (walk-context-menus): the command walk, a command
+// smoke test (tools/ui-command-walk-test.sh, mitcad#2793) that records every
+// translation lookup it makes (MITCAD_RECORD_LOOKUPS, mitcad#2755). With
+// MITCAD_LOG_UNTRANSLATED=1 in another language, the texts the filled menus
+// show that no catalogue translated are logged (the languages' start tests,
+// tools/ui-language-start-lib.sh); see TestDriver.hpp.
 #include "TestDriver.hpp"
 
 #include <algorithm>

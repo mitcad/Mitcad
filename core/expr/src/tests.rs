@@ -3282,3 +3282,57 @@ fn expressions_without_columns_read_as_before() {
         assert!(e.table_references().is_empty(), "{text}");
     }
 }
+
+// ------------------------------------- the parameters table's cells (#2672)
+
+#[test]
+fn number_in_unit_is_one_literal_in_that_unit() {
+    let number = |text: &str, unit: Unit| parse(text).number_in_unit(text, unit);
+    assert_eq!(number("10 mm", Unit::MM).as_deref(), Some("10"));
+    assert_eq!(number("10mm", Unit::MM).as_deref(), Some("10"));
+    assert_eq!(number("2.50 mm", Unit::MM).as_deref(), Some("2.50"));
+    assert_eq!(number("-2.5 mm", Unit::MM).as_deref(), Some("-2.5"));
+    assert_eq!(number("(-2.5) mm", Unit::MM).as_deref(), Some("-2.5"));
+    assert_eq!(number("30 deg", Unit::DEG).as_deref(), Some("30"));
+    // A bare number has no unit to leave out.
+    assert_eq!(number("10", Unit::MM), None);
+    // Another unit than the parameter's, and anything computed, stay.
+    assert_eq!(number("1 in", Unit::MM), None);
+    assert_eq!(number("10 mm", Unit::IN), None);
+    assert_eq!(number("2 * 5 mm", Unit::MM), None);
+    assert_eq!(number("w + 1 mm", Unit::MM), None);
+    assert_eq!(number("(10 + 1) mm", Unit::MM), None);
+    assert_eq!(number("10 mm + 0 mm", Unit::MM), None);
+}
+
+#[test]
+fn the_table_shows_numbers_without_the_parameters_unit() {
+    let mut t = ParameterTable::new(ctx());
+    let bare = t.add(spec("bare", "10", Unit::MM)).unwrap();
+    let explicit = t.add(spec("explicit", "10 mm", Unit::MM)).unwrap();
+    let imperial = t.add(spec("imperial", "1 in", Unit::MM)).unwrap();
+    let formula = t.add(spec("formula", "bare + 1 mm", Unit::MM)).unwrap();
+    let label = t.add(spec("label", "'10 mm'", Unit::TEXT)).unwrap();
+    let shown = |t: &ParameterTable, id: ParamId| {
+        let p = t.get(id).unwrap();
+        (p.shown_expression(), p.formatted_number(DEFAULT_DECIMALS))
+    };
+    // Saved 10 and 10 mm both show 10 and 10; the saved text is kept.
+    assert_eq!(shown(&t, bare), ("10".into(), "10".into()));
+    assert_eq!(shown(&t, explicit), ("10".into(), "10".into()));
+    assert_eq!(t.get(explicit).unwrap().expression(), "10 mm");
+    // 1 in in millimetres keeps its unit, its value is 25.4.
+    assert_eq!(shown(&t, imperial), ("1 in".into(), "25.4".into()));
+    // A formula and a text as they are.
+    assert_eq!(shown(&t, formula), ("bare + 1 mm".into(), "11".into()));
+    assert_eq!(shown(&t, label), ("'10 mm'".into(), "10 mm".into()));
+    // A unit change: each expression evaluates as before, the bare one in
+    // the new unit, the explicit one still in millimetres, which now show.
+    t.set_unit(bare, Unit::IN).unwrap();
+    t.set_unit(explicit, Unit::IN).unwrap();
+    assert_eq!(t.value(bare), 254.0);
+    assert_eq!(t.value(explicit), 10.0);
+    assert_eq!(shown(&t, bare), ("10".into(), "10".into()));
+    assert_eq!(t.get(explicit).unwrap().shown_expression(), "10 mm");
+    assert_eq!(t.get(explicit).unwrap().formatted_value(3), "0.394 in");
+}

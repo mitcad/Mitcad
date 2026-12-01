@@ -39,6 +39,12 @@ mod minimum_distance_tests;
 mod surface_analysis_tests;
 // Curvature combs of sketch curves and edges (mitcad#2520).
 mod curvature_comb_tests;
+// Accessibility Analysis kept in the document and its query (mitcad#2638).
+mod accessibility_analysis_tests;
 // Interference checks kept in the document and run again by their name
 // (mitcad#2664).
 mod interference_analysis_tests;
+// Thickness Analysis kept in the document and its query (mitcad#2639).
+mod thickness_analysis_tests;
+// Interference where the design places the bodies (mitcad#2685).
+mod interference_placement_tests;

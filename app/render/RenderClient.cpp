@@ -153,6 +153,25 @@ void RenderClient::start() {
     if (fallBack(reason)) {
       return;
     }
+    // The automatic choice's device ended the whole worker (a GPU whose
+    // driver or memory failed inside the renderer, mitcad#2686): the view
+    // starts again on the CPU before it gives up, with a warning.
+    if (restartsOnCpu(m_device, m_greeted, m_incompatible, m_cpuRestarted)) {
+      m_cpuRestarted = true;
+      m_device = QStringLiteral("cpu");
+      emit deviceFallback(cpuRestartMessage(m_deviceLabel, reason));
+      m_restartPending = true;
+      QMetaObject::invokeMethod(
+          this,
+          [this] {
+            if (m_restartPending) {
+              m_restartPending = false;
+              start();
+            }
+          },
+          Qt::QueuedConnection);
+      return;
+    }
     emit failed(reason);
   });
   connect(m_process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {

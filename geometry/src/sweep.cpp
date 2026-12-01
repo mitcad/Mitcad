@@ -11,6 +11,7 @@
 #include <map>
 #include <new>
 #include <optional>
+#include <set>
 #include <string>
 #include <stdexcept>
 #include <utility>
@@ -49,6 +50,11 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <ElSLib.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_BezierCurve.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom2d_OffsetCurve.hxx>
+#include <GeomAPI.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_ExtremaCurveCurve.hxx>
 #include <GeomAdaptor_Curve.hxx>
@@ -56,8 +62,12 @@
 #include <GeomConvert_ApproxCurve.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <Geom_Conic.hxx>
 #include <Geom_Curve.hxx>
+#include <Geom_Line.hxx>
 #include <Geom_OffsetCurve.hxx>
+#include <Geom_Plane.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
@@ -66,6 +76,7 @@
 #include <Precision.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -95,11 +106,24 @@ gp_Pln plane_of(const Frame& frame) {
   return gp_Pln(gp_Ax3(frame.origin, frame.normal(), frame.x_axis));
 }
 
-// True when the wire runs clockwise about the plane's normal. The face is
-// made with Inside = false: Inside = true would turn the face round to
-// hold the wire's inside, and the test would always say counter-clockwise.
-bool is_clockwise(const gp_Pln& plane, const TopoDS_Wire& wire) {
-  BRepBuilderAPI_MakeFace face(plane, wire, false);
+// The face `base` without its wires, forward: a face on the very surface
+// and location of `base`, on which the edges an offset of `base` makes
+// carry their 2D curves (mitcad#2594). A band is made on it, and its offset
+// edges' 2D curves then made exact (`exact_offset_pcurves`): on a new
+// surface OCCT projected their 3D curves, an offset of a B-spline or an
+// ellipse only approximately, and BRepCheck refused the band
+// (InvalidCurveOnSurface): along a spline through points at any thickness,
+// along an arch by its control points 1 mm thick centred.
+TopoDS_Face bare(const TopoDS_Face& base) {
+  return TopoDS::Face(base.EmptyCopied().Oriented(TopAbs_FORWARD));
+}
+
+// True when the wire runs clockwise about the normal of `base`'s surface.
+// The wire is added as it is: a face made with Inside = true would be
+// turned round to hold the wire's inside, and the test would always say
+// counter-clockwise.
+bool is_clockwise(const TopoDS_Face& base, const TopoDS_Wire& wire) {
+  BRepBuilderAPI_MakeFace face(bare(base), wire);
   if (!face.IsDone()) {
     throw std::runtime_error("a thin wall outline does not bound a planar region");
   }
@@ -107,21 +131,35 @@ bool is_clockwise(const gp_Pln& plane, const TopoDS_Wire& wire) {
          TopAbs_IN;
 }
 
-TopoDS_Wire oriented(const gp_Pln& plane, const TopoDS_Wire& wire, bool counter_clockwise) {
-  return is_clockwise(plane, wire) == counter_clockwise ? TopoDS::Wire(wire.Reversed()) : wire;
+TopoDS_Wire oriented(const TopoDS_Face& base, const TopoDS_Wire& wire, bool counter_clockwise) {
+  return is_clockwise(base, wire) == counter_clockwise ? TopoDS::Wire(wire.Reversed()) : wire;
 }
 
-// The face inside `outline` and outside `hole`.
-TopoDS_Face band(const gp_Pln& plane, const TopoDS_Wire& outline,
+// The face inside `outline` and outside `hole`, on the surface of `base`
+// (the face their offsets were made on, `bare`), facing along the plane's
+// normal.
+TopoDS_Face band(const gp_Pln& plane, const TopoDS_Face& base, const TopoDS_Wire& outline,
                  const std::optional<TopoDS_Wire>& hole) {
-  BRepBuilderAPI_MakeFace maker(plane, oriented(plane, outline, true), true);
+  BRepBuilderAPI_MakeFace maker(bare(base), oriented(base, outline, true));
   if (hole) {
-    maker.Add(oriented(plane, *hole, false));
+    maker.Add(oriented(base, *hole, false));
   }
   if (!maker.IsDone()) {
     throw std::runtime_error("the thin wall could not be built");
   }
-  return maker.Face();
+  TopoDS_Face face = maker.Face();
+  // The offset edges' 2D curves made exact (mitcad#2594).
+  exact_offset_pcurves(face);
+  // A plane's derivatives are the same everywhere.
+  const BRepAdaptor_Surface surface(face, false);
+  gp_Pnt at;
+  gp_Vec du;
+  gp_Vec dv;
+  surface.D1(0.0, 0.0, at, du, dv);
+  if (du.Crossed(dv).Dot(gp_Vec(plane.Axis().Direction())) < 0.0) {
+    face.Reverse();
+  }
+  return face;
 }
 
 // The outlines of the face's loops offset by `distance` (positive: away
@@ -456,7 +494,7 @@ void loop_walls(const std::string& feature, const gp_Pln& plane, const TopoDS_Fa
     if (!outline) {
       continue;
     }
-    SweepFace face{band(plane, *outline, hole), {}, {region}};
+    SweepFace face{band(plane, profile, *outline, hole), {}, {region}};
     ShapeMap on1;
     if (has1) {
       TopExp::MapShapes(one->second, TopAbs_EDGE, on1);
@@ -499,9 +537,11 @@ WireRun run_of(const TopoDS_Wire& wire) {
 }
 
 // The open wire moved `distance` (> 0) to its left (`left`) or right in
-// the plane, its edges named by the curves they follow (`names` holds the
+// the plane of `base`, on whose surface its edges carry their exact 2D
+// curves (`bare`), named by the curves they follow (`names` holds the
 // wire's edges and their curves) with `role`.
-std::pair<TopoDS_Wire, NamedEdges> offset_open(const gp_Pln& plane, const TopoDS_Wire& wire,
+std::pair<TopoDS_Wire, NamedEdges> offset_open(const gp_Pln& plane, const TopoDS_Face& base,
+                                               const TopoDS_Wire& wire,
                                                const NamedEdges& names, double distance, bool left,
                                                const std::string& feature, const char* role) {
   // An open result lies to the left of the wire whatever the sign of the
@@ -522,7 +562,7 @@ std::pair<TopoDS_Wire, NamedEdges> offset_open(const gp_Pln& plane, const TopoDS
   const gp_Vec to_left = gp_Vec(plane.Axis().Direction()).Crossed(tangent).Normalized();
   for (const bool reversed : {!left, left}) {
     BRepOffsetAPI_MakeOffset offset;
-    offset.Init(BRepBuilderAPI_MakeFace(plane).Face(), GeomAbs_Intersection, true);
+    offset.Init(base, GeomAbs_Intersection, true);
     offset.AddWire(reversed ? TopoDS::Wire(wire.Reversed()) : wire);
     offset.Perform(distance);
     if (!offset.IsDone()) {
@@ -564,10 +604,13 @@ std::pair<TopoDS_Wire, NamedEdges> offset_open(const gp_Pln& plane, const TopoDS
 SweepFace open_wall(const std::string& feature, const gp_Pln& plane, const TopoDS_Wire& wire,
                     const NamedEdges& names, const Path& chain, const std::string& key, double side1,
                     double side2) {
+  // Both sides offset on one face's surface, the band made on it too
+  // (`bare`, mitcad#2594).
+  const TopoDS_Face base = BRepBuilderAPI_MakeFace(plane).Face();
   // Side 1 to the right, side 2 to the left.
   const auto outline = [&](double distance, bool left, const char* role) {
     if (distance > 0.0) {
-      return offset_open(plane, wire, names, distance, left, feature, role);
+      return offset_open(plane, base, wire, names, distance, left, feature, role);
     }
     NamedEdges named;
     for (const auto& [edge, curve_name] : names) {
@@ -623,7 +666,7 @@ SweepFace open_wall(const std::string& feature, const gp_Pln& plane, const TopoD
     add(*it, name_of(*it));
   }
   add(BRepBuilderAPI_MakeEdge(two.first, one.first).Edge(), face_name(feature, "tip0", chain.front().name));
-  face.face = band(plane, maker.Wire(), std::nullopt);
+  face.face = band(plane, base, maker.Wire(), std::nullopt);
   if (!BRepCheck_Analyzer(face.face).IsValid()) {
     throw std::invalid_argument("the thin wall folds over itself; it may be too thick for its curves");
   }
@@ -711,6 +754,12 @@ std::vector<SweepFace> chain_wall_faces(const std::string& feature, const Frame&
 SweepFace transformed(const SweepFace& face, const gp_Trsf& trsf) {
   BRepBuilderAPI_Transform transform(face.face, trsf, true);
   SweepFace result{TopoDS::Face(transform.Shape()), {}, face.regions};
+  // The copy keeps no 2D curves on a plane (BRepTools_TrsfModification
+  // leaves them to be projected from the 3D curves again), and a
+  // projected offset curve is only approximate: a thin wall's band along a
+  // spline or an ellipse made an invalid prism (mitcad#2594). Its offset
+  // edges get their exact 2D curves back.
+  exact_offset_pcurves(result.face);
   for (const auto& [edge, name] : face.edges) {
     result.edges.emplace_back(TopoDS::Edge(transform.ModifiedShape(edge)), name);
   }
@@ -3249,6 +3298,34 @@ ShapePtr fused(const std::vector<ShapePtr>& parts, const char* what, bool merge,
 }
 
 ShapePtr finished(const Shape& shape, const char* what) {
+  // No name held by two faces (finish() would number nothing), no open
+  // edge names or merge mark (the namer's shape has none): the shape as it
+  // is, checked, without working out its edge and vertex names again
+  // (mitcad#2719: a third of an extrusion's preview of detailed profiles).
+  if (!shape.has_open_edge_names() && !shape.unified()) {
+    std::set<std::string> held;
+    bool shared = false;
+    for (int i = 0; i < shape.face_count() && !shared; ++i) {
+      for (const std::string& name : shape.face_names(i)) {
+        if (!held.insert(name).second) {
+          shared = true;
+          break;
+        }
+      }
+    }
+    if (!shared) {
+      require_valid(shape.occt(), what);
+      std::vector<Shape::NamedFace> faces;
+      for (int i = 0; i < shape.face_count(); ++i) {
+        if (!shape.face_names(i).empty()) {
+          faces.push_back({shape.face(i), shape.face_names(i)});
+        }
+      }
+      auto same = std::make_shared<Shape>(shape.occt(), faces, shape.derived_names());
+      same->set_checked_valid(true);
+      return same;
+    }
+  }
   FaceNamer namer(shape.occt());
   for (int i = 0; i < shape.face_count(); ++i) {
     for (const std::string& name : shape.face_names(i)) {
@@ -3414,6 +3491,111 @@ ShapePtr curved_start_side(const std::string& feature, const SweepFace& face, co
   const ShapePtr head = up_to(std::max(begin, end), forward ? far : near);
   return split_keep(*head, translated(surface, gp_Vec(scan) * std::min(begin, end)), forward ? near : far,
                     past_behind, "the extrusion from its start face");
+}
+
+namespace {
+
+// The curve in the plane's coordinates, exactly: a B-spline or a Bezier
+// curve by its poles (same knots, weights and parameters), a conic or a
+// line by OCCT's projection onto the plane, which gives those exactly.
+// Null for another curve.
+occ::handle<Geom2d_Curve> flat_curve(const occ::handle<Geom_Curve>& curve, const gp_Pln& plane) {
+  const auto flat = [&plane](const gp_Pnt& p) {
+    double u = 0.0;
+    double v = 0.0;
+    ElSLib::Parameters(plane, p, u, v);
+    return gp_Pnt2d(u, v);
+  };
+  if (const auto spline = occ::down_cast<Geom_BSplineCurve>(curve)) {
+    NCollection_Array1<gp_Pnt2d> poles(1, spline->NbPoles());
+    for (int i = 1; i <= spline->NbPoles(); ++i) {
+      poles.SetValue(i, flat(spline->Pole(i)));
+    }
+    NCollection_Array1<double> knots(1, spline->NbKnots());
+    NCollection_Array1<int> multiplicities(1, spline->NbKnots());
+    for (int i = 1; i <= spline->NbKnots(); ++i) {
+      knots.SetValue(i, spline->Knot(i));
+      multiplicities.SetValue(i, spline->Multiplicity(i));
+    }
+    if (spline->IsRational()) {
+      NCollection_Array1<double> weights(1, spline->NbPoles());
+      for (int i = 1; i <= spline->NbPoles(); ++i) {
+        weights.SetValue(i, spline->Weight(i));
+      }
+      return new Geom2d_BSplineCurve(poles, weights, knots, multiplicities, spline->Degree(), spline->IsPeriodic());
+    }
+    return new Geom2d_BSplineCurve(poles, knots, multiplicities, spline->Degree(), spline->IsPeriodic());
+  }
+  if (const auto bezier = occ::down_cast<Geom_BezierCurve>(curve)) {
+    NCollection_Array1<gp_Pnt2d> poles(1, bezier->NbPoles());
+    for (int i = 1; i <= bezier->NbPoles(); ++i) {
+      poles.SetValue(i, flat(bezier->Pole(i)));
+    }
+    if (bezier->IsRational()) {
+      NCollection_Array1<double> weights(1, bezier->NbPoles());
+      for (int i = 1; i <= bezier->NbPoles(); ++i) {
+        weights.SetValue(i, bezier->Weight(i));
+      }
+      return new Geom2d_BezierCurve(poles, weights);
+    }
+    return new Geom2d_BezierCurve(poles);
+  }
+  if (curve->IsKind(STANDARD_TYPE(Geom_Conic)) || curve->IsKind(STANDARD_TYPE(Geom_Line))) {
+    return GeomAPI::To2d(curve, plane);
+  }
+  return {};
+}
+
+} // namespace
+
+int exact_offset_pcurves(const TopoDS_Face& face) {
+  TopLoc_Location face_location;
+  const auto surface = occ::down_cast<Geom_Plane>(BRep_Tool::Surface(face, face_location));
+  if (surface.IsNull() || !face_location.IsIdentity()) {
+    return 0;
+  }
+  const gp_Pln plane = surface->Pln();
+  const gp_Ax3& axes = plane.Position();
+  // The plane's right-hand normal: a 2D offset curve lies to the right of
+  // its curve for a positive offset, a 3D one along T x its direction.
+  const gp_Dir normal = axes.XDirection().Crossed(axes.YDirection());
+  BRep_Builder builder;
+  int set = 0;
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    TopLoc_Location location;
+    double first = 0.0;
+    double last = 0.0;
+    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+    if (curve.IsNull() || !location.IsIdentity()) {
+      continue;
+    }
+    while (const auto trimmed = occ::down_cast<Geom_TrimmedCurve>(curve)) {
+      curve = trimmed->BasisCurve();
+    }
+    const auto offset = occ::down_cast<Geom_OffsetCurve>(curve);
+    if (offset.IsNull()) {
+      continue;
+    }
+    const double along = offset->Direction().Dot(normal);
+    if (std::abs(std::abs(along) - 1.0) > 1.0e-9) {
+      continue;
+    }
+    occ::handle<Geom_Curve> basis = offset->BasisCurve();
+    while (const auto trimmed = occ::down_cast<Geom_TrimmedCurve>(basis)) {
+      basis = trimmed->BasisCurve();
+    }
+    const occ::handle<Geom2d_Curve> flat = flat_curve(basis, plane);
+    if (flat.IsNull()) {
+      continue;
+    }
+    const double distance = along > 0.0 ? offset->Offset() : -offset->Offset();
+    const occ::handle<Geom2d_Curve> pcurve = new Geom2d_OffsetCurve(flat, distance);
+    builder.UpdateEdge(edge, pcurve, face, BRep_Tool::Tolerance(edge));
+    builder.Range(edge, face, first, last);
+    ++set;
+  }
+  return set;
 }
 
 } // namespace mitcad::geometry::detail

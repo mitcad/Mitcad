@@ -4,11 +4,23 @@
 //!
 //! The sketch must lie on a panel's front or back surface; its lines and
 //! arcs, mapped into the panel's chart, are the center lines
-//! ([`crate::sheet::bead::chains`]). A bead is kept clear of the panel's
-//! outline, its holes and its bends (they bound the panel's chart) and of
-//! other beads by how far it reaches on its face; arcs must be wider than
-//! half its width, corners only join two lines, and a run-out end needs a
-//! straight line that holds its ramp.
+//! ([`crate::sheet::bead::chains`]). A bead is kept clear of other beads
+//! by how far it reaches on its face, and of the panel's bends (the edges
+//! where it meets the rest of the sheet) unless it runs across them
+//! (below, mitcad#2748); arcs must be wider than half
+//! its width, and a run-out end needs a straight line that holds its ramp.
+//! Corners join lines and arcs alike (mitcad#2682).
+//!
+//! **Free edges** (mitcad#2682). A bead may cross the panel's free edges:
+//! run off its outline or across a hole or cutout, made before or after
+//! it. It is then pressed only where the panel has material: the joined
+//! tool is cut down to the panel's outline swept through the sheet, so the
+//! form ends square to the face at the edge, as a hole punched through a
+//! formed bead does. That the bead changes the sheet as it would change
+//! its panel alone (a plate of the panel's outline and the thickness) is
+//! checked instead of the volume it changed when it was made. A free edge
+//! that runs along the bead's lip (within 0.01 mm of it without crossing
+//! it) is refused.
 //!
 //! **The solid** (`sheet/bead.rs` has the section). Two tools are swept
 //! along the center lines in the panel's current place: the region between
@@ -28,15 +40,27 @@
 //! face's curve pieces as `c<1000(k+1)+j>` and the other's as
 //! `c<1000(k+1)+500+j>` (`j` from 1, the lips first), so a round bead's
 //! crown on its first line is `<feature>:side(c1002)` and the surface
-//! under it `<feature>:side(c1502)`.
+//! under it `<feature>:side(c1502)`. A line across bends counts as one
+//! element for each face it runs on (a panel, a bend, the next panel), so
+//! a round bead's crown in the bend its first line crosses is
+//! `<feature>:side(c2002)`.
 //!
 //! The bead is a [`SheetOverlayKind::Bead`] of the sheet, made again on
 //! every rebuilt solid where its panel lies then ([`remade`]): Unfold and
 //! Refold move it with the panel, and the Flat Pattern draws its outline
-//! and center lines (`flat.rs`). A rebuild that no longer leaves the bead
-//! clear inside its face, or changes another volume than the bead did, is
-//! refused in words.
+//! and center lines (`flat.rs`), on the face's material. A Fold whose line
+//! leaves a bead on its moving side gives the bead to the moving panel
+//! ([`folded_beads`]). A rebuild that brings a bend near the bead, or
+//! changes another volume than the bead did, is refused in words.
+//!
+//! **Across bends** (mitcad#2748, `bead_bend.rs`). A bead that reaches a
+//! bend of its face runs across it: its center line, in its panel's chart,
+//! goes on through the bend and the faces beyond as the sheet lies
+//! unfolded, and each part is pressed on the face it runs on, in that
+//! face's place now; in a folded bend the section is turned about the
+//! bend's axis.
 
+use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 
 use super::*;
@@ -44,8 +68,8 @@ use crate::features::sheet_bead::{DEFAULT_ANGLE, SheetBeadDef};
 use crate::kernel::{Axis, BooleanOp, BooleanOutput, ExtrudeSpec, RevolveSpec};
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment};
 use crate::sheet::bead::{
-    BeadChain, BeadElement, BeadEnd, BeadSection, CORNER_ARCS, Piece, SMOOTH, Section, SheetBead,
-    UNMADE, add2, chains, scale2, segment_distance, segments, sub2, turn,
+    BeadChain, BeadElement, BeadEnd, BeadSection, Piece, SMOOTH, Section, SheetBead, UNMADE,
+    chains, scale2, segment_distance, segments, sub2, turn,
 };
 use crate::sketch::geometry::Curve2;
 use crate::topo::{RegionKey, SegmentKey};
@@ -114,22 +138,30 @@ pub(crate) fn bead<K: Kernel>(
         section: values,
     };
     check_path(&bead, &section)?;
-    check_clear(&state, &bead, &section, None)?;
+    let layout = check_clear(&state, &bead, &section, None)?;
     let before = ctx.body(d.body)?;
-    let (shape, change, _) = pressed(ctx, &state, &bead, &section, ctx.uid, before)?;
+    let press = pressed(ctx, &state, &bead, &section, ctx.uid, before, &layout)?;
+    if let Some(alone) = press.alone
+        && !same_change(press.change, alone, press.before)
+    {
+        return Err(IN_THE_WAY.into());
+    }
     state.overlays.push(SheetOverlay {
         feature: ctx.uid,
         kind: SheetOverlayKind::Bead(bead),
-        removed: change,
+        removed: press.change,
     });
+    let shape = press.shape;
     let mut output = FeatureOutput::default();
     finish(&mut output, state, &rules, shape)?;
     Ok(output)
 }
 
 /// The panel whose front or back surface holds the sketch and whose
-/// material holds the middle of its first line or arc: the panel, the
-/// surface, and the lines and arcs in its chart.
+/// material holds the middle of its first line or arc (or, for a line
+/// drawn across a bend of an unfolded sheet whose middle lies in the bend,
+/// mitcad#2748, another point of it): the panel, the surface, and the
+/// lines and arcs in its chart.
 fn on_panel(
     state: &SheetState,
     sketch: &SketchFrame,
@@ -139,38 +171,41 @@ fn on_panel(
     let first = pieces
         .first()
         .ok_or("a bead needs at least one line or arc of a sketch")?;
-    for patch in &state.charts {
-        let SheetDomainRef::Panel(panel) = patch.domain else {
-            continue;
-        };
-        let Ok((frame, parity)) = plane(patch) else {
-            continue;
-        };
-        let Some(map) = super::cut::sketch_surface_map(*sketch, frame, parity, thickness) else {
-            continue;
-        };
-        let offset = dot(sub(sketch.origin, frame.origin), frame.normal()) * parity.sign();
-        let side = if offset.abs() <= 1e-6 {
-            SheetReferenceSide::Front
-        } else {
-            SheetReferenceSide::Back
-        };
-        let middle = match mapped(first, map) {
-            BeadElement::Line { start, end } => scale2(add2(start, end), 0.5),
-            BeadElement::Arc {
-                center,
-                radius,
-                start,
-                sweep,
-            } => {
-                let at = start + sweep / 2.0;
-                [center[0] + radius * at.cos(), center[1] + radius * at.sin()]
+    // First the panel holding the middle, then one holding any point.
+    for any_point in [false, true] {
+        for patch in &state.charts {
+            let SheetDomainRef::Panel(panel) = patch.domain else {
+                continue;
+            };
+            let Ok((frame, parity)) = plane(patch) else {
+                continue;
+            };
+            let Some(map) = super::cut::sketch_surface_map(*sketch, frame, parity, thickness)
+            else {
+                continue;
+            };
+            let offset = dot(sub(sketch.origin, frame.origin), frame.normal()) * parity.sign();
+            let side = if offset.abs() <= 1e-6 {
+                SheetReferenceSide::Front
+            } else {
+                SheetReferenceSide::Back
+            };
+            let on_chart = mapped(first, map);
+            let held = if any_point {
+                let polygons = loops(&patch.regions)?;
+                on_chart
+                    .points(1.0)
+                    .iter()
+                    .any(|p| in_material(&polygons, *p))
+            } else {
+                let middle = on_chart.part(0.0, 0.5).end();
+                inside(&patch.regions, middle)?
+            };
+            if !held {
+                continue;
             }
-        };
-        if !inside(&patch.regions, middle)? {
-            continue;
+            return Ok((panel, side, pieces.iter().map(|e| mapped(e, map)).collect()));
         }
-        return Ok((panel, side, pieces.iter().map(|e| mapped(e, map)).collect()));
     }
     Err(
         "a bead's sketch must lie on a flat face of the sheet, with its lines and arcs on that \
@@ -205,9 +240,10 @@ fn mapped(e: &BeadElement, map: Isometry2) -> BeadElement {
     }
 }
 
-/// The center lines' own checks: corners only between lines and not
-/// doubling back, arcs wider than the bead's half, run-outs on lines long
-/// enough for their ramps, and an outline that closes at every corner.
+/// The center lines' own checks: corners (between lines and arcs alike,
+/// mitcad#2682) not doubling back, arcs wider than the bead's half,
+/// run-outs on lines long enough for their ramps, and an outline that
+/// closes at every corner.
 fn check_path(bead: &SheetBead, section: &Section) -> Result<(), String> {
     for chain in &bead.chains {
         let n = chain.elements.len();
@@ -217,9 +253,6 @@ fn check_path(bead: &SheetBead, section: &Section) -> Result<(), String> {
             let bend = turn(a, b);
             if bend.abs() < SMOOTH {
                 continue;
-            }
-            if !matches!((a, b), (BeadElement::Line { .. }, BeadElement::Line { .. })) {
-                return Err(CORNER_ARCS.into());
             }
             if bend.abs() > PI - 1e-3 {
                 return Err("a bead's center line doubles back on itself at a corner".into());
@@ -254,6 +287,23 @@ fn check_path(bead: &SheetBead, section: &Section) -> Result<(), String> {
     bead.outline(section).map(|_| ())
 }
 
+/// Points along an edge of a chart (arcs within a sag of 1e-4 mm).
+fn edge_points(edge: &MaterialEdge) -> Result<Vec<[f64; 2]>, String> {
+    let curve = &edge.curve;
+    let (t0, t1) = (curve.range.first, curve.range.last);
+    let n = match &curve.geometry {
+        SegmentGeometry::Line { .. } => 1,
+        SegmentGeometry::Circle { radius, .. } | SegmentGeometry::Arc { radius, .. } => {
+            let step = 2.0 * (1.0 - (1e-4 / radius).min(1.0)).acos();
+            ((t1 - t0).abs() / step.max(1e-6)).ceil().clamp(8.0, 4096.0) as usize
+        }
+        _ => 512,
+    };
+    (0..=n)
+        .map(|k| curve.point(t0 + (t1 - t0) * k as f64 / n as f64))
+        .collect()
+}
+
 /// A region's loops as polylines (points along each edge).
 fn loops(regions: &[MaterialRegion]) -> Result<Vec<Vec<Vec<[f64; 2]>>>, String> {
     let mut out = Vec::new();
@@ -262,20 +312,7 @@ fn loops(regions: &[MaterialRegion]) -> Result<Vec<Vec<Vec<[f64; 2]>>>, String> 
         for l in &region.loops {
             let mut points = Vec::new();
             for edge in &l.edges {
-                let curve = &edge.curve;
-                let (t0, t1) = (curve.range.first, curve.range.last);
-                let n = match &curve.geometry {
-                    SegmentGeometry::Line { .. } => 1,
-                    SegmentGeometry::Circle { radius, .. }
-                    | SegmentGeometry::Arc { radius, .. } => {
-                        let step = 2.0 * (1.0 - (1e-4 / radius).min(1.0)).acos();
-                        ((t1 - t0).abs() / step.max(1e-6)).ceil().clamp(8.0, 4096.0) as usize
-                    }
-                    _ => 512,
-                };
-                for k in 0..=n {
-                    points.push(curve.point(t0 + (t1 - t0) * k as f64 / n as f64)?);
-                }
+                points.extend(edge_points(edge)?);
             }
             polylines.push(points);
         }
@@ -284,28 +321,93 @@ fn loops(regions: &[MaterialRegion]) -> Result<Vec<Vec<Vec<[f64; 2]>>>, String> 
     Ok(out)
 }
 
-/// Whether a point lies in the material of a chart's regions.
-fn inside(regions: &[MaterialRegion], p: [f64; 2]) -> Result<bool, String> {
-    Ok(loops(regions)?.iter().any(|region| {
+/// Whether a point lies in the material of regions given as polylines
+/// ([`loops`]).
+fn in_material(polygons: &[Vec<Vec<[f64; 2]>>], p: [f64; 2]) -> bool {
+    polygons.iter().any(|region| {
         region
             .iter()
             .filter(|l| crate::sketch::geometry::polygon_contains(l, p))
             .count()
             % 2
             == 1
+    })
+}
+
+/// Whether a point lies in the material of a chart's regions.
+fn inside(regions: &[MaterialRegion], p: [f64; 2]) -> Result<bool, String> {
+    Ok(in_material(&loops(regions)?, p))
+}
+
+/// Whether an edge of a panel is joined to the rest of the sheet (a bend's
+/// seam), rather than free (its outline or a hole).
+fn joined(state: &SheetState, domain: SheetDomainRef, edge: &MaterialEdge) -> bool {
+    state.joins.iter().any(|port| {
+        [&port.first, &port.second]
+            .iter()
+            .any(|side| side.boundary.domain == domain && side.boundary.piece == edge.piece)
+    })
+}
+
+/// The lines and arcs of a bead's Flat Pattern drawing (in its panel's
+/// chart) kept on its panel's material (mitcad#2682): what runs off the
+/// face's edge or over a hole is left out.
+pub(crate) fn on_material(
+    drawing: &[SegmentGeometry],
+    regions: &[MaterialRegion],
+) -> Result<Vec<SegmentGeometry>, String> {
+    let mut boundary = Vec::new();
+    for edge in regions.iter().flat_map(|r| &r.loops).flat_map(|l| &l.edges) {
+        let exact = edge
+            .curve
+            .geometry_piece()
+            .ok()
+            .and_then(|g| BeadElement::of_geometry(&g));
+        match exact {
+            Some(piece) => boundary.push(piece),
+            // Other curves by their points.
+            None => {
+                for (start, end) in segments(&edge_points(edge)?) {
+                    boundary.push(BeadElement::Line { start, end });
+                }
+            }
+        }
+    }
+    let polygons = loops(regions)?;
+    Ok(crate::sheet::bead::kept_inside(drawing, &boundary, &|p| {
+        in_material(&polygons, p)
     }))
 }
 
-/// The bead must lie in its panel's material, clear of the panel's edges
-/// (its outline, holes and bends) by how far it reaches on its face, and
-/// clear of the panel's other beads (`except`: the bead itself, when it is
-/// made again).
+/// How near a free edge may run along a bead's lip without crossing it.
+const LIP_BAND: f64 = 0.01;
+
+const IN_THE_WAY: &str = "other material of the sheet lies in the bead's way: keep flanges, hems \
+                          and other parts of the sheet clear of the bead";
+
+const OVERLAP: &str =
+    "beads overlap: keep the center lines of beads on a face apart by their widths";
+
+/// How a bead lies on the sheet.
+enum Layout {
+    /// On its panel alone; `crosses` when it crosses free edges of the
+    /// panel (it is then pressed only on the material, [`pressed`]).
+    Panel { crosses: bool },
+    /// Across bends of its panel (mitcad#2748).
+    Across(across::Across),
+}
+
+/// The bead must lie on its panel's material, clear of the panel's other
+/// beads (`except`: the bead itself, when it is made again). It may cross
+/// the panel's free edges (its outline, holes and cutouts, mitcad#2682),
+/// but not run along one at its lip. A bead that reaches a bend of its
+/// panel runs across it, with the checks of [`across::across`].
 fn check_clear(
     state: &SheetState,
     bead: &SheetBead,
     section: &Section,
     except: Option<FeatureUid>,
-) -> Result<(), String> {
+) -> Result<Layout, String> {
     let patch = state
         .charts
         .iter()
@@ -314,36 +416,51 @@ fn check_clear(
     let reach = section.reach();
     let step = (reach / 4.0).clamp(0.05, 1.0);
     let paths = bead.polylines(step);
-    let first = paths
-        .first()
-        .and_then(|p| p.first())
-        .copied()
-        .ok_or("a bead needs at least one line or arc of a sketch")?;
-    let not_clear = "the bead does not fit on its face: it keeps clear of the face's edges, \
-                     holes and bends by half its width (and by its run-out's foot at a run-out \
-                     end), and lies inside the face";
-    if !inside(&patch.regions, first)? {
-        return Err(not_clear.into());
+    if paths.iter().all(|p| p.is_empty()) {
+        return Err("a bead needs at least one line or arc of a sketch".into());
     }
-    for region in loops(&patch.regions)? {
-        for l in &region {
-            for (a, b) in segments(l) {
-                for path in &paths {
-                    for (c, e) in segments(path) {
-                        if segment_distance(a, b, c, e) < reach + 1e-6 {
-                            return Err(not_clear.into());
-                        }
-                    }
+    let polygons = loops(&patch.regions)?;
+    if !paths.iter().flatten().any(|p| in_material(&polygons, *p)) {
+        return Err("the bead does not lie on its face: its center lines run off the face".into());
+    }
+    let along_edge = "an edge or hole of the face runs along the bead's lip: move the bead so \
+                      that the edge crosses it or stays clear of it by half its width";
+    let mut crosses = false;
+    for edge in patch
+        .regions
+        .iter()
+        .flat_map(|r| &r.loops)
+        .flat_map(|l| &l.edges)
+    {
+        let points = edge_points(edge)?;
+        let mut nearest = f64::INFINITY;
+        for (a, b) in segments(&points) {
+            for path in &paths {
+                for (c, e) in segments(path) {
+                    nearest = nearest.min(segment_distance(a, b, c, e));
                 }
             }
         }
+        if nearest >= reach + 1e-6 {
+            continue;
+        }
+        if joined(state, patch.domain, edge) {
+            return Ok(Layout::Across(across::across(
+                state, bead, section, except,
+            )?));
+        }
+        // Along the lip (or a run-out's foot) without crossing it.
+        let near = |at: f64| nearest > at - LIP_BAND && nearest < at + 1e-6;
+        if near(section.half) || near(reach) {
+            return Err(along_edge.into());
+        }
+        crosses = true;
     }
     // Its own center lines apart, and the other beads of the panel.
-    let overlap = "beads overlap: keep the center lines of beads on a face apart by their widths";
     for (i, a) in bead.chains.iter().enumerate() {
         for b in &bead.chains[i + 1..] {
             if chains_closer(a, b, 2.0 * reach, step) {
-                return Err(overlap.into());
+                return Err(OVERLAP.into());
             }
         }
     }
@@ -361,12 +478,17 @@ fn check_clear(
         for a in &bead.chains {
             for b in &other.chains {
                 if chains_closer(a, b, apart, step) {
-                    return Err(overlap.into());
+                    return Err(OVERLAP.into());
                 }
             }
         }
     }
-    Ok(())
+    // Beads of other panels that run across a bend onto this one
+    // (mitcad#2748).
+    if across::overlaps_across(state, bead, section, except, step) {
+        return Err(OVERLAP.into());
+    }
+    Ok(Layout::Panel { crosses })
 }
 
 fn chains_closer(a: &BeadChain, b: &BeadChain, apart: f64, step: f64) -> bool {
@@ -383,39 +505,105 @@ fn chains_closer(a: &BeadChain, b: &BeadChain, apart: f64, step: f64) -> bool {
     })
 }
 
-/// The bead's place in 3D: the panel's chart on its face, the press
-/// direction.
+/// The bead's place in 3D on a flat face: the face's chart, the press
+/// direction. Points and directions are given in the bead's panel's chart
+/// and taken to the face's by `to_chart` (the identity on the panel
+/// itself; for a face across a bend, mitcad#2748, the map of the sheet
+/// laid flat).
+#[derive(Debug, Clone, Copy)]
 struct Placed {
     frame: SketchFrame,
     /// From the chart's front plane to the bead's face.
     lift: [f64; 3],
     /// The press direction (`z` of the section).
     press: [f64; 3],
+    to_chart: Isometry2,
 }
 
 impl Placed {
     fn new(patch: &SheetPatch, bead: &SheetBead) -> Result<Self, String> {
+        Self::on(patch, bead, Isometry2::IDENTITY)
+    }
+
+    pub(super) fn on(
+        patch: &SheetPatch,
+        bead: &SheetBead,
+        to_chart: Isometry2,
+    ) -> Result<Self, String> {
         let (frame, parity) = plane(patch)?;
         let t = bead.section.thickness;
         let material = scale(frame.normal(), parity.sign());
         let back = bead.side == SheetReferenceSide::Back;
         let lift = if back { scale(material, t) } else { [0.0; 3] };
-        let into = bead.section.direction == crate::sheet::bead::BeadDirection::In;
         // Pressed in from the front: towards the back; from the back:
         // towards the front; standing out, the other way.
-        let press = scale(material, if into != back { 1.0 } else { -1.0 });
-        Ok(Self { frame, lift, press })
+        let press = scale(
+            material,
+            if across::towards_back(bead) {
+                1.0
+            } else {
+                -1.0
+            },
+        );
+        Ok(Self {
+            frame,
+            lift,
+            press,
+            to_chart,
+        })
     }
 
-    fn point(&self, p: [f64; 2]) -> [f64; 3] {
-        add(self.frame.point(p), self.lift)
+    pub(super) fn point(&self, p: [f64; 2]) -> [f64; 3] {
+        add(self.frame.point(self.to_chart.point(p)), self.lift)
     }
 
-    fn vector(&self, v: [f64; 2]) -> [f64; 3] {
+    pub(super) fn vector(&self, v: [f64; 2]) -> [f64; 3] {
+        let m = self.to_chart;
+        let v = [
+            v[0] * m.x_axis[0] + v[1] * m.y_axis[0],
+            v[0] * m.x_axis[1] + v[1] * m.y_axis[1],
+        ];
         add(
             scale(self.frame.x_axis, v[0]),
             scale(self.frame.y_axis, v[1]),
         )
+    }
+
+    /// The frame a line's section is swept from: at `start`, across the
+    /// line and along the press direction.
+    pub(super) fn line_frame(
+        &self,
+        start: [f64; 2],
+        end: [f64; 2],
+        start_ext: f64,
+    ) -> Result<(SketchFrame, [f64; 3]), String> {
+        let along = unit3(self.vector(sub2(end, start)))?;
+        let across = cross(self.press, along);
+        Ok((
+            SketchFrame {
+                origin: sub(self.point(start), scale(along, start_ext)),
+                x_axis: across,
+                y_axis: self.press,
+            },
+            along,
+        ))
+    }
+}
+
+/// Where a part of a bead lies now: on a flat face, or in a folded bend.
+enum Place {
+    Flat(Placed),
+    Bend(across::BendPlace),
+}
+
+/// The flat face a part, corner or end of a bead lies on.
+fn flat_place(
+    places: &BTreeMap<SheetDomainRef, Place>,
+    domain: SheetDomainRef,
+) -> Result<&Placed, String> {
+    match places.get(&domain) {
+        Some(Place::Flat(placed)) => Ok(placed),
+        _ => Err(UNMADE.to_owned()),
     }
 }
 
@@ -451,20 +639,38 @@ fn region(pieces: &[Piece], closing: &[[f64; 2]], base: u32) -> Result<ProfileRe
     })
 }
 
-/// The two tools of a bead in its panel's current place: the one joined
+/// The two tools of a bead in its panel's current place (and, across
+/// bends, in the current places of the faces it runs on): the one joined
 /// and the one cut.
 fn tools<K: Kernel>(
     ctx: &EvalContext<'_, K>,
+    state: &SheetState,
     patch: &SheetPatch,
     bead: &SheetBead,
     section: &Section,
     feature: FeatureUid,
+    layout: &Layout,
 ) -> Result<(K::Shape, K::Shape), String> {
     let k = ctx.kernel;
     let kernel = |e: crate::kernel::KernelError| e.to_string();
-    let placed = Placed::new(patch, bead)?;
+    let home = SheetDomainRef::Panel(bead.panel);
+    let across = match layout {
+        Layout::Across(a) => Some(a),
+        Layout::Panel { .. } => None,
+    };
+    let mut places = BTreeMap::new();
+    places.insert(home, Place::Flat(Placed::new(patch, bead)?));
+    if let Some(a) = across {
+        for domain in &a.domains {
+            if *domain != home {
+                places.insert(*domain, a.place(state, bead, *domain)?);
+            }
+        }
+    }
+    let flat = |domain: SheetDomainRef| flat_place(&places, domain);
     let t = bead.section.thickness;
-    let e = t / 2.0;
+    // A tight bend leaves less room past the face's surface (mitcad#2748).
+    let e = across.map_or(t / 2.0, |a| a.margin);
     let (half, level) = (section.half, section.other_level);
     let face_full = |base| region(&section.face, &[[half, -e], [-half, -e]], base);
     let other_full = |base| {
@@ -491,130 +697,172 @@ fn tools<K: Kernel>(
     };
     let run_out = bead.section.ends == BeadEnd::RunOut;
     let foot = section.foot();
-    for chain in &bead.chains {
+    let whole = [across::Part {
+        domain: home,
+        from: 0.0,
+        to: 1.0,
+    }];
+    for (c, chain) in bead.chains.iter().enumerate() {
         let n = chain.elements.len();
-        for (i, piece) in chain.elements.iter().enumerate() {
-            let base = next();
-            let (face, other) = (face_full(base)?, other_full(base + 500)?);
-            let tool = |region: &ProfileRegion,
-                        start_ext: f64,
-                        end_ext: f64|
-             -> Result<K::Shape, String> {
-                match *piece {
-                    BeadElement::Line { start, end } => {
-                        let along = unit3(placed.vector(sub2(end, start)))?;
-                        let across = cross(placed.press, along);
-                        k.extrude(&ExtrudeSpec {
-                            feature,
-                            frame: SketchFrame {
-                                origin: sub(placed.point(start), scale(along, start_ext)),
-                                x_axis: across,
-                                y_axis: placed.press,
-                            },
-                            regions: std::slice::from_ref(region),
-                            direction: along,
-                            start: 0.0,
-                            end: piece.length() + start_ext + end_ext,
-                        })
-                        .map_err(kernel)
+        // Each element's parts, by the face each runs on.
+        let parts_of: Vec<&[across::Part]> = (0..n)
+            .map(|i| across.map_or(&whole[..], |a| a.parts[c][i].as_slice()))
+            .collect();
+        for (i, element) in chain.elements.iter().enumerate() {
+            let parts = parts_of[i];
+            for (j, part) in parts.iter().enumerate() {
+                let piece = &if part.from == 0.0 && part.to == 1.0 {
+                    *element
+                } else {
+                    element.part(part.from, part.to)
+                };
+                let base = next();
+                let (face, other) = (face_full(base)?, other_full(base + 500)?);
+                // Turned about a folded bend's axis (mitcad#2748).
+                if let Some(Place::Bend(bend)) = places.get(&part.domain) {
+                    let (frame, axis, angle) = bend.turn(piece)?;
+                    for (region, into) in [(&face, &mut face_tools), (&other, &mut other_tools)] {
+                        into.push(
+                            k.revolve(&RevolveSpec {
+                                feature,
+                                frame,
+                                regions: std::slice::from_ref(region),
+                                axis,
+                                angle1: angle,
+                                angle2: None,
+                                target: None,
+                            })
+                            .map_err(kernel)?,
+                        );
                     }
-                    BeadElement::Arc {
-                        center,
-                        radius,
-                        start,
-                        sweep,
-                    } => {
-                        let from = [
-                            center[0] + radius * start.cos(),
-                            center[1] + radius * start.sin(),
-                        ];
-                        let radial = unit3(placed.vector(sub2(from, center)))?;
-                        let along = unit3(placed.vector(piece.start_tangent()))?;
-                        k.revolve(&RevolveSpec {
-                            feature,
-                            frame: SketchFrame {
-                                origin: placed.point(from),
-                                x_axis: radial,
-                                y_axis: placed.press,
-                            },
-                            regions: std::slice::from_ref(region),
-                            axis: Axis {
-                                origin: placed.point(center),
-                                direction: cross(radial, along),
-                            },
-                            angle1: sweep.abs().min(TAU),
-                            angle2: None,
-                            target: None,
-                        })
-                        .map_err(kernel)
-                    }
-                }
-            };
-            // A run-out's line reaches past its end to the ramp's foot.
-            let open_end = |at: usize| run_out && !chain.closed && at == i;
-            let start_ext = if open_end(0) { foot + e } else { 0.0 };
-            let end_ext = if open_end(n - 1) { foot + e } else { 0.0 };
-            let mut face_tool = tool(&face, start_ext, end_ext)?;
-            let mut other_tool = tool(&other, start_ext, end_ext)?;
-            for (end, (at, point, into_bead)) in [
-                (0, piece.start(), piece.start_tangent()),
-                (n - 1, piece.end(), scale2(piece.end_tangent(), -1.0)),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                if !open_end(at) {
                     continue;
                 }
-                let length = piece.length() + foot + 2.0 * t;
-                // The ramps at the two ends of one line are named apart.
-                let keys = base + 100 * end as u32;
-                let (lf, lo) = ramps(
-                    ctx, &placed, section, feature, point, into_bead, length, keys,
-                )?;
-                face_tool = common(ctx, &face_tool, &lf)?;
-                other_tool = common(ctx, &other_tool, &lo)?;
-            }
-            face_tools.push(face_tool);
-            other_tools.push(other_tool);
-        }
-        // Corners and round ends: the half section turned about the point.
-        let mut dish =
-            |point: [f64; 2], from: [f64; 3], axis: [f64; 3], angle: f64| -> Result<(), String> {
-                let base = next();
-                for (region, into) in [
-                    (face_half(base)?, &mut face_tools),
-                    (other_half(base + 500)?, &mut other_tools),
-                ] {
-                    into.push(
-                        k.revolve(&RevolveSpec {
-                            feature,
-                            frame: SketchFrame {
-                                origin: placed.point(point),
-                                x_axis: from,
-                                y_axis: placed.press,
-                            },
-                            regions: std::slice::from_ref(&region),
-                            axis: Axis {
-                                origin: placed.point(point),
-                                direction: axis,
-                            },
-                            angle1: angle,
-                            angle2: None,
-                            target: None,
-                        })
-                        .map_err(kernel)?,
-                    );
+                let placed = flat(part.domain)?;
+                let tool = |region: &ProfileRegion,
+                            start_ext: f64,
+                            end_ext: f64|
+                 -> Result<K::Shape, String> {
+                    match *piece {
+                        BeadElement::Line { start, end } => {
+                            let (frame, along) = placed.line_frame(start, end, start_ext)?;
+                            k.extrude(&ExtrudeSpec {
+                                feature,
+                                frame,
+                                regions: std::slice::from_ref(region),
+                                direction: along,
+                                start: 0.0,
+                                end: piece.length() + start_ext + end_ext,
+                            })
+                            .map_err(kernel)
+                        }
+                        BeadElement::Arc {
+                            center,
+                            radius,
+                            start,
+                            sweep,
+                        } => {
+                            let from = [
+                                center[0] + radius * start.cos(),
+                                center[1] + radius * start.sin(),
+                            ];
+                            let radial = unit3(placed.vector(sub2(from, center)))?;
+                            let along = unit3(placed.vector(piece.start_tangent()))?;
+                            k.revolve(&RevolveSpec {
+                                feature,
+                                frame: SketchFrame {
+                                    origin: placed.point(from),
+                                    x_axis: radial,
+                                    y_axis: placed.press,
+                                },
+                                regions: std::slice::from_ref(region),
+                                axis: Axis {
+                                    origin: placed.point(center),
+                                    direction: cross(radial, along),
+                                },
+                                angle1: sweep.abs().min(TAU),
+                                angle2: None,
+                                target: None,
+                            })
+                            .map_err(kernel)
+                        }
+                    }
+                };
+                // A run-out's line reaches past its end to the ramp's foot; a
+                // line across bends has its ends in its first and last parts.
+                let open_start = run_out && !chain.closed && i == 0 && j == 0;
+                let open_end = run_out && !chain.closed && i == n - 1 && j + 1 == parts.len();
+                let start_ext = if open_start { foot + e } else { 0.0 };
+                let end_ext = if open_end { foot + e } else { 0.0 };
+                let mut face_tool = tool(&face, start_ext, end_ext)?;
+                let mut other_tool = tool(&other, start_ext, end_ext)?;
+                for (end, (open, point, into_bead)) in [
+                    (open_start, piece.start(), piece.start_tangent()),
+                    (open_end, piece.end(), scale2(piece.end_tangent(), -1.0)),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if !open {
+                        continue;
+                    }
+                    let length = piece.length() + foot + 2.0 * t;
+                    // The ramps at the two ends of one line are named apart.
+                    let keys = base + 100 * end as u32;
+                    let (lf, lo) = ramps(
+                        ctx, placed, section, feature, point, into_bead, length, keys,
+                    )?;
+                    face_tool = common(ctx, &face_tool, &lf)?;
+                    other_tool = common(ctx, &other_tool, &lo)?;
                 }
-                Ok(())
-            };
+                face_tools.push(face_tool);
+                other_tools.push(other_tool);
+            }
+        }
+        // The face a corner or an end lies on: its part's.
+        let start_face = parts_of[0].first().map_or(home, |p| p.domain);
+        let end_face = parts_of[n - 1].last().map_or(home, |p| p.domain);
+        // Corners and round ends: the half section turned about the point.
+        let mut dish = |placed: &Placed,
+                        point: [f64; 2],
+                        from: [f64; 3],
+                        axis: [f64; 3],
+                        angle: f64|
+         -> Result<(), String> {
+            let base = next();
+            for (region, into) in [
+                (face_half(base)?, &mut face_tools),
+                (other_half(base + 500)?, &mut other_tools),
+            ] {
+                into.push(
+                    k.revolve(&RevolveSpec {
+                        feature,
+                        frame: SketchFrame {
+                            origin: placed.point(point),
+                            x_axis: from,
+                            y_axis: placed.press,
+                        },
+                        regions: std::slice::from_ref(&region),
+                        axis: Axis {
+                            origin: placed.point(point),
+                            direction: axis,
+                        },
+                        angle1: angle,
+                        angle2: None,
+                        target: None,
+                    })
+                    .map_err(kernel)?,
+                );
+            }
+            Ok(())
+        };
         let joints = if chain.closed { n } else { n - 1 };
-        for j in 0..joints {
+        for (j, parts) in parts_of.iter().enumerate().take(joints) {
             let (a, b) = (&chain.elements[j], &chain.elements[(j + 1) % n]);
             let bend = turn(a, b);
             if bend.abs() < SMOOTH {
                 continue;
             }
+            let placed = flat(parts.last().map_or(home, |p| p.domain))?;
             let (t1, t2) = (
                 unit3(placed.vector(a.end_tangent()))?,
                 unit3(placed.vector(b.start_tangent()))?,
@@ -623,17 +871,28 @@ fn tools<K: Kernel>(
             // From the end of `a` on the corner's outer side, round to the
             // start of `b`.
             let outer = scale(cross(placed.press, t1), -left);
-            dish(a.end(), outer, scale(placed.press, left), bend.abs())?;
+            dish(
+                placed,
+                a.end(),
+                outer,
+                scale(placed.press, left),
+                bend.abs(),
+            )?;
         }
         if !chain.closed && !run_out {
             let (first, last) = (&chain.elements[0], &chain.elements[n - 1]);
-            for (point, outward) in [
-                (last.end(), last.end_tangent()),
-                (first.start(), scale2(first.start_tangent(), -1.0)),
+            for (face, point, outward) in [
+                (end_face, last.end(), last.end_tangent()),
+                (
+                    start_face,
+                    first.start(),
+                    scale2(first.start_tangent(), -1.0),
+                ),
             ] {
+                let placed = flat(face)?;
                 let outward = unit3(placed.vector(outward))?;
                 let side = cross(placed.press, outward);
-                dish(point, side, cross(side, outward), PI)?;
+                dish(placed, point, side, cross(side, outward), PI)?;
             }
         }
     }
@@ -734,9 +993,122 @@ fn single<S>(result: BooleanOutput<S>, failed: &str) -> Result<S, String> {
     }
 }
 
-/// The bead pressed into `shape` (the sheet in its current place): the new
-/// solid, the volume it removed less the volume it added, and the volume
-/// of `shape`.
+/// The pieces an intersection leaves of a tool cut down to the panel's
+/// material: one solid, or several as one compound (a bead across a hole
+/// leaves a piece on each side).
+fn clipped<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    tool: &K::Shape,
+    material: &K::Shape,
+    missed: &str,
+) -> Result<K::Shape, String> {
+    let result = ctx
+        .kernel
+        .boolean(BooleanOp::Intersect, &[tool], material)
+        .map_err(|e| e.to_string())?;
+    if !result.touched.first().copied().unwrap_or(false) {
+        return Err(missed.into());
+    }
+    let mut pieces: Vec<K::Shape> = result
+        .pieces
+        .into_iter()
+        .filter(|p| !p.sources.is_empty())
+        .map(|p| p.shape)
+        .collect();
+    match pieces.len() {
+        0 => Err(missed.into()),
+        1 => Ok(pieces.pop().expect("one piece")),
+        _ => ctx.kernel.compound(&pieces).map_err(|e| e.to_string()),
+    }
+}
+
+/// The panel's chart regions as profiles, their segments keyed apart from
+/// the bead's section curves.
+fn panel_regions(patch: &SheetPatch) -> Result<Vec<ProfileRegion>, String> {
+    let mut key = 990_000u32;
+    let mut out = Vec::new();
+    for region in &patch.regions {
+        let mut loops = Vec::new();
+        for l in &region.loops {
+            let mut segments = Vec::new();
+            for edge in &l.edges {
+                key += 1;
+                segments.push(ProfileSegment {
+                    key: format!("c{key}").parse().map_err(|_| UNMADE.to_owned())?,
+                    geometry: edge.curve.geometry_piece()?,
+                });
+            }
+            loops.push(ProfileLoop { segments });
+        }
+        let keys = loops
+            .iter()
+            .flat_map(|l: &ProfileLoop| l.segments.iter().map(|s| s.key.clone()));
+        out.push(ProfileRegion {
+            key: RegionKey::new(keys).ok_or(UNMADE)?,
+            loops,
+        });
+    }
+    Ok(out)
+}
+
+/// The panel's outline swept through the sheet well past the bead on both
+/// sides (what a tool is cut down to), and the panel alone as a plate of
+/// the sheet's thickness, in its current place.
+fn panel_solids<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    patch: &SheetPatch,
+    bead: &SheetBead,
+    feature: FeatureUid,
+) -> Result<(K::Shape, K::Shape), String> {
+    let (frame, parity) = plane(patch)?;
+    let regions = panel_regions(patch)?;
+    let t = bead.section.thickness;
+    let reach = bead.section.depth + 4.0 * t + 1.0;
+    let extrude = |direction: [f64; 3], start: f64, end: f64| {
+        ctx.kernel
+            .extrude(&ExtrudeSpec {
+                feature,
+                frame,
+                regions: &regions,
+                direction,
+                start,
+                end,
+            })
+            .map_err(|e| e.to_string())
+    };
+    let prism = extrude(frame.normal(), -reach, reach)?;
+    let plate = extrude(scale(frame.normal(), parity.sign()), 0.0, t)?;
+    Ok((prism, plate))
+}
+
+/// A bead pressed into a sheet ([`pressed`]).
+struct Press<S> {
+    /// The new solid.
+    shape: S,
+    /// The volume it removed less the volume it added.
+    change: f64,
+    /// The volume of the sheet before it.
+    before: f64,
+    /// For a bead crossing free edges of its panel: the change it makes in
+    /// the panel alone (a plate of the panel's outline), which must be the
+    /// same; nothing else of the sheet lies in its way then.
+    alone: Option<f64>,
+}
+
+/// Whether two changes of volume are the same: the volumes are integrals
+/// of the whole body, so within a millionth of it.
+fn same_change(change: f64, expected: f64, before: f64) -> bool {
+    let scale = before.abs().max(expected.abs()).max(1.0);
+    (change - expected).abs() <= 1e-6 * scale
+}
+
+/// The bead pressed into `shape` (the sheet in its current place). A bead
+/// that crosses free edges of its panel (`crosses`, mitcad#2682) has its
+/// joined tool cut down to the panel's material first, and is pressed into
+/// the panel alone as well. A bead across bends (mitcad#2748) is pressed
+/// into the faces it runs on alone as well: the sheet of those faces and
+/// the bends between them, without the rest of the sheet.
+#[allow(clippy::too_many_arguments)]
 fn pressed<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     state: &SheetState,
@@ -744,26 +1116,16 @@ fn pressed<K: Kernel>(
     section: &Section,
     feature: FeatureUid,
     shape: K::Shape,
-) -> Result<(K::Shape, f64, f64), String> {
+    layout: &Layout,
+) -> Result<Press<K::Shape>, String> {
     let patch = state
         .charts
         .iter()
         .find(|p| p.domain == SheetDomainRef::Panel(bead.panel))
         .ok_or("a bead's flat face is no longer a face of the sheet")?;
-    let (join, cut) = tools(ctx, patch, bead, section, feature)?;
+    let (mut join, cut) = tools(ctx, state, patch, bead, section, feature, layout)?;
     let missed = "the bead does not meet its face: the sheet is not where its sketch is";
-    let joined = single(
-        ctx.kernel
-            .boolean(BooleanOp::Join, &[&shape], &join)
-            .map_err(|e| e.to_string())?,
-        missed,
-    )?;
-    let result = single(
-        ctx.kernel
-            .boolean(BooleanOp::Cut, &[&joined], &cut)
-            .map_err(|e| e.to_string())?,
-        "the bead would cut the sheet apart",
-    )?;
+    let apart = "the bead would cut the sheet apart";
     let volume = |s: &K::Shape| -> Result<f64, String> {
         Ok(ctx
             .kernel
@@ -771,14 +1133,53 @@ fn pressed<K: Kernel>(
             .map_err(|e| e.to_string())?
             .volume)
     };
+    let press = |target: &K::Shape, join: &K::Shape| -> Result<K::Shape, String> {
+        let joined = single(
+            ctx.kernel
+                .boolean(BooleanOp::Join, &[target], join)
+                .map_err(|e| e.to_string())?,
+            missed,
+        )?;
+        single(
+            ctx.kernel
+                .boolean(BooleanOp::Cut, &[&joined], &cut)
+                .map_err(|e| e.to_string())?,
+            apart,
+        )
+    };
+    let mut alone = None;
+    match layout {
+        Layout::Panel { crosses: true } => {
+            let (prism, plate) = panel_solids(ctx, patch, bead, feature)?;
+            join = clipped(ctx, &join, &prism, missed)?;
+            let pressed_plate = press(&plate, &join)?;
+            alone = Some(volume(&plate)? - volume(&pressed_plate)?);
+        }
+        Layout::Across(across) => {
+            let faces = across.faces_alone(ctx, state, bead.section.thickness, feature)?;
+            let pressed_faces = press(&faces, &join)?;
+            alone = Some(volume(&faces)? - volume(&pressed_faces)?);
+        }
+        Layout::Panel { crosses: false } => {}
+    }
+    let result = press(&shape, &join)?;
     let before = volume(&shape)?;
     let change = before - volume(&result)?;
-    Ok((result, change, before))
+    Ok(Press {
+        shape: result,
+        change,
+        before,
+        alone,
+    })
 }
 
 /// A bead of the sheet made again on a rebuilt solid (the sheet's
 /// [`super::cut::with_overlays`]): in its panel's place now, still clear
-/// inside its face, changing the volume it changed when it was made.
+/// of its face's bends, changing the volume it changed when it was made
+/// or, where it crosses free edges of its face (a later cut or hole
+/// through it, mitcad#2682), the volume it changes in its panel alone.
+/// A bead across bends (mitcad#2748) changes the volume it changes in the
+/// faces it runs on alone, which a bend folded or unfolded since changes.
 pub(crate) fn remade<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     state: &SheetState,
@@ -787,14 +1188,72 @@ pub(crate) fn remade<K: Kernel>(
     shape: K::Shape,
 ) -> Result<K::Shape, String> {
     let section = bead.section.section()?;
-    let moved = "a later change reaches a bead of the sheet: keep cuts, holes and other \
-                 changes of the face clear of its beads";
-    check_clear(state, bead, &section, Some(overlay.feature)).map_err(|_| moved.to_owned())?;
-    let (result, change, before) = pressed(ctx, state, bead, &section, overlay.feature, shape)?;
-    // The volumes are integrals of the whole body: within a millionth of it.
-    let scale = before.abs().max(overlay.removed.abs()).max(1.0);
-    if (change - overlay.removed).abs() > 1e-6 * scale {
-        return Err(moved.into());
+    let layout = check_clear(state, bead, &section, Some(overlay.feature))?;
+    let press = pressed(ctx, state, bead, &section, overlay.feature, shape, &layout)?;
+    let expected = press.alone.unwrap_or(overlay.removed);
+    if !same_change(press.change, expected, press.before) {
+        return Err(IN_THE_WAY.into());
     }
-    Ok(result)
+    Ok(press.shape)
 }
+
+/// A Fold of `panel` along a line (mitcad#2682): its beads on the moving
+/// side go to the moving panel `moving`, whose chart keeps the panel's
+/// coordinates, so they fold with it; those on the stationary side or
+/// beside the line's extent stay. `to_operation` maps the panel's chart to
+/// the fold's frame (`x` across the line towards the moving side, `y`
+/// along it), the bend strip lies between `tangent` and `far_tangent` in
+/// `x`, and the fold cuts across `extent` in `y`. A bead the strip runs
+/// through is refused in words.
+pub(crate) fn folded_beads(
+    state: &mut SheetState,
+    panel: PanelId,
+    moving: PanelId,
+    to_operation: Isometry2,
+    tangent: f64,
+    far_tangent: f64,
+    extent: [f64; 2],
+) -> Result<(), String> {
+    for overlay in &mut state.overlays {
+        let SheetOverlayKind::Bead(bead) = &mut overlay.kind else {
+            continue;
+        };
+        if bead.panel != panel {
+            continue;
+        }
+        let section = bead.section.section()?;
+        let reach = section.reach();
+        let step = (reach / 4.0).clamp(0.05, 1.0);
+        let points: Vec<[f64; 2]> = bead
+            .polylines(step)
+            .into_iter()
+            .flatten()
+            .map(|p| to_operation.point(p))
+            .collect();
+        let low = |k: usize| points.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
+        let high = |k: usize| {
+            points
+                .iter()
+                .map(|p| p[k])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        let beside =
+            high(1) + reach <= extent[0] + TOLERANCE || low(1) - reach >= extent[1] - TOLERANCE;
+        if beside || high(0) + reach <= tangent + TOLERANCE {
+            continue;
+        }
+        if low(0) - reach >= far_tangent - TOLERANCE {
+            bead.panel = moving;
+            continue;
+        }
+        return Err(
+            "the fold's bend runs through a bead: fold clear of the bead by half its width".into(),
+        );
+    }
+    Ok(())
+}
+
+// A bead across bends (mitcad#2748).
+#[path = "bead_bend.rs"]
+mod across;
+pub(crate) use across::{on_sheet, reaches_bend};

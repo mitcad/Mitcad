@@ -17,18 +17,18 @@ Fold, Corner Round and Corner Chamfer, exact cylindrical support surfaces,
 paired thickness boundaries, tangent ports and `sheet_trim_domain`. Its
 geometry tests exercise partial opening and cuts across both bend seams. The
 native JSON details are in
-[the document API](../core/model-api/src/commands.md#sheet-rules-and-base-face).
+[the document API](../core/model-api/src/commands-2.md#sheet-rules-and-base-face).
 Phase mitcad#208 adds `sheet_unfold`, `sheet_refold` and the Flat Pattern item
 (`set_flat_pattern`, `remove_flat_pattern`, the `flat_pattern` and `flat_point`
 queries); see
-[its API section](../core/model-api/src/commands.md#sheet-unfold-refold-and-flat-pattern)
+[its API section](../core/model-api/src/commands-2.md#sheet-unfold-refold-and-flat-pattern)
 and the [implementation notes](#implementation-notes-mitcad208). Phase
 mitcad#209 makes `sheet_cut` the production Cut (several sketches and contours,
 removed domains, split bodies) and adds `sheet_corner_relief`; see
 [its notes](#implementation-notes-mitcad209). Phase mitcad#210 adds the Sheet Metal
 command group, the browser's rules and Flat Pattern rows, the folded/flat
 display and `export_flat_pattern_dxf`; see
-[its API section](../core/model-api/src/commands.md#sheet-metal-command-ui-and-flat-pattern-dxf)
+[its API section](../core/model-api/src/commands-2.md#sheet-metal-command-ui-and-flat-pattern-dxf)
 and [its notes](#implementation-notes-mitcad210). The leftovers of these phases
 (corner reliefs without a common panel or at non-perpendicular bends, copies of
 Flat Pattern items and split pieces, design diffs of Flat Pattern items) are in
@@ -1233,7 +1233,7 @@ Decisions made while closing the import gaps of mitcad#211:
 ### Implementation notes (mitcad#461)
 
 Contour Flange, Convert to Sheet Metal and Perforate
-([their API](../core/model-api/src/commands.md#contour-flange-convert-to-sheet-metal-and-perforate)),
+([their API](../core/model-api/src/commands-2.md#contour-flange-convert-to-sheet-metal-and-perforate)),
 built from the same charts, bends and trims as the features above, so their
 sheets unfold, refold and have a Flat Pattern:
 
@@ -2692,40 +2692,182 @@ thickness kept.
   their surfaces wins on both sides. Only existing extrusions,
   revolutions and booleans are used; the input shapes are not modified.
 - **Checks** before any geometry, in words: the sketch on a flat face, the
-  chains (no branch, corners only between lines, no doubling back), arcs
-  wider than half the bead, run-outs held by the lines at the ends, the
-  outline closing at every corner, and the bead clear of the panel's
-  boundary (its outline, holes and the bends' ports) and of the panel's
-  other beads by its half width (at a run-out end by the ramp's foot).
-  The volume a bead adds less what it removes is kept; a rebuild that
-  leaves the bead no longer clear inside its face, or changes another
-  volume, is refused by the feature that rebuilds ("a later change
-  reaches a bead of the sheet").
+  chains (no branch, no doubling back), arcs wider than half the bead,
+  run-outs held by the lines at the ends, the outline closing at every
+  corner, the centre lines on the panel's material, and the bead clear of
+  the panel's other beads by its half width (at a run-out end by the
+  ramp's foot) and of the bends' ports unless it runs across them (below,
+  mitcad#2748); free edges may cross it (below). The
+  volume a bead adds less what it removes is kept; a rebuild that brings a
+  bend near the bead, or changes another volume, is refused by the
+  feature that rebuilds, with the reason.
 - **The Flat Pattern** (`flat.rs` `FlatBead`, `flat_dxf.rs` `BEAD`): per
   bead its outline on the face (the offsets of the centre lines by the
   half width, the inner sides cut back at corners, arcs about the outer
   sides of corners and the round ends, a line across at a run-out's foot)
   and its centre lines, in flat coordinates; `up` when it stands out of
   the viewed side. They are drawn on the DXF layer `BEAD`, not cut.
-- **Not supported yet:** a bead across a bend or off a flat panel (a
-  curved or lofted panel), a bead running out over the panel's edge, a
-  corner between an arc and another piece (join it tangent), and a later
-  cut or hole through a bead (refused, not cut through the form). A Fold
-  whose line crosses a bead's panel so that the bead lands on the moving
-  side is refused at the rebuild, as the bead is no longer inside its
-  panel.
+- **Free edges** (mitcad#2682, `folded/bead.rs` `check_clear`,
+  `pressed`). The panel's edges are told apart: an edge joined to the
+  rest of the sheet (a port of `joins`: a bend's seam) must stay clear of
+  the bead by its reach, while a free edge (the outline, a hole, a cutout,
+  made before or after the bead) may cross it. A free edge whose nearest
+  distance to the centre lines lies within 0.01 mm below the half width
+  or the reach (it runs along the lip without crossing) is refused, as
+  the form would leave slivers. A bead that crosses a free edge has its
+  joined tool intersected with the panel's chart regions extruded through
+  the sheet (well past the bead on both sides), so it adds material only
+  on the panel: the form ends square to the face at the edge, as a hole
+  punched through a formed bead does; the cut tool is left whole (past
+  the edge it cuts air). Its volume check is then the change the same
+  tools make in a plate of the panel's regions and the thickness (the
+  panel alone): equal within a millionth of the body, or other material
+  of the sheet (a hem, a flange's wall) lies in the bead's way and it is
+  refused. So a bead runs off the panel's edge (its end beyond the edge
+  is simply left out), and a later `sheet_cut` or hole through a bead
+  cuts through the form when the sheet is rebuilt. The Flat Pattern's
+  outline and centre lines are split where they cross the panel's
+  boundary (exact line and arc crossings, other curves by points) and
+  kept where their middle lies on the material (`bead.rs` `kept_inside`).
+- **Corners with arcs** (mitcad#2682). A corner may join lines and arcs
+  alike: the solid already turns the half section about the corner from
+  the end tangent of one piece to the start tangent of the next; the
+  outline's inner side is cut back where the two offsets (lines or
+  concentric arcs) cross nearest the corner, within both (`bead.rs`
+  `crossings`, `along`, `part`).
+- **Fold** (mitcad#2682, `folded/bead.rs` `folded_beads`, called by
+  `bends.rs` `fold_panel`). The fold splits the panel into the
+  stationary panel (its id) and the moving one (the fold's), whose chart
+  keeps the panel's coordinates. A bead wholly on the moving side (its
+  reach past the bend strip's far tangent) is given to the moving panel
+  and folds with it; one on the stationary side or beside the line's
+  extent stays; one the strip runs through is refused in words.
+- **Across bends** (mitcad#2748, `folded/bead_bend.rs`). A bead whose
+  reach comes to a seam of its panel (`reaches_bend`) is laid across the
+  sheet: the sheet's state is developed with the panel fixed
+  (`develop.rs` `reconfigure`, every bend open) and each face's chart is
+  mapped into the panel's (`chart_maps`, `planar_map`), the maps the Flat
+  Pattern lays the faces out with. Each line and arc is cut where it
+  crosses a seam and each part given to the face holding its middle. The
+  checks, in words: a part in a bend is a line crossing it from seam to
+  seam at right angles (within a cosine of 1e-6); ends, corners and a
+  run-out's ramp lie on panels, clear of every seam by the reach; every
+  seam within the reach is crossed by a line; no free edge of any face
+  within the reach (the free-edge clipping above is for beads on one
+  panel); not off the material; clear of all beads of the sheet (theirs
+  mapped into this chart). A bead pressed towards a bend's inside (`press`
+  towards the back where the inside is the back, or towards the front
+  where it is the front) needs `radius > depth`: the material at the crown
+  reaches the radius less the depth from the axis; pressed outwards any
+  radius above zero, and the tools' margin past the far surface is
+  `min(t / 2, radius / 2)` for all parts so the cross-sections meet. Each
+  part is pressed in its face's current place (`Placed` with the map from
+  the panel's chart to the face's): a flat face (a panel, or a bend
+  unfolded now) sweeps the section straight; a folded bend
+  (`BendPlace::turn`) revolves it about the bend's axis from the smaller
+  developed length by `(u1 - u0) / neutral radius`, the region's frame at
+  the face's surface there with `x` along the axis and `y` radial (the
+  press direction), so both surfaces of revolution keep the thickness
+  between them and meet the panels' prisms at the seams. The volume check
+  is the change the same tools make in the faces it runs on alone
+  (`Across::faces_alone`: `sheet_shape` of those charts and the ports
+  between them), so Unfold and Refold, which change the volume a bead in a
+  bend changes, are not taken for material in its way. The Flat Pattern
+  draws the outline and centre line in the panel's chart through the
+  faces mapped into it (`on_sheet`: the seams do not split the drawing,
+  free edges do), so the path in a bend has the bend's allowance as its
+  length.
+- **Not supported yet:** a bead across a bend at an angle (its section
+  would follow a helix about the bend's axis) or by an arc, a bead across
+  a bend crossing free edges of the faces, and
+  a bead off a flat panel (a curved panel or a Lofted Flange's facets:
+  `on_panel` takes plane charts only, and the Flat Pattern would have to
+  develop the form on the curved surface).
 - **Tests.** `core.model` `sheet/bead_tests.rs` (every profile both ways:
   the surfaces a thickness apart within 1e-9 mm, smooth, the band's area
-  the face's length times the thickness; refusals; chains; the outline),
+  the face's length times the thickness; refusals; chains; the outline;
+  corners with arcs cut back where the offsets cross; drawings kept on a
+  region's material),
   `core.model.sheet` `sheet_bead_tests.rs` (mock kernel: the state, save
   and reopen, edit, Undo, the Flat Pattern's beads and the DXF layer
-  `BEAD`, refusals in words), `cli.sheet_bead` (OCCT: a straight round
+  `BEAD`, refusals in words, a bead off the plate's edge drawn on the
+  plate and a corner with an arc accepted), `cli.sheet_bead` (OCCT: a straight round
   bead standing out, a quarter-arc trapezoid bead pressed in, an L-shaped
   U bead on a plate; their volumes, the crown and the surface under it
   measured a thickness apart, a thickness edit, the Flat Pattern's beads,
-  a flange that rebuilds the sheet, a sheet cut into a bead refused) and
+  a flange that rebuilds the sheet, a sheet cut through a bead, a bead
+  near the flange's bend refused; on a second plate, mitcad#2682: a bead
+  off the plate's edge, a corner between a line and an arc, a cut across
+  a bead, a Fold carrying a bead to its moving panel, each measured a
+  thickness thick; mitcad#2748 on a bracket: a bead across its 90-degree
+  bend measured a thickness thick in the plate, the bend and the flange,
+  its path on the Flat Pattern, and one pressed towards the bend's inside
+  refused for the radius), `core.model` `sheet/folded/bead_bend_tests.rs`
+  (a hand-built bracket: the parts and the faces' maps, the section placed
+  in the panels and turned in the bend checked against the faces' charts
+  and a thickness apart within 0.000001 mm, the radius refusal and the
+  other refusals, the Flat Pattern's path at its developed length) and
   the UI test `tools/ui-scripts/sheet-bead.mitcad-ui` (Linux, Windows,
   macOS).
+
+### Sheet Cut to a plane (mitcad#2675)
+
+An extrusion's cut through an inclined flange keeps the sheet (the
+adapter re-derives it, with a warning where the walls differ), but its
+wall follows the cut's direction. Trimming flanges to a height needs a
+cut square to each wall: `sheet_cut` mode `plane` names a plane, the
+panels to trim and the side kept (`flip`).
+
+- **The line.** For each panel, with `k` the unit normal into the kept
+  side, the chart's frame `(o, x, y)` on the front, `n` the frame's normal
+  and `s` the parity's sign, the front keeps `k . (o + u x + v y - p) >= 0`
+  and the back, a thickness `t` along `s n`, the same plus `t s (k . n)`.
+  Both hold on the half-plane `(k . x) u + (k . y) v >= k . (p - o) +
+  max(0, -t s (k . n))`: one straight line of the chart
+  (`plane_trim::chart_cut`), the line of the surface that reaches further
+  past the plane. The panel's walls are built normal to its chart, so the
+  cut is square to the material; on a wall at angle `a` to the plane's
+  normal the other surface's edge is `t cos a` short of the plane (0.342
+  mm for 1 mm at 70 degrees). A panel parallel to the plane has no line:
+  it is kept whole when both surfaces are on the kept side, else refused.
+- **The trim.** The half-plane taken away, as a quadrilateral far larger
+  than the panel (as Convert to Sheet Metal's rip `clip` builds it), is
+  removed from that panel's chart alone (`trim`, the panel's ports bound
+  again where their boundary survives whole), curves numbered `10 k` on
+  for the `k`-th panel. The state is published as a developed cut's
+  (`publish_pieces`), so the Flat Pattern, Unfold and later features see
+  the new outline.
+- **First scope: free ends.** Before the trim, the ends of every port of
+  the panel (its bend, a seam to a coplanar panel) are tested against the
+  line: one in the part taken away is refused (the bend can only be cut
+  with its bend opened, which a developed Sheet Cut does). A panel left
+  without material is refused; one the plane does not reach stays with a
+  warning. Messages say what is wrong in words and paint the panel's
+  front face; the panel's id is in the detail.
+- **Tests.** `plane_trim_tests.rs`, `sheet_cut_plane_tests.rs` (mock
+  kernel) and `cli.sheet_cut_plane`: four flanges at 70 degrees (t = 1,
+  r = 1, K = 0.44, position edge, offsets 5) on a 100 x 80 face reaching
+  z = 50, one cut to the plane z = 30: each cut face's normal along its
+  wall, its edges at 30 and 30 - cos 70, the body's box, the Flat
+  Pattern's bounds `100 + 2 (BA + L')` by `80 + 2 (BA + L')` with `L' =
+  (28 + cos 70) / sin 70`; the plane moved to 25; flanges of tangent
+  length `L'` the same volume as the trimmed ones; a 90-degree wall cut
+  on the plane on both surfaces; the bends and a whole face refused.
+- **The command and its UI test (mitcad#2733).** Sheet Cut's Type To
+  Plane builds `mode: plane`; its Type Straight builds `mode: straight`
+  (profiles of one sketch, the body, `extent` through all or a distance,
+  `flip`), so a straight cut, such as the `.ipt` import's, loads in its
+  own mode rather than as a developed cut without its stationary panel.
+  The preview is the trimmed sheet without a marker of the kept side: a
+  panel with a port can keep only the side that holds it (the other is
+  refused by the free-ends test above), and on a panel without one the
+  trimmed preview shows what remains, which Flip swaps.
+  `tools/ui-sheet-cut-plane-test.sh` runs the cut of
+  `cli.sheet_cut_plane` through the panel (the four walls picked in the
+  view, the plane in the Browser), moves the plane to 25 and checks the
+  cut faces' boxes and the Flat Pattern's bounds against the CLI test's
+  numbers, reopens the cut (Flip refused in words) and reopens a straight
+  cut as Straight.
 
 ## Kernel seam
 

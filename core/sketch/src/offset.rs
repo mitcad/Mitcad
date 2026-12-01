@@ -281,9 +281,26 @@ pub struct SketchOffset<P> {
     /// result ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shifts: Vec<OffsetShift>,
+    /// Evaluated source joins, rebuilt from the projection links.
+    #[serde(skip)]
+    pub point_aliases: std::sync::Arc<crate::OffsetPointAliases>,
 }
 
 impl<P> SketchOffset<P> {
+    fn source_ends(
+        &self,
+        index: &EntityIndex<'_>,
+        id: EntityUid,
+    ) -> Option<(EntityUid, EntityUid)> {
+        let (start, end) = index.get(id)?.kind.ends()?;
+        let canonical = |p| self.point_aliases.get(&p).copied().unwrap_or(p);
+        Some((canonical(start), canonical(end)))
+    }
+
+    pub(crate) fn directions(&self, index: &EntityIndex<'_>) -> Vec<bool> {
+        chain_directions(&self.curves, |id| self.source_ends(index, id))
+    }
+
     /// How far a drag put the free end `point` off its source's end
     /// ([`OffsetShift`]); 0 when it was not dragged.
     pub fn shift(&self, point: EntityUid) -> f64 {
@@ -316,6 +333,7 @@ impl<P> SketchOffset<P> {
             derived: self.derived,
             round: self.round,
             shifts: self.shifts.clone(),
+            point_aliases: Default::default(),
         })
     }
 
@@ -462,8 +480,10 @@ pub fn derived_entities<P>(
 
 /// The direction of each curve of a stored chain: forward when it runs
 /// from its start to its end along the chain.
-pub fn chain_directions(curves: &[EntityUid], index: &EntityIndex<'_>) -> Vec<bool> {
-    let ends = |id: EntityUid| index.get(id).and_then(|e| e.kind.ends());
+fn chain_directions(
+    curves: &[EntityUid],
+    ends: impl Fn(EntityUid) -> Option<(EntityUid, EntityUid)>,
+) -> Vec<bool> {
     let n = curves.len();
     let mut out = Vec::with_capacity(n);
     let Some((s0, e0)) = curves.first().and_then(|c| ends(*c)) else {
@@ -2636,7 +2656,7 @@ fn sources(
     index: &EntityIndex<'_>,
     curves: &std::collections::BTreeMap<EntityUid, Curve2>,
 ) -> Result<(Vec<(Curve2, bool)>, bool), String> {
-    let forward = chain_directions(&offset.curves, index);
+    let forward = offset.directions(index);
     let mut out = Vec::new();
     for (id, fwd) in offset.curves.iter().zip(forward.iter().copied()) {
         let c = curves
@@ -2645,12 +2665,10 @@ fn sources(
             .ok_or_else(|| format!("{}: c{} has no geometry", offset.id, id.0))?;
         out.push((c, fwd));
     }
-    // Curves join only through shared points, as when the offset was made
-    // (mitcad#360): ends that merely lie at the same place do not close it.
+    // Ends that merely lie at the same place do not close the chain.
     let end = |curve: EntityUid, forward: bool, last: bool| {
-        index
-            .get(curve)
-            .and_then(|e| e.kind.ends())
+        offset
+            .source_ends(index, curve)
             .map(|(s, e)| if forward != last { s } else { e })
     };
     let closed = match (offset.curves.first(), offset.curves.last()) {
@@ -3487,11 +3505,10 @@ pub fn tangent_corners(
         if n < 2 || !offset.whole() {
             continue;
         }
-        let forward = chain_directions(&offset.curves, &index);
+        let forward = offset.directions(&index);
         let end = |curve: EntityUid, forward: bool, last: bool| {
-            index
-                .get(curve)
-                .and_then(|e| e.kind.ends())
+            offset
+                .source_ends(&index, curve)
                 .map(|(s, e)| if forward != last { s } else { e })
         };
         let closed = {
@@ -3931,10 +3948,12 @@ fn vanishing_at(
     // A chain joined at coincident ends rather than shared points (an
     // import's offset of an offset) runs as its ends meet, as `seed` takes
     // it.
-    let joined = offset
-        .curves
-        .windows(2)
-        .all(|w| shared_end(&index, w[0], w[1]).is_some());
+    let joined = offset.curves.windows(2).all(|w| {
+        offset
+            .source_ends(&index, w[0])
+            .zip(offset.source_ends(&index, w[1]))
+            .is_some_and(|((a, b), (c, d))| a == c || a == d || b == c || b == d)
+    });
     let (chain, closed) = if joined {
         sources(offset, &index, curves).ok()?
     } else {
@@ -4003,12 +4022,14 @@ pub fn retrim_for_evaluation(
     params: &crate::parameters::Parameters,
     owner: crate::ids::FeatureUid,
     solved: Option<&Solved>,
+    point_aliases: std::sync::Arc<crate::OffsetPointAliases>,
 ) -> Option<Retrimmed> {
     if def.offsets.is_empty() {
         return None;
     }
     let mut params = params.clone();
     let mut edit = SketchEdit::new(def.clone(), &mut params, owner, "");
+    edit.set_offset_point_aliases(point_aliases);
     let sources = match solved {
         Some(solved) => solved.clone(),
         None => match edit.sources_solved(false) {
@@ -4444,6 +4465,7 @@ impl SketchEdit<'_> {
             derived: true,
             round: false,
             shifts: Vec::new(),
+            point_aliases: self.offset_point_aliases.clone(),
         });
         self.report.constraints.push(id);
         Ok((id, ids))
@@ -5025,7 +5047,7 @@ impl SketchEdit<'_> {
             .ok_or_else(|| format!("offset {id} does not exist"))?;
         let forward: Vec<(EntityUid, bool)> = {
             let index = EntityIndex::new(&self.def.entities);
-            let directions = chain_directions(&offset.curves, &index);
+            let directions = offset.directions(&index);
             offset.curves.iter().copied().zip(directions).collect()
         };
         let made: BTreeSet<EntityUid> = made_and_helpers(&offset).into_iter().collect();
@@ -5105,8 +5127,7 @@ impl SketchEdit<'_> {
         let sign = if left { -1.0 } else { 1.0 };
         self.reuse_results = offset.pairs().into_iter().collect();
         let remade = if offset.derived {
-            let index = EntityIndex::new(&self.def.entities);
-            let forward = chain_directions(curves, &index);
+            let forward = chain_directions(curves, |id| self.offset_ends(id));
             let chain: Vec<(EntityUid, bool)> = curves.iter().copied().zip(forward).collect();
             let closed = self.chain_closed(&chain);
             self.derived_offset(&chain, closed, &ValueInput::Name(name), sign * value)
@@ -5462,9 +5483,7 @@ impl SketchEdit<'_> {
             return false;
         }
         let end = |(id, forward): (EntityUid, bool), last: bool| {
-            self.def
-                .entity(id)
-                .and_then(|e| e.kind.ends())
+            self.offset_ends(id)
                 .map(|(s, e)| if forward != last { s } else { e })
         };
         end(chain[0], false) == end(chain[chain.len() - 1], true)
@@ -5506,8 +5525,8 @@ impl SketchEdit<'_> {
     /// Refuses a change of the shape of a curve a derived offset computes
     /// and of a projected one (mitcad#357): a
     /// trim, an extension, a fillet or a chamfer would stretch it back to
-    /// its source at the next evaluation or leave a fixed piece. Convert
-    /// it to sketch geometry first.
+    /// its source at the next evaluation or leave a fixed piece. Convert to
+    /// Unlinked Sketch Geometry frees it first.
     pub(crate) fn shape_editable(&self, id: EntityUid) -> Result<(), String> {
         self.editable(id)?;
         // A block instance keeps its block's shape (mitcad#2110).
@@ -5522,8 +5541,8 @@ impl SketchEdit<'_> {
             .any(|p| p.entities.contains(&Ref::Curve(id)));
         if e.reference || listed {
             return Err(format!(
-                "{} is projected and keeps the shape of its source; convert it to sketch \
-                 geometry first (sketch.convert_projected)",
+                "{} is projected and keeps the shape of its source; use Convert to \
+                 Unlinked Sketch Geometry first",
                 e.as_ref()
             ));
         }

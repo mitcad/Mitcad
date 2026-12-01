@@ -1609,7 +1609,7 @@ QString Sketch3dController::toolHint() const {
   case Sketch3dTool::Line:
     hint = placed == 0 && m_chainPoint.isEmpty()
                ? tr("Line: click its start. A point of the sketch, the origin, a vertex or an edge snaps.")
-               : tr("Line: click its end, or type the values and press Enter. A double-click or Esc ends the chain.");
+               : tr("Line: click its end, or type the values and press Enter. A double-click ends the chain.");
     break;
   case Sketch3dTool::ArcThreePoint:
     hint = placed == 0   ? tr("3-Point Arc: click its start.")
@@ -1640,7 +1640,8 @@ QString Sketch3dController::toolHint() const {
     hint = tr("Control Point Spline: click its control points; Enter or a double-click ends it.");
     break;
   case Sketch3dTool::Fillet:
-    return filletHint();
+    // Fillet places no point: no plane keys, no unstable place.
+    return filletHint() + QLatin1Char(' ') + escHint();
   case Sketch3dTool::CircleCenter:
   case Sketch3dTool::CircleTwoPoint:
   case Sketch3dTool::CircleThreePoint:
@@ -1657,6 +1658,8 @@ QString Sketch3dController::toolHint() const {
   case Sketch3dTool::None:
     return QString();
   }
+  // How Esc steps back and leaves the tool (mitcad#2721).
+  hint += QLatin1Char(' ') + escHint();
   // The manipulator's keys (mitcad#1661), as Keyboard Shortcuts has them.
   if (const QString keys = placementKeysHint(); !keys.isEmpty()) {
     hint += QLatin1Char(' ') + keys;
@@ -1667,6 +1670,40 @@ QString Sketch3dController::toolHint() const {
                                    .arg(placementText(toolPlacement()));
   }
   return hint;
+}
+
+QString Sketch3dController::escHint() const {
+  // What each Esc before the last one takes back, in cancel()'s order (a
+  // handle's drag is left out: it ends with the pointer's release).
+  QStringList steps;
+  if (m_pickingNormal) {
+    steps << tr("stops picking the normal");
+  }
+  if (m_tool == Sketch3dTool::Fillet) {
+    if (m_filletCorner) {
+      steps << tr("drops the picked corner");
+    } else if (!m_filletLine.isEmpty()) {
+      steps << tr("drops the picked line");
+    }
+  }
+  if (!m_pending.empty() || !m_chainPoint.isEmpty()) {
+    const bool chain = m_tool == Sketch3dTool::Line || m_tool == Sketch3dTool::ArcTangent;
+    steps << (chain ? tr("ends the chain and the tool waits for a new start") : tr("drops the points placed"));
+  }
+  QString text;
+  if (steps.isEmpty()) {
+    text = tr("Esc leaves the tool and returns to selecting sketch geometry.");
+  } else if (steps.size() == 1) {
+    text = tr("Esc %1; the next Esc leaves the tool and returns to selecting sketch geometry.").arg(steps.first());
+  } else {
+    text = tr("Each Esc steps back once: it %1, then leaves the tool and returns to selecting sketch geometry.")
+               .arg(steps.join(tr(", then ")));
+  }
+  // A field's Esc takes its typed value back before any of these.
+  if (!fieldIds().isEmpty()) {
+    text += QLatin1Char(' ') + tr("In a field, Esc takes the typed value back first.");
+  }
+  return text;
 }
 
 QString Sketch3dController::snapText() const { return snapBadge(m_hoverSnap); }

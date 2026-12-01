@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# A lathe setup's points profiles edited from the operation, copied and
+# shown (mitcad#2767, app/COMMANDS.md "Points profiles edited, copied and
+# shown"), the input script of tools/ui-cam-points-profile-edit-test.sh
+# (Linux), on tools/ui-scripts/cam-turning.json (a 40 x 30 block 10 high
+# turned about the design's Z, a lathe on the Fanuc turning dialect):
+#
+#   1. A setup with the points profile Pin: its row in the Browser, drawn
+#      faint before any toolpath;
+#   2. Turn Roughing: Edit… greyed out on From model; Points: Pin and
+#      Edit…: the roughing is added, Points Profile opens on Pin, and its
+#      Cancel opens Turn Roughing 1 again with Points: Pin;
+#   3. Generate: up to date;
+#   4. A double-click on Pin's row: Points Profile on Pin; Save as a new
+#      profile: Pin copy added, drawn, the roughing still up to date;
+#   5. Pin copy's eye off: not drawn, still up to date; the setup's eye
+#      off: no profile drawn.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The setup with Pin: a row after the operations, drawn before any
+# toolpath.
+mark
+model-command '{"cmd":"cam_setup_add","setup":{"machine":"lathe","stock":{"kind":"around_bodies","side":2,"top":1,"bottom":5},"lathe":{"program_number":2001,"profiles":[{"id":1,"name":"Pin","points":[{"x":36,"z":0},{"x":36,"z":-6},{"x":40,"z":-6},{"x":40,"z":-10}]}]}}}'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin\]$'
+wait-log '^CAM points profiles drawn: 1$'
+wait-log '^CAM toolpath overlay: .*; profile [1-9][0-9]*'
+wait-idle
+
+# 2. Turn Roughing: Edit… only with a profile; the roughing kept, Points
+# Profile on Pin, and the roughing again after it.
+mark
+command make.cam_turn_rough
+wait-log '^Command Turn Roughing started'
+wait-log '^CAM turning panel turn_rough: setup Setup 1, tool 1$'
+expect-choice-text geometry '^From model$'
+expect-widget-property button_geometry enabled false
+qt-choice input_geometry 'Points: Pin'
+expect-choice-text geometry '^Points: Pin$'
+expect-widget-property button_geometry enabled true
+mark
+button '.*' button_geometry
+wait-log '^CAM operation added: Turn Roughing 1 to Setup 1$'
+wait-log '^CAM points profile opened from operation [0-9]+: profile 1$'
+expect-input-text name '^Pin$'
+mark
+button '.*' commandCancel
+# The operation opened again for editing (an edit logs this, not
+# "Command … started").
+wait-log '^Editing CAM operation Turn Roughing 1 with Turn Roughing$'
+expect-choice-text geometry '^Points: Pin$'
+button '.*' commandCancel
+wait-idle
+expect-never 'CAM operation refused'
+
+# 3. Generate: the roughing up to date.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: Turn Roughing 1 up_to_date$' 60
+wait-idle
+
+# 4. Pin's row: Points Profile on it; saved as a new profile, the rows as
+# they are: Pin copy, drawn; the roughing still up to date.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Pin at '
+wait-log '^CAM points profile opened from the Browser: profile 1$'
+expect-input-text name '^Pin$'
+click-logged '^Panel Points Profile input copy at '
+wait-idle
+button '.*' commandOk
+wait-log '^CAM points profile: copy of Pin in Setup 1 \(2 profiles\)$'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Pin copy\]$'
+wait-log '^CAM points profiles drawn: 2$'
+wait-idle
+expect-no-log '^CAM states: .*out_of_date'
+
+# 5. The eyes: Pin copy hidden, display only; the setup hidden, no profile
+# drawn.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1/Pin copy at ' 'Hide'
+wait-log '^Browser CAM points profiles: Setup 1 \[Pin, Pin copy hidden\]$'
+wait-log '^CAM points profiles drawn: 1$'
+wait-idle
+expect-no-log '^CAM states: .*out_of_date'
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Hide'
+wait-log '^CAM points profiles drawn: 0$'
+wait-idle
+expect-no-log '^CAM states: .*out_of_date'

@@ -895,6 +895,25 @@ pub enum WcsOrigin {
         #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
         occurrence: OccurrencePath,
     },
+    /// On a lathe: the part's front, the end away from the chuck (the
+    /// work zero a stock point gives there too).
+    PartFront,
+    /// On a lathe: the stock's front, the part's front and the stock left
+    /// in front of it.
+    StockFront,
+    /// On a lathe: the part's back, the end towards the chuck.
+    PartBack,
+}
+
+impl WcsOrigin {
+    /// Whether it is a lathe's own (the part's or the stock's front, the
+    /// part's back), refused on a mill.
+    pub fn lathe_only(&self) -> bool {
+        matches!(
+            self,
+            WcsOrigin::PartFront | WcsOrigin::StockFront | WcsOrigin::PartBack
+        )
+    }
 }
 
 impl Default for WcsOrigin {
@@ -1014,6 +1033,11 @@ pub struct LatheSetup {
     pub change_diameter: Option<CamValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change_z: Option<CamValue>,
+    /// The Z the work zero's place has (the setup's `wcs.origin`): 0, the
+    /// work zero there, when left out; -50 puts the work zero 50 mm in
+    /// front of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_z: Option<CamValue>,
     /// The program's number (`O1000`), 1 to 9999.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program_number: Option<u32>,
@@ -1036,7 +1060,61 @@ pub struct LatheSetup {
     /// are.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spun_target: bool,
+    /// Z points the other way along the spindle axis (mitcad#2763): the
+    /// part is turned from its other end, as in a second operation with
+    /// the part turned round in the chuck. The part's front (the work
+    /// zero's default place, the stock's top margin) is then the end that
+    /// was its back. Written only when set.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reverse_z: bool,
+    /// Points profiles (mitcad#2766): rows of points, as a table, which
+    /// Turn Roughing and Turn Finishing may follow in place of the
+    /// model's section (`TurningInput::profile`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<PointsProfile>,
 }
+
+/// A points profile of a lathe setup (mitcad#2766): rows of points
+/// through which a turning operation's contour runs in order, with
+/// straight lines and a radius or chamfer at a row's corner (`mitcad_cam`
+/// `turning::points`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PointsProfile {
+    /// Unique in the setup; operations name it (`turning.profile`).
+    pub id: u32,
+    pub name: String,
+    #[serde(default)]
+    pub points: Vec<PointsRow>,
+    /// Drawn in the view while its setup is shown (the Browser's eye,
+    /// mitcad#2767), kept in the design, written only when off (older
+    /// designs: shown). Display state: it changes no fingerprint.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub visible: bool,
+}
+
+/// A row of a points profile: X a diameter, Z from the work zero; either
+/// left out with the angle of the line from the row before (degrees from
+/// +Z, counterclockwise with X up: 180 along the axis towards the chuck,
+/// 90 straight out); a radius at the corner, or a chamfer.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PointsRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<CamValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z: Option<CamValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<CamValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner: Option<CamValue>,
+    /// The corner is a chamfer, not a radius.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chamfer: bool,
+}
+
+/// The most points profiles a lathe setup has (mitcad#2766).
+pub const MAX_POINTS_PROFILES: usize = 64;
+/// The most rows a points profile has.
+pub const MAX_POINTS_ROWS: usize = 500;
 
 /// A block of G-code the programmer writes into a lathe setup's program
 /// (mitcad#2506): the stock's handling the operations do not compute, as
@@ -1123,7 +1201,9 @@ pub struct HandOverSetup {
 }
 
 impl LatheSetup {
-    fn values(&self) -> Vec<&CamValue> {
+    /// Every value, with what it measures: lengths, and the points
+    /// profiles' angles as angles (mitcad#2766).
+    fn values(&self) -> Vec<(&CamValue, ValueKind)> {
         let hand_over = self.hand_over.as_ref();
         [
             &self.stock_bore,
@@ -1132,6 +1212,7 @@ impl LatheSetup {
             &self.change_diameter,
             &self.change_z,
             &self.chuck_gap,
+            &self.origin_z,
         ]
         .into_iter()
         .flatten()
@@ -1140,10 +1221,26 @@ impl LatheSetup {
                 .into_iter()
                 .flatten()
         }))
+        .map(|v| (v, ValueKind::Length))
+        .chain(
+            self.profiles
+                .iter()
+                .flat_map(|p| p.points.iter())
+                .flat_map(|r| {
+                    [
+                        (&r.x, ValueKind::Length),
+                        (&r.z, ValueKind::Length),
+                        (&r.angle, ValueKind::Angle),
+                        (&r.corner, ValueKind::Length),
+                    ]
+                    .into_iter()
+                    .filter_map(|(v, k)| v.as_ref().map(|v| (v, k)))
+                }),
+        )
         .collect()
     }
 
-    fn values_mut(&mut self) -> Vec<&mut CamValue> {
+    fn values_mut(&mut self) -> Vec<(&mut CamValue, ValueKind)> {
         let hand_over = self.hand_over.as_mut();
         [
             &mut self.stock_bore,
@@ -1152,6 +1249,7 @@ impl LatheSetup {
             &mut self.change_diameter,
             &mut self.change_z,
             &mut self.chuck_gap,
+            &mut self.origin_z,
         ]
         .into_iter()
         .flatten()
@@ -1160,7 +1258,28 @@ impl LatheSetup {
                 .into_iter()
                 .flatten()
         }))
+        .map(|v| (v, ValueKind::Length))
+        .chain(
+            self.profiles
+                .iter_mut()
+                .flat_map(|p| p.points.iter_mut())
+                .flat_map(|r| {
+                    [
+                        (&mut r.x, ValueKind::Length),
+                        (&mut r.z, ValueKind::Length),
+                        (&mut r.angle, ValueKind::Angle),
+                        (&mut r.corner, ValueKind::Length),
+                    ]
+                    .into_iter()
+                    .filter_map(|(v, k)| v.as_mut().map(|v| (v, k)))
+                }),
+        )
         .collect()
+    }
+
+    /// The points profile with the id, when the setup has it.
+    pub fn profile(&self, id: u32) -> Option<&PointsProfile> {
+        self.profiles.iter().find(|p| p.id == id)
     }
 }
 
@@ -1531,6 +1650,10 @@ pub struct CamOperation {
     pub inputs: Vec<CamInput>,
     #[serde(default)]
     pub depths: DepthsInput,
+    /// Resolve an empty Bottom from the selection on a mill. Saved operations
+    /// without the flag keep their original stock-bottom depth.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_bottom_from_selection: bool,
     #[serde(default)]
     pub heights: HeightsInput,
     #[serde(default)]
@@ -1621,6 +1744,18 @@ pub struct TurningInput {
     pub limit_from: Option<CamValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit_to: Option<CamValue>,
+    /// A diameter (GitHub mitcad/Mitcad#834): Turn Roughing and Turn
+    /// Finishing do not cut past it into the part (outside not below it,
+    /// in a bore not above it) and run along it where the part goes past
+    /// it; Turn Facing stops at it, short of the centre. No limit when
+    /// left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_x: Option<CamValue>,
+    /// A points profile of the setup (its id, mitcad#2766) the roughing
+    /// or finishing follows in place of the model's section; none: the
+    /// model's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<u32>,
 }
 
 impl CamOperation {
@@ -1703,6 +1838,7 @@ impl CamOperation {
                 (&t.stock_to_leave_z, Length),
                 (&t.limit_from, Length),
                 (&t.limit_to, Length),
+                (&t.limit_x, Length),
             ] {
                 if let Some(value) = value {
                     out.push((value, kind));
@@ -1798,6 +1934,7 @@ impl CamOperation {
                 (&mut t.stock_to_leave_z, Length),
                 (&mut t.limit_from, Length),
                 (&mut t.limit_to, Length),
+                (&mut t.limit_x, Length),
             ] {
                 if let Some(value) = value {
                     out.push((value, kind));
@@ -1852,7 +1989,7 @@ impl CamSetup {
             ]);
         }
         if let Some(lathe) = &self.lathe {
-            out.extend(lathe.values().into_iter().map(|v| (v, ValueKind::Length)));
+            out.extend(lathe.values());
         }
         out
     }
@@ -1869,12 +2006,7 @@ impl CamSetup {
             ]);
         }
         if let Some(lathe) = &mut self.lathe {
-            out.extend(
-                lathe
-                    .values_mut()
-                    .into_iter()
-                    .map(|v| (v, ValueKind::Length)),
-            );
+            out.extend(lathe.values_mut());
         }
         out
     }
@@ -2123,6 +2255,54 @@ pub fn check_setup(setup: &CamSetup) -> Result<(), String> {
                 block.name
             ));
         }
+    }
+    // Points profiles (mitcad#2766): a name each, their ids apart. A
+    // profile whose rows cannot be made is kept: the operations that
+    // follow it say why.
+    let profiles = setup.lathe.as_ref().map_or(&[][..], |l| &l.profiles[..]);
+    if profiles.len() > MAX_POINTS_PROFILES {
+        return Err(format!(
+            "A setup has at most {MAX_POINTS_PROFILES} points profiles."
+        ));
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    for profile in profiles {
+        check_name(&profile.name, "points profile")?;
+        if !ids.insert(profile.id) {
+            return Err("Two points profiles of a setup have one id.".to_owned());
+        }
+        if profile.points.len() > MAX_POINTS_ROWS {
+            return Err(format!(
+                "The points profile {} has more than {MAX_POINTS_ROWS} points.",
+                profile.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// An operation following a points profile its setup does not keep
+/// (mitcad#2766), refused when a command would leave one so: an operation
+/// names one of its setup's profiles, a profile in use is not removed. A
+/// file that has one is opened: the operation's toolpath says so.
+pub fn check_profile_reference(setup: &CamSetup, op: &CamOperation) -> Result<(), String> {
+    let Some(id) = op.turning.as_ref().and_then(|t| t.profile) else {
+        return Ok(());
+    };
+    if !matches!(
+        op.kind,
+        OperationKind::TurnRough { .. } | OperationKind::TurnFinish { .. }
+    ) {
+        return Err(format!(
+            "{}: only Turn Roughing and Turn Finishing follow a points profile.",
+            op.name
+        ));
+    }
+    if setup.lathe.as_ref().and_then(|l| l.profile(id)).is_none() {
+        return Err(format!(
+            "{} follows a points profile the setup does not have: choose another geometry for it first.",
+            op.name
+        ));
     }
     Ok(())
 }
@@ -2397,6 +2577,8 @@ pub struct CamOperationInput {
     #[serde(default)]
     pub depths: Option<DepthsInput>,
     #[serde(default)]
+    pub auto_bottom_from_selection: Option<bool>,
+    #[serde(default)]
     pub heights: Option<HeightsInput>,
     #[serde(default)]
     pub cutting: Option<CuttingInput>,
@@ -2450,6 +2632,9 @@ impl CamOperationInput {
         }
         if let Some(depths) = self.depths {
             op.depths = depths;
+        }
+        if let Some(from_selection) = self.auto_bottom_from_selection {
+            op.auto_bottom_from_selection = from_selection;
         }
         if let Some(heights) = self.heights {
             op.heights = heights;

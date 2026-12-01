@@ -614,6 +614,7 @@ fn changed_sketches_find_the_closest_region() {
         texts: Default::default(),
         moved: Default::default(),
         follow: Default::default(),
+        offset_point_aliases: Default::default(),
         own: Default::default(),
         retrimmed: None,
         developed: None,
@@ -972,6 +973,7 @@ fn a_seeded_offset_corner_of_a_line_and_an_arc_lies_on_both() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        point_aliases: Default::default(),
     }];
     let at = |entities: &[Entity], id: EntityUid| match entities
         .iter()
@@ -1054,6 +1056,7 @@ fn a_seeded_tangent_offset_corner_lies_where_the_line_touches_the_arc() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        point_aliases: Default::default(),
     }];
     let point = |entities: &[Entity], id: EntityUid| match entities
         .iter()
@@ -1149,6 +1152,7 @@ fn a_seeded_corner_of_two_arcs_of_one_circle_stays_on_the_circle() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        point_aliases: Default::default(),
     }];
     let point = |entities: &[Entity], id: EntityUid| match entities
         .iter()
@@ -1228,10 +1232,11 @@ fn tangent_corners_of_offsets_are_those_whose_sources_touch_by_definition() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        point_aliases: Default::default(),
     };
     let held = |b: &[Binding]| -> Vec<(u32, u32, u32, u32)> {
         b.iter()
-            .map(|b| match b.kind {
+            .map(|b| match &b.kind {
                 BindingKind::TangentAt { a, b: o, at } => (b.owner.0, a.0, o.0, at.0),
                 other => panic!("{other:?}"),
             })

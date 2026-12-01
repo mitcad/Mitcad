@@ -24,6 +24,7 @@
 
 #include "../framework/CutTargetsPanel.hpp"
 #include "../framework/HandleStep.hpp"
+#include "../framework/Language.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
 #include "SketchNormal.hpp"
@@ -108,6 +109,8 @@ QString label(const Choices& choices, const QString& value) {
   }
   return value;
 }
+
+QString shownLabel(const Choices& choices, const QString& value) { return choiceText(label(choices, value)); }
 
 QString number(double value) { return QString::number(value, 'g', 10); }
 

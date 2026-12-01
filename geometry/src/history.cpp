@@ -261,7 +261,10 @@ ShapePtr working_copy(const Shape& shape) {
       faces.push_back({copy.of(shape.face(i)), shape.face_names(i)});
     }
   }
-  auto result = std::make_shared<Shape>(copy.shape(), faces);
+  // The copy has the original's faces, edges and vertices in the same order
+  // and the same face names: its edge and vertex names are the original's,
+  // not worked out again (mitcad#2719: the display's copy of every preview).
+  auto result = std::make_shared<Shape>(copy.shape(), faces, shape.derived_names());
   if (shape.has_open_edge_names()) {
     std::vector<Shape::NamedOpenEdge> edges;
     for (int i = 0; i < shape.edge_count(); ++i) {
@@ -400,26 +403,18 @@ void FaceNamer::adopt(const FaceNamer& other, const std::function<TopoDS_Shape(c
 
 void FaceNamer::carry_face(BRepBuilderAPI_MakeShape& operation, const TopoDS_Shape& face,
                            const NameList& carried, int source) {
-  if (operation.IsDeleted(face)) {
+  const auto& modified = operation.Modified(face);
+  if (modified.IsEmpty()) {
+    if (!operation.IsDeleted(face)) {
+      add(face, carried, source);
+    }
     return;
   }
-  const NCollection_List<TopoDS_Shape>& modified = operation.Modified(face);
-  std::vector<TopoDS_Shape> images;
-  if (modified.IsEmpty()) {
-    images.push_back(face);
-  } else {
-    images.assign(modified.begin(), modified.end());
-  }
-  for (const TopoDS_Shape& image : images) {
-    const int index = m_faces.FindIndex(image);
-    if (index <= 0) {
-      continue;
-    }
-    NameList& names = m_names[static_cast<std::size_t>(index - 1)];
-    names.insert(names.end(), carried.begin(), carried.end());
-    if (source >= 0) {
-      m_sources[static_cast<std::size_t>(index - 1)].insert(source);
-    }
+  // OCCT's merged boolean history can mark a face deleted when the
+  // simplifier discards a generated edge, even if a modified face remains.
+  // add() carries names only to faces present in the result.
+  for (const TopoDS_Shape& image : modified) {
+    add(image, carried, source);
   }
 }
 

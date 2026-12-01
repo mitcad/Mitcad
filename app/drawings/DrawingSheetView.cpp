@@ -15,6 +15,8 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QLineF>
+#include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -81,6 +83,37 @@ QPolygonF polygonOf(const QJsonValue& value) {
     out.append(pointOf(p));
   }
   return out;
+}
+
+// A shaded face's paint (mitcad#2660): the model's linear gradient in its
+// body's colour, `colors[0]` at `from` and `colors[1]` at `to` (sRGB, 0 to
+// 1), one colour when they are the same; lighter while its view is worked
+// out anew (`dim`).
+QBrush shadeBrush(const QJsonObject& item, bool dim) {
+  const QJsonArray colors = item.value(QStringLiteral("colors")).toArray();
+  const auto colorAt = [&colors, dim](int i) {
+    const QJsonArray c = colors.at(i).toArray();
+    const auto channel = [&c, dim](int k) {
+      double v = std::clamp(c.at(k).toDouble(0.8), 0.0, 1.0);
+      if (dim) {
+        v = 1.0 - (1.0 - v) / 3.0;
+      }
+      return static_cast<float>(v);
+    };
+    return QColor::fromRgbF(channel(0), channel(1), channel(2));
+  };
+  const QColor first = colorAt(0);
+  const QColor second = colorAt(1);
+  const QPointF from = pointOf(item.value(QStringLiteral("from")));
+  const QPointF to = pointOf(item.value(QStringLiteral("to")));
+  if (first == second || QLineF(from, to).length() < 1e-9) {
+    return QBrush(first);
+  }
+  QLinearGradient gradient(from, to);
+  gradient.setColorAt(0.0, first);
+  gradient.setColorAt(1.0, second);
+  gradient.setSpread(QGradient::PadSpread);
+  return QBrush(gradient);
 }
 
 // A pen by its name from the table of widths (mm) and dashes (mm) the
@@ -1870,12 +1903,14 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
         painter.setBrush(dim ? kUpdatingInk : QColor(Qt::black));
         painter.drawPolygon(polygonOf(item.value(QStringLiteral("fill"))));
       } else if (item.contains(QStringLiteral("shade"))) {
-        int level = std::clamp(static_cast<int>(std::lround(item.value(QStringLiteral("grey")).toDouble() * 255.0)), 0, 255);
-        if (dim) {
-          level = 255 - (255 - level) / 3;
-        }
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(level, level, level));
+        // Outlined in its own paint, a hair wide (at least most of a pixel),
+        // so that no seam of the paper shows between neighbouring faces;
+        // the view's lines cover what it adds at the outline.
+        const QBrush paint = shadeBrush(item, dim);
+        QPen seam(paint, std::max(0.06, 0.75 / std::max(m_zoom, 1e-6)));
+        seam.setJoinStyle(Qt::RoundJoin);
+        painter.setPen(seam);
+        painter.setBrush(paint);
         painter.drawPolygon(polygonOf(item.value(QStringLiteral("shade"))));
       } else if (item.contains(QStringLiteral("text"))) {
         // Written in the widget's coordinates below: scaled here.

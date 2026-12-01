@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# The Rendered view on the demo box (mitcad#2686). The worker's test hook
+# throws on the Automatic choice's render thread. The application warns,
+# starts a new worker on the CPU and displays its frame without moving the
+# camera. The model stays usable when the user returns to the ordinary view.
+expect-ever '^View area' 60
+window-resize 900 650
+wait-idle
+expect-model-bodies 1 48000
+
+mark
+command view.rendered
+wait-log '^Rendered view on' 30
+wait-log '^Render worker stopped: there was not enough memory to render; the render process ended [(]exit code 70[)]$' 120
+wait-log '^View message: Rendering on the CPU: .+ stopped [(]there was not enough memory to render;' 10
+wait-log '^Render device: .+ [(]asked for cpu[)];' 60
+expect-widget-whole renderMessage
+expect-widget-property renderMessage noticeLevel warning
+wait-log '^Render frame view [0-9]+ [0-9]+x[0-9]+ samples 8 ' 120
+expect-no-log '^View message: The renderer stopped:'
+expect-no-log '^Rendered view off'
+
+mark
+command view.rendered
+wait-log '^Rendered view off' 15
+wait-log '^Render worker ended' 15
+expect-model-bodies 1 48000
+expect-viewport
+click-visible-face
+expect-selection 1 0

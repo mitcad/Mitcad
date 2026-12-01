@@ -123,7 +123,10 @@ pub enum CycleStyle {
     /// height it started from (the clearance height).
     Modal,
     /// One whole cycle line per hole, each followed by a rapid up to the
-    /// clearance height (the cycle itself ends at the retract height).
+    /// clearance height (the cycle itself ends at the retract height);
+    /// the cycle goes down to the retract height where the tool is before
+    /// it goes across, so the move across to each hole after the first is
+    /// written out at the clearance height before its cycle.
     PerHole,
 }
 
@@ -732,25 +735,78 @@ fn cycle_lines(
     if !near(span[span.len() - 1].to(), end) {
         return None;
     }
+    if style == CycleStyle::PerHole {
+        return per_hole_lines(c, span, out, near).map(|l| (l, end));
+    }
     let mut lines: Vec<Vec<String>> = vec![Vec::new(); span.len()];
     let mut from = 0;
     for (k, h) in c.holes.iter().enumerate() {
         let above = [h[0], h[1], c.retract];
         let j = (from..span.len()).find(|&j| near(span[j].to(), above))?;
-        lines[j] = match style {
-            CycleStyle::Modal if k == 0 => vec![format!("G98 {}", cycle_words(out, c, *h))],
-            CycleStyle::Modal => vec![format!("X{} Y{}", out.len(h[0]), out.len(h[1]))],
-            _ => vec![
-                cycle_words(out, c, *h),
-                format!("G0 Z{}", out.len(c.clearance)),
-            ],
+        lines[j] = if k == 0 {
+            vec![format!("G98 {}", cycle_words(out, c, *h))]
+        } else {
+            vec![format!("X{} Y{}", out.len(h[0]), out.len(h[1]))]
         };
         from = j + 1;
     }
-    if style == CycleStyle::Modal {
-        lines[span.len() - 1].push("G80".to_string());
-    }
+    lines[span.len() - 1].push("G80".to_string());
     Some((lines, end))
+}
+
+/// The lines of a per-hole cycle ([`CycleStyle::PerHole`]), on the moves
+/// they stand for. A controller of this kind (MillenniumOS) starts each
+/// cycle with a rapid down to the retract height where the tool is and
+/// only then goes across to the hole, so the move across between two
+/// holes is written out at the clearance height first, on the toolpath's
+/// own move across: `G0 X Y` there, the cycle on the move down to the
+/// retract height above the hole (the cycle goes down at the hole), and
+/// `G0 Z` up to the clearance height on the move that rises after the
+/// hole. The first hole's move across is the one before the cycle,
+/// written as a move. `None` when the moves are not in that order.
+fn per_hole_lines(
+    c: &DrillCycle,
+    span: &[Move],
+    out: &Output,
+    near: impl Fn(P3, P3) -> bool,
+) -> Option<Vec<Vec<String>>> {
+    let mut lines: Vec<Vec<String>> = vec![Vec::new(); span.len()];
+    let mut k = 0;
+    // Whether the move across to hole k was written, and its cycle.
+    let mut across = true;
+    let mut drilled = false;
+    for (i, m) in span.iter().enumerate() {
+        let Some(h) = c.holes.get(k) else {
+            break;
+        };
+        let to = m.to();
+        let above = [h[0], h[1], c.clearance];
+        if drilled {
+            if near(to, above) {
+                lines[i] = vec![format!("G0 Z{}", out.len(c.clearance))];
+                k += 1;
+                drilled = false;
+                across = c
+                    .holes
+                    .get(k)
+                    .is_none_or(|n| (n[0] - h[0]).abs() <= 1e-9 && (n[1] - h[1]).abs() <= 1e-9);
+            }
+            continue;
+        }
+        if !across && near(to, above) {
+            lines[i] = vec![format!("G0 X{} Y{}", out.len(h[0]), out.len(h[1]))];
+            across = true;
+            continue;
+        }
+        if near(to, [h[0], h[1], c.retract]) {
+            if !across {
+                return None;
+            }
+            lines[i] = vec![cycle_words(out, c, *h)];
+            drilled = true;
+        }
+    }
+    (k == c.holes.len()).then_some(lines)
 }
 
 fn change_message(tool: &Tool) -> String {

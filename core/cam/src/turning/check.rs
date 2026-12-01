@@ -873,6 +873,10 @@ pub fn check_program_as(
     let mut limit = false;
     let mut feed: Option<f64> = None;
     let mut at: [Option<f64>; 2] = [None, None];
+    // After G30 (mitcad#2765) until X and Z are both known again: the tool
+    // is at the controller's G30 position, which the program does not say.
+    let mut from_reference = false;
+    let after_reference = "the move after G30 must write both X and Z";
     let mut scale = 1.0;
     let mut units = false;
     // A G71 or G76 waiting for its second block.
@@ -921,6 +925,7 @@ pub fn check_program_as(
                 limit = false;
                 feed = None;
                 at = [None, None];
+                from_reference = false;
                 scale = 1.0;
                 units = false;
                 diameter = !lcnc;
@@ -953,6 +958,9 @@ pub fn check_program_as(
         if l == "%" {
             tape += 1;
             continue;
+        }
+        if at[0].is_some() && at[1].is_some() {
+            from_reference = false;
         }
         let ws = words(l).map_err(|e| fail(n, e))?;
         if ws.is_empty() {
@@ -1248,6 +1256,71 @@ pub fn check_program_as(
                             "G28 without the C axis (H) it references".to_owned(),
                         ));
                     }
+                    no_move = true;
+                }
+                // The tool change position by the controller's own G30
+                // (mitcad#2765): on a Fanuc control `G30 U0. W0.` (P2 or no
+                // P: the second reference point; without U and W it moves
+                // no axis, with other values or X and Z it goes through
+                // another point first), on LinuxCNC `G30` alone (axis words
+                // are a point to pass through there, and U and W are axes);
+                // nothing else in its block. The tool is then where the
+                // program does not say.
+                30 => {
+                    if let Some(mode) = held {
+                        return Err(fail(n, format!("G30 in {mode}")));
+                    }
+                    if get('X').is_some() || get('Z').is_some() {
+                        return Err(fail(
+                            n,
+                            "G30 goes to the tool change position here: no X or Z with it"
+                                .to_owned(),
+                        ));
+                    }
+                    if lcnc {
+                        if get('U').is_some() || get('W').is_some() {
+                            return Err(fail(
+                                n,
+                                "G30 stands alone on this control, where U and W are axes"
+                                    .to_owned(),
+                            ));
+                        }
+                    } else {
+                        let zero = |w: char| -> Result<bool, CamError> {
+                            Ok(num(w)?.is_some_and(|v| v.abs() < 1e-9))
+                        };
+                        if !(zero('U')? && zero('W')?) {
+                            return Err(fail(
+                                n,
+                                "G30 needs U0. and W0. here, to go straight to the tool change position in both axes"
+                                    .to_owned(),
+                            ));
+                        }
+                        if num('P')?.is_some_and(|p| (p - 2.0).abs() > 1e-9) {
+                            return Err(fail(
+                                n,
+                                "G30 goes to the second reference point here (P2 or no P)"
+                                    .to_owned(),
+                            ));
+                        }
+                    }
+                    let allowed: &[char] = if lcnc {
+                        &['N', 'G']
+                    } else {
+                        &['N', 'G', 'U', 'W', 'P']
+                    };
+                    if gs.len() > 1
+                        || !gd.is_empty()
+                        || ws.iter().any(|(c, _)| !allowed.contains(c))
+                    {
+                        return Err(fail(
+                            n,
+                            "G30 goes to the tool change position here: nothing else in its block"
+                                .to_owned(),
+                        ));
+                    }
+                    at = [None, None];
+                    from_reference = true;
                     no_move = true;
                 }
                 80 => drilling = None,
@@ -1626,6 +1699,17 @@ pub fn check_program_as(
             let lz = z.map(|v| v * scale).or(at[1]);
             let lc = c.map(|v| if polar { v * scale } else { v }).or(at_c);
             let (Some(lx), Some(lz), Some(lc)) = (lx, lz, lc) else {
+                // A live tool's approach from G30 (mitcad#2765): its
+                // rapids one leg at a time with the spindle standing, the
+                // axes it leaves out where G30 put them.
+                if from_reference && mo == 0 && !main_running {
+                    at = [lx, lz];
+                    at_c = lc;
+                    continue;
+                }
+                if from_reference {
+                    return Err(fail(n, after_reference.to_owned()));
+                }
                 return Err(fail(
                     n,
                     "a move from where the tool is not known".to_owned(),
@@ -1669,6 +1753,16 @@ pub fn check_program_as(
             z.map(|v| v * scale).or(at[1]),
         ];
         let (Some(tx), Some(tz)) = (to[0], to[1]) else {
+            // After G30 (mitcad#2765) a turning move writes both axes; a
+            // live tool's approach (the spindle standing) may come one
+            // rapid leg at a time.
+            if from_reference && mo == 0 && !main_running {
+                at = to;
+                continue;
+            }
+            if from_reference {
+                return Err(fail(n, after_reference.to_owned()));
+            }
             return Err(fail(
                 n,
                 "a move from where the tool is not known".to_owned(),

@@ -194,7 +194,8 @@ fn a_pocket_and_a_hole_the_block_lacks_are_gouges() {
                "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
                "depths": {"bottom": -3}}),
         json!({"kind": {"type": "drill"}, "tool": 2,
-               "inputs": [{"kind": "point", "at": {"point": [30, 15, 10]}}]}),
+               "inputs": [{"kind": "point", "at": {"point": [30, 15, 10]}}],
+               "depths": {"bottom": -11}}),
     ] {
         command(
             &mut doc,

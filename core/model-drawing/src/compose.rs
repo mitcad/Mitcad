@@ -22,6 +22,7 @@ use mitcad_vec3::{cross, dot, unit_div as unit};
 
 use super::clip::ViewMap;
 use super::def::Annotations;
+use super::shade::Gradient;
 use super::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
 use super::{
     CutPlane, DrawingOptions, Orientation, P2, Projection, RoundHole, ScaleChoice, SheetSize,
@@ -271,8 +272,9 @@ pub struct PlacedView {
     /// Its cut faces hatched.
     pub hatch: bool,
     /// Faces shaded under the lines, each a polygon in view coordinates
-    /// with its grey (0 black, 1 white), the farthest first.
-    pub shading: Vec<(Vec<P2>, f64)>,
+    /// with its gradient in its body's colour (mitcad#2660), the farthest
+    /// first.
+    pub shading: Vec<(Vec<P2>, Gradient)>,
     /// The holes of the bodies it shows (indices into the sheet's holes);
     /// all of them when None.
     pub holes: Option<Vec<usize>>,
@@ -1551,10 +1553,23 @@ pub fn render(
         polygonal |= view.projection.polygonal;
         let mut g = Group::new("view");
         g.id = Some(view.id.clone());
-        for (polygon, grey) in &view.shading {
+        for (polygon, paint) in &view.shading {
+            let Some(&first) = polygon.first() else {
+                continue;
+            };
+            // The gradient's ends by the map of the polygon's own part of
+            // the view (a broken view moves each part on its own): they
+            // may lie outside it.
+            let on_sheet = place.at(first);
+            let local = |p: P2| {
+                [
+                    on_sheet[0] + place.scale * (p[0] - first[0]),
+                    on_sheet[1] + place.scale * (p[1] - first[1]),
+                ]
+            };
             g.items.push(Item::Shade {
                 points: polygon.iter().map(|p| place.at(*p)).collect(),
-                grey: *grey,
+                paint: paint.mapped(local),
             });
         }
         if view.hatch {

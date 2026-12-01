@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::program::Program;
+use crate::stock::rapid_legs;
 use crate::tool::Tool;
 use crate::toolpath::{Move, P3, move_points};
 
@@ -148,10 +149,20 @@ pub struct Finding {
 /// limits, the gauge line within the travel, and the tool and the spindle
 /// nose clear of every zone. Moves are sampled at most a quarter of the
 /// tool's radius apart (1 mm at most); a zone thinner than that between
-/// two samples can be missed. One finding per operation and kind.
+/// two samples can be missed. A move between operations with the same
+/// tool belongs to the destination operation. One finding per operation
+/// and kind.
 pub fn check(machine: &Machine, program: &Program, placement: &Placement) -> Vec<Finding> {
     let mut out = Vec::new();
+    let mut tool_number = None;
+    let mut at = None;
     for (i, op) in program.operations.iter().enumerate() {
+        if tool_number != Some(op.tool.number) {
+            // The post loses its position on a tool change, even if
+            // the operation that changes the tool has no moves.
+            tool_number = Some(op.tool.number);
+            at = None;
+        }
         if op.spindle_rpm > 0.0
             && (op.spindle_rpm < machine.spindle.min_rpm
                 || op.spindle_rpm > machine.spindle.max_rpm)
@@ -183,7 +194,11 @@ pub fn check(machine: &Machine, program: &Program, placement: &Placement) -> Vec
             &op.tool,
             &op.toolpath.moves,
             placement,
+            at,
         ));
+        if let Some(last) = op.toolpath.moves.last() {
+            at = Some(last.to());
+        }
     }
     out
 }
@@ -195,19 +210,32 @@ fn check_moves(
     tool: &Tool,
     moves: &[Move],
     placement: &Placement,
+    mut at: Option<P3>,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     let step = (tool.radius() / 4.0).clamp(0.05, 1.0);
     let mut outside = false;
     let mut hit: Vec<bool> = vec![false; machine.zones.len()];
-    let mut at: Option<P3> = None;
-    for m in moves {
+    for (move_index, m) in moves.iter().enumerate() {
         let samples = match at {
             None => vec![m.to()],
             Some(from) => {
                 let mut prev = from;
                 let mut pts = Vec::new();
-                for q in move_points(from, m, step / 4.0) {
+                let points = match (move_index, *m) {
+                    (0, Move::Rapid { to }) => {
+                        let mut ends: Vec<_> = rapid_legs(from, to)
+                            .into_iter()
+                            .map(|(_, end)| end)
+                            .collect();
+                        if ends.last() != Some(&to) {
+                            ends.push(to);
+                        }
+                        ends
+                    }
+                    _ => move_points(from, m, step / 4.0),
+                };
+                for q in points {
                     let d = ((q[0] - prev[0]).powi(2)
                         + (q[1] - prev[1]).powi(2)
                         + (q[2] - prev[2]).powi(2))
@@ -284,7 +312,7 @@ fn cylinder_hits_box(base: P3, radius: f64, height: f64, b: &Bounds) -> bool {
 mod tests {
     use super::*;
     use crate::program::{Coolant, ProgramOp, SpindleDirection};
-    use crate::toolpath::Toolpath;
+    use crate::toolpath::{Toolpath, dist3};
 
     fn router() -> Machine {
         Machine {
@@ -444,6 +472,191 @@ mod tests {
                 "Contour 1: the tool goes beyond the machine's travel.",
             ]
         );
+    }
+
+    const DRILL_PLACEMENT: Placement = Placement {
+        work_origin: [100.0, 100.0, -70.0],
+    };
+
+    fn clamp_between_holes() -> Machine {
+        let mut machine = router();
+        machine.zones[0] = Zone {
+            name: "the middle clamp".into(),
+            bounds: Bounds {
+                min: [125.0, 110.0, -80.0],
+                max: [135.0, 130.0, -45.0],
+            },
+        };
+        machine.spindle.nose_diameter = 20.0;
+        machine.park = None;
+        machine
+    }
+
+    fn drilling(name: &str, points: Vec<[f64; 2]>) -> ProgramOp {
+        use crate::ops::{Depths, DrillOp, Heights, drill};
+        use crate::tool::{Cutting, ToolShape};
+
+        let mut tool = Tool::flat_end_mill(1, 3.0);
+        tool.shape = ToolShape::Drill { point_angle: 118.0 };
+        let drill_op = DrillOp {
+            points,
+            depths: Depths {
+                top: 0.0,
+                bottom: -3.0,
+                step_down: 3.0,
+            },
+            heights: Heights {
+                clearance: 15.0,
+                retract: 2.0,
+            },
+            peck: false,
+            chip_break: false,
+            canned_cycle: false,
+            cutting: Cutting {
+                spindle_rpm: 10000.0,
+                feed: 150.0,
+                plunge_feed: 150.0,
+            },
+        };
+        ProgramOp {
+            name: name.into(),
+            toolpath: drill(&drill_op, &tool).unwrap(),
+            tool,
+            spindle_rpm: drill_op.cutting.spindle_rpm,
+            spindle: SpindleDirection::Cw,
+            coolant: Coolant::Off,
+        }
+    }
+
+    fn split_drilling() -> Program {
+        let mut program = Program::new("Two holes", 15.0);
+        program.operations = vec![
+            drilling("Drill left", vec![[5.0, 20.0]]),
+            drilling("Drill right", vec![[55.0, 20.0]]),
+        ];
+        program
+    }
+
+    #[test]
+    fn one_or_two_drilling_operations_find_the_same_clamp_crossing() {
+        use crate::post::{PostSettings, dialect, post};
+
+        let mut machine = clamp_between_holes();
+        let split = split_drilling();
+        let mut single = Program::new("Two holes", 15.0);
+        single.operations = vec![drilling("Drill both", vec![[5.0, 20.0], [55.0, 20.0]])];
+        let settings = PostSettings {
+            comments: false,
+            ..PostSettings::default()
+        };
+        let controller = dialect(&machine.controller).unwrap();
+        let single_code = post(&single, controller.as_ref(), &settings, Some(&machine)).unwrap();
+        let split_code = post(&split, controller.as_ref(), &settings, Some(&machine)).unwrap();
+        assert_eq!(single_code, split_code);
+        assert!(split_code.contains("G0 Z15\nG0 X55\n"));
+
+        let single_findings = check(&machine, &single, &DRILL_PLACEMENT);
+        let split_findings = check(&machine, &split, &DRILL_PLACEMENT);
+        assert_eq!(single_findings.len(), 1);
+        assert_eq!(split_findings.len(), 1);
+        let single_hit = &single_findings[0];
+        let split_hit = &split_findings[0];
+        assert_eq!(single_hit.operation, 0);
+        assert_eq!(split_hit.operation, 1);
+        assert_eq!(
+            single_hit.message,
+            "Drill both: the tool runs into the middle clamp."
+        );
+        assert_eq!(
+            split_hit.message,
+            "Drill right: the tool runs into the middle clamp."
+        );
+        let hit = split_hit.at.unwrap();
+        assert!((23.5..=24.0).contains(&hit[0]));
+        assert!(dist3(hit, [hit[0], 20.0, 15.0]) <= 1e-6);
+        assert!(dist3(hit, single_hit.at.unwrap()) <= 1e-6);
+
+        machine.zones[0].bounds.max[2] = -56.0;
+        assert!(check(&machine, &split, &DRILL_PLACEMENT).is_empty());
+    }
+
+    #[test]
+    fn travel_is_sampled_before_the_destination_endpoint() {
+        let mut machine = clamp_between_holes();
+        machine.zones.clear();
+        machine.travel.max[0] = 145.0;
+        let findings = check(&machine, &split_drilling(), &DRILL_PLACEMENT);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].operation, 1);
+        assert!(findings[0].message.contains("beyond the machine's travel"));
+        let hit = findings[0].at.unwrap();
+        assert!((45.0..=45.375).contains(&hit[0]));
+        assert!(dist3(hit, [hit[0], 20.0, 15.0]) <= 1e-6);
+    }
+
+    #[test]
+    fn the_spindle_follows_the_posted_rapid_height_between_operations() {
+        let mut machine = clamp_between_holes();
+        machine.spindle.nose_length = 20.0;
+        machine.zones[0].bounds.min[2] = -24.0;
+        machine.zones[0].bounds.max[2] = -20.0;
+        let mut program = split_drilling();
+        let low_left = Move::Rapid {
+            to: [5.0, 20.0, -5.0],
+        };
+        let high_right = Move::Rapid {
+            to: [55.0, 20.0, 15.0],
+        };
+        // A diagonal between the same endpoints passes below the zone.
+        for (start, end) in [(low_left, high_right), (high_right, low_left)] {
+            program.operations[0].toolpath.moves = vec![start];
+            program.operations[1].toolpath.moves = vec![end];
+            let findings = check(&machine, &program, &DRILL_PLACEMENT);
+            assert_eq!(findings.len(), 1);
+            assert_eq!(findings[0].operation, 1);
+            assert_eq!(
+                findings[0].message,
+                "Drill right: the spindle runs into the middle clamp."
+            );
+            assert!((findings[0].at.unwrap()[2] - 15.0).abs() <= 1e-6);
+        }
+    }
+
+    #[test]
+    fn empty_operations_keep_only_the_position_of_a_continuously_used_tool() {
+        let machine = clamp_between_holes();
+        let mut program = split_drilling();
+        let mut empty = program.operations[0].clone();
+        empty.name = "Empty operation".into();
+        empty.toolpath = Toolpath::default();
+        program.operations.insert(1, empty);
+        let findings = check(&machine, &program, &DRILL_PLACEMENT);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].operation, 2);
+
+        program.operations[1].tool.number = 2;
+        assert!(check(&machine, &program, &DRILL_PLACEMENT).is_empty());
+
+        let mut changed_tool = split_drilling();
+        changed_tool.operations[1].tool.number = 2;
+        assert!(check(&machine, &changed_tool, &DRILL_PLACEMENT).is_empty());
+    }
+
+    #[test]
+    fn the_first_position_is_unknown_until_a_move_places_the_tool() {
+        let mut machine = clamp_between_holes();
+        // The zone would also catch a move from an assumed work origin.
+        machine.zones[0].bounds.min[1] = 100.0;
+        let mut initial = Program::new("First hole", 15.0);
+        assert!(check(&machine, &initial, &DRILL_PLACEMENT).is_empty());
+
+        initial.operations = vec![drilling("Drill right", vec![[55.0, 20.0]])];
+        assert!(check(&machine, &initial, &DRILL_PLACEMENT).is_empty());
+
+        initial.operations = vec![drilling("Drill at clamp", vec![[30.0, 20.0]])];
+        let findings = check(&machine, &initial, &DRILL_PLACEMENT);
+        assert_eq!(findings.len(), 1);
+        assert!(dist3(findings[0].at.unwrap(), [30.0, 20.0, 15.0]) <= 1e-6);
     }
 
     #[test]

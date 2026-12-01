@@ -197,6 +197,29 @@ void compareWithApplication(const QString& designPath, const QString& cliPath, c
   options.designFolder = design.absolutePath();
   const QString appPath = QDir(folder).filePath(QFileInfo(cliPath).fileName());
   const mitcad::web::DocumentContext context(*document);
+  if (!options.binary) {
+    const QString companion = QFileInfo(appPath).completeBaseName() + QStringLiteral(".bin");
+    QDir output(folder);
+    const QString collision = output.filePath(companion);
+    QFile::remove(appPath);
+    QFile oldBuffer(collision);
+    const QByteArray previous("existing buffer");
+    check(oldBuffer.open(QIODevice::WriteOnly) && oldBuffer.write(previous) == previous.size(),
+          QStringLiteral("write an existing companion buffer"));
+    oldBuffer.close();
+
+    QStringList conflicts;
+    options.confirmOverwrite = [&conflicts](const QStringList& files) {
+      conflicts = files;
+      return false;
+    };
+    const mitcad::web::GltfResult declined = mitcad::web::writeGltf(context, appPath, options);
+    check(declined.cancelled && !declined.ok && conflicts == QStringList{companion},
+          QStringLiteral("confirm the existing companion buffer"));
+    check(!QFileInfo::exists(appPath) && readAll(collision) == previous,
+          QStringLiteral("declining preserves the companion and creates no model"));
+    options.confirmOverwrite = [](const QStringList&) { return true; };
+  }
   const mitcad::web::GltfResult written = mitcad::web::writeGltf(context, appPath, options);
   check(written.ok, QStringLiteral("the application's writer wrote %1: %2").arg(appPath, written.error));
   check(written.bodies == 6, QStringLiteral("the application wrote 6 body nodes, not %1").arg(written.bodies));

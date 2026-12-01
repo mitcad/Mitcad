@@ -109,6 +109,9 @@ impl MockShape {
 /// A box primitive's bottom plane: a point on it and its normal.
 pub type BoxPlane = ([f64; 3], [f64; 3]);
 
+/// The topology indices and positions of the two vertices of a named edge.
+type EdgeVertices = [(usize, [f64; 3]); 2];
+
 #[derive(Default)]
 pub struct MockKernel {
     /// Measures shapes (`mass_properties` of their bounding boxes; scaled
@@ -177,6 +180,8 @@ pub struct MockKernel {
     /// Paths of sweeps (F3): the curve `curves_of` gives for a name, before
     /// `curves`.
     pub named_curves: RefCell<BTreeMap<String, mitcad_model_base::kernel::Curve3>>,
+    /// The mock topology of the open edges used by linked projections.
+    pub named_edge_vertices: RefCell<BTreeMap<String, EdgeVertices>>,
     /// Implicit supporting-face profile boundaries, keyed by face name.
     pub face_boundaries:
         RefCell<BTreeMap<String, Vec<(EdgeName, mitcad_model_base::kernel::Curve3)>>>,
@@ -361,6 +366,9 @@ pub struct MockKernel {
     /// round walls (its ends and its faces' names left as they are; before
     /// `box_faces`).
     pub tube_bore: Cell<Option<f64>>,
+    /// The work along one vertical blind hole's axis enters the surrounding
+    /// solid at this floor point, rather than at the box's top.
+    pub blind_hole_floor: Cell<Option<[f64; 3]>>,
     /// Outlines of faces seen along a direction (mitcad#1265): faces on a
     /// cylinder or a cone by name, whose boundary edges `curves_of` gives
     /// (the end circles and the seam) and whose outline `face_outline`
@@ -2036,6 +2044,18 @@ impl Kernel for MockKernel {
         })
     }
 
+    fn edge_vertices(
+        &self,
+        _shape: &MockShape,
+        edge: &EdgeName,
+    ) -> Result<EdgeVertices, KernelError> {
+        self.named_edge_vertices
+            .borrow()
+            .get(&edge.to_string())
+            .copied()
+            .ok_or(KernelError::Unsupported("edge vertices"))
+    }
+
     fn face_boundary(
         &self,
         _shape: &MockShape,
@@ -3068,6 +3088,18 @@ impl Kernel for MockKernel {
         from: [f64; 3],
         to: [f64; 3],
     ) -> Result<Vec<(f64, bool)>, KernelError> {
+        if let Some(floor) = self.blind_hole_floor.get()
+            && (0..2)
+                .all(|i| (from[i] - floor[i]).abs() <= 1e-6 && (to[i] - floor[i]).abs() <= 1e-6)
+        {
+            let dz = to[2] - from[2];
+            let t = (floor[2] - from[2]) / dz;
+            return Ok(if t > 0.0 && t < 1.0 {
+                vec![(t, dz < 0.0)]
+            } else {
+                Vec::new()
+            });
+        }
         if let Some(bore) = self.tube_bore.get() {
             return Ok(shape
                 .bounds
@@ -3132,8 +3164,10 @@ impl Kernel for MockKernel {
         // A pattern's copy of a face (`F6:inst1(F4:side(c1))`) is what the
         // face is.
         let mut plain = face;
-        while let (true, Some(RoleKey::Face(inner))) = (plain.role.starts_with("inst"), &plain.key)
-        {
+        while let (true, Some(RoleKey::Face(inner))) = (
+            mitcad_model_base::transform::is_copy_role(&plain.role),
+            &plain.key,
+        ) {
             plain = inner;
         }
         let internal = plain.role.ends_with(".wall");
@@ -4105,6 +4139,7 @@ impl Kernel for MockKernel {
             thread_pieces: self.thread_pieces.clone(),
             face_aliases: Arc::clone(&self.face_aliases),
             tube_bore: self.tube_bore.clone(),
+            blind_hole_floor: self.blind_hole_floor.clone(),
             round_faces: self.round_faces.clone(),
             empty_results: self.empty_results.clone(),
             extrusion_axes: self.extrusion_axes.clone(),
@@ -7857,6 +7892,118 @@ impl Kernel for MockKernel {
             }
         }
         Ok(curves)
+    }
+
+    // Vertices by place for Replace Component (mitcad#2677).
+
+    /// The vertices set in `vertex_points` whose faces the shape all has,
+    /// in the order of their names.
+    fn vertex_positions(
+        &self,
+        shape: &MockShape,
+    ) -> Result<Vec<(Option<String>, mitcad_model_base::datum::Vec3)>, KernelError> {
+        let faces: BTreeSet<String> = shape.faces.iter().map(ToString::to_string).collect();
+        Ok(self
+            .vertex_points
+            .borrow()
+            .iter()
+            .filter(|(name, _)| {
+                name.parse::<mitcad_model_base::topo::VertexName>()
+                    .is_ok_and(|v| v.faces().iter().all(|f| faces.contains(&f.to_string())))
+            })
+            .map(|(name, point)| (Some(name.clone()), *point))
+            .collect())
+    }
+
+    // Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+
+    /// Records `midsurface(<feature>: <n> walls)` in `specs`. The walls
+    /// are the picked pairs (each face must be the body's), else the
+    /// body's faces two at a time in their order (an odd last face left
+    /// out, unmatched). Each wall is a patch `<feature>:mid(<its first
+    /// face>)` as thick as the body's box is in its least direction (1
+    /// without a box), so that it follows the body's size.
+    fn midsurface(
+        &self,
+        feature: FeatureUid,
+        shape: &MockShape,
+        pairs: &[(FaceName, FaceName)],
+    ) -> Result<mitcad_model_base::kernel::Midsurface<MockShape>, KernelError> {
+        self.call("midsurface")?;
+        for face in pairs.iter().flat_map(|(a, b)| [a, b]) {
+            if !shape.has_face(face) {
+                return Err(KernelError::failed(format!("the body has no face {face}")));
+            }
+        }
+        let walls: Vec<(FaceName, FaceName)> = if pairs.is_empty() {
+            shape
+                .faces
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[first, second]| (first.clone(), second.clone()))
+                .collect()
+        } else {
+            pairs.to_vec()
+        };
+        if walls.is_empty() {
+            return Err(KernelError::failed("no thin wall was found in the body"));
+        }
+        let unmatched = if pairs.is_empty() && shape.faces.len() % 2 == 1 {
+            shape
+                .faces
+                .last()
+                .map(ToString::to_string)
+                .into_iter()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let thickness = shape
+            .bounds
+            .map(|b| {
+                (0..3)
+                    .map(|i| b.max[i] - b.min[i])
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .filter(|t| t.is_finite() && *t > 0.0)
+            .unwrap_or(1.0);
+        self.specs
+            .borrow_mut()
+            .push(format!("midsurface({feature}: {} walls)", walls.len()));
+        let faces: Vec<FaceName> = walls
+            .iter()
+            .map(|(first, _)| {
+                FaceName::new(feature, "mid", Some(RoleKey::Face(Box::new(first.clone()))))
+            })
+            .collect();
+        let patches = walls
+            .iter()
+            .zip(&faces)
+            .map(
+                |((first, second), face)| mitcad_model_base::kernel::MidsurfacePatch {
+                    face: face.to_string(),
+                    first: vec![first.to_string()],
+                    second: vec![second.to_string()],
+                    thickness,
+                    min_thickness: thickness,
+                    max_thickness: thickness,
+                    area: 0.0,
+                },
+            )
+            .collect();
+        Ok(mitcad_model_base::kernel::Midsurface {
+            shape: MockShape {
+                history: format!("midsurface({feature},sheet)"),
+                faces,
+                edges: Vec::new(),
+                bounds: shape.bounds,
+                parts: Vec::new(),
+            },
+            patches,
+            unmatched,
+            unmatched_pairs: 0,
+        })
     }
 }
 

@@ -48,6 +48,12 @@
 #include "../framework/TestSync.hpp"
 #include "mitcad/geometry/import.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kMainWindowPlatesChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "No plates yet"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -325,7 +331,7 @@ CommandDef MainWindow::platesCommand() {
               options.append({text(plate, "id"), text(plate, "name")});
             }
             if (options.isEmpty()) {
-              options.append({QString(), tr("No plates yet")});
+              options.append({QString(), QStringLiteral("No plates yet")});
             }
             return options;
           })

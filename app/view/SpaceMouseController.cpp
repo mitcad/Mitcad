@@ -69,6 +69,7 @@ void SpaceMouseConnection::remove(SpaceMouseController* client) {
     // with it, as a design's own backend went with its window before.
     m_backend.reset();
     m_device.clear();
+    spaceMouseStatus().device.clear();
     return;
   }
   if (wasCurrent && m_backend) {
@@ -122,6 +123,7 @@ void SpaceMouseConnection::setWanted(SpaceMouseController* client, bool wanted) 
       m_backend.reset();
       m_loggedOff = true;
       m_device.clear();
+      spaceMouseStatus().device.clear();
       for (SpaceMouseController* each : m_clients) {
         each->m_axes = {};
         each->m_memory = SpaceMouseMemory();
@@ -177,6 +179,7 @@ void SpaceMouseConnection::connected(const QString& device) {
   qInfo().noquote() << QStringLiteral("3D mouse: %1 connected (%2)").arg(backendName(), device);
   setStatus(tr("Connected: %1").arg(device));
   m_device = device;
+  spaceMouseStatus().device = device;
   // A copy: a design's settings change (its default button) may bring
   // its refresh along.
   const std::vector<SpaceMouseController*> wanting = m_wanting;
@@ -189,6 +192,7 @@ void SpaceMouseConnection::disconnected(const QString&) {
   qInfo().noquote() << QStringLiteral("3D mouse: %1 disconnected").arg(backendName());
   setStatus(tr("No 3D mouse found"));
   m_device.clear();
+  spaceMouseStatus().device.clear();
   const std::vector<SpaceMouseController*> clients = m_clients;
   for (SpaceMouseController* client : clients) {
     client->deviceGone();
@@ -378,6 +382,16 @@ void SpaceMouseController::button(int index, bool pressed) {
   }
   SpaceMouseStatus& status = spaceMouseStatus();
   status.buttonsSeen = std::max(status.buttonsSeen, index + 1);
+  // Preferences' 3D Mouse tab, shown in the active window, takes a press
+  // to show the button's row (mitcad#2678): nothing runs. A key waiting
+  // for its release (pressed before) still gets it below.
+  if (pressed) {
+    status.buttonsPressed |= std::uint32_t(1) << index;
+    if (spaceMouseCaptureButton(index)) {
+      qDebug().noquote() << QStringLiteral("3D mouse: button %1 shown in Preferences").arg(index + 1);
+      return;
+    }
+  }
   if (!pressed) {
     // A QuickView key's release (mitcad#2642): its tap's view when it was
     // held less than the hold time, nothing after its hold ran. Other

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Convert to Sketch Geometry (mitcad#257): projected curves and points into
+//! Convert to Unlinked Sketch Geometry (mitcad#257): projected curves and points into
 //! ordinary sketch geometry, with the mock kernel.
 
 use serde_json::{Value, json};
@@ -207,6 +207,12 @@ fn a_whole_rectangle_converts_and_its_projection_goes() {
     let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
     let result = convert(&mut d, &refs);
     assert_eq!(result["converted"].as_array().unwrap().len(), 8, "{result}");
+    // The undo step names the action as the UI shows it (mitcad#2749).
+    let label = d.undo_label().unwrap_or_default().to_owned();
+    assert!(
+        label.starts_with("Convert to Unlinked Sketch Geometry in "),
+        "{label}"
+    );
     assert_eq!(result["kept"], json!([]));
     let s = sketch(&d);
     assert_eq!(s["projections"], json!([]), "{s}");
@@ -471,8 +477,11 @@ fn trim_extend_fillet_and_chamfer_refuse_projected_curves_until_converted() {
         let before = sketch(&d);
         for attempt in attempts {
             let error = rejected(&mut d, attempt.clone());
+            // The refusal names the action as the UI shows it, not its
+            // command id (mitcad#2749).
             assert!(
-                error.contains("sketch.convert_projected"),
+                error.contains("use Convert to Unlinked Sketch Geometry first")
+                    && !error.contains("sketch.convert_projected"),
                 "{attempt}: {error}"
             );
         }
@@ -488,4 +497,30 @@ fn trim_extend_fillet_and_chamfer_refuse_projected_curves_until_converted() {
             json!({"cmd": "sketch.trim", "sketch": "F3", "curve": bottom, "at": [10, 0]}),
         );
     }
+}
+
+/// A projected curve refused by Create Block names the action that frees
+/// it as the UI shows it, without its command id (mitcad#2749).
+#[test]
+fn create_block_refuses_a_projected_curve_naming_the_action() {
+    let mut d = projected_block(square(60.0), true);
+    let s = sketch(&d);
+    let right = line_id(&s, [60.0, 0.0], [60.0, 40.0]);
+    let before = sketch(&d);
+    let error = rejected(
+        &mut d,
+        json!({"cmd": "add_sketch_block", "sketch": "F3", "items": [right], "base": [60, 0]}),
+    );
+    assert!(
+        error.contains(
+            "projected or intersected geometry cannot go into a block: use Convert to \
+             Unlinked Sketch Geometry first"
+        ) && !error.contains("sketch.convert_projected"),
+        "{error}"
+    );
+    assert_eq!(
+        sketch(&d)["entities"],
+        before["entities"],
+        "nothing changed"
+    );
 }

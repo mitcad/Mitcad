@@ -308,7 +308,8 @@ const QUOTE_CHARS: usize = 300;
 /// The lines of a failed test's log that name its failures, in the log's
 /// order (mitcad#2614): a check that failed (`check failed`, `FAIL`), a
 /// translation left out (`has no translation`, `untranslated`), a value
-/// that differs (`expected` with `got`), a Rust panic (`panicked at`). At
+/// that differs (`expected` with `got`), a Rust panic (`panicked at`), a
+/// speed check over its limit (`over its limit of`, mitcad#2683). At
 /// most `max`, each cut to 300 characters; when there are more, a last
 /// line counts the rest. Under `-V` only the test's own lines count (not
 /// ctest's header of the command and its environment, nor its summary).
@@ -372,12 +373,14 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
 
 /// A line that names a failure (`failure_lines`).
 fn names_failure(text: &str) -> bool {
-    const SIGNS: [&str; 5] = [
+    const SIGNS: [&str; 6] = [
         "check failed",
         "FAIL",
         "has no translation",
         "untranslated",
         "panicked at",
+        // A speed check's limit (the time scale's helpers, mitcad#2683).
+        "over its limit of",
     ];
     if SIGNS.iter().any(|sign| text.contains(sign)) {
         return true;
@@ -582,6 +585,19 @@ mod tests {
         assert!(lines[0].starts_with("FAIL x"));
         // Nothing that names a failure: no lines.
         assert!(failure_lines("7: all good\n1/1 Test #7: t ...***Failed\n", 10).is_empty());
+        // A speed check over its limit (mitcad#2683): the line that names
+        // the limit applied, also as a panic's message line.
+        let slow = "7: the check took 9.512 s, over its limit of 8 s \
+                    (8 s times the time scale 1 of MITCAD_TEST_TIME_SCALE)\n\
+                    7: p0007.cpp:55: check failed: within(seconds, 8.0, \"the check\")\n";
+        assert_eq!(
+            failure_lines(slow, 10),
+            [
+                "the check took 9.512 s, over its limit of 8 s \
+                 (8 s times the time scale 1 of MITCAD_TEST_TIME_SCALE)",
+                "p0007.cpp:55: check failed: within(seconds, 8.0, \"the check\")",
+            ]
+        );
     }
 
     #[test]

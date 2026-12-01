@@ -933,7 +933,7 @@ fn other_side(location: ThicknessLocation) -> ThicknessLocation {
 /// reflected y axis, so the reflected conic's normal is reversed to keep
 /// its points; a helix's axis is reversed for the same reason and its
 /// pitch with it (a right-handed helix reflects into a left-handed one).
-fn moved_curve(t: &Transform, curve: &Curve3) -> Curve3 {
+pub(crate) fn moved_curve(t: &Transform, curve: &Curve3) -> Curve3 {
     // -1 for a reflection.
     let hand = if t.determinant() < 0.0 { -1.0 } else { 1.0 };
     match curve {

@@ -446,3 +446,191 @@ fn cycloid_gears_refuse_what_their_teeth_do_not_have() {
         "{message}"
     );
 }
+
+fn number(values: &Value, key: &str) -> f64 {
+    values[key]
+        .as_f64()
+        .unwrap_or_else(|| panic!("{key}: {values}"))
+}
+
+#[test]
+fn a_worm_makes_its_wheel_and_meshes_with_wheels() {
+    let mut doc = Document::new(MockKernel::default());
+    // A worm of one start (mitcad#2607), axial module 2, the lead angle of a
+    // diameter factor of 10: pitch diameter 20, 40 long along z; its pair
+    // makes a wheel of 30 teeth beside it along x, 40 mm from its axis.
+    let worm = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "module": 2, "teeth": 1,
+               "lead_angle": 0.09966865249116204, "face_width": 40, "pair": true,
+               "mate_teeth": 30, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, worm), FeatureStatus::Ok);
+    // Its section (one thread: 4 curves) twisted a turn per lead (2 pi):
+    // 40 radians over its 40 mm.
+    let sweeps = specs(&doc);
+    let twist = sweeps
+        .iter()
+        .find(|s| s.contains("curves 4 "))
+        .and_then(|s| s.rsplit("twist ").next())
+        .and_then(|t| t.trim().parse::<f64>().ok())
+        .unwrap_or_else(|| panic!("{sweeps:?}"));
+    assert!((twist - 40.0).abs() < 1.0e-9, "{sweeps:?}");
+    let values = gear_values(&doc, worm);
+    assert!(values.get("error").is_none(), "{values}");
+    let tip = 10.0 + 2.0 * 0.09966865249116204f64.cos();
+    for (key, expected) in [
+        ("module", 2.0),
+        ("pitch_diameter", 20.0),
+        ("diameter_factor", 10.0),
+        ("outside_diameter", 2.0 * tip),
+        ("lead", 2.0 * std::f64::consts::PI),
+        ("mate_pitch_diameter", 60.0),
+        ("centre_distance", 40.0),
+        ("ratio", 30.0),
+        ("mate_face_width", tip),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    assert_eq!(values["computed"], json!(["mate_face_width"]), "{values}");
+    // The worm: the outside radius across, 40 along z.
+    let (min, max) = bounds(&doc, "F1.b0");
+    assert!(
+        near(max[0], tip) && near(min[2], 0.0) && near(max[2], 40.0),
+        "{min:?} {max:?}"
+    );
+    // The wheel: its axis along y through (40, 0, 20), its middle plane
+    // through the worm's axis.
+    let (min, max) = bounds(&doc, "F1.b1");
+    assert!(
+        near(min[1], -tip / 2.0) && near(max[1], tip / 2.0),
+        "{min:?} {max:?}"
+    );
+
+    // A wheel of its own and a worm meshing it, at 0 degrees: the worm's
+    // axis along y, 40 mm from the wheel's, through the wheel's middle.
+    let wheel = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm_wheel", "plane": "xy", "center": [200, 0], "module": 2,
+               "teeth": 30, "lead_angle": 0.09966865249116204, "face_width": 12,
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, wheel), FeatureStatus::Ok);
+    let meshing = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "module": 2, "teeth": 1,
+               "lead_angle": 0.09966865249116204, "face_width": 40,
+               "mesh_with": {"gear": wheel, "angle": 0}, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, meshing), FeatureStatus::Ok);
+    let (min, max) = bounds(&doc, "F3.b0");
+    assert!(near(min[1], -20.0) && near(max[1], 20.0), "{min:?} {max:?}");
+    assert!(min[0] > 220.0 && max[0] < 260.0, "{min:?} {max:?}");
+    let values = gear_values(&doc, meshing);
+    assert!(
+        (number(&values, "centre_distance") - 40.0).abs() < 1.0e-9,
+        "{values}"
+    );
+    assert!((number(&values, "ratio") - 30.0).abs() < 1.0e-9, "{values}");
+
+    // A left-handed worm of two starts and a wheel meshing it at 90
+    // degrees: the wheel's axis along -x, its middle plane through the
+    // worm's axis.
+    let two = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "center": [0, 300], "module": 2,
+               "teeth": 2, "lead_angle": "11 deg", "left_handed": true, "face_width": 30,
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, two), FeatureStatus::Ok);
+    let driven = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm_wheel", "module": 2, "teeth": 40,
+               "lead_angle": "11 deg", "left_handed": true, "face_width": 10,
+               "mesh_with": {"gear": two, "angle": "90 deg"}, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, driven), FeatureStatus::Ok);
+    let (min, max) = bounds(&doc, "F5.b0");
+    assert!(near(min[0], -5.0) && near(max[0], 5.0), "{min:?} {max:?}");
+    let values = gear_values(&doc, driven);
+    let r1 = 2.0 / 11f64.to_radians().tan();
+    assert!(
+        (number(&values, "centre_distance") - (r1 + 40.0)).abs() < 1.0e-9,
+        "{values}"
+    );
+    assert!((number(&values, "lead_angle") - 11f64.to_radians()).abs() < 1.0e-12);
+}
+
+#[test]
+fn worms_and_wheels_refuse_what_does_not_mesh() {
+    let mut doc = Document::new(MockKernel::default());
+    let message = rejected(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "module": 2, "teeth": 1,
+               "face_width": 40, "operation": "new_body"}),
+    );
+    assert!(message.contains("a worm needs a lead angle"), "{message}");
+    let message = rejected(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "module": 2, "teeth": 9,
+               "lead_angle": "20 deg", "face_width": 40, "operation": "new_body"}),
+    );
+    assert!(
+        message.contains("starts must be a whole number"),
+        "{message}"
+    );
+    let message = rejected(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm_wheel", "plane": "xy", "module": 2, "teeth": 30,
+               "lead_angle": "5 deg", "helix_angle": "5 deg", "face_width": 10,
+               "operation": "new_body"}),
+    );
+    assert!(
+        message.contains("its lead angle gives its threads"),
+        "{message}"
+    );
+    let worm = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "module": 2, "teeth": 1,
+               "lead_angle": "5 deg", "face_width": 40, "operation": "new_body"}),
+    )
+    .unwrap();
+    for (gear, expected) in [
+        (
+            json!({"kind": "spur", "teeth": 30}),
+            "a worm meshes only with a worm wheel",
+        ),
+        (
+            json!({"kind": "worm_wheel", "teeth": 30, "lead_angle": "6 deg"}),
+            "lead angle must be the worm's",
+        ),
+        (
+            json!({"kind": "worm_wheel", "teeth": 30, "lead_angle": "5 deg", "left_handed": true}),
+            "need the same hand",
+        ),
+    ] {
+        let mut def = json!({"type": "gear", "module": 2, "face_width": 10,
+                             "mesh_with": {"gear": worm}, "operation": "new_body"});
+        for (key, value) in gear.as_object().unwrap() {
+            def[key] = value.clone();
+        }
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{message}");
+    }
+    // The worm's pair needs the wheel's teeth.
+    let message = rejected(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "center": [0, 100], "module": 2,
+               "teeth": 1, "lead_angle": "5 deg", "face_width": 40, "pair": true,
+               "operation": "new_body"}),
+    );
+    assert!(message.contains("needs the wheel's teeth"), "{message}");
+}

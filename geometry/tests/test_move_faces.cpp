@@ -13,6 +13,7 @@
 
 #include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepGProp.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -499,9 +500,15 @@ ShapePtr arc_ended_block(bool tangent) {
 // moved arc's circle crosses that edge's line on the far side ("an edge of
 // a moved face does not reach its vertices"). The tangent half circle's
 // circle touches the line once and moved as far as the plate reaches.
-// Both before the arc's tip would pass the plate's side at x = 60; past it
-// the plate's top would have to lose its boundary there, and an end moved
-// alone is no feature that can move whole: refused with the reason.
+// Both before the arc's tip would pass the plate's side at x = 60. Past it
+// (mitcad#2667, the report's second case), with the tip at 62: the plate's
+// top would have to lose its boundary there, which the faces' rebuild
+// cannot do, and an end moved alone is no feature that can move whole
+// (both refused before). The block is stretched instead: its arc end moved
+// in the block alone, the block joined to the plate again, one valid solid
+// grown by the distance times its section, the arc's tip at 62, and the
+// part of the block's foot past the plate's side the overhang's underside,
+// a step face of its own named after the arc.
 void test_arc_end_moved_out() {
   for (const bool tangent : {false, true}) {
     const ShapePtr body = arc_ended_block(tangent);
@@ -528,8 +535,72 @@ void test_arc_end_moved_out() {
       }
       CHECK_NEAR_TOL(x1, tip + dx, 1e-7);
     }
-    CHECK(throws_with([&] { move_faces_rigidly("F5", *body, {end}, translation(62.0 - tip, 0, 0)); }, ""));
+    const double past = 62.0 - tip;
+    std::printf("move faces: an arc end%s by %g along x, past the plate's side\n", tangent ? ", tangent" : "", past);
+    const ShapePtr moved = move_faces_rigidly("F5", *body, {end}, translation(past, 0, 0));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK(faces_named(*moved, end) == 1);
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    CHECK(faces_named_from(*moved, "F5:step(" + end) == 1);
+    CHECK(moved->face_count() == body->face_count() + 1);
+    CHECK_NEAR(volume_of(*moved), volume_of(*body) + past * 10.0 * 10.0);
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->occt()).Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR(x0, 0.0);
+    CHECK_NEAR_TOL(x1, 62.0, 1e-7);
+    CHECK_NEAR(z0, 0.0);
+    CHECK_NEAR(z1, 20.0);
   }
+}
+
+// A round boss of radius 6.1 about (20, 20) on the plate 60 x 40, tapered
+// by -1 degree, its top rim sharp, its wall alone moved along x (mitcad#2667,
+// GitHub mitcad/Mitcad#769: a single curved face moved past the edge of the
+// face it stands on); its top follows it along its plane. 25 keeps the
+// foot on the plate (to 51.1): the faces' rebuild. 35 takes the foot past
+// the plate's side (to 61.1): the plate's top cannot follow and the wall
+// alone bounds no feature that moves whole (refused before); the boss is
+// stretched (here: carried, as its top follows the wall) and overhangs the
+// side, one valid solid of the same volume, the overhang's underside a
+// step face named after the wall. 50 takes the foot off the plate (from
+// 63.9): refused, as nothing would hold the boss.
+void test_single_wall_moved_off_its_plate() {
+  const Region disc = circle(5, 20, 20, 6.1);
+  const ShapePtr body = boss_on_plate(disc, -kPi / 180.0, Rim::Sharp);
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  const std::string wall = face_name("F4", "side", "c5");
+  const std::string top = face_name("F4", "end", disc.name);
+  CHECK(faces_named(*body, wall) == 1);
+  CHECK(faces_named(*body, top) == 1);
+  for (const double dx : {25.0, 35.0}) {
+    std::printf("move faces: a round boss's wall alone by %g along x\n", dx);
+    const ShapePtr moved = move_faces_rigidly("F7", *body, {wall}, translation(dx, 0, 0));
+    CHECK(BRepCheck_Analyzer(moved->occt()).IsValid());
+    CHECK(solids_of(*moved) == 1);
+    CHECK_NEAR(volume_of(*moved), volume_of(*body));
+    CHECK(faces_named(*moved, wall) == 1);
+    CHECK(faces_named(*moved, top) == 1);
+    CHECK(faces_named(*moved, end_cap("F2", 1)) == 1);
+    const bool overhangs = dx > 30.0;
+    CHECK(faces_named_from(*moved, "F7:step(" + wall) == (overhangs ? 1 : 0));
+    CHECK(moved->face_count() == body->face_count() + (overhangs ? 1 : 0));
+    double x0, y0, z0, x1, y1, z1;
+    box_of(moved->occt()).Get(x0, y0, z0, x1, y1, z1);
+    CHECK_NEAR(x0, 0.0);
+    CHECK_NEAR_TOL(x1, overhangs ? 20.0 + dx + 6.1 : 60.0, 1e-7);
+    CHECK_NEAR(z1, 30.0);
+    const gp_Pnt was = middle_of(*body, top);
+    const gp_Pnt now = middle_of(*moved, top);
+    CHECK_NEAR(now.X(), was.X() + dx);
+    CHECK_NEAR(now.Y(), was.Y());
+    CHECK_NEAR(now.Z(), was.Z());
+  }
+  CHECK(throws_with([&] { move_faces_rigidly("F7", *body, {wall}, translation(50, 0, 0)); },
+                    "would no longer meet the rest of the body"));
 }
 
 // A motion that would change the body's faces is refused.
@@ -939,6 +1010,206 @@ void test_end_offset_and_pulled_across_a_step() {
   }
 }
 
+// mitcad#2742 (GitHub mitcad/Mitcad#817): a rib joined to a curved wall
+// and the flat base the wall rises from, its free end moved into the wall.
+//
+// The wall and base: on the XY plane a flat base x 2..8, y 0..0.5, and a
+// quarter ring about (2, 2.5) between the radii 2 and 2.5 from the base up
+// to y = 2.5, extruded z 0..12. The rib: z 5.8..6.2, on the base's top
+// (y = 0.5) up to y = 2.2, from its free end at x = 5 to the inner side of
+// the wall (to the arc of radius 2, as an extrusion up to the next face
+// ends it), the arc meeting the base's top tangentially.
+constexpr double kWallX = 2.0;     // the ring's centre
+constexpr double kWallY = 2.5;
+constexpr double kInner = 2.0;     // the ring's radii
+constexpr double kOuter = 2.5;
+constexpr double kBaseTop = 0.5;
+constexpr double kRibTop = 2.2;
+constexpr double kRibEnd = 5.0;    // the rib's free end, x
+constexpr double kRibLow = 5.8;    // the rib's sides, z
+constexpr double kRibHigh = 6.2;
+constexpr double kWallLength = 12.0;
+
+// The keys of a loop of n segments c<first>..c<first + n - 1>, each between
+// the one before and the one after.
+std::string loop_segment(int first, int n, int i) {
+  const auto curve = [first, n](int k) { return "c" + std::to_string(first + (k + n) % n); };
+  return curve(i) + "[" + curve(i - 1) + "," + curve(i + 1) + "]";
+}
+
+Segment loop_line(int first, int n, int i, double x0, double y0, double x1, double y1) {
+  Segment s;
+  s.name = loop_segment(first, n, i);
+  s.kind = SegmentKind::Line;
+  s.start = gp_Pnt2d(x0, y0);
+  s.end = gp_Pnt2d(x1, y1);
+  return s;
+}
+
+// An arc about the ring's centre, counter-clockwise from `from` to `to`.
+Segment loop_arc(int first, int n, int i, double radius, double from, double to) {
+  Segment s;
+  s.name = loop_segment(first, n, i);
+  s.kind = SegmentKind::Arc;
+  s.center = gp_Pnt2d(kWallX, kWallY);
+  s.radius = radius;
+  s.start_angle = from;
+  s.end_angle = to;
+  s.start = gp_Pnt2d(kWallX + radius * std::cos(from), kWallY + radius * std::sin(from));
+  s.end = gp_Pnt2d(kWallX + radius * std::cos(to), kWallY + radius * std::sin(to));
+  return s;
+}
+
+Region loop_region(std::vector<Segment> segments) {
+  Region region;
+  region.name = "r{";
+  for (std::size_t i = 0; i < segments.size(); ++i) {
+    region.name += (i == 0 ? "" : ",") + segments[i].name;
+  }
+  region.name += "}";
+  Loop loop;
+  loop.segments = std::move(segments);
+  region.loops.push_back(loop);
+  return region;
+}
+
+// The x of the wall's inner side at height y (on its arc).
+double inner_side(double y) {
+  const double t = y - kWallY;
+  return kWallX - std::sqrt(kInner * kInner - t * t);
+}
+
+// The rib's section between the wall's inner side and x = `end`: the
+// region x >= inner_side(y), x <= end, y from the base's top to the rib's
+// top (the integral of end - inner_side(y) where that is positive).
+double rib_section(double end) {
+  const double r2 = kInner * kInner;
+  const auto antiderivative = [r2](double y) {
+    const double t = y - kWallY;
+    return 0.5 * (t * std::sqrt(std::max(0.0, r2 - t * t)) +
+                  r2 * std::asin(std::max(-1.0, std::min(1.0, t / kInner))));
+  };
+  double low = kBaseTop;
+  if (end < kWallX) {
+    const double d = kWallX - end;
+    low = std::max(low, kWallY - std::sqrt(r2 - d * d));
+  }
+  return (end - kWallX) * (kRibTop - low) + antiderivative(kRibTop) - antiderivative(low);
+}
+
+// The wall and base without the rib: the base 6 x 0.5 and the quarter ring.
+double wall_volume() {
+  return kWallLength * (6.0 * kBaseTop + 0.25 * kPi * (kOuter * kOuter - kInner * kInner));
+}
+
+struct RibOnWall {
+  ShapePtr body;
+  std::string end;   // the rib's free end, x = kRibEnd
+  std::string inner; // the wall's inner side
+  std::string outer; // the wall's outer side
+  std::string top;   // the base's top
+};
+
+std::optional<RibOnWall> rib_on_wall() {
+  // c1 the base's underside, c2 its end, c3 its top, c4 the wall's inner
+  // arc, c5 the wall's top, c6 its outer arc.
+  const Region wall = loop_region(
+      {loop_line(1, 6, 0, kWallX, 0.0, 8.0, 0.0), loop_line(1, 6, 1, 8.0, 0.0, 8.0, kBaseTop),
+       loop_line(1, 6, 2, 8.0, kBaseTop, kWallX, kBaseTop), loop_arc(1, 6, 3, kInner, kPi, 1.5 * kPi),
+       loop_line(1, 6, 4, kWallX - kInner, kWallY, kWallX - kOuter, kWallY),
+       loop_arc(1, 6, 5, kOuter, kPi, 1.5 * kPi)});
+  const ShapePtr base = extrude("F2", {wall}, 0.0, kWallLength);
+  // c11 the rib's underside on the base's top, c12 its free end, c13 its
+  // top, c14 the arc where it meets the wall.
+  const double meets = inner_side(kRibTop);
+  const double from = kPi + std::atan2(kWallY - kRibTop, kWallX - meets);
+  const Region rib = loop_region(
+      {loop_line(11, 4, 0, kWallX, kBaseTop, kRibEnd, kBaseTop),
+       loop_line(11, 4, 1, kRibEnd, kBaseTop, kRibEnd, kRibTop),
+       loop_line(11, 4, 2, kRibEnd, kRibTop, meets, kRibTop), loop_arc(11, 4, 3, kInner, from, 1.5 * kPi)});
+  const ShapePtr ribbed = extrude("F4", {rib}, kRibLow, kRibHigh);
+  const BooleanResult joined = boolean(BooleanOp::Join, {base.get()}, *ribbed);
+  CHECK(joined.pieces.size() == 1);
+  if (joined.pieces.size() != 1) {
+    return std::nullopt;
+  }
+  RibOnWall result;
+  result.body = joined.pieces.front().shape;
+  result.end = face_name("F4", "side", loop_segment(11, 4, 1));
+  result.inner = face_name("F2", "side", loop_segment(1, 6, 3));
+  result.outer = face_name("F2", "side", loop_segment(1, 6, 5));
+  result.top = face_name("F2", "side", loop_segment(1, 6, 2));
+  CHECK(faces_named(*result.body, result.end) == 1);
+  CHECK_NEAR(volume_of(*result.body),
+             wall_volume() + (kRibHigh - kRibLow) * rib_section(kRibEnd));
+  return result;
+}
+
+bool inside(const Shape& shape, double x, double y, double z) {
+  BRepClass3d_SolidClassifier classifier(shape.occt(), gp_Pnt(x, y, z), 1.0e-7);
+  return classifier.State() == TopAbs_IN;
+}
+
+// The rib's end where it was moved to (`end`, x): one valid solid, the wall
+// and the base whole beside the rib and within its foot, the rib cut back to
+// `end` where it reaches past it, the end at x = `end` by its name, the
+// wall's sides and the base's top by theirs.
+void check_rib_trimmed(const RibOnWall& rib, const Shape& moved, double end) {
+  CHECK(BRepCheck_Analyzer(moved.occt()).IsValid());
+  CHECK(solids_in(moved) == 1);
+  CHECK_NEAR(volume_of(moved), wall_volume() + (kRibHigh - kRibLow) * rib_section(end));
+  const double mid = 0.5 * (kRibLow + kRibHigh);
+  // The wall within the rib's foot, low down where the end passed into it
+  // and through it: material, not a slot.
+  CHECK(inside(moved, 1.2, 0.3, mid));
+  CHECK(inside(moved, 0.9, 0.6, mid));
+  CHECK(inside(moved, 0.55, 1.0, mid));
+  // The base under the rib, and the wall beside the rib.
+  CHECK(inside(moved, 4.0, 0.25, mid));
+  CHECK(inside(moved, 1.2, 0.3, 3.0));
+  // The rib past its new end is gone; before it, where the wall's inner
+  // side lies short of the end, it stays.
+  const double gone = 0.5 * (end + kRibEnd);
+  CHECK(!inside(moved, gone, 1.5, mid));
+  CHECK(!inside(moved, gone, 0.6, mid));
+  CHECK(inside(moved, 0.5 * (inner_side(2.0) + end), 2.0, mid));
+  CHECK(faces_named(moved, rib.inner) == 1);
+  CHECK(faces_named(moved, rib.outer) == 1);
+  CHECK(faces_named(moved, rib.top) == 1);
+  CHECK(faces_named(moved, rib.end) == 1);
+  for (int f = 0; f < moved.face_count(); ++f) {
+    if (has_name(moved.face_names(f), rib.end)) {
+      double x0, y0, z0, x1, y1, z1;
+      box_of(moved.face(f)).Get(x0, y0, z0, x1, y1, z1);
+      CHECK_NEAR_TOL(x0, end, 1e-7);
+      CHECK_NEAR_TOL(x1, end, 1e-7);
+      CHECK_NEAR_TOL(y1, kRibTop, 1e-7);
+    }
+  }
+}
+
+// Move Face (Free Move along -x) and Offset Face (by the signed distance
+// along the end's normal) of the rib's end: 4.2 into the wall (to x = 0.8,
+// the end inside the wall's thickness near the base) and 4.7 (to x = 0.3,
+// through the wall's outer side near the base, as reported). The rib ends
+// at the wall where the end passes into it; before mitcad#2742 the region
+// the end swept was cut whole and took a slot out of the wall.
+void test_rib_end_moved_into_a_curved_wall() {
+  const std::optional<RibOnWall> rib = rib_on_wall();
+  if (!rib) {
+    return;
+  }
+  for (const double distance : {4.2, 4.7}) {
+    std::printf("move faces: a rib's end %g into the curved wall it joins\n", distance);
+    const double end = kRibEnd - distance;
+    check_rib_trimmed(*rib, *move_faces_rigidly("F6", *rib->body, {rib->end}, translation(-distance, 0, 0)), end);
+    check_rib_trimmed(*rib, *offset_faces("F6", *rib->body, {rib->end}, -distance), end);
+  }
+  // Short of the wall the end moves as before.
+  check_rib_trimmed(*rib, *move_faces_rigidly("F6", *rib->body, {rib->end}, translation(-1.0, 0, 0)),
+                    kRibEnd - 1.0);
+}
+
 } // namespace
 
 void move_faces_tests() {
@@ -956,6 +1227,8 @@ void move_faces_tests() {
   guarded("test_boss_slid_off_its_plate", test_boss_slid_off_its_plate);
   guarded("test_pocket_moved_over_the_side", test_pocket_moved_over_the_side);
   guarded("test_arc_end_moved_out", test_arc_end_moved_out);
+  guarded("test_single_wall_moved_off_its_plate", test_single_wall_moved_off_its_plate);
+  guarded("test_rib_end_moved_into_a_curved_wall", test_rib_end_moved_into_a_curved_wall);
 }
 
 } // namespace test

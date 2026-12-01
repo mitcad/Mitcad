@@ -490,7 +490,11 @@ mod episode_tests {
             assert!(episodes(&stream).is_empty());
             best = best.min(started.elapsed());
         }
-        assert!(best.as_millis() < 50, "{best:?}");
+        mitcad_test_time::assert_within(
+            "the episodes, the best of three",
+            best,
+            std::time::Duration::from_millis(50),
+        );
         // With every entry's last byte alike, the smallest matching count
         // reads (2: the word before the last two entries).
         stream[body - 1] = 0;

@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Midsurface (mitcad#2643) for tools/ui-scripts/midsurface.mitcad-ui: the parameter t = 2, a box 60 x 40 x 30 from the origin (Box1, F1, F1.b0, Body1) shelled t inside with its top open (Shell1, F2)."},
+  {"cmd": "add_parameter", "name": "t", "value": 2},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 40,
+    "height": 30, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "shell", "body": "F1.b0", "faces": ["F1:top"], "inside": "t"}},
+  {"expect": {"feature": "Shell1", "status": "ok", "body": "F1.b0", "has_face": "F2:offset(F1:side1)"}}
+]

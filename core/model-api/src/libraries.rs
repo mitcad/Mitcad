@@ -292,11 +292,18 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
         // BUILD's library sources (mitcad#375), with the derived parts
         // made from them.
         for source in self.state().library_sources.iter() {
-            let uses: Vec<mitcad_model::ids::FeatureUid> = self
+            let mut uses: Vec<mitcad_model::ids::FeatureUid> = self
                 .features()
                 .filter(|f| matches!(&f.def, mitcad_model::features::FeatureDef::DerivedPart(d) if d.source == source.id))
                 .map(|f| f.uid)
                 .collect();
+            // The base features of designs linked with their components in
+            // options of this source (mitcad#2695).
+            uses.extend(a.components.iter().filter_map(|c| {
+                let link = c.link.as_ref()?;
+                let options = link.tree.as_ref()?.options.as_ref()?;
+                (options.source == source.id).then_some(link.feature)
+            }));
             let l = &source.library;
             parts.push(json!({
                 "source": source.id,

@@ -32,6 +32,7 @@
 #include <gp_Pnt.hxx>
 
 #include "../check.hpp"
+#include "test_time_scale.hpp"
 
 namespace port {
 

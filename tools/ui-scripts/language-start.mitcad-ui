@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# An interface language's start test (mitcad#2793, in place of the language
+# walks), MitCad started with --language <code> and
+# MITCAD_LOG_UNTRANSLATED=1: it starts in the language, every menu of the
+# window is filled in it, and Qt's own file dialog (Import) opens with its
+# labels from Qt's catalogue of the language (qtbase_<code>.qm) and closes
+# again. tools/ui-language-start-<code>-test.sh (tools/ui-language-start-lib.sh),
+# tools/ui-windows-language-start-test.ps1 and tools/ui-macos-language-test.sh
+# check the language's code and read the "Untranslated:" and "Fallback:"
+# lines this logs (tools/ui-language-start-log.sh). The commands themselves
+# are walked once, in English (command-walk.mitcad-ui).
+expect-ever '^Language: [a-zA-Z_]+ [(]--language[)]$' 30
+wait-idle
+
+# The menus.
+walk-menus
+wait-idle
+
+# Qt's own file dialog (the tests start MitCad with Qt's dialogs, not the
+# system's): its File name field is there, then the dialog is closed again.
+command file.import
+focus-dialog '.'
+focus-widget fileNameEdit
+key Escape
+focus-main
+wait-idle

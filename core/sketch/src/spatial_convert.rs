@@ -17,7 +17,7 @@
 //! | line | line; a centre line becomes a construction line |
 //! | arc, circle | arc or circle bound to the sketch plane (`Release Plane` frees it) |
 //! | ellipse, elliptical arc, text | plane-bound ellipse, elliptical arc, text |
-//! | spline | spline of the same kind, degree, weights and knots |
+//! | spline | spline of the same kind, degree, weights and knots; a fit point spline's own tangents at its ends become free ends with those tangents (mitcad#2627), inner fit points' own tangents automatic ones (3D sketch splines have end tangents only) |
 //! | coincidence of two points | 3D coincidence |
 //! | fixed point or curve | in-plane fix (its x and y) |
 //! | any other constraint or dimension | in-plane relation (on the x and y of its points) |
@@ -65,7 +65,7 @@ use crate::solve::Solved;
 use crate::spatial::{
     SpatialAxis, SpatialConstraintDef, SpatialConstraintKind, SpatialCurve, SpatialCurveKind,
     SpatialCurvePoint, SpatialDimension, SpatialDimensionKind, SpatialDirection, SpatialPoint,
-    SpatialSketchDef, SpatialSource, SpatialSplineEnd, SpatialText,
+    SpatialSketchDef, SpatialSource, SpatialText,
 };
 use crate::spatial_planar::{DimensionLabel, InactiveRelation};
 use crate::topo::TopoName;
@@ -493,12 +493,26 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
                 weights: weights.clone(),
                 knots: knots.clone(),
             },
-            EntityKind::FittedSpline { points, closed } => SpatialCurveKind::FittedSpline {
-                points: points.clone(),
-                closed: *closed,
-                ends: [SpatialSplineEnd::Natural; 2],
-                tangents: [None, None],
-            },
+            EntityKind::FittedSpline {
+                points,
+                closed,
+                tangents,
+            } => {
+                // Own end tangents as free ends (mitcad#2627).
+                let (ends, tangents) = crate::spline_tangents::spatial_ends(
+                    points,
+                    *closed,
+                    tangents,
+                    |p| def.entity(p).map(at).map(|xyz| [xyz[0], xyz[1]]),
+                    |xy| [xy[0], xy[1], 0.0],
+                );
+                SpatialCurveKind::FittedSpline {
+                    points: points.clone(),
+                    closed: *closed,
+                    ends,
+                    tangents,
+                }
+            }
             // A 3D sketch has no conics (mitcad#2236): the same curve as a
             // rational quadratic spline of its points.
             EntityKind::Conic {

@@ -77,6 +77,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.equation_curve",
     "sketch.edit_equation_curve",
     "sketch.set_profile_boundary",
+    "sketch.set_spline_tangent",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -437,7 +438,8 @@ fn planar(name: &str) -> Option<Value> {
                 "points": {"type": "array", "minItems": 2, "items": point("A point"), "description": "Its points in order"},
                 "degree": {"type": "integer", "minimum": 1, "description": "A B-spline by these control points; left out: a cubic through them"},
                 "closed": flag(false, "Fit points only: closed and smooth through the first point"),
-                "construction": flag(false, "A construction spline")
+                "construction": flag(false, "A construction spline"),
+                "tangents": {"type": "array", "items": {"anyOf": [{"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, {"type": "null"}]}, "description": "Fit points only: each point's own tangent [dx, dy] (dC/ds in the chord length, 1 about the speed of an automatic one), or null for an automatic one"}
             },
             "required": ["sketch", "points"],
             "examples": [{"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 0], [10, 5], ["w", 0]]}]
@@ -727,8 +729,11 @@ fn planar(name: &str) -> Option<Value> {
                 "sketch": sketch(),
                 "entities": ids("The originals (p<n>, c<n>)"),
                 "center": point("The centre: an existing point, or a new point (fixed when its coordinates are numbers, held by dimensions when one is an expression)"),
-                "count": {"type": "integer", "minimum": 2, "maximum": 1000, "description": "Instances, the originals included"},
-                "angle": value_input("The angle; default a full turn")
+                "count": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Instances turned about the centre, the originals included; at least 2 without radial rows"},
+                "angle": value_input("The angle; default a full turn; negative: clockwise"),
+                "symmetric": {"type": "boolean", "default": false, "description": "The originals in the middle of an odd count, the others turned to both sides over the angle in all"},
+                "radial_count": {"type": "integer", "minimum": 1, "default": 1, "description": "Rows outward along each turned direction, the first row included"},
+                "radial_spacing": value_input("The distance between radial rows (positive), along the line from the centre through the middle of the originals; needed for more than one row")
             },
             "required": ["sketch", "entities", "center", "count"],
             "examples": [{"cmd": "sketch.circular_pattern", "sketch": "F1", "entities": ["c5"], "center": ["w/2", 0], "count": 6}]
@@ -758,7 +763,10 @@ fn planar(name: &str) -> Option<Value> {
                 "direction": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A rectangular pattern's first direction"},
                 "direction2": {"type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A rectangular pattern's second direction; null: a quarter turn from the first"},
                 "center": point("A circular pattern's centre"),
-                "entities": ids("The originals")
+                "entities": ids("The originals"),
+                "symmetric": {"type": ["boolean", "array"], "description": "The originals in the middle (an odd count): a circular pattern's true or false, a rectangular pattern's [bool, bool]"},
+                "radial_count": {"type": "integer", "minimum": 1, "description": "A circular pattern's rows outward"},
+                "radial_spacing": value_input("A circular pattern's distance between radial rows")
             },
             "required": ["sketch", "pattern"],
             "examples": [{"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": "k5", "count": 8}]
@@ -772,7 +780,8 @@ fn planar(name: &str) -> Option<Value> {
                 "linked": flag(false, "Follows its source when the model changes"),
                 "occurrence": text("Another component's geometry: the occurrence path that shows it"),
                 "context": text("Where the active component is seen"),
-                "section": flag(false, "Where the sketch's plane cuts the source instead")
+                "section": flag(false, "Where the sketch's plane cuts the source instead"),
+                "construction": flag(false, "The new curves are construction geometry")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]
@@ -1067,6 +1076,21 @@ fn planar(name: &str) -> Option<Value> {
             "properties": {"sketch": sketch(), "curves": ids("The outline's curves (c<n>)"), "boundary": flag(true, "They bound profiles")},
             "required": ["sketch", "curves"],
             "examples": [{"cmd": "sketch.set_profile_boundary", "sketch": "F3", "curves": ["c12", "c14"]}]
+        }),
+        // A fit point spline's tangent handle (mitcad#2627).
+        "sketch.set_spline_tangent" => json!({
+            "description": "The tangent of a fit point of a spline through fit points: its own tangent (direction and length, dC/ds in the chord length: 1 is about the speed of an automatic tangent), the tip of its handle dragged to a place (the tip is a third of the neighbouring stretch's chord along the tangent), or automatic again. The point stays; an inner point's two sides stay aligned. At an end a tangency holds, only the length changes; an end a smooth join holds is refused. The sketch query lists each fit point spline's handles.",
+            "properties": {
+                "sketch": sketch(),
+                "curve": id("The fit point spline (c<n>)"),
+                "point": id("Its fit point (p<n>)"),
+                "tangent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "Its own tangent [dx, dy]: dC/ds in the chord length"},
+                "to": position("Where the handle's tip is dragged to"),
+                "side": {"type": "string", "enum": ["before", "after"], "default": "after", "description": "With to: the tip before the point or after it"},
+                "automatic": flag(false, "The tangent automatic again")
+            },
+            "required": ["sketch", "curve", "point"],
+            "examples": [{"cmd": "sketch.set_spline_tangent", "sketch": "F1", "curve": "c3", "point": "p2", "to": [12, 8]}]
         }),
         _ => return None,
     };

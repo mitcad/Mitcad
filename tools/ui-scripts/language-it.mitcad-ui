@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+# Italian (mitcad#2656): ribbon labels, a model refusal, search by an English
+# command name, and the language's name in the preferences.
+expect-ever '^Language: it [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Inizio Solido Superficie Lastre Assieme Costruisci 'Stampa 3D' Laser CNC Gestisci
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error un.operazione non esiste$' 10
+
+# Fit has the same English name across platforms. The preferences command
+# itself is called Settings on macOS.
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+mark
+key Return
+expect-log '^Command search chose view.fit$'
+wait-idle
+
+model-command '{"cmd":"sketch.create"}'
+model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
+wait-idle
+command solid.extrude
+expect-widget-property input_start currentText 'Piano del profilo'
+key Escape
+focus-main
+wait-idle
+
+command build.timber
+expect-ever 'Nessun componente \(Legname\): ' 10
+
+command tools.preferences
+focus-dialog '^(Preferenze|Impostazioni)$'
+qt-choice preferencesLanguage 'Italiano'
+expect-widget-property preferencesLanguage currentText 'Italiano'
+expect-widget-whole preferencesLanguage

@@ -348,6 +348,14 @@ pub struct DrawingView {
     /// assembled with a warning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explode: Option<String>,
+    /// Hidden on the sheet (mitcad#2620): kept with everything in it and
+    /// every link to it, but not drawn, picked, exported or printed;
+    /// shown again as it was. What it carries goes with it (its label,
+    /// annotations, centre marks, lines drawn in it, and the section lines
+    /// and detail circles of the views from it); the views from it stay
+    /// drawn, as they show their own projection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
 }
 
 /// A width and a pattern chosen in a view (mitcad#1546) for the visible

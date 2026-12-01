@@ -1074,7 +1074,11 @@ mod tests {
             assert_eq!(notes.len(), 1, "{notes:?}");
             assert!(notes[0].contains("holds itself"), "{notes:?}");
         }
-        assert!(best.as_millis() < 10, "{best:?}");
+        mitcad_test_time::assert_within(
+            "the solids, the best of three",
+            best,
+            std::time::Duration::from_millis(10),
+        );
     }
 
     #[test]
@@ -1248,7 +1252,11 @@ mod tests {
         assert_eq!(solids[0].faces[0].loops.len(), 1);
         assert_eq!(solids[0].faces[0].loops[0].len(), 100_000);
         assert_eq!(solids[0].edges.len(), 100_000);
-        assert!(took.as_millis() < 500, "{took:?}");
+        mitcad_test_time::assert_within(
+            "the solid of 100 000 edges",
+            took,
+            std::time::Duration::from_millis(500),
+        );
         // The same face whose loop ends with a null: no note.
         let (schema, record) = body(1_000, 1, false, 1);
         let (solids, notes) = super::solids(&schema, &record, &listed(&schema, &record));
@@ -1268,7 +1276,11 @@ mod tests {
         assert!(solids.is_empty());
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].contains("edge steps"), "{notes:?}");
-        assert!(took.as_millis() < 500, "{took:?}");
+        mitcad_test_time::assert_within(
+            "the solids past the edge steps",
+            took,
+            std::time::Duration::from_millis(500),
+        );
     }
 
     #[test]

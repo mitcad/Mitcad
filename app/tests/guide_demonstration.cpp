@@ -374,6 +374,31 @@ void deviceBindings() {
   CHECK(deviceGestures(navigation, "trackpad", "zoom") == QJsonArray({onDevice("trackpad", "slide", {}, 2), pinch}));
   CHECK(deviceGestures(navigation, "mouse", "orbit").isEmpty());
   CHECK(deviceGestures(navigation, "mouse", "zoom") == QJsonArray({wheel}));
+
+  // Move without a click (mitcad#2784): the Trackpad scheme's gestures,
+  // then the mouse moved, or one finger on the pad, with every button up:
+  // Shift pans, Alt orbits, Ctrl + Shift zooms.
+  settings.scheme = NavigationScheme::PointerMove;
+  settings.customBindings.clear();
+  navigation = guideNavigationJson(settings);
+  CHECK(deviceGestures(navigation, "mouse", "pan") ==
+        QJsonArray({onDevice("mouse", "left", {shift, alt}), onDevice("mouse", "middle", {}),
+                    onDevice("mouse", "right", {shift}), onDevice("mouse", "move", {shift})}));
+  CHECK(deviceGestures(navigation, "mouse", "orbit") ==
+        QJsonArray({onDevice("mouse", "left", {alt}), onDevice("mouse", "middle", {shift}),
+                    onDevice("mouse", "right", {}), onDevice("mouse", "move", {alt})}));
+  CHECK(deviceGestures(navigation, "mouse", "zoom") == QJsonArray({wheel, onDevice("mouse", "move", {shift, ctrl})}));
+  CHECK(deviceGestures(navigation, "trackpad", "pan") ==
+        QJsonArray({onDevice("trackpad", "slide", {}, 2), onDevice("trackpad", "drag", {shift, alt}, 1),
+                    onDevice("trackpad", "move", {shift}, 1)}));
+  CHECK(deviceGestures(navigation, "trackpad", "orbit") ==
+        QJsonArray({onDevice("trackpad", "slide", {alt}, 2), onDevice("trackpad", "drag", {alt}, 1),
+                    onDevice("trackpad", "move", {alt}, 1)}));
+  CHECK(deviceGestures(navigation, "trackpad", "zoom") ==
+        QJsonArray({onDevice("trackpad", "slide", {shift}, 2), onDevice("trackpad", "slide", {ctrl}, 2), pinch,
+                    onDevice("trackpad", "move", {shift, ctrl}, 1)}));
+  CHECK(navigation.value(QStringLiteral("zoom")).toArray() ==
+        QJsonArray({gesture("scroll", {shift}), gesture("scroll", {ctrl}), gesture("move", {shift, ctrl})}));
 }
 
 // The test's own settings: the registry saves the keys there.

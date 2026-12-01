@@ -266,6 +266,17 @@ mod curvature_comb;
 // Gear Drive: a planetary set, a gear train, a rack and pinion or a bevel
 // pair as placed components with joints and motion links (mitcad#2608).
 mod gear_drives;
+// Accessibility Analysis: the faces a tool reaches from a direction or a
+// plane (mitcad#2638).
+mod accessibility;
+// Midsurface: a Midsurface's patches with their walls' thicknesses, the
+// midsurface_patches query (mitcad#2643).
+mod midsurface;
+// Welds in the 3D model: the welds query of the Welds panel and the
+// lists (mitcad#2644).
+mod welds;
+// Cosmetic weld beads drawn on drawing views (mitcad#2745).
+mod drawing_weld_beads;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -329,6 +340,8 @@ pub mod prelude {
     pub(crate) use super::print::DraftOps;
     // Minimum Radius (mitcad#2518).
     pub(crate) use super::print::MinRadiusOps;
+    // Thickness Analysis (mitcad#2639).
+    pub(crate) use super::print::ThicknessOps;
     pub(crate) use super::print_profiles::PrintProfilesCrateOps;
     pub(crate) use super::print_profiles::PrintProfilesOps;
     pub(crate) use super::properties::PropertiesCrateOps;
@@ -385,6 +398,8 @@ pub mod prelude {
     pub(crate) use super::drawing_welds::DrawingWeldsOps;
     // Surface quality analyses (mitcad#2517).
     pub(crate) use super::surface_quality::SurfaceOps;
+    // Accessibility Analysis (mitcad#2638).
+    pub(crate) use super::accessibility::AccessibilityOps;
 }
 
 use std::fmt;
@@ -1165,6 +1180,10 @@ named_enum! {
             /// views applying the BOM Structures (mitcad#1985).
             #[serde(default)]
             view: Option<String>,
+            /// The design's welds as `welds` beside the rows, as the
+            /// `welds` query lists them (mitcad#2644).
+            #[serde(default)]
+            welds: bool,
         },
         // A row of assembly constraints before it is added: its references' kinds,
         // the types they fit and what they measure (mitcad#148).
@@ -1470,9 +1489,14 @@ named_enum! {
         // G-code, the design's machines, the dialects and the machine
         // library's files.
         "cam_setups" => CamSetups,
+        // The work a setup would have with the fields given (the setup
+        // panel's work zero while it is open).
+        "cam_setup_work" => CamSetupWork(cam::SetupWorkQuery),
         "cam_operations" => CamOperations(cam::OperationsQuery),
         "cam_toolpaths" => CamToolpaths(cam::ToolpathsQuery),
         "cam_post" => CamPost(cam::PostQuery),
+        // The contour a points profile's rows make, for its panel.
+        "cam_points_path" => CamPointsPath(cam::PointsPathQuery),
         "cam_machines" => CamMachines,
         "cam_dialects" => CamDialects,
         "cam_library" => CamLibrary(cam::LibraryQuery),
@@ -1634,6 +1658,21 @@ named_enum! {
         // component is (mitcad#2608, `gear_drives.rs`).
         "gear_drive_values" => GearDriveValues(Box<gear_drives::ValuesQuery>),
         "gear_drive" => GearDrive(gear_drives::DriveQuery),
+        // Accessibility Analysis: the faces a tool reaches from a direction
+        // or a plane (mitcad#2638, `accessibility.rs`).
+        "accessibility_analysis" => AccessibilityAnalysis(Box<accessibility::AccessibilityQuery>),
+        // Thickness Analysis: the walls of every face on a colour scale,
+        // under a minimum and over a maximum (mitcad#2639, `print.rs`).
+        "thickness_analysis" => ThicknessAnalysis(print::ThicknessAnalysisQuery),
+        // A Midsurface's patches with their walls' thicknesses
+        // (mitcad#2643, `midsurface.rs`).
+        "midsurface_patches" => MidsurfacePatches(midsurface::PatchesQuery),
+        // The design's welds with their lengths and masses (mitcad#2644,
+        // `welds.rs`).
+        "welds" => Welds,
+        // The Bottom a milling Contour or Drill resolves with Bottom empty,
+        // before it is added or changed (mitcad#2792, `cam.rs`).
+        "cam_auto_bottom" => CamAutoBottom(cam::AutoBottomQuery),
     }
 }
 
@@ -1853,6 +1892,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                                     "angle": context.default_angle_unit.symbol(),
                                 });
                             }
+                            // The Expression and Value cells of the
+                            // parameters table (mitcad#2672): no unit the
+                            // Unit column says already.
+                            value["shown_expression"] = json!(p.shown_expression());
+                            value["number_text"] = json!(p.formatted_number(DEFAULT_DECIMALS));
                             limits::add_fields(&mut value, p, intrinsic.get(&p.id()));
                             // Configurations (mitcad#797): an option, and the
                             // rules that use it.
@@ -2174,30 +2218,35 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 kind,
                 bom_structure,
                 view,
-            } => libraries::filter_parts_list(
-                match view.as_deref().map(str::trim) {
-                    None | Some("") | Some("list") => {
-                        self.bom_list_with(&properties, group_identical)
-                    }
-                    Some("structured") => self.bom_view_with(
-                        &properties,
-                        mitcad_model::BomView::Structured,
-                        group_identical,
-                    ),
-                    Some("parts") => self.bom_view_with(
-                        &properties,
-                        mitcad_model::BomView::Parts,
-                        group_identical,
-                    ),
-                    Some(other) => {
-                        return Err(ApiError(format!(
-                            "there is no view {other}; the views are list, structured and parts"
-                        )));
-                    }
-                },
-                &kind,
-                &bom_structure,
-            )?,
+                welds,
+            } => welds::with_welds(
+                self,
+                welds,
+                libraries::filter_parts_list(
+                    match view.as_deref().map(str::trim) {
+                        None | Some("") | Some("list") => {
+                            self.bom_list_with(&properties, group_identical)
+                        }
+                        Some("structured") => self.bom_view_with(
+                            &properties,
+                            mitcad_model::BomView::Structured,
+                            group_identical,
+                        ),
+                        Some("parts") => self.bom_view_with(
+                            &properties,
+                            mitcad_model::BomView::Parts,
+                            group_identical,
+                        ),
+                        Some(other) => {
+                            return Err(ApiError(format!(
+                                "there is no view {other}; the views are list, structured and parts"
+                            )));
+                        }
+                    },
+                    &kind,
+                    &bom_structure,
+                )?,
+            ),
             // Assembly constraints (mitcad#148).
             Query::ConstraintRow(query) => self.constraint_row_json(&query)?,
             // Move Features into a Component (mitcad#171).
@@ -2426,9 +2475,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::Gravity => gravity::gravity_json(self),
             // CAM (mitcad#1013).
             Query::CamSetups => self.cam_setups_json(),
+            Query::CamSetupWork(query) => cam::setup_work(self, query)?,
             Query::CamOperations(query) => cam::operations(self, &query)?,
             Query::CamToolpaths(query) => cam::toolpaths(self, &query)?,
             Query::CamPost(query) => cam::post(self, &query)?,
+            Query::CamPointsPath(query) => cam::points_path(self, &query)?,
             Query::CamMachines => self.cam_machines_json(),
             Query::CamDialects => cam::dialects(),
             Query::CamLibrary(query) => cam::library_json(self, &query),
@@ -2536,6 +2587,16 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Gear Drive (mitcad#2608).
             Query::GearDriveValues(query) => gear_drives::values_query(&query),
             Query::GearDrive(query) => gear_drives::drive_query(self, &query)?,
+            // Accessibility Analysis (mitcad#2638).
+            Query::AccessibilityAnalysis(query) => self.accessibility_analysis_json(&query)?,
+            // Thickness Analysis (mitcad#2639).
+            Query::ThicknessAnalysis(query) => self.thickness_analysis_json(&query)?,
+            // Midsurface (mitcad#2643).
+            Query::MidsurfacePatches(query) => midsurface::patches_json(self, &query)?,
+            // Welds (mitcad#2644).
+            Query::Welds => welds::welds_json(self),
+            // A CAM operation's Auto Bottom (mitcad#2792).
+            Query::CamAutoBottom(query) => cam::auto_bottom(self, query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3974,8 +4035,9 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
 /// A hash of a profile region's geometry and sketch frame (the `profiles`
 /// query's `hash`): the same while the face built from them would be. The
 /// numbers are hashed by their bits (P9: formatting them through `Debug`
-/// took 90-100 ms for the 594 profiles of a large corpus design).
-fn profile_hash(frame: &SketchFrame, region: &ProfileRegion) -> String {
+/// took 90-100 ms for the 594 profiles of a large corpus design). Public
+/// for the app's cache of profile faces (mitcad#2719).
+pub fn profile_hash(frame: &SketchFrame, region: &ProfileRegion) -> String {
     use mitcad_model::profile::SegmentGeometry as G;
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};

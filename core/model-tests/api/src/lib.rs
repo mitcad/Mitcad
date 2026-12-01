@@ -133,3 +133,6 @@ mod tutorial_bridge_2371_tests;
 // Preferences › Sketch › Hide a sketch when a feature uses it, off: a
 // shown sketch keeps its light bulb (mitcad#2393).
 mod used_sketch_shown_2393_tests;
+// The parameters table's Expression and Value cells without the unit the
+// Unit column says (mitcad#2672).
+mod parameter_shown_units_2672_tests;

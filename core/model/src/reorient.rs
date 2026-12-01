@@ -899,8 +899,44 @@ pub(crate) fn turn_analysis(def: &mut AnalysisDef, ctx: &Turned<'_>) -> bool {
         }
         // Bodies and faces by their names (mitcad#2517): nothing turns.
         AnalysisDef::Curvature(_) | AnalysisDef::Isocurve(_) | AnalysisDef::Environment(_) => false,
+        // An Accessibility Analysis' direction turns as Draft Analysis'
+        // pull, its plane as a section's (mitcad#2638), each in its
+        // occurrence's component; the design's +Z when it has neither.
+        AnalysisDef::Accessibility(access) => {
+            let component = match &access.occurrence {
+                Some(path) => ctx
+                    .end(ComponentUid::ROOT, path)
+                    .unwrap_or(ComponentUid::ROOT),
+                None => ComponentUid::ROOT,
+            };
+            let method = access.method;
+            let reference = match method {
+                crate::document::AccessMethod::Plane => &mut access.plane,
+                crate::document::AccessMethod::Direction => &mut access.direction,
+            };
+            match reference {
+                Some(reference) => {
+                    let turned = ctx.of(component).reference(reference);
+                    let changed = turned != *reference;
+                    *reference = turned;
+                    changed
+                }
+                None if method == crate::document::AccessMethod::Direction => {
+                    let z = GeomRef::Origin(OriginDatum::Z);
+                    let turned = ctx.of(ComponentUid::ROOT).reference(&z);
+                    if turned == z {
+                        return false;
+                    }
+                    access.direction = Some(turned);
+                    true
+                }
+                None => false,
+            }
+        }
         // Bodies by their uids (mitcad#2664): nothing turns.
         AnalysisDef::Interference(_) => false,
+        // Bodies by their uids (mitcad#2639): nothing turns.
+        AnalysisDef::Thickness(_) => false,
     }
 }
 

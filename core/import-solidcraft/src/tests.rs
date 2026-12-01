@@ -1519,7 +1519,7 @@ fn equation_curves_keep_their_formulas() {
         ("30+rr*cos(t)".to_owned(), "rr*sin(t)".to_owned(), 0.02)
     );
     match &def.entity(circle.curve).unwrap().kind {
-        EntityKind::FittedSpline { points, closed } => {
+        EntityKind::FittedSpline { points, closed, .. } => {
             assert!(*closed);
             assert_eq!(points.len(), 4);
             for p in points {
@@ -1565,7 +1565,7 @@ fn equation_curves_keep_their_formulas() {
     let output = doc.sketch_output(sketch.uid).expect("the sketch evaluates");
     let solved = &output.solved;
     let (points, _) = match &def.entity(circle.curve).unwrap().kind {
-        EntityKind::FittedSpline { points, closed } => (points.clone(), *closed),
+        EntityKind::FittedSpline { points, closed, .. } => (points.clone(), *closed),
         _ => unreachable!(),
     };
     for p in points {
@@ -1575,7 +1575,7 @@ fn equation_curves_keep_their_formulas() {
     // The length curve's points where the file's spline has them (within
     // its tolerance), on its formulas, fixed: x = t, y = 20 mm + t / 5.
     let points = match &def.entity(lengthwise.curve).unwrap().kind {
-        EntityKind::FittedSpline { points, closed } => {
+        EntityKind::FittedSpline { points, closed, .. } => {
             assert!(!*closed);
             points.clone()
         }

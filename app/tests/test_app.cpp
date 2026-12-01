@@ -9,9 +9,12 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -51,6 +54,7 @@
 #include "render/RenderDevices.hpp"
 #include "render/RenderImage.hpp"
 #include "render/RenderWorkerChoice.hpp"
+#include "render/RenderThreadGuard.hpp"
 #include "render/RenderWorkerFailure.hpp"
 #include "report/ReportText.hpp"
 #include "sketch/AutoConstraint.hpp"
@@ -159,6 +163,30 @@ void renderWorkerFailureTests() {
   const QString mismatch = workerExitReason(QStringLiteral("protocol mismatch"), 9, true, true);
   CHECK(mismatch.contains(QStringLiteral("protocol mismatch")));
   CHECK(mismatch.contains(QStringLiteral("exit code 9")));
+  // The automatic choice starts again on the CPU once, after a worker that
+  // spoke this protocol ended on its own (mitcad#2686); an explicit choice,
+  // a worker that never greeted, another version and a second time do not.
+  using mitcad::render::restartsOnCpu;
+  CHECK(restartsOnCpu(QStringLiteral("auto"), true, false, false));
+  CHECK(restartsOnCpu(QString(), true, false, false));
+  CHECK(restartsOnCpu(QStringLiteral(" Auto "), true, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("cpu"), true, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("CUDA_0"), true, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("auto"), false, false, false));
+  CHECK(!restartsOnCpu(QStringLiteral("auto"), true, true, false));
+  CHECK(!restartsOnCpu(QStringLiteral("auto"), true, false, true));
+  const QString restart = mitcad::render::cpuRestartMessage(QStringLiteral("Intel Arc"), QStringLiteral("exit code 70"));
+  CHECK(restart.contains(QStringLiteral("Intel Arc")) && restart.contains(QStringLiteral("exit code 70")));
+  CHECK(mitcad::render::cpuRestartMessage(QString(), QStringLiteral("x")).contains(QStringLiteral("render device")));
+  // A renderer thread's escaping exception in words, never its own text.
+  char detail[256];
+  const char* memory = mitcad::render::threadFailureWords(std::make_exception_ptr(std::bad_alloc()), detail, sizeof detail);
+  CHECK(QString::fromLatin1(memory).contains(QStringLiteral("memory")));
+  CHECK(QString::fromLatin1(detail).contains(QStringLiteral("bad_alloc")));
+  const char* other = mitcad::render::threadFailureWords(std::make_exception_ptr(std::runtime_error("E{F1}")), detail, sizeof detail);
+  CHECK(!QString::fromLatin1(other).contains(QStringLiteral("E{F1}")));
+  CHECK(QString::fromLatin1(detail).contains(QStringLiteral("E{F1}")));
+  CHECK(!QString::fromLatin1(mitcad::render::threadFailureWords(std::exception_ptr(), detail, sizeof detail)).isEmpty());
 }
 
 // The render worker that starts (mitcad#1332): MITCAD_RENDER_WORKER over the
@@ -2099,6 +2127,48 @@ void reportMaskTests() {
         QStringLiteral("Mitcad 0.1 on localhost: <path>/<file>.f3d"));
 }
 
+void designZipLogMaskTests() {
+  using namespace mitcad::report;
+  const MaskContext context{QStringLiteral("C:/Users/Example Person"), QStringLiteral("test-account"),
+                            QStringLiteral("test-workstation")};
+  const DesignZipLogMasker masker(
+      {QStringLiteral("/tmp/Open.mitcad"), QStringLiteral(R"(D:\Private Workspace\Archived Draft.step)")});
+  const auto masked = [&context, &masker](const char* text) {
+    return mask(masker.maskMessage(QString::fromUtf8(text)), context);
+  };
+
+  CHECK(masked(R"(Session log: C:\Users\Example Person\Local Logs\the session.log)") ==
+        QStringLiteral("Session log: <path>/<file>.log"));
+  CHECK(masked("Libraries in C:/Users/Example Person/Local Libraries") == QStringLiteral("Libraries in <path>"));
+  CHECK(masked(R"(Opened D:\Private Workspace\a [draft], version 2.mitcad)") ==
+        QStringLiteral("Opened <path>/<file>.mitcad"));
+  CHECK(masked("Saved /Users/Example Person/Private Work/Prototype final.mitcad") ==
+        QStringLiteral("Saved <path>/<file>.mitcad"));
+  CHECK(masked(R"(Reading "/private design.mitcad")") == QStringLiteral("Reading <path>/<file>.mitcad"));
+  CHECK(masked(R"(Opened \\file server\Private Share\Model.step)") == QStringLiteral("Opened <path>/<file>.step"));
+  CHECK(masked("Opened //server/Private Share/Model.step") == QStringLiteral("Opened <path>/<file>.step"));
+  CHECK(masked("Opening file:///home/sample/Private%20Project/A.step") == QStringLiteral("Opening <path>/<file>.step"));
+  CHECK(masked("Dropped /tmp/Secret One.mitcad, /tmp/Secret Two.mitcad") ==
+        QStringLiteral("Dropped <path>/<file>.mitcad"));
+  CHECK(masked("Report design zip: C:/Local Workspace/name, 45 bytes; files [example].zip, 584 bytes; files draft.mitcad") ==
+        QStringLiteral("Report design zip: <path>/<file>.zip"));
+
+  CHECK(masked("Recent files: Open.mitcad - My Project | Other Draft.step") ==
+        QStringLiteral("Recent files: <redacted>"));
+  CHECK(masked("Open Open.mitcad: first frame 10 ms after it began") ==
+        QStringLiteral("Open <file>.mitcad: first frame 10 ms after it began"));
+  CHECK(masked("Computing Archived Draft.step done in 5 ms") == QStringLiteral("Computing <file>.step done in 5 ms"));
+  CHECK(masked("Document tabs shown: 'Open' | 'Archived Draft'") ==
+        QStringLiteral("Document tabs shown: '<file>' | '<file>'"));
+  CHECK(masked("Project: no versions My Project at /tmp/My Project") == QStringLiteral("Project: no versions <redacted>"));
+  CHECK(masked("Project indicator: My Project, no versions") == QStringLiteral("Project indicator: <redacted>"));
+  CHECK(masked("UI not responding for 5 s (last action: command; last line: Recent files: My Project)") ==
+        QStringLiteral("UI not responding for 5 s (last action: command)"));
+  CHECK(masked("command solid.extrude on test-workstation") == QStringLiteral("command solid.extrude on <host>"));
+  CHECK(masked("MitCad 0.1.0: and/or 1/2 mm/s, https://example.com/a/b") ==
+        QStringLiteral("MitCad 0.1.0: and/or 1/2 mm/s, https://example.com/a/b"));
+}
+
 void reportCrashTests() {
   using namespace mitcad::report;
   const QByteArray file =
@@ -3058,6 +3128,7 @@ int main(int argc, char* argv[]) {
     renderFallbackTests();
     renderDirectFallbackTests();
     reportMaskTests();
+    designZipLogMaskTests();
     reportCrashTests();
     reportLinkTests();
     cloudAddressTests();

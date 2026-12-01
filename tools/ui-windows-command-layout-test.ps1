@@ -5,7 +5,7 @@
 # tools/ui-scripts/command-layout.mitcad-ui, then after a restart
 # command-layout-restart.mitcad-ui, in the Floating and the Docked layout.
 # Sweep moved from Create to Modify, then shown in both groups; Revolve's
-# button removed by its right-click and Inspect moved after Modify; after
+# button removed by its right-click and Inspect moved after Create; after
 # the restart both kept, Show on Toolbar brings the button back, Remove
 # from Toolbar takes it away again, and Preferences > Restore Default Layout
 # puts everything back.
@@ -37,10 +37,10 @@ function Run-Layout([string]$Layout) {
   Run-Script 'command-layout' $Layout
   Ui-ExpectLog 'Layout: moved solid.sweep from SOLID/CREATE to SOLID/MODIFY' "Sweep moved ($Layout)"
   Ui-ExpectLog 'Layout: removed the button of solid.revolve from SOLID/CREATE' "Revolve's button removed ($Layout)"
-  Ui-ExpectLog 'Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, INSPECT, ASSEMBLE' "Inspect moved after Modify ($Layout)"
+  Ui-ExpectLog 'Layout: moved the group SOLID/INSPECT: CREATE, INSPECT, MODIFY' "Inspect moved after Create ($Layout)"
   Ui-StopApp
   Run-Script 'command-layout-restart' $Layout
-  Ui-ExpectLog 'Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE' "the order kept after a restart ($Layout)"
+  Ui-ExpectLog 'Ribbon groups of SOLID: CREATE, INSPECT, MODIFY' "the order kept after a restart ($Layout)"
   Ui-ExpectLog 'Layout: showed the button of solid.revolve in SOLID/CREATE again' "Show on Toolbar ($Layout)"
   Ui-ExpectLog 'Preferences: layout restored to the default' "the default restored ($Layout)"
   Ui-StopApp

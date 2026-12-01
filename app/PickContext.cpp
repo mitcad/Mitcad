@@ -67,6 +67,7 @@ public:
     StdSelect_ViewerSelector3d::SortResult();
     m_prioritized = false;
     m_movedAhead = false;
+    m_movedFirst = false;
     // Only a click or the hover has one item to choose; a window takes all.
     // (With nothing picked, the indexes are left over from the last pick.)
     if (mystored.Extent() < 2 ||
@@ -79,6 +80,7 @@ public:
     lastBehind();
     edgesFirst();
     aheadOfAreas();
+    editedSketchFirst();
     preferredFirst();
   }
 
@@ -106,8 +108,26 @@ public:
     m_passed = std::move(passed);
   }
   bool movedAhead() const { return m_movedAhead; }
+  // setPickSketchFirst(), pickSketchFirst().
+  void setSketchFirst(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> first,
+                      std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> passed) {
+    m_first = std::move(first);
+    m_firstPassed = std::move(passed);
+  }
+  bool movedFirst() const { return m_movedFirst; }
 
 private:
+  // The edited sketch's curves and points under the cursor moved in front
+  // of the first other item of the model (a boss's top edge over a curve
+  // of the face's outline in the top view, mitcad#2729). Last before the
+  // active component's preference, so that the edge rules above, which
+  // order a body's own items, cannot put a body's edge back in front.
+  void editedSketchFirst() const {
+    if (m_first && m_firstPassed) {
+      m_movedFirst = moveInFront(m_firstPassed, m_first);
+    }
+  }
+
   // The owners `over` behind the first yielding one (a sketch point on a
   // body's corner, mitcad#869) moved in front of it, in their order; the
   // rest after them keep theirs.
@@ -399,8 +419,11 @@ private:
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_over;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_ahead;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_passed;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_first;
+  std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_firstPassed;
   mutable bool m_prioritized = false;
   mutable bool m_movedAhead = false;
+  mutable bool m_movedFirst = false;
 
   // Whether an edge or vertex picked with a face lies on the face's surface
   // where the face was hit (within both pick widths), not behind it: the
@@ -483,6 +506,19 @@ void setPickAhead(const occ::handle<AIS_InteractiveContext>& context, PickPrefer
 bool pickMovedAhead(const occ::handle<AIS_InteractiveContext>& context) {
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   return !selector.IsNull() && selector->movedAhead();
+}
+
+void setPickSketchFirst(const occ::handle<AIS_InteractiveContext>& context, PickPreference first,
+                        PickPreference passed) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->setSketchFirst(std::move(first), std::move(passed));
+  }
+}
+
+bool pickSketchFirst(const occ::handle<AIS_InteractiveContext>& context) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  return !selector.IsNull() && selector->movedFirst();
 }
 
 } // namespace mitcad

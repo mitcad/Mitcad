@@ -372,7 +372,11 @@ fn a_rounded_200_point_naca_2412_is_fitted_within_the_tolerance_and_solves_quick
     assert_eq!(made["warnings"], json!([]), "{made}");
     // The insert, its solve and the sketch's regions in under a second (a
     // generous bound).
-    assert!(took.as_secs_f64() < 1.0, "{took:?}");
+    mitcad_test_time::assert_within(
+        "the insert, its solve and the sketch's regions",
+        took,
+        std::time::Duration::from_secs(1),
+    );
     let s = sketch(&d);
     assert!(s["error"].is_null(), "{s}");
     assert_eq!(s["regions"].as_array().unwrap().len(), 1, "{s}");

@@ -18,6 +18,12 @@
 #include "../framework/Json.hpp"
 #include "../library/PartOptions.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kBuildCatalogChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "All systems"),
+};
+
 namespace mitcad::build {
 namespace {
 
@@ -702,7 +708,7 @@ Choices partChoices(const QVector<Part>& parts, const QString& words, const QStr
 }
 
 Choices systemChoices(const QVector<Part>& parts) {
-  Choices choices{{QString(), QObject::tr("All systems")}};
+  Choices choices{{QString(), QStringLiteral("All systems")}};
   QStringList seen;
   for (const Part& part : parts) {
     const QString system = part.systemText();

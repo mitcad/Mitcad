@@ -61,6 +61,48 @@ the hemisphere), failed the second and the third, and MitCad built each
   elements; where any part of a face is kept, nothing changes. Only fillets
   and chamfers put surfaces into the data structure.
 
+## 2666: a rim under a spherical cap rounded to the cap's pole
+
+mitcad#2666 (the same patch): a boss of radius 5 under a spherical cap of
+radius 10 through its rim (the sphere's centre on the boss's axis, at
+10 - sqrt 75 below the rim), the rim rounded with 5. The ball's centre is
+on the axis, at 15 - sqrt 75; the ball touches the cylinder along the
+circle at that height and the cap only at the cap's point on the axis.
+
+Where it failed: `ChFi3d_KParticular` sent the cylinder/sphere pair to the
+walk, and `ChFi3d_Builder::StartSol` failed at every one of its eleven
+tries ("StartSol echec", the spine's error status 3): each first section
+projected its start onto the cylinder at z = 6.339746 and onto the cap at
+its pole (11.339746 on the axis, the cap's parameters (u, pi/2)), classified
+ON the cap's face (the pole is the face's degenerate edge), and the
+section's Newton solve did not converge: at the pole the sphere's
+derivative along u vanishes and the blend's system is singular. At 4.995
+the walk starts (the contact a circle 0.01 across round the pole) and
+leaves that disc of the cap; MitCad built 0.1 % smaller and warned that it
+leaves a sliver.
+
+- `ChFi3d_KParticular`: a whole rim (`ChFi3d_SpineWholeCircle`) between a
+  cylinder of the ball's radius (within 1e-6) and a sphere whose centre
+  is on the cylinder's axis (`ChFiKPart_IsCoaxialSpherePair`), the ball
+  on the axis's side of the cylinder (a convex rim with the material
+  inside the cylinder, or a concave rim of a bore), is an analytic blend.
+- `ChFiKPart_MakeFilletCoaxialPole` (in `ChFiKPart_ComputeData_FilCoaxial`):
+  the ball's centre on the axis at the radius from the cylinder's profile
+  and at the sphere's radius plus or minus the ball's from the sphere's
+  centre (plus where the ball is outside the sphere: a dish), the nearer
+  of the two such points to the centre that the profiles' tangent lines at
+  the spine give. The blend is the ball's sphere, its contact on the
+  cylinder the circle at the centre's height, its contact on the sphere
+  the sphere's point on the axis: no curve and its 2d point on the face,
+  as ChFiKPart's plane/cylinder sphere has its contact on a plane. The
+  sphere's face closes to that point and goes, as the plane does under
+  2582's sphere.
+
+The sphere's own axis need not be the cylinder's: with it turned 60
+degrees the contact is an inner point of the cap, built the same. A cone
+under a spherical cap whose ball's centre falls on the axis is not taken
+(`ChFi3d_KParticular` admits the cylinder only): it is walked as before.
+
 ## Reports and tests
 
 The OCCT lab's case `2582-whole-rims-at-their-radius`:
@@ -77,7 +119,22 @@ The OCCT lab's case `2582-whole-rims-at-their-radius`:
 | a cube of 10, its twelve edges 4.9998 (mitcad#1922) | 523.6305 | no result (Failure_NoResult) | 523.630190, valid, 8 faces |
 | annulus 40 / 20, the bottom outer rim and both top ones, 5 | 7776.947272 | 7776.947272, valid | the same |
 | the cylinder's rim and the annulus's four rims at 4.99 | | valid | the same |
-| a cylinder under a spherical cap, its rim 5 (the pole) | | failed | the same (not covered) |
+| a cylinder under a spherical cap, its rim 5 (the pole) | 759.721871 | failed | 759.721871, valid, 3 faces (mitcad#2666) |
+
+The OCCT lab's case `2666-capped-rim-to-the-pole` (mitcad#2666), the
+chain without the patch (2582's own parts do not touch these pairs) and
+with it:
+
+| Case | Expected | Before | After |
+|---|---|---|---|
+| a boss 5 x 12 under a cap of radius 10 through its rim at 10, its rim 5 | 759.721871 (25 pi (15 - sqrt 75) + 250 / 3 pi) | failed (StartSol) | 759.721871, valid, 3 faces |
+| then its bottom rim 5 | 628.822177 | (no input) | 628.822177, valid, 3 faces |
+| the boss's rim in two half arcs | 759.721871 | failed | 759.721871, valid, 5 faces |
+| the capped boss on a plate | 2359.721871 | failed | 2359.721871, valid, 8 faces |
+| the cap's sphere turned 60 degrees about x | 759.721871 | invalid, 910.272119, 4 faces (the cap kept) | 759.721871, valid, 3 faces |
+| a dish of radius 10 cut into a boss 5 x 10, its rim 5 | 549.275068 | failed | 549.275068, valid, 3 faces |
+| a blind bore of radius 5 with a spherical bottom of radius 10, the bottom rim 5 | 3632.977210 | failed | 3632.977210, valid, 8 faces |
+| the capped boss's rim at 4.99 | | 760.168988, valid, a disc of 0.0013 mm2 left (walked) | the same |
 
 Tests: `geometry.port.2582` (OCCT alone, the cases above),
 `cli.fillet_whole_rims` (the three designs made from commands, each at its
@@ -85,14 +142,24 @@ size without a note) and `cli.fillet_whole_rims_reported` (the reporter's
 designs, skipped without them). The lab's shared set (57 cases): only this
 case differs. OCCT's groups blend, chamfer and offset against the chain
 without the patch: 1353 same, 167 failing in both, nothing fixed, broken,
-changed or random.
+changed or random. With mitcad#2666's extension: the shared set (64
+cases) differs only in 2582-whole-rims-at-their-radius (its capped boss
+now 759.721871, valid, where its note still calls it not covered) and
+2666-capped-rim-to-the-pole; OCCT's groups blend and chamfer against the
+chain without the patch: 670 same, 37 failing in both, 47 skipped,
+nothing fixed, broken, changed or random. `cli.p9_warnings` builds the
+capped boss at its size without a note and keeps the sliver warning on
+the frustum below.
 
-Not covered: a rim between a cylinder and a spherical cap (a cap of radius
-10 through the rim of a cylinder of radius 5) rounded with 5, so that the
-ball touches the cap at its pole only: the rounding between a cylinder and
-a sphere about one axis is walked (no analytic one), and OCCT fails at the
-exact size; 0.1 % smaller it leaves a spherical disc at the pole, and
-MitCad warns that it leaves a sliver (`cli.p9_warnings`). Built at their
+Not covered: a rim between a cone and a spherical cap about its axis
+rounded so that the ball's centre is on the axis (a frustum 14 across at
+its foot and 9.2 at 12 high under a cap of radius 10 through its rim at
+10, the rim rounded with (15 + sqrt 75) / (sqrt 26 - 1) = 5.772174): the
+walk fails in StartSol at the cap's pole as the cylinder's did; 0.1 %
+smaller it leaves a spherical disc of 0.0004 mm2 at the pole that OCCT's
+defeaturing does not take away, and MitCad warns that it leaves a sliver
+(`cli.p9_warnings`). The cylinder's case (mitcad#2666) is built at its
+size since this patch (above). Built at their
 size with the patch in the lab (valid, no face under 0.01 mm2; not
 compared without it): a frustum's
 top rim rounded so that the ball's centre lies on the axis, a hexagonal

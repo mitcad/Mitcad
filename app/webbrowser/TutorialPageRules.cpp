@@ -135,4 +135,58 @@ bool webLinkAddress(const QUrl& url) {
          !url.host().isEmpty();
 }
 
+int isolationToInt(const BrowserIsolation& isolation) {
+  return static_cast<int>(isolation.sandbox) + (isolation.softwareWebgl ? kSoftwareWebglFlag : 0);
+}
+
+BrowserIsolation isolationFromInt(int value) {
+  BrowserIsolation isolation;
+  if (value < 0 || (value & ~(kSoftwareWebglFlag | 0xff)) != 0) {
+    return isolation;
+  }
+  const int sandbox = value & 0xff;
+  if (sandbox > static_cast<int>(BrowserSandbox::Unavailable)) {
+    return isolation;
+  }
+  isolation.sandbox = static_cast<BrowserSandbox>(sandbox);
+  isolation.softwareWebgl = (value & kSoftwareWebglFlag) != 0;
+  return isolation;
+}
+
+TutorialOpening tutorialOpening(bool fromPublicSource, const BrowserIsolation& isolation, bool testAllowsUnsandboxed) {
+  if (fromPublicSource) {
+    return TutorialOpening::Allowed;
+  }
+  if (isolation.sandbox == BrowserSandbox::Unknown) {
+    return TutorialOpening::RefusedOldModule;
+  }
+  if (isolation.softwareWebgl) {
+    return TutorialOpening::RefusedSoftwareWebgl;
+  }
+  if (isolation.sandbox == BrowserSandbox::On) {
+    return TutorialOpening::Allowed;
+  }
+  return testAllowsUnsandboxed ? TutorialOpening::AllowedForTest : TutorialOpening::RefusedNoSandbox;
+}
+
+bool unsandboxedTutorialsAllowedForTest() {
+  return scriptedClicksAllowed() && qEnvironmentVariable("MITCAD_TEST_UNSANDBOXED_TUTORIALS") == QLatin1String("1");
+}
+
+QString tutorialOpeningWords(TutorialOpening opening) {
+  switch (opening) {
+  case TutorialOpening::Allowed:
+    return QStringLiteral("allowed");
+  case TutorialOpening::AllowedForTest:
+    return QStringLiteral("allowed without the sandbox for a test (MITCAD_TEST_UNSANDBOXED_TUTORIALS)");
+  case TutorialOpening::RefusedOldModule:
+    return QStringLiteral("refused: the web browser component is too old to tell its sandbox");
+  case TutorialOpening::RefusedNoSandbox:
+    return QStringLiteral("refused: the web browser runs without its sandbox here");
+  case TutorialOpening::RefusedSoftwareWebgl:
+    return QStringLiteral("refused: the web browser runs with WebGL in software in this run");
+  }
+  return QString();
+}
+
 } // namespace mitcad::tutorialrules

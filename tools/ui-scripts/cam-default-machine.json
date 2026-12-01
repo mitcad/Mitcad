@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The default machine for new setups (mitcad#2805): a 40 x 30 block 10 high, a router first and a lathe with a turning tool after it, both put by model commands (no library origin), and Setup 1 on the router."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {"name": "Router", "controller": "grbl",
+                "travel": {"min": [0, 0, -100], "max": [500, 500, 0]},
+                "spindle": {"min_rpm": 8000, "max_rpm": 24000, "nose_diameter": 50, "nose_length": 80},
+                "max_feed": 5000, "rapid_feed": 6000},
+    "tools": {"tools": []}
+  }},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "lathe",
+    "machine": {"name": "Lathe", "controller": "fanuc_turning",
+                "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
+                "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
+                "max_feed": 5000, "rapid_feed": 20000,
+                "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}},
+    "tools": {"tools": [
+      {"number": 1, "name": "Turning", "shape": {"kind": "turning", "nose_radius": 0.4},
+       "diameter": 20, "flute_length": 3, "length": 30}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"bodies": ["F2.b0"], "machine": "router",
+    "stock": {"kind": "around_bodies", "side": 2, "top": 1, "bottom": 1}}}
+]

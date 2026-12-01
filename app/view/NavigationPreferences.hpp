@@ -10,12 +10,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <utility>
+#include <vector>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -64,6 +68,8 @@ inline QString navigationInputText(const NavigationBinding& binding) {
   case NavigationInput::MiddleButton: keys << QObject::tr("Middle drag"); break;
   case NavigationInput::RightButton: keys << QObject::tr("Right drag"); break;
   case NavigationInput::TrackpadScroll: keys << QObject::tr("Two-finger scroll"); break;
+  // With every button up: a mouse, or one finger on a trackpad (mitcad#2784).
+  case NavigationInput::PointerMove: keys << QObject::tr("Pointer move"); break;
   }
   return keys.join(QStringLiteral(" + "));
 }
@@ -84,10 +90,12 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
   const auto bindings = settings.scheme == NavigationScheme::Custom
                             ? settings.customBindings : navigationBindings(settings.scheme);
   QStringList mouse, scroll;
+  QString pointerMove;
   // A primary mapping for each physical input fits the drawing at every
   // scale. The scrollable table below always lists every modifier binding.
   for (const auto input : {NavigationInput::LeftButton, NavigationInput::MiddleButton,
-                           NavigationInput::RightButton, NavigationInput::TrackpadScroll}) {
+                           NavigationInput::RightButton, NavigationInput::TrackpadScroll,
+                           NavigationInput::PointerMove}) {
     const NavigationBinding* primary = nullptr;
     for (const auto& binding : bindings) {
       if (binding.input != input || binding.action == NavigationAction::None || !navigationBindingAllowed(binding)) continue;
@@ -96,10 +104,17 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
     }
     if (primary != nullptr) {
       const QString text = navigationInputText(*primary) + QStringLiteral(": ") + navigationActionText(primary->action);
-      (input == NavigationInput::TrackpadScroll ? scroll : mouse) << text;
+      if (input == NavigationInput::PointerMove) {
+        pointerMove = text;
+      } else {
+        (input == NavigationInput::TrackpadScroll ? scroll : mouse) << text;
+      }
     }
   }
-  scroll << QObject::tr("Pinch: Zoom") << QObject::tr("Modifiers: see bindings below");
+  // A pointer move's gesture (mitcad#2784) takes the hint's line, so that
+  // the lines still end above the actions' artwork.
+  scroll << QObject::tr("Pinch: Zoom")
+         << (pointerMove.isEmpty() ? QObject::tr("Modifiers: see bindings below") : pointerMove);
   QFont smaller = p.font();
   smaller.setPointSizeF(std::max(8.0 * uiTextScale(), smaller.pointSizeF() - 1.0));
   p.setFont(smaller);
@@ -329,6 +344,11 @@ public:
     addFlag(flags, 1, 2, tr("Reverse scroll orbit"), "navigationReverseScrollOrbit",
             &NavigationSettings::reverseScrollOrbit,
             tr("A two-finger trackpad scroll with the orbit key turns the view the other way"));
+    // Turning straight onto a face fits the view or keeps its zoom
+    // (mitcad#2684, GitHub mitcad/Mitcad#794), in the grid's free cell.
+    addFlag(flags, 1, 3, tr("Keep zoom on face views"), "navigationKeepZoomOnFaces",
+            &NavigationSettings::keepZoomOnFaces,
+            tr("The cube's faces, the standard face views and Look At turn the view without fitting it"));
     layout->addLayout(flags);
     m_hint = new QLabel(tr("Constrained orbit keeps Z upright. Zoom follows the cursor when enabled. "
                            "The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits."));
@@ -337,11 +357,19 @@ public:
     layout->addWidget(m_hint);
     tabs->addTab(mousePage, tr("Mouse and Trackpad"));
     auto* spacePage = new QWidget;
+    m_spacePage = spacePage;
     auto* spaceLayout = new QVBoxLayout(spacePage);
     spaceLayout->setContentsMargins(0, 6, 0, 0);
     addSpaceMouse(spaceLayout);
     spaceLayout->addStretch(1);
     tabs->addTab(spacePage, tr("3D Mouse"));
+    // The 3D mouse's presses while the tab is shown in the active window
+    // show their buttons' rows (mitcad#2678); the page made last takes
+    // them, and gives them up when it goes.
+    SpaceMouseStatus& status = spaceMouseStatus();
+    status.captureOwner = this;
+    status.capturing = [this] { return takesSpaceMouseButtons(); };
+    status.capture = [this](int button) { showSpaceMouseButton(button, true); };
     connect(m_scheme, &QComboBox::currentIndexChanged, this, [this] {
       m_settings.scheme = static_cast<NavigationScheme>(m_scheme->currentData().toInt());
       if (m_settings.scheme == NavigationScheme::Custom && m_settings.customBindings.isEmpty())
@@ -361,31 +389,97 @@ public:
     });
     rebuildBindings();
   }
+  ~NavigationPreferences() override {
+    SpaceMouseStatus& status = spaceMouseStatus();
+    if (status.captureOwner == this) {
+      status.capturing = nullptr;
+      status.capture = nullptr;
+      status.captureOwner = nullptr;
+    }
+  }
   NavigationSettings chosen() const { return m_settings; }
   std::function<void()> changed;
   // The 3D mouse's Lock rotation and buttons as changed outside the page
   // (mitcad#1910: Lock Rotation's command, a device's default button): the
   // check box and the button choices show them, without a change of the
-  // page's own.
+  // page's own; a button that got an entry there gets its row
+  // (mitcad#2678).
   void followSpaceMouse(const SpaceMouseSettings& live) {
     m_settings.spaceMouse.lockRotation = live.lockRotation;
     m_settings.spaceMouse.buttons = live.buttons;
+    m_settings.spaceMouse.noneButtons = live.noneButtons;
     if (auto* lock = findChild<QCheckBox*>(QStringLiteral("navigationSpaceMouseLockRotation"))) {
       const QSignalBlocker blocker(lock);
       lock->setChecked(live.lockRotation);
     }
-    for (int row = 0; row < 32; ++row) {
-      auto* command = findChild<QComboBox*>(QStringLiteral("navigationSpaceMouseButton%1").arg(row));
+    if (m_spaceButtons == nullptr) {
+      return;
+    }
+    bool added = false;
+    for (int button = 0; button < kSpaceMouseButtonCount; ++button) {
+      if (spaceMouseButtonAssigned(live, button) && !hasSpaceMouseRow(button)) {
+        insertSpaceMouseRow(button);
+        added = true;
+      }
+    }
+    if (added) {
+      fitSpaceMouseRows();
+      refreshSpaceMouseAddChoice();
+    }
+    for (int row = 0; row < int(m_buttonRows.size()); ++row) {
+      const int button = m_buttonRows[std::size_t(row)];
+      if (QTableWidgetItem* label = m_spaceButtons->item(row, 0)) {
+        label->setText(spaceMouseButtonText(button)); // the device may have changed
+      }
+      auto* command = qobject_cast<QComboBox*>(m_spaceButtons->cellWidget(row, 1));
       if (command == nullptr) {
-        break;
+        continue;
       }
       const QSignalBlocker blocker(command);
-      const QString bound = live.buttons.value(row);
+      const QString bound = live.buttons.value(button);
       if (!bound.isEmpty() && command->findData(bound) < 0) {
         command->addItem(bound, bound); // as the page keeps a command its list does not offer
       }
       command->setCurrentIndex(std::max(0, command->findData(bound)));
     }
+  }
+  // A 3D mouse button's row (0 the first) shown, added where the tab has
+  // none (mitcad#2678), its command choice focused: a press of the button
+  // while the tab waits for one (`pressed`, takesSpaceMouseButtons), or
+  // Add Button. Adding a row changes no setting; choosing its command
+  // does. Logs "Preferences: 3D mouse button <n> added" ("shown" for a row
+  // there already; " (pressed)" after it for a press). True when it added
+  // the row.
+  bool showSpaceMouseButton(int button, bool pressed = false) {
+    if (button < 0 || button >= kSpaceMouseButtonCount || m_spaceButtons == nullptr) {
+      return false;
+    }
+    const bool added = !hasSpaceMouseRow(button);
+    if (added) {
+      insertSpaceMouseRow(button);
+      fitSpaceMouseRows();
+      refreshSpaceMouseAddChoice();
+    }
+    const int row = spaceMouseRow(button);
+    m_spaceButtons->scrollToItem(m_spaceButtons->item(row, 0));
+    if (QWidget* command = m_spaceButtons->cellWidget(row, 1)) {
+      command->setFocus(Qt::OtherFocusReason);
+    }
+    qDebug().noquote() << QStringLiteral("Preferences: 3D mouse button %1 %2%3")
+                              .arg(button + 1)
+                              .arg(added ? QStringLiteral("added") : QStringLiteral("shown"),
+                                   pressed ? QStringLiteral(" (pressed)") : QString());
+    return added;
+  }
+  // Whether the 3D Mouse tab takes the device's button presses now
+  // (mitcad#2678): shown, in the active window (the modal Preferences
+  // dialog, or the Settings window in front).
+  bool takesSpaceMouseButtons() const {
+    if (m_spacePage == nullptr || !m_spacePage->isVisible()) {
+      return false;
+    }
+    const QWidget* top = window();
+    return top->isActiveWindow() || QApplication::activeModalWidget() == top;
   }
 protected:
   void showEvent(QShowEvent* event) override {
@@ -457,7 +551,12 @@ private:
       if (!allowed) {
         label->setText(label->text() + tr(" (reserved)"));
         label->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
-        action->setToolTip(tr("Reserved for selection and component movement"));
+        // A pointer move without a key hovers (mitcad#2784).
+        action->setToolTip(binding.input == NavigationInput::PointerMove
+                               ? tr("Reserved for showing what a click would select")
+                               : tr("Reserved for selection and component movement"));
+      } else if (binding.input == NavigationInput::PointerMove) {
+        action->setToolTip(tr("Moves the view while the keys are held and every pointer button is up"));
       }
       m_table->setCellWidget(row, 1, action);
       connect(action, &QComboBox::currentIndexChanged, this, [this, row, action] {
@@ -645,54 +744,137 @@ private:
     crossTalk->setToolTip(tr("An axis moved less than this share of the most moved axis does not move the view"));
     crossTalk->setEnabled(!m_settings.spaceMouse.dominantAxis);
     crossTalkForm->addRow(tr("Ignore weaker axes:"), crossTalk);
-    box->addLayout(crossTalkForm);
     connect(crossTalk, &QSpinBox::valueChanged, this, [this](int percent) {
       m_settings.spaceMouse.crossTalk = percent;
       notify();
     });
     connect(dominant, &QCheckBox::toggled, crossTalk, [crossTalk](bool only) { crossTalk->setEnabled(!only); });
-    // The buttons the device has, at least two, and those bound before.
-    const int rows = std::clamp(std::max({2, int(m_settings.spaceMouse.buttons.size()), spaceMouseStatus().buttonsSeen}),
-                                2, 32);
-    auto* buttons = new QTableWidget(rows, 2);
-    buttons->setObjectName(QStringLiteral("navigationSpaceMouseButtons"));
-    mac::styleListTable(buttons);
-    buttons->setHorizontalHeaderLabels({tr("Button"), tr("Command")});
-    buttons->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    buttons->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    buttons->verticalHeader()->hide();
-    buttons->setSelectionMode(QAbstractItemView::NoSelection);
-    buttons->setAccessibleName(tr("3D mouse buttons"));
-    for (int row = 0; row < rows; ++row) {
-      auto* label = new QTableWidgetItem(tr("Button %1").arg(row + 1));
-      label->setFlags(Qt::ItemIsEnabled);
-      buttons->setItem(row, 0, label);
-      auto* command = new QComboBox;
-      command->setObjectName(QStringLiteral("navigationSpaceMouseButton%1").arg(row));
-      command->addItem(tr("None"), QString());
-      for (const auto& entry : m_buttonCommands) {
-        command->addItem(entry.second, entry.first);
+    // A button's row added by choice (mitcad#2678), on the cross-talk
+    // filter's line, so that the tab grows no taller (mitcad#1751's
+    // limit); a press of the button while the tab is shown adds it too.
+    m_addChoice = new QComboBox;
+    m_addChoice->setObjectName(QStringLiteral("navigationSpaceMouseAddChoice"));
+    m_addChoice->setAccessibleName(tr("3D mouse button to add"));
+    m_addChoice->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_addChoice->setMinimumContentsLength(10);
+    m_addButton = new QPushButton(tr("Add Button"));
+    m_addButton->setObjectName(QStringLiteral("navigationSpaceMouseAdd"));
+    auto* crossTalkRow = new QHBoxLayout;
+    crossTalkRow->addLayout(crossTalkForm);
+    crossTalkRow->addStretch(1);
+    crossTalkRow->addWidget(m_addChoice);
+    crossTalkRow->addWidget(m_addButton);
+    box->addLayout(crossTalkRow);
+    connect(m_addButton, &QPushButton::clicked, this, [this] {
+      bool ok = false;
+      const int button = m_addChoice->currentData().toInt(&ok);
+      if (ok) {
+        showSpaceMouseButton(button);
       }
-      const QString bound = m_settings.spaceMouse.buttons.value(row);
-      if (!bound.isEmpty() && command->findData(bound) < 0) {
-        command->addItem(bound, bound); // a command this list does not offer keeps its binding
+    });
+    // The buttons' rows (mitcad#2678): the first two, every button with
+    // an entry of its own (a command, or None chosen) and every button the
+    // device has pressed; padding has none.
+    m_spaceButtons = new QTableWidget(0, 2);
+    m_spaceButtons->setObjectName(QStringLiteral("navigationSpaceMouseButtons"));
+    mac::styleListTable(m_spaceButtons);
+    m_spaceButtons->setHorizontalHeaderLabels({tr("Button"), tr("Command")});
+    m_spaceButtons->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_spaceButtons->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_spaceButtons->verticalHeader()->hide();
+    m_spaceButtons->setSelectionMode(QAbstractItemView::NoSelection);
+    m_spaceButtons->setAccessibleName(tr("3D mouse buttons"));
+    m_spaceButtons->setAccessibleDescription(
+        tr("Press a button on the 3D mouse while this tab is shown to show its row"));
+    const std::uint32_t pressed = spaceMouseStatus().buttonsPressed;
+    for (int button = 0; button < kSpaceMouseButtonCount; ++button) {
+      if (button < 2 || spaceMouseButtonAssigned(m_settings.spaceMouse, button) ||
+          (pressed & (std::uint32_t(1) << button)) != 0) {
+        insertSpaceMouseRow(button);
       }
-      command->setCurrentIndex(std::max(0, command->findData(bound)));
-      buttons->setCellWidget(row, 1, command);
-      connect(command, &QComboBox::currentIndexChanged, this, [this, row, command] {
-        QStringList& bindings = m_settings.spaceMouse.buttons;
-        while (bindings.size() <= row) {
-          bindings.append(QString());
-        }
-        bindings[row] = command->currentData().toString();
-        notify();
-      });
     }
-    buttons->resizeRowsToContents();
-    buttons->setFixedHeight(std::min(rows, 4) * buttons->rowHeight(0) +
-                            buttons->horizontalHeader()->sizeHint().height() + 2 * buttons->frameWidth());
-    box->addWidget(buttons);
+    fitSpaceMouseRows();
+    refreshSpaceMouseAddChoice();
+    box->addWidget(m_spaceButtons);
     layout->addWidget(group);
+  }
+  // A button's name in the table and the add choice: its number, and the
+  // connected device's key there when known (spaceMouseKeyName,
+  // mitcad#2678).
+  QString spaceMouseButtonText(int button) const {
+    const QString key = spaceMouseKeyName(spaceMouseStatus().device, button);
+    return key.isEmpty() ? tr("Button %1").arg(button + 1) : tr("Button %1 (%2)").arg(button + 1).arg(key);
+  }
+  int spaceMouseRow(int button) const {
+    const auto at = std::lower_bound(m_buttonRows.begin(), m_buttonRows.end(), button);
+    return at != m_buttonRows.end() && *at == button ? int(at - m_buttonRows.begin()) : -1;
+  }
+  bool hasSpaceMouseRow(int button) const { return spaceMouseRow(button) >= 0; }
+  // A button's row in the order of the buttons, its command chosen from
+  // the offered ones (and a bound command the list does not offer).
+  void insertSpaceMouseRow(int button) {
+    const auto at = std::lower_bound(m_buttonRows.begin(), m_buttonRows.end(), button);
+    if (at != m_buttonRows.end() && *at == button) {
+      return;
+    }
+    const int row = int(at - m_buttonRows.begin());
+    m_buttonRows.insert(at, button);
+    m_spaceButtons->insertRow(row);
+    auto* label = new QTableWidgetItem(spaceMouseButtonText(button));
+    label->setFlags(Qt::ItemIsEnabled);
+    m_spaceButtons->setItem(row, 0, label);
+    auto* command = new QComboBox;
+    command->setObjectName(QStringLiteral("navigationSpaceMouseButton%1").arg(button));
+    command->setAccessibleName(tr("Command of button %1").arg(button + 1));
+    command->addItem(tr("None"), QString());
+    for (const auto& entry : m_buttonCommands) {
+      command->addItem(entry.second, entry.first);
+    }
+    const QString bound = m_settings.spaceMouse.buttons.value(button);
+    if (!bound.isEmpty() && command->findData(bound) < 0) {
+      command->addItem(bound, bound); // a command this list does not offer keeps its binding
+    }
+    command->setCurrentIndex(std::max(0, command->findData(bound)));
+    m_spaceButtons->setCellWidget(row, 1, command);
+    connect(command, &QComboBox::currentIndexChanged, this,
+            [this, button, command] { chooseSpaceMouseButton(button, command->currentData().toString()); });
+    // None chosen on a row that shows None for padding is the user's None
+    // from then on, which a device's default does not fill.
+    connect(command, &QComboBox::activated, this,
+            [this, button, command] { chooseSpaceMouseButton(button, command->currentData().toString()); });
+  }
+  void chooseSpaceMouseButton(int button, const QString& id) {
+    const SpaceMouseSettings& now = m_settings.spaceMouse;
+    if (now.buttons.value(button) == id && (!id.isEmpty() || spaceMouseButtonSetToNone(now, button))) {
+      return;
+    }
+    setSpaceMouseButton(m_settings.spaceMouse, button, id);
+    notify();
+  }
+  // The table as high as four rows (all of them when fewer), as before.
+  void fitSpaceMouseRows() {
+    m_spaceButtons->resizeRowsToContents();
+    const int rows = std::max(1, std::min(m_spaceButtons->rowCount(), 4));
+    m_spaceButtons->setFixedHeight(rows * m_spaceButtons->rowHeight(0) +
+                                   m_spaceButtons->horizontalHeader()->sizeHint().height() +
+                                   2 * m_spaceButtons->frameWidth());
+  }
+  // The add choice offers the buttons without a row; with none left it
+  // and Add Button are disabled and say why.
+  void refreshSpaceMouseAddChoice() {
+    const QSignalBlocker blocker(m_addChoice);
+    m_addChoice->clear();
+    for (int button = 0; button < kSpaceMouseButtonCount; ++button) {
+      if (!hasSpaceMouseRow(button)) {
+        m_addChoice->addItem(spaceMouseButtonText(button), button);
+      }
+    }
+    const bool any = m_addChoice->count() > 0;
+    m_addChoice->setEnabled(any);
+    m_addButton->setEnabled(any);
+    m_addChoice->setToolTip(any ? tr("A 3D mouse button without a row") : tr("Every 3D mouse button has a row"));
+    m_addButton->setToolTip(any ? tr("Adds a row for the chosen 3D mouse button")
+                                : tr("Every 3D mouse button has a row"));
   }
 
   NavigationSettings m_settings;
@@ -704,6 +886,13 @@ private:
   NavigationGuide* m_guide = nullptr;
   QLabel* m_hint = nullptr;
   bool m_geometryLogPending = false;
+  // The 3D Mouse tab, its buttons' table, the buttons its rows show in
+  // their order, and the add choice (mitcad#2678).
+  QWidget* m_spacePage = nullptr;
+  QTableWidget* m_spaceButtons = nullptr;
+  std::vector<int> m_buttonRows;
+  QComboBox* m_addChoice = nullptr;
+  QPushButton* m_addButton = nullptr;
 };
 
 } // namespace mitcad

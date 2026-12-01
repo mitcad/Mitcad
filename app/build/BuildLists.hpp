@@ -8,7 +8,8 @@
 // ListTables.hpp); the Bill of Materials filtered by Kind (mitcad#1980)
 // and BOM Structure, as every component or in a structured or parts-only
 // view (mitcad#1985), and the Sheet Metal list (`sheet_metal_list`), whose
-// parts' Flat Patterns go onto a cut sheet (mitcad#1980). PDFs carry the design's name
+// parts' Flat Patterns go onto a cut sheet (mitcad#1980), and the Welds list
+// (`welds`, mitcad#2644). PDFs carry the design's name
 // and the date, with the same layout used for printing (mitcad#1089).
 
 #include <QDialog>
@@ -60,6 +61,13 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
 // developed blank's width, height and area, its bends, and why a part's
 // Flat Pattern cannot be developed.
 QVector<ListTable> sheetMetalTables(const QJsonObject& answer);
+// The Welds list's table from the `welds` query's rows (mitcad#2644): each
+// weld's name, type, parts, side, bead, size, welds (or spots), length,
+// filler volume and mass, process and why it is not built; then a totals
+// row of the built ones' length, volume and mass. No table without welds.
+// The cut list and the Bill of Materials carry the same table (their
+// answers' `welds`) when the design has welds.
+QVector<ListTable> weldsTables(const QJsonArray& welds);
 // Property keys as a user types them: separated by commas, trimmed, empty
 // ones left out (mitcad#496).
 QStringList propertyKeys(const QString& text);
@@ -68,7 +76,7 @@ class BuildListsDialog : public QDialog {
   Q_OBJECT
 
 public:
-  enum class Page { CutList, PartsList, SheetMetal };
+  enum class Page { CutList, PartsList, SheetMetal, Welds };
 
   // `design` is the design's name for the PDF.
   BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent = nullptr);
@@ -133,6 +141,12 @@ private:
   QVector<ListTable> m_cut;
   QVector<ListTable> m_parts;
   QVector<ListTable> m_sheets;
+  // The Welds tab (mitcad#2644): its table, its totals' line, and the
+  // welds' table the cut list's and the Bill of Materials' exports carry
+  // (empty without welds).
+  QTableWidget* m_weldsTable = nullptr;
+  QLabel* m_weldsTotal = nullptr;
+  QVector<ListTable> m_welds;
 };
 
 } // namespace build

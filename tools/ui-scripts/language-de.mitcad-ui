@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# The German interface (mitcad#2653), MitCad started with --language de:
+#   1. the tabs in German, and no group caption cut;
+#   2. the command search finds a command by its English name
+#      (Preferences, Einstellungen in German);
+#   3. a model message (mitcad#1284), the model's refusal of a feature that
+#      does not exist, shown in German (model_de.ts) in plain words.
+# Run by tools/ui-language-test.sh (Linux) and
+# tools/ui-windows-language-test.ps1 (Windows).
+expect-ever '^Language: de [(]--language[)]$' 30
+wait-idle
+
+# 1. The tabs.
+expect-ribbon-labels Start Volumenkörper Flächen Plattenteile Baugruppe Bauen 3D-Druck Laser CNC Verwalten
+
+# 2. The English name in the command search; Preferences opens in German.
+command tools.search
+focus-widget commandSearchInput
+type preferences
+expect-command-search preferences tools.preferences
+mark
+key Return
+expect-log '^Command search chose tools.preferences$'
+focus-dialog '^Einstellungen$'
+key Escape
+expect-dialog-gone '^Einstellungen$'
+focus-main
+
+# 3. A model message (mitcad#1284): the model's refusal in German, its plain
+#    words without the feature's id (mitcad#1612): "a feature does not exist".
+wait-idle
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error ein Feature ist nicht vorhanden$' 10

@@ -195,6 +195,15 @@ void Shape::sort_face_names() {
   }
 }
 
+Shape::DerivedNames Shape::derived_names() const {
+  DerivedNames derived;
+  derived.edge_faces = m_edgeFaces;
+  derived.edge_names = m_edgeNames;
+  derived.vertex_faces = m_vertexFaces;
+  derived.vertex_names = m_vertexNames;
+  return derived;
+}
+
 void Shape::register_check() {
   if (detail::input_checks.load(std::memory_order_relaxed)) {
     detail::shape_made(*this, m_shape);

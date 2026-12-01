@@ -586,6 +586,15 @@ CommandDef pathPatternCommand(const CommandContext& context) {
             return item.kind == SelectKind::SketchCurve || spatialPathTakes(item, context);
           })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            // A spline, an ellipse or another curve of a 2D sketch: the
+            // pattern follows a 2D sketch's lines and arcs only
+            // (PathChain::of_sketch, core/model/src/features/pattern.rs),
+            // said in words rather than picking nothing (mitcad#2594).
+            if (item.kind == SelectKind::SketchCurve && !isLine(item) && !isCircular(item) &&
+                !isSpatialSketch(item.owner, context)) {
+              return QObject::tr("Pattern on Path follows a sketch's lines, arcs and circles. To follow this curve, "
+                                 "use it in a 3D sketch, or pick a body edge that runs along it.");
+            }
             return spatialPathRefusal(item, context);
           })
           .withOnPick([](const SelectionItem& item, CommandState& state,

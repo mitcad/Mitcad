@@ -5,9 +5,9 @@ Design note for configurable designs (mitcad#797). Status: **agreed with
 the owner on 2026-10-27**. The model of options, rows and rules (the
 `values` limit, open and closed tables, the migration, the cascade,
 `configure` and Check Rules) is implemented (mitcad#798, mitcad#799;
-[commands.md](../core/model-api/src/commands.md#configurations-options-rows-and-rules)),
+[commands.md](../core/model-api/src/commands-2.md#configurations-options-rows-and-rules)),
 and so are the options of inserted components (mitcad#801,
-[commands.md](../core/model-api/src/commands.md#options-of-inserted-components));
+[commands.md](../core/model-api/src/commands-2.md#options-of-inserted-components));
 the rest is not yet. It builds on
 the configuration tables (mitcad#64), text parameters (mitcad#664),
 parameter limits (mitcad#665), the parameters CSV (mitcad#666) and the
@@ -307,6 +307,15 @@ expression of the **parent** design's parameters:
   suppress a feature that another row uses.
 - The bill of materials and the designation take the combination's row, or
   else the pattern with option values (see Rows).
+- A linked design with components (mitcad#2695) takes options the same
+  way and keeps its components, joints and motion links: the design is
+  kept as a source, configured in the row and values, and read as a
+  linked tree. Its values follow the parent's parameters in the
+  parent's undo step; a bound value the source's rules or closed table
+  do not allow leaves the tree as it was and gives the component an
+  error that names the rule, without refusing the parent's change. Two
+  inserts in the same row and values share one component; other options
+  make a second component, named after its row.
 
 ## Tables and configurations (decision 9)
 

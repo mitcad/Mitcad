@@ -2817,6 +2817,19 @@ fn fold_panel<K: Kernel>(
             &mut port.second
         }) = side;
     }
+    // Beads on the moving side fold with it (mitcad#2682).
+    super::bead::folded_beads(
+        state,
+        panel,
+        PanelId {
+            feature: ctx.uid,
+            slot: 0,
+        },
+        frame.to_operation,
+        tangent,
+        far_tangent,
+        reach,
+    )?;
     let mut moved = BTreeSet::new();
     for neighbor in moving_neighbors {
         moved.extend(

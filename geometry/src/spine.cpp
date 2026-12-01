@@ -1017,6 +1017,7 @@ void set_mode(BRepOffsetAPI_MakePipeShell& pipe, const PipeMode& mode) {
     pipe.SetMode(mode.auxiliary, mode.curvilinear, BRepFill_NoContact);
     break;
   case PipeMode::Kind::Frenet:
+  case PipeMode::Kind::ClosedCircularFrenet:
     pipe.SetMode(true);
     break;
   }
@@ -1063,7 +1064,12 @@ ShapePtr pipe_shell_with(const NamedWire& loop, const TopoDS_Wire& spine, const 
   // (Along an auxiliary curve the frames' law is approximated in at most
   // 30 pieces by default: along a spline of more spans, a Flex route's,
   // the swept surface then lay up to 0.9 mm off the path, mitcad#1713.)
-  if (mode.kind == PipeMode::Kind::Auxiliary) {
+  const bool check_fit = mode.kind == PipeMode::Kind::ClosedCircularFrenet;
+  if (check_fit) {
+    // Sharp changes of Frenet frame can require several pieces per knot
+    // span. OCCT can return a solid even when that budget is exhausted.
+    pipe.SetMaxSegments(std::max(120, 16 * spline_spans(spine)));
+  } else if (mode.kind == PipeMode::Kind::Auxiliary) {
     pipe.SetMaxSegments(std::max(30, 4 * spline_spans(spine)));
   }
   if (transition == BRepBuilderAPI_RightCorner) {
@@ -1079,6 +1085,9 @@ ShapePtr pipe_shell_with(const NamedWire& loop, const TopoDS_Wire& spine, const 
   detail::build(pipe);
   if (!pipe.IsDone()) {
     throw std::runtime_error("the profile could not be swept along the path");
+  }
+  if (check_fit && !(pipe.ErrorOnSurface() <= tolerance)) {
+    throw std::runtime_error("the swept surface could not be fitted within tolerance");
   }
   if (!pipe.MakeSolid()) {
     throw std::runtime_error("the swept profile does not close into a solid");

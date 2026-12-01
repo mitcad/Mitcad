@@ -53,6 +53,11 @@ pub struct ComponentDef {
     /// cut list row and stock, kept by BUILD's cut list (opaque here; the
     /// cut list writes and reads it). None for other components.
     pub listed: Option<serde_json::Value>,
+    /// The referenced file an importer did not find, when this is the
+    /// empty component standing for it (mitcad#2658, the `.iam` import):
+    /// the file's path as the importing file saved it. Locate Missing File
+    /// fills the component from a file chosen later and clears it.
+    pub missing_file: Option<String>,
     /// The assembly around a design edited in place (mitcad#2321,
     /// `document/edit_in_place.rs`): shown for picks and measures only,
     /// never changed, saved or undone. Runtime only: a design file never
@@ -125,7 +130,8 @@ pub struct LinkTree {
     pub components: Vec<LinkedComponent>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occurrences: Vec<LinkedOccurrence>,
-    /// The design's joints, as-built joints and rigid groups.
+    /// The design's joints, as-built joints, rigid groups, constraint sets
+    /// and motion links.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<LinkedFeature>,
     /// Display envelopes of its occurrences, sharing a body at a given size.
@@ -136,6 +142,37 @@ pub struct LinkTree {
     /// for the root. None: it stands for the design's root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top: Option<LinkTop>,
+    /// Linked with options (mitcad#2695, `document/link_tree_options.rs`):
+    /// the design read in a row with values of its options. None: read as
+    /// the file has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<TreeOptions>,
+}
+
+/// The options of a design linked with its components (mitcad#2695): the
+/// design kept as a source, the row and the values it is read with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TreeOptions {
+    /// The file's design as the design keeps it (`library_sources`), so
+    /// that a change of options or of a parameter needs no file read.
+    pub source: crate::build::SourceId,
+    /// The row it starts from; None: the design's default row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<String>,
+    /// Values of the design's user parameters, by name: expressions of
+    /// this design's parameters or constants (`450 mm`, `'Black'`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, String>,
+    /// The values the expressions had when the design was last read in
+    /// them (numbers in mm or rad, texts as they are), to tell a change.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, String>,
+    /// Why the design is not read in the values now (the rule a bound
+    /// value breaks, or why it cannot be configured); it keeps what it was
+    /// last read as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -203,8 +240,8 @@ pub struct LinkedOccurrence {
     pub gone: bool,
 }
 
-/// A joint, as-built joint or rigid group of a linked design (mitcad#2209)
-/// and the read-only feature made for it.
+/// A joint, as-built joint, rigid group, constraint set or motion link of
+/// a linked design (mitcad#2209) and the read-only feature made for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LinkedFeature {
@@ -665,6 +702,7 @@ impl Assembly {
             policy: Policy::GENERAL,
             build: None,
             listed: None,
+            missing_file: None,
             in_place: false,
         });
         uid

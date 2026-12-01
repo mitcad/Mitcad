@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <utility>
@@ -282,17 +283,38 @@ bool MainWindow::restoreRecovered(RecoverableSession& session) {
 }
 
 std::optional<bool> MainWindow::askOverwriteChanged() {
-  if (!m_recoveredDigest || m_recoveredDigest->isEmpty()) {
+  if (!m_recoveredDigest) {
     return true;
   }
   QFile file(m_filePath);
-  if (!file.exists() || !file.open(QIODevice::ReadOnly) || fileDigest(file.readAll()) == *m_recoveredDigest) {
-    return true; // nothing there to lose
+  bool compared = false;
+  if (file.open(QIODevice::ReadOnly)) {
+    const QByteArray bytes = file.readAll();
+    compared = file.error() == QFileDevice::NoError && !m_recoveredDigest->isEmpty();
+    file.close();
+    if (compared && fileDigest(bytes) == *m_recoveredDigest) {
+      return true;
+    }
+  } else {
+    // QFile's open error also covers a file that cannot be read. Only a
+    // missing directory entry can be saved without asking.
+    std::error_code error;
+    const auto entry = std::filesystem::symlink_status(
+        std::filesystem::u8path(m_filePath.toUtf8().toStdString()), error);
+    if (entry.type() == std::filesystem::file_type::not_found &&
+        (!error || error == std::errc::no_such_file_or_directory)) {
+      return true;
+    }
   }
   const QString name = documentName();
-  qInfo().noquote() << QStringLiteral("Save conflict: %1 changed since it was opened").arg(m_filePath);
+  if (compared) {
+    qInfo().noquote() << QStringLiteral("Save conflict: %1 changed since it was opened").arg(m_filePath);
+  } else {
+    qInfo().noquote() << QStringLiteral("Save conflict: %1 could not be compared").arg(m_filePath);
+  }
   QMessageBox box(QMessageBox::Warning, tr("MitCad"),
-                  tr("%1 has changed since the recovered design was opened from it.").arg(name),
+                  compared ? tr("%1 has changed since the recovered design was opened from it.").arg(name)
+                           : tr("Could not compare %1 with the file the recovered design was opened from.").arg(name),
                   QMessageBox::NoButton, this);
   box.setInformativeText(tr("Overwrite the file with the recovered design, or save the recovered design "
                             "as another file?"));

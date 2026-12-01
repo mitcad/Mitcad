@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# Shaft Spline (mitcad#2646; app/COMMANDS.md "Shaft Spline"), on
+# shaft-spline.json (a shaft 64 across and 40 long, F1, its side F1:side0):
+#   1. Shaft Spline: the shaft's side picked with the panel's ISO 4156 and
+#      module 1.25: the pick fills Teeth with 50, the most whose major
+#      diameter m (z + 1) = 63.75 fits the shaft; the preview builds.
+#   2. Fit f, then OK: the spline is added and no feature fails.
+# Run by tools/ui-shaft-spline-test.sh (Linux),
+# tools/ui-windows-shaft-spline-test.ps1 (Windows) and
+# tools/ui-macos-shaft-spline-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. The shaft's side picked: Teeth from its diameter.
+mark
+command solid.shaft_spline
+wait-log '^Command Shaft Spline started' 30
+wait-log '^Pick places:' 30
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:side0 at'
+wait-log '^Preview Shaft Spline: ok' 60
+wait-idle
+expect-input-text teeth '^50$'
+
+# 2. A close fit, and OK.
+mark
+qt-choice input_fit 'f: Close'
+wait-log '^Preview Shaft Spline: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added shaft spline \(ISO 4156 Involute\)$' 60
+wait-idle
+expect-never 'Failed features: [^n]'

@@ -10,3 +10,8 @@ publish.workspace = true
 
 [lib]
 name = "mitcad_cfb"
+
+[dev-dependencies]
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

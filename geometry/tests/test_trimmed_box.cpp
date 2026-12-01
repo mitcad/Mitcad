@@ -90,6 +90,7 @@
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace {
 
@@ -231,7 +232,8 @@ void test_ruled() {
   check_face("a gear's outline on a tilted plane", gear, want);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("  boxed four ways in %.3f s\n", seconds);
-  check(seconds < 1.0, "the gear's outline boxed in under a second, not " + std::to_string(seconds) + " s");
+  check(mitcad::test_time::within(seconds, 1.0, "boxing the gear's outline four ways"),
+        "the gear's outline boxed in under a second (times the time scale)");
 }
 
 // A gear of 60 teeth around `centre` in parameters: 120 corners
@@ -332,15 +334,16 @@ Sides sampled_extent(const occ::handle<Geom_Surface>& s, const std::vector<gp_Pn
   return want;
 }
 
-// trimmed_face_box on `face`, timed: at most a quarter of a second.
+// trimmed_face_box on `face`, timed: at most a quarter of a second (times
+// the time scale of a slower machine, mitcad#2683).
 void check_time(const char* name, const TopoDS_Face& face) {
   const auto start = std::chrono::steady_clock::now();
   const Bnd_Box box = mitcad::geometry::trimmed_face_box(face);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   std::printf("  %s boxed in %.3f s\n", name, seconds);
   check(!box.IsVoid(), std::string(name) + ": a box");
-  check(seconds < 0.25, std::string(name) + " boxed in a quarter of a second at most, not " + std::to_string(seconds) +
-                            " s");
+  check(mitcad::test_time::within(seconds, 0.25, std::string("boxing ") + name),
+        std::string(name) + " boxed in a quarter of a second at most (times the time scale)");
 }
 
 void test_many_edges() {

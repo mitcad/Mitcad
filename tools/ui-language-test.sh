@@ -5,19 +5,12 @@
 # check-all sources: app/framework/Ribbon.cpp app/main.cpp app/view/ViewController.cpp app/translations cmake/Translations.cmake
 # check-all sources: tools/translations app/framework/TestDriver.cpp tools/ui-scripts/language-fi.mitcad-ui
 # check-all sources: tools/ui-scripts/language-en.mitcad-ui tools/ui-scripts/language-pseudo.mitcad-ui
+# check-all sources: tools/ui-scripts
 # check-all sources: app/framework/ModelMessages.cpp app/framework/ModelMessages.hpp app/framework/ModelMessageTemplates.cpp
-# Each start also shows a model message (mitcad#1284), the model's refusal of
-# a feature that does not exist: English, Finnish, the pseudo-language.
-# The interface language (mitcad#1460) through the real UI. Four starts:
-#   1. default: as every UI test starts MitCad (the test library sets
-#      MITCAD_LANGUAGE=en): English (tools/ui-scripts/language-en.mitcad-ui).
-#   2. en: --language en over a stored Finnish preference: English.
-#   3. fi: --language fi: the tabs in Finnish, the command search finds a
-#      command by its English name, Preferences › General › Language set to
-#      English is saved for the next start (language-fi.mitcad-ui).
-#   4. pseudo: --language xx, the tests' pseudo-language, where the build
-#      has it (a test build): every text marked and longer, no group
-#      caption cut (language-pseudo.mitcad-ui).
+# Start the real UI in English by default, with --language en over a stored
+# Finnish preference, in Finnish, in every other language listed in
+# languages.txt and in the pseudo-language where it is available. Each
+# language checks its labels, search and a translated model message.
 # In English and Finnish the command search outside a sketch also shows how
 # to open one when the sketch tools match best, and selects nothing; in
 # Finnish, in a sketch, the best sketch tool is selected (mitcad#1681).
@@ -37,6 +30,7 @@ run() {
   local name=$1 script=$2
   shift 2
   export MITCAD_TEST_INPUT=$here/ui-scripts/$script.mitcad-ui
+  [ -f "$MITCAD_TEST_INPUT" ] || ui_fail "$name: no language smoke-test script at $MITCAD_TEST_INPUT"
   echo "--- $name"
   ui_start_app --ui=qt --no-mcp "$@"
   for _ in $(seq 1 600); do
@@ -50,6 +44,16 @@ run() {
   ui_expect_log 'TestDriver: done' "$name: the steps of $script"
   grep -E '^Language: |^Preferences: language ' "$UI_LOG" | sed 's/^/     /'
 }
+
+# Each language's start test is a UI test of its own
+# (ui-language-start-<code>, tools/ui-language-start-lib.sh, mitcad#2793): a
+# language of the list without one would never be started on Linux.
+while read -r code _; do
+  case $code in '' | '#'* | en) continue ;; esac
+  [ -f "$here/ui-language-start-$code-test.sh" ] ||
+    ui_fail "$code: no tools/ui-language-start-$code-test.sh (a copy of ui-language-start-de-test.sh with the code)"
+done < "$here/../app/translations/languages.txt"
+echo "ok   every language of languages.txt has its start test"
 
 ui_start_display
 
@@ -67,6 +71,25 @@ echo "ok   en: --language en over a stored Finnish preference"
 run fi language-fi --language=fi
 grep -q '^language=en$' "$CONF" || ui_fail "fi: English is not saved as interface/language"
 echo "ok   fi: Finnish tabs, the command search by the English name, the preference saved"
+
+while read -r code _; do
+  case $code in '' | '#'* | en | fi) continue ;; esac
+  run "$code" "language-$code" "--language=$code"
+  echo "ok   $code: translated tabs, command search and model message"
+done < "$here/../app/translations/languages.txt"
+
+# A language whose script checks the layout (a "# Layouts: Docked and
+# Floating" line, mitcad#2779) runs once more in the Floating layout, with
+# the toolbar's labels under the icons (Floating's default, mitcad#1990):
+# the runs above are Docked with icons only (ui_start_app), where longer
+# captions and labels have more room.
+while read -r code _; do
+  case $code in '' | '#'*) continue ;; esac
+  grep -q '^# Layouts: Docked and Floating' "$here/ui-scripts/language-$code.mitcad-ui" 2> /dev/null || continue
+  printf '[appearance]\nribbonLabels=labels\n' > "$CONF"
+  run "$code floating" "language-$code" "--language=$code" --chrome=floating
+  echo "ok   $code floating: the same checks in the Floating layout, labels under the icons"
+done < "$here/../app/translations/languages.txt"
 
 translations=$(dirname "$UI_APP")/translations
 if [ -f "$translations/mitcad_xx.qm" ]; then

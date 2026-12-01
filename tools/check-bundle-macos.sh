@@ -149,7 +149,9 @@ if ! ls "$contents/Resources/licenses/"* >/dev/null 2>&1; then
 fi
 # The interface languages (mitcad#1460): the catalogue of each language of
 # app/translations/languages.txt in Resources/translations, Qt's own for
-# Finnish, and never the tests' pseudo-language.
+# Finnish, Italian, Japanese, Simplified Chinese, Ukrainian, Brazilian
+# Portuguese, Spanish, German and French.
+# The pseudo-language is only for tests.
 while read -r code _; do
   case $code in '' | '#'*) continue ;; esac
   if [ ! -s "$contents/Resources/translations/mitcad_$code.qm" ]; then
@@ -158,6 +160,30 @@ while read -r code _; do
 done < "$SCRIPT_DIR/../app/translations/languages.txt"
 if [ ! -s "$contents/Resources/translations/qtbase_fi.qm" ]; then
   fail "$contents/Resources/translations/qtbase_fi.qm" "Qt's Finnish catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_it.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_it.qm" "Qt's Italian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_ja.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_ja.qm" "Qt's Japanese catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_zh_CN.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_zh_CN.qm" "Qt's Simplified Chinese catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_uk.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_uk.qm" "Qt's Ukrainian catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_pt_BR.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_pt_BR.qm" "Qt's Brazilian Portuguese catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_es.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_es.qm" "Qt's Spanish catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_de.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_de.qm" "Qt's German catalogue is missing"
+fi
+if [ ! -s "$contents/Resources/translations/qtbase_fr.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_fr.qm" "Qt's French catalogue is missing"
 fi
 if [ -e "$contents/Resources/translations/mitcad_xx.qm" ]; then
   fail "$contents/Resources/translations/mitcad_xx.qm" "the tests' pseudo-language is in the bundle"

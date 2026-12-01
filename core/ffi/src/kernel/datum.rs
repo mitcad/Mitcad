@@ -48,6 +48,23 @@ pub mod ffi {
         curve: DatumCurve,
     }
 
+    /// A vertex's name (empty: unnamed) and point
+    /// ([`datum_vertex_points`], mitcad#2677).
+    struct DatumVertexEntry {
+        name: String,
+        point: [f64; 3],
+    }
+
+    struct EdgeVertex {
+        index: usize,
+        point: [f64; 3],
+    }
+
+    struct EdgeVertices {
+        first: EdgeVertex,
+        last: EdgeVertex,
+    }
+
     unsafe extern "C++" {
         include!("bridge/datum.hpp");
         include!("bridge/trycatch.hpp");
@@ -58,6 +75,7 @@ pub mod ffi {
         fn datum_face_geometry(shape: &Shape, face: &str) -> Result<DatumSurface>;
         fn datum_edge_geometry(shape: &Shape, edge: &str) -> Result<DatumCurve>;
         fn datum_vertex_point(shape: &Shape, vertex: &str) -> Result<DatumVec>;
+        fn datum_edge_vertices(shape: &Shape, edge: &str) -> Result<EdgeVertices>;
         /// `mode` 0: `value` is a fraction of the length, 1: a length, 2:
         /// the point nearest to `near`.
         fn datum_path_point(
@@ -93,6 +111,8 @@ pub mod ffi {
             shape: &Shape,
             edges: &[u32],
         ) -> Result<Vec<DatumCurve>>;
+        /// Every vertex's name and point in one pass (mitcad#2677).
+        fn datum_vertex_points(shape: &Shape) -> Result<Vec<DatumVertexEntry>>;
     }
 }
 

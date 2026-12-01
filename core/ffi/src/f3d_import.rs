@@ -3314,6 +3314,17 @@ impl Document {
             let stack = spawn_import(move || {
                 // Dropped last, once the try's document and shapes are gone.
                 let _ended = ended;
+                // For tests, stall the top-level replay before its first item
+                // so the watchdog retries with only the file's stored bodies.
+                if !try_owned.bodies_only
+                    && options_owned.stack.is_empty()
+                    && std::env::var_os("MITCAD_IMPORT_STALL").is_some_and(|v| v == "start")
+                {
+                    while !watched.abandoned() {
+                        std::thread::sleep(MEMORY_POLL);
+                    }
+                    return;
+                }
                 let mut document = Document(mitcad_model::Document::new(OcctKernel));
                 let result = document.import_try(
                     &prepared_shared,
@@ -3362,6 +3373,17 @@ impl Document {
                 match receiver.recv_timeout(MEMORY_POLL) {
                     Ok(Handover((document, result))) => {
                         let mut report = result?;
+                        // An assembly can keep all its bodies in other
+                        // documents. Retrying without its structure can then
+                        // produce an empty design instead of a recovery.
+                        if attempt.bodies_only
+                            && document.0.features().next().is_none()
+                            && document.0.assembly().occurrences.is_empty()
+                        {
+                            return Err(ApiError(
+                                "the import stopped before it could recover the design".to_owned(),
+                            ));
+                        }
                         if let Some(design) = report.designs.first_mut() {
                             design.warnings.extend(warnings);
                         }

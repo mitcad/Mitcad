@@ -18,9 +18,15 @@
 #     drag ends it and the next click picks; a panel taking the keyboard
 #     does not end it; F4 released after the keyboard went to a panel
 #     leaves the next left click a pick (MiddlePanF4).
+#   - mitcad#2784: with every button up, the Move without a click scheme's
+#     Shift + move pans, Alt + move orbits, Ctrl + Shift + move zooms up
+#     and down, without a jump as each starts or ends; a key change, a
+#     press (Shift + click still a click) and a scroll end it; plain moves
+#     and the other schemes leave the camera.
 wait-idle
 expect-viewport
 expect-navigation-gesture-state
+expect-pointer-move-navigation
 key Escape
 expect-selection 0 0
 capture-view-orientation picks

@@ -523,23 +523,40 @@ impl<K: Kernel> Document<K> {
             .appearance
             .as_deref()
             .and_then(|id| self.appearance(id));
-        let base = match look {
-            Some(appearance) => appearance.display_color(),
-            None => self.imported_color(uid).unwrap_or(raster::BODY_COLOR),
-        };
         let see_through = look.is_some_and(|a| a.opacity < 1.0 || a.transmission > 0.5);
+        let (base, own) = self.body_display_colors(uid);
         let count = faces.face_triangles.len().max(1);
         let mut colors = vec![base; count];
-        for (id, indices) in self.face_appearance_indices(uid) {
-            if let Some(appearance) = self.appearance(&id) {
-                for f in indices {
-                    if let Some(color) = colors.get_mut(f) {
-                        *color = appearance.display_color();
-                    }
-                }
+        for (f, own) in own {
+            if let Some(color) = colors.get_mut(f) {
+                *color = own;
             }
         }
         Some((faces, kind, colors, see_through))
+    }
+
+    /// A body's display colours, as the picture and the shaded drawing
+    /// views paint it (mitcad#2660): its appearance's display colour, else
+    /// the colour its import gave it, else the neutral body colour; and the
+    /// faces with appearances of their own, by their index in
+    /// [`Kernel::faces`]' order, in theirs.
+    pub fn body_display_colors(&self, uid: BodyUid) -> ([f64; 3], BTreeMap<usize, [f64; 3]>) {
+        let look = self
+            .body_attributes(uid)
+            .appearance
+            .as_deref()
+            .and_then(|id| self.appearance(id))
+            .map(|a| a.display_color());
+        let base = look.unwrap_or_else(|| self.imported_color(uid).unwrap_or(raster::BODY_COLOR));
+        let mut faces = BTreeMap::new();
+        for (id, indices) in self.face_appearance_indices(uid) {
+            if let Some(appearance) = self.appearance(&id) {
+                for f in indices {
+                    faces.insert(f, appearance.display_color());
+                }
+            }
+        }
+        (base, faces)
     }
 
     /// `model_render`'s picture at `args.size`, and within `max_bytes`

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+// Locate Missing File… (mitcad#2658, app/COMMANDS.md "Missing files of an
+// assembly"): the empty component an .iam import made for a file it did not
+// find (the components query's `missing_file`) filled from a file the user
+// chooses now, which may have another name: the model's
+// locate_missing_file imports it into the component as the import would
+// have (its parts with their design history as Import Assembly chose
+// last), its occurrences keeping their placements, as one undo step.
+#include "../MainWindow.hpp"
+
+#include <utility>
+
+#include <QFileInfo>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QtLogging>
+
+#include "../framework/Dialogs.hpp"
+#include "IamImport.hpp"
+#include "IamMissingFiles.hpp"
+
+namespace mitcad {
+
+void MainWindow::locateMissingFile(const QString& component) {
+  if (!canChangeModel()) {
+    showError(changeBlockedReason());
+    return;
+  }
+  QString saved;
+  QString componentName;
+  for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
+    if (c.uid == component) {
+      saved = c.missingFile;
+      componentName = c.name;
+      break;
+    }
+  }
+  if (saved.isEmpty()) {
+    showWarning(tr("The component does not stand for a missing file."));
+    return;
+  }
+  // The saved path's file name, with either separator whatever the system.
+  const QString name = saved.section(QRegularExpression(QStringLiteral("[\\\\/]")), -1);
+  const bool assembly = name.endsWith(QStringLiteral(".iam"), Qt::CaseInsensitive);
+  // From the design's folder, else the folder searched last.
+  QString start = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  if (const QStringList folders = iamSearchFolders(QSettings()); start.isEmpty() && !folders.isEmpty()) {
+    start = folders.first();
+  }
+  qInfo().noquote() << QStringLiteral("Locate Missing File of %1: %2").arg(componentName, name);
+  const QString file =
+      dialogChooseFile(this, tr("Locate %1").arg(name), start,
+                       assembly ? tr("Assemblies (*.iam)") : tr("Parts (*.ipt)"), tr("&Use"), tr("Cancel"));
+  if (file.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Locate Missing File of %1 cancelled").arg(componentName);
+    return;
+  }
+  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("locate_missing_file")},
+                            {QStringLiteral("component"), component},
+                            {QStringLiteral("path"), file},
+                            {QStringLiteral("history"), iamPartsHistory(QSettings())}};
+  QJsonObject result;
+  if (!runModelCommand(command, &result)) {
+    return; // the model's refusal is shown
+  }
+  const bool renamed = result.value(QStringLiteral("renamed")).toBool();
+  const int bodies = result.value(QStringLiteral("part")).toObject().value(QStringLiteral("bodies")).toInt();
+  const int placed =
+      result.value(QStringLiteral("occurrences")).toObject().value(QStringLiteral("placed")).toInt();
+  const int missing = result.value(QStringLiteral("missing")).toInt();
+  qInfo().noquote() << QStringLiteral("Locate Missing File of %1: %2 %3 imported, %4 bodies, %5 occurrences placed%6; "
+                                      "%7 of its files missing")
+                           .arg(componentName, assembly ? QStringLiteral("assembly") : QStringLiteral("part"),
+                                QFileInfo(file).fileName())
+                           .arg(bodies)
+                           .arg(placed)
+                           .arg(renamed ? QStringLiteral(", another name") : QString())
+                           .arg(missing);
+  const QString chosen = QFileInfo(file).fileName();
+  QString message = renamed ? tr("%1 is filled from %2, which has another name than the missing file.")
+                                  .arg(componentName, chosen)
+                            : tr("%1 is filled from %2.").arg(componentName, chosen);
+  if (missing > 0) {
+    message += QLatin1Char(' ') + tr("%n of its files were not found.", nullptr, missing);
+  }
+  showStatus(message, missing > 0 ? NoticeLevel::Warning : NoticeLevel::Information);
+}
+
+} // namespace mitcad

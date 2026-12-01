@@ -45,7 +45,7 @@ use crate::parameters::Parameters;
 use crate::spatial::{
     SpatialAxis, SpatialConstraintDef, SpatialConstraintKind, SpatialCurve, SpatialCurveKind,
     SpatialDimension, SpatialDimensionKind, SpatialDirection, SpatialPoint, SpatialSense,
-    SpatialSketchDef, SpatialSource, SpatialSplineEnd, SpatialText,
+    SpatialSketchDef, SpatialSource, SpatialText,
 };
 use crate::spatial_edit::SpatialEdit;
 use crate::values::ValueInput;
@@ -436,12 +436,31 @@ pub fn from_planar(
                 weights: weights.clone(),
                 knots: knots.clone(),
             },
-            EntityKind::FittedSpline { points, closed } => SpatialCurveKind::FittedSpline {
-                points: points.clone(),
-                closed: *closed,
-                ends: [SpatialSplineEnd::Natural; 2],
-                tangents: [None, None],
-            },
+            EntityKind::FittedSpline {
+                points,
+                closed,
+                tangents,
+            } => {
+                // Own end tangents as free ends (mitcad#2627).
+                let (ends, tangents) = crate::spline_tangents::spatial_ends(
+                    points,
+                    *closed,
+                    tangents,
+                    |p| {
+                        fragment.entities.iter().find_map(|e| match e.kind {
+                            EntityKind::Point { at } if e.id == p => Some(at),
+                            _ => None,
+                        })
+                    },
+                    place,
+                );
+                SpatialCurveKind::FittedSpline {
+                    points: points.clone(),
+                    closed: *closed,
+                    ends,
+                    tangents,
+                }
+            }
             // A 3D sketch has no conics (mitcad#2236): the same curve as a
             // rational quadratic spline of its points.
             EntityKind::Conic {

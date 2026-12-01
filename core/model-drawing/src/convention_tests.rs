@@ -1125,3 +1125,469 @@ fn a_flat_on_a_thread_stays_end_on() {
 
 const FRAC_1_SQRT_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 const FRAC_1_SQRT_3: f64 = 0.577_350_269_189_625_8;
+
+// --- Coincident lines drawn once (mitcad#2772) ---------------------------
+
+fn hidden(a: P2, b: P2) -> ViewEdge {
+    kind_line(ViewEdgeKind::Sharp, false, a, b)
+}
+
+fn hidden_arc(center: P2, radius: f64, start: f64, end: f64) -> ViewEdge {
+    ViewEdge {
+        visible: false,
+        ..arc(center, radius, start, end)
+    }
+}
+
+/// The spans along x of the lines at height `y` that are hidden or not.
+fn spans_at(edges: &[ViewEdge], visible: bool, y: f64) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = edges
+        .iter()
+        .filter(|e| e.visible == visible)
+        .filter_map(|e| match e.curve {
+            ViewCurve::Line(a, b) if same(a[1], y) && same(b[1], y) => {
+                Some([a[0].min(b[0]), a[0].max(b[0])])
+            }
+            _ => None,
+        })
+        .collect();
+    out.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    out
+}
+
+fn hidden_arcs(edges: &[ViewEdge]) -> Vec<(P2, f64, f64, f64)> {
+    edges
+        .iter()
+        .filter(|e| !e.visible)
+        .filter_map(|e| match e.curve {
+            ViewCurve::Arc {
+                center,
+                radius,
+                start,
+                end,
+            } => Some((center, radius, start, end)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_hollow_parts_inner_edges_one_over_another_are_one_hidden_line() {
+    // The front view of a closed hollow part 130 wide and 38 high whose
+    // cavity's top lies 12 below its top: the cavity's edges at the front
+    // and at the back fall on one another, the back ones running the other
+    // way and on past the front ones' rounded corner (R6), the front top
+    // one in two pieces where the hidden-line removal split it. Each
+    // pattern starting from its own end, they filled each other's gaps and
+    // read as continuous lines.
+    let edges = vec![
+        line([0.0, 0.0], [130.0, 0.0]),
+        line([130.0, 0.0], [130.0, 38.0]),
+        line([130.0, 38.0], [0.0, 38.0]),
+        line([0.0, 38.0], [0.0, 0.0]),
+        // At the front.
+        hidden([6.0, 26.0], [60.0, 26.0]),
+        hidden([60.0, 26.0], [118.0, 26.0]),
+        hidden([6.0, 6.0], [118.0, 6.0]),
+        hidden([6.0, 6.0], [6.0, 26.0]),
+        hidden_arc([118.0, 20.0], 6.0, 0.0, FRAC_PI_2),
+        // At the back.
+        hidden([124.0, 26.0], [6.0, 26.0]),
+        hidden([118.0, 6.0], [6.0, 6.0]),
+        hidden([6.0, 26.0], [6.0, 6.0]),
+        hidden([124.0, 6.0], [124.0, 20.0]),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(spans_at(&drawn, false, 26.0), [[6.0, 124.0]], "{drawn:?}");
+    assert_eq!(spans_at(&drawn, false, 6.0), [[6.0, 118.0]], "{drawn:?}");
+    let left: Vec<_> = lines(&drawn)
+        .into_iter()
+        .filter(|(a, b)| same(a[0], 6.0) && same(b[0], 6.0))
+        .collect();
+    assert_eq!(left.len(), 1, "{drawn:?}");
+    // The visible outline and the lines on nothing else as they were.
+    for kept in [
+        &edges[0], &edges[1], &edges[2], &edges[3], &edges[8], &edges[12],
+    ] {
+        assert!(drawn.contains(kept), "{kept:?} in {drawn:?}");
+    }
+    assert_eq!(drawn.len(), 4 + 3 + 2, "{drawn:?}");
+    // The view's lines as they are: none of them was changed.
+    assert_eq!(simplified(&drawn, 1.0), drawn);
+}
+
+#[test]
+fn only_dashed_lines_on_one_another_are_drawn_once() {
+    // Hidden lines on one line but apart, and parallel ones farther apart
+    // than the tolerance on the sheet: as they were.
+    let apart = vec![
+        hidden([0.0, 0.0], [10.0, 0.0]),
+        hidden([20.0, 0.0], [30.0, 0.0]),
+        hidden([0.0, 0.1], [30.0, 0.1]),
+    ];
+    assert_eq!(simplified(&apart, 1.0), apart);
+    // At 1:20 the parallel ones are 0.005 apart on the sheet: one line.
+    let close = vec![
+        hidden([0.0, 0.0], [60.0, 0.0]),
+        hidden([10.0, 0.1], [65.0, 0.1]),
+    ];
+    let drawn = simplified(&close, 0.05);
+    assert_eq!(drawn.len(), 1, "{drawn:?}");
+    assert_eq!(spans_at(&drawn, false, 0.0), [[0.0, 65.0]], "{drawn:?}");
+    // Continuous lines over one another stay: they draw alike either way.
+    let solid = vec![
+        line([0.0, 0.0], [50.0, 0.0]),
+        line([50.0, 0.0], [10.0, 0.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [0.0, 5.0], [50.0, 5.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [0.0, 5.0], [50.0, 5.0]),
+    ];
+    assert_eq!(simplified(&solid, 1.0), solid);
+    // A visible line from the kernel keeps its own pen: left alone even
+    // over another.
+    let mut own = line([0.0, 0.0], [50.0, 0.0]);
+    own.source = Some(0);
+    let kernel = vec![own.clone(), own];
+    assert_eq!(simplified(&kernel, 1.0), kernel);
+    // Up bend lines the drawing adds (long dash dotted) over one another:
+    // one, down bends (another pattern) beside them left alone.
+    let up = ViewEdgeKind::Bend { up: true };
+    let down = ViewEdgeKind::Bend { up: false };
+    let bends = vec![
+        kind_line(up, true, [0.0, 0.0], [0.0, 40.0]),
+        kind_line(up, true, [0.0, 30.0], [0.0, 60.0]),
+        kind_line(down, true, [0.0, 50.0], [0.0, 80.0]),
+    ];
+    let drawn = simplified(&bends, 1.0);
+    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert!(drawn.contains(&bends[2]), "{drawn:?}");
+    assert!(
+        drawn.iter().any(|e| e.kind == up
+            && match e.curve {
+                ViewCurve::Line(a, b) =>
+                    (near(a, [0.0, 0.0]) && near(b, [0.0, 60.0]))
+                        || (near(a, [0.0, 60.0]) && near(b, [0.0, 0.0])),
+                _ => false,
+            }),
+        "{drawn:?}"
+    );
+}
+
+#[test]
+fn coincident_lines_are_found_whichever_way_they_run() {
+    // Along x, one a hair below it (its direction just under 0, the
+    // other's at pi): one line.
+    let edges = vec![
+        hidden([0.0, 0.0], [50.0, -1e-9]),
+        hidden([80.0, 0.0], [40.0, 0.0]),
+        hidden([70.0, 1e-9], [100.0, 0.0]),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(drawn.len(), 1, "{drawn:?}");
+    assert_eq!(spans_at(&drawn, false, 0.0), [[0.0, 100.0]], "{drawn:?}");
+    // Upright and slanted ones too.
+    let edges = vec![
+        hidden([5.0, 0.0], [5.0, 20.0]),
+        hidden([5.0, 30.0], [5.0, 10.0]),
+        hidden([0.0, 0.0], [20.0, 20.0]),
+        hidden([30.0, 30.0], [10.0, 10.0]),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert!(has_line(&drawn, [5.0, 0.0], [5.0, 30.0]), "{drawn:?}");
+    assert!(has_line(&drawn, [0.0, 0.0], [30.0, 30.0]), "{drawn:?}");
+}
+
+#[test]
+fn hidden_arcs_on_one_circle_are_one_arc() {
+    // Overlapping quarters: one half.
+    let edges = vec![
+        hidden_arc([0.0, 0.0], 6.0, 0.0, FRAC_PI_2),
+        hidden_arc([0.0, 0.0], 6.0, FRAC_PI_2 / 2.0, 2.0 * FRAC_PI_2),
+    ];
+    let arcs = hidden_arcs(&simplified(&edges, 1.0));
+    assert_eq!(arcs.len(), 1, "{arcs:?}");
+    let (center, radius, start, end) = arcs[0];
+    assert!(near(center, [0.0, 0.0]) && same(radius, 6.0), "{arcs:?}");
+    assert!(same(start, 0.0) && same(end, 2.0 * FRAC_PI_2), "{arcs:?}");
+    // Across the turn from 2 pi to 0.
+    let edges = vec![
+        hidden_arc([10.0, 10.0], 6.0, 5.0, 7.0),
+        hidden_arc([10.0, 10.0], 6.0, 0.2, 1.0),
+    ];
+    let arcs = hidden_arcs(&simplified(&edges, 1.0));
+    assert_eq!(arcs.len(), 1, "{arcs:?}");
+    let (_, _, start, end) = arcs[0];
+    assert!(same(start, 5.0) && same(end, 1.0 + TAU), "{arcs:?}");
+    // Round the whole circle: the circle.
+    let edges = vec![
+        hidden_arc([0.0, 0.0], 6.0, 0.0, 4.0),
+        hidden_arc([0.0, 0.0], 6.0, 3.0, 6.5),
+    ];
+    let arcs = hidden_arcs(&simplified(&edges, 1.0));
+    assert_eq!(arcs.len(), 1, "{arcs:?}");
+    let (_, _, start, end) = arcs[0];
+    assert!(same(start, 0.0) && same(end, TAU), "{arcs:?}");
+    // Another radius, or apart on the circle: as they were.
+    let edges = vec![
+        hidden_arc([0.0, 0.0], 6.0, 0.0, 1.0),
+        hidden_arc([0.0, 0.0], 6.5, 0.0, 1.0),
+        hidden_arc([0.0, 0.0], 6.0, 2.0, 3.0),
+    ];
+    assert_eq!(simplified(&edges, 1.0), edges);
+}
+
+// --- Coincident polylines and splines, hidden under visible (mitcad#2780) --
+
+/// A spline through `points` (of degree 1: the convention reads its
+/// polyline).
+fn spline(visible: bool, points: Vec<P2>) -> ViewEdge {
+    let n = points.len();
+    let knots = std::iter::once(0.0)
+        .chain((0..n).map(|i| i as f64))
+        .chain(std::iter::once(n.saturating_sub(1) as f64))
+        .collect();
+    ViewEdge {
+        visible,
+        kind: ViewEdgeKind::Sharp,
+        curve: ViewCurve::Spline(ViewSpline {
+            degree: 1,
+            knots,
+            poles: points.clone(),
+            weights: Vec::new(),
+            points,
+        }),
+        source: None,
+    }
+}
+
+fn hidden_polyline(points: Vec<P2>) -> ViewEdge {
+    ViewEdge {
+        visible: false,
+        ..polyline(ViewEdgeKind::Sharp, points)
+    }
+}
+
+/// Points on a wave (neither straight nor round) from `from` to `to` along
+/// x, `step` apart.
+fn wave(from: f64, to: f64, step: f64) -> Vec<P2> {
+    let n = ((to - from) / step).round() as usize;
+    (0..=n)
+        .map(|i| {
+            let x = from + (to - from) * i as f64 / n as f64;
+            [x, 2.0 * (x / 10.0).sin()]
+        })
+        .collect()
+}
+
+/// The polylines among some lines, hidden or not.
+fn polylines(edges: &[ViewEdge], visible: bool) -> Vec<Vec<P2>> {
+    edges
+        .iter()
+        .filter(|e| e.visible == visible)
+        .filter_map(|e| match &e.curve {
+            ViewCurve::Polyline(points) => Some(points.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_reported_hollow_parts_hidden_runs_are_drawn_once() {
+    // The front view of the reported part as the kernel can give it: 130
+    // wide and 38 high, its top edge on the right rounded by R18 (centre
+    // 112, 20), its upright corner on the right rounded by R18 too (seen
+    // from the front, its tangent edge a visible thin line at x 112); the
+    // cavity 12 below its top, 6 above its bottom and 12 in from its left,
+    // its corners R6 about the same centres. The cavity's edges at the
+    // back are splines of the shelled body that run straight and a
+    // triangulated quarter circle; the inner corner's tangent edge, hidden,
+    // lies on the outer one's at x 112.
+    let quarter: Vec<P2> = (0..=6)
+        .map(|k| arc_point([112.0, 20.0], 6.0, f64::from(k) * FRAC_PI_2 / 6.0))
+        .collect();
+    let edges = vec![
+        line([0.0, 0.0], [130.0, 0.0]),
+        line([130.0, 0.0], [130.0, 20.0]),
+        arc([112.0, 20.0], 18.0, 0.0, FRAC_PI_2),
+        line([112.0, 38.0], [0.0, 38.0]),
+        line([0.0, 38.0], [0.0, 0.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [112.0, 0.0], [112.0, 38.0]),
+        // At the front.
+        hidden([12.0, 26.0], [112.0, 26.0]),
+        hidden_arc([112.0, 20.0], 6.0, 0.0, FRAC_PI_2),
+        hidden([118.0, 20.0], [118.0, 6.0]),
+        hidden([112.0, 6.0], [12.0, 6.0]),
+        hidden([12.0, 6.0], [12.0, 26.0]),
+        kind_line(ViewEdgeKind::Smooth, false, [112.0, 6.0], [112.0, 26.0]),
+        // At the back.
+        spline(
+            false,
+            vec![[112.0, 26.0], [80.0, 26.0], [40.0, 26.0], [12.0, 26.0]],
+        ),
+        hidden_polyline(quarter),
+        spline(false, vec![[12.0, 6.0], [60.0, 6.0], [112.0, 6.0]]),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    // Each long inner run one hidden line.
+    assert_eq!(spans_at(&drawn, false, 26.0), [[12.0, 112.0]], "{drawn:?}");
+    assert_eq!(spans_at(&drawn, false, 6.0), [[12.0, 112.0]], "{drawn:?}");
+    // The inner corner one arc.
+    let arcs = hidden_arcs(&drawn);
+    assert_eq!(arcs.len(), 1, "{drawn:?}");
+    let (center, radius, start, end) = arcs[0];
+    assert!(near(center, [112.0, 20.0]) && same(radius, 6.0), "{arcs:?}");
+    let ends = [
+        arc_point(center, radius, start),
+        arc_point(center, radius, end),
+    ];
+    assert!(near(ends[0], [118.0, 20.0]), "{arcs:?}");
+    assert!(near(ends[1], [112.0, 26.0]), "{arcs:?}");
+    // No hidden line on the visible tangent edge, which stays.
+    assert!(
+        !drawn.iter().any(|e| !e.visible
+            && matches!(e.curve, ViewCurve::Line(a, b) if same(a[0], 112.0) && same(b[0], 112.0))),
+        "{drawn:?}"
+    );
+    // The visible lines and the cavity's sides as they were; no polyline
+    // or spline left.
+    for kept in edges[..6].iter().chain([&edges[8], &edges[10]]) {
+        assert!(drawn.contains(kept), "{kept:?} in {drawn:?}");
+    }
+    assert!(
+        drawn
+            .iter()
+            .all(|e| matches!(e.curve, ViewCurve::Line(..) | ViewCurve::Arc { .. })),
+        "{drawn:?}"
+    );
+    assert_eq!(drawn.len(), 6 + 5, "{drawn:?}");
+    assert_eq!(simplified(&drawn, 1.0), drawn);
+}
+
+#[test]
+fn straight_and_round_polylines_join_the_lines_and_arcs_they_lie_on() {
+    // A straight hidden polyline over part of a hidden line and on past
+    // it: one line.
+    let edges = vec![
+        hidden([0.0, 0.0], [50.0, 0.0]),
+        hidden_polyline(vec![[30.0, 0.0], [45.0, 0.0], [60.0, 0.0], [80.0, 0.0]]),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(drawn.len(), 1, "{drawn:?}");
+    assert_eq!(spans_at(&drawn, false, 0.0), [[0.0, 80.0]], "{drawn:?}");
+    // A round spline going clockwise over half a hidden arc: one arc, from
+    // the arc's start to the spline's end.
+    let back: Vec<P2> = (0..=8)
+        .map(|k| arc_point([0.0, 0.0], 10.0, 2.0 - f64::from(k) * 0.125))
+        .collect();
+    let edges = vec![hidden_arc([0.0, 0.0], 10.0, 0.0, 1.5), spline(false, back)];
+    let arcs = hidden_arcs(&simplified(&edges, 1.0));
+    assert_eq!(arcs.len(), 1, "{arcs:?}");
+    let (center, radius, start, end) = arcs[0];
+    assert!(near(center, [0.0, 0.0]) && same(radius, 10.0), "{arcs:?}");
+    assert!(
+        near(arc_point(center, radius, start), [10.0, 0.0]),
+        "{arcs:?}"
+    );
+    assert!(
+        near(
+            arc_point(center, radius, end),
+            arc_point([0.0, 0.0], 10.0, 2.0)
+        ),
+        "{arcs:?}"
+    );
+    // Apart along their line, or a polyline that turns back: as they were.
+    let edges = vec![
+        hidden([0.0, 0.0], [20.0, 0.0]),
+        hidden_polyline(vec![[30.0, 0.0], [40.0, 0.0]]),
+        hidden_polyline(vec![[0.0, 5.0], [20.0, 5.0], [10.0, 5.0]]),
+    ];
+    assert_eq!(simplified(&edges, 1.0), edges);
+}
+
+#[test]
+fn free_form_hidden_curves_on_one_another_are_drawn_once() {
+    // One wave twice, sampled apart and the other way round: one of them.
+    let mut other = wave(0.0, 60.0, 2.5);
+    other.reverse();
+    let edges = vec![hidden_polyline(wave(0.0, 60.0, 2.0)), spline(false, other)];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(drawn, [edges[1].clone()], "{drawn:?}");
+    // Overlapping in part: the first keeps its stretch before the second.
+    let edges = vec![
+        hidden_polyline(wave(0.0, 60.0, 2.0)),
+        hidden_polyline(wave(40.0, 100.0, 2.5)),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert!(drawn.contains(&edges[1]), "{drawn:?}");
+    let rest = polylines(&drawn, false);
+    let first = &rest[0];
+    assert!(near(first[0], [0.0, 0.0]), "{first:?}");
+    assert!(same(first[first.len() - 1][0], 40.0), "{first:?}");
+    // The wave beside it, farther than the tolerance: both stay.
+    let lifted: Vec<P2> = wave(0.0, 60.0, 2.0)
+        .into_iter()
+        .map(|p| [p[0], p[1] + 0.1])
+        .collect();
+    let edges = vec![
+        hidden_polyline(wave(0.0, 60.0, 2.0)),
+        hidden_polyline(lifted),
+    ];
+    assert_eq!(simplified(&edges, 1.0), edges);
+}
+
+#[test]
+fn hidden_lines_are_left_out_where_they_lie_on_visible_ones() {
+    // Partly under a visible line (a kernel's, with its body): the rest
+    // stays; wholly under one: gone; beside or across it: as it was.
+    let mut seen = line([0.0, 0.0], [100.0, 0.0]);
+    seen.source = Some(0);
+    let edges = vec![
+        seen,
+        hidden([20.0, 0.0], [140.0, 0.0]),
+        line([0.0, 20.0], [50.0, 20.0]),
+        hidden([40.0, 20.0], [10.0, 20.0]),
+        hidden([0.0, 0.1], [100.0, 0.1]),
+        hidden([50.0, -10.0], [50.0, 10.0]),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert_eq!(spans_at(&drawn, false, 0.0), [[100.0, 140.0]], "{drawn:?}");
+    assert_eq!(spans_at(&drawn, true, 0.0), [[0.0, 100.0]], "{drawn:?}");
+    assert!(spans_at(&drawn, false, 20.0).is_empty(), "{drawn:?}");
+    for kept in [&edges[0], &edges[2], &edges[4], &edges[5]] {
+        assert!(drawn.contains(kept), "{kept:?} in {drawn:?}");
+    }
+    assert_eq!(drawn.len(), 5, "{drawn:?}");
+    // A hidden arc under part of a visible one on its circle: the rest.
+    let edges = vec![
+        arc([0.0, 50.0], 6.0, FRAC_PI_2, 4.0),
+        hidden_arc([0.0, 50.0], 6.0, 0.0, 3.0),
+    ];
+    let arcs = hidden_arcs(&simplified(&edges, 1.0));
+    assert_eq!(arcs.len(), 1, "{arcs:?}");
+    let (_, _, start, end) = arcs[0];
+    assert!(same(start, 0.0) && same(end, FRAC_PI_2), "{arcs:?}");
+    // A hidden free-form curve under a visible one over its first half.
+    let edges = vec![
+        polyline(ViewEdgeKind::Sharp, wave(0.0, 30.0, 2.5)),
+        hidden_polyline(wave(0.0, 60.0, 2.0)),
+    ];
+    let drawn = simplified(&edges, 1.0);
+    assert!(drawn.contains(&edges[0]), "{drawn:?}");
+    let rest = polylines(&drawn, false);
+    assert_eq!(rest.len(), 1, "{drawn:?}");
+    assert!(same(rest[0][0][0], 30.0), "{rest:?}");
+    assert!(same(rest[0][rest[0].len() - 1][0], 60.0), "{rest:?}");
+    // Lines the drawing adds in a dashed pen (an up bend's long dash
+    // dotted) do not hide one: both stay.
+    let edges = vec![
+        kind_line(
+            ViewEdgeKind::Bend { up: true },
+            true,
+            [0.0, 0.0],
+            [0.0, 40.0],
+        ),
+        hidden([0.0, 0.0], [0.0, 40.0]),
+    ];
+    assert_eq!(simplified(&edges, 1.0), edges);
+}

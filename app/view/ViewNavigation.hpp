@@ -12,6 +12,8 @@ namespace mitcad {
 // - A mouse button held on the view (an orbit, a pan, a drag) navigates
 //   until the last button goes up.
 // - A trackpad scroll that pans or orbits navigates until its drag ends.
+// - A pointer move gesture (keys held, every button up, mitcad#2784)
+//   navigates until it ends.
 // - Input without a release (a wheel step, a pinch, a roll, a resize) is a
 //   step: the navigation lasts until the camera has kept still for
 //   kQuietMilliseconds after the last step or camera change.
@@ -32,6 +34,8 @@ public:
   bool buttons() const { return m_buttons; }
   // A trackpad scroll's drag (a pan or an orbit) is on, or ended.
   void setScrollDrag(bool on) { m_scrollDrag = on; }
+  // A pointer move gesture is on, or ended (mitcad#2784).
+  void setPointerMove(bool on) { m_pointerMove = on; }
   // A step of input without a release, at `now`.
   void stepped(std::int64_t now) { m_quietUntil = now + kQuietMilliseconds; }
   // The camera moved at `now`: within a step's navigation, the quiet time
@@ -44,7 +48,7 @@ public:
   // Evaluates the state at `now`, with whether a camera animation runs;
   // says whether the navigation started or ended since the last update.
   Change update(std::int64_t now, bool animating) {
-    const bool active = m_buttons || m_scrollDrag || animating || now < m_quietUntil;
+    const bool active = m_buttons || m_scrollDrag || m_pointerMove || animating || now < m_quietUntil;
     if (active == m_active) {
       return Change::None;
     }
@@ -61,6 +65,7 @@ public:
 private:
   bool m_buttons = false;
   bool m_scrollDrag = false;
+  bool m_pointerMove = false;
   bool m_active = false;
   std::int64_t m_quietUntil = 0;
 };

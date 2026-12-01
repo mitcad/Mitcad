@@ -8,7 +8,8 @@
 // clicked (mitcad#1362); the hover's and the picks' marks as wide as the
 // line they mark at two zooms (mitcad#1618); hidden-edge dashes painted
 // where the paper has them at every zoom, the one-pixel minimum too
-// (mitcad#2477).
+// (mitcad#2477); shaded faces painted in their colours by their gradients,
+// without seams between them (mitcad#2660).
 #include "UnitTests.hpp"
 #include "drawings/DrawingSheetView.hpp"
 
@@ -167,6 +168,73 @@ QVector<QPoint> inkRuns(const QImage& image, int y) {
     runs.append(QPoint(start, image.width() - 1));
   }
   return runs;
+}
+
+// A shaded face as the `drawing` query gives it (mitcad#2660): a polygon
+// with its gradient, `colors[0]` at `from` and `colors[1]` at `to`.
+QJsonObject shadeItem(const QJsonArray& points, const QJsonArray& from, const QJsonArray& to, const QJsonArray& first,
+                      const QJsonArray& second) {
+  return {{QStringLiteral("shade"), points},
+          {QStringLiteral("from"), from},
+          {QStringLiteral("to"), to},
+          {QStringLiteral("colors"), QJsonArray{first, second}}};
+}
+
+// Shaded faces in their bodies' colours (mitcad#2660, GitHub #728): a
+// face lit from dark red on its left to light red on its right, a blue
+// one, and a green square of two triangles whose shared side shows no
+// seam of the paper.
+void shadeTests() {
+  using mitcad::drawings::DrawingSheetView;
+  QJsonArray items;
+  items.append(shadeItem(QJsonArray{xy(40.0, 30.0), xy(80.0, 30.0), xy(80.0, 60.0), xy(40.0, 60.0)}, xy(40.0, 0.0),
+                         xy(80.0, 0.0), QJsonArray{0.3, 0.02, 0.02}, QJsonArray{0.95, 0.1, 0.1}));
+  items.append(shadeItem(QJsonArray{xy(100.0, 30.0), xy(140.0, 30.0), xy(140.0, 60.0), xy(100.0, 60.0)}, xy(0.0, 0.0),
+                         xy(0.0, 0.0), QJsonArray{0.1, 0.2, 0.9}, QJsonArray{0.1, 0.2, 0.9}));
+  const QJsonArray green{0.2, 0.7, 0.2};
+  items.append(shadeItem(QJsonArray{xy(160.0, 30.0), xy(200.0, 30.0), xy(200.0, 70.0)}, xy(0.0, 0.0), xy(0.0, 0.0),
+                         green, green));
+  items.append(shadeItem(QJsonArray{xy(160.0, 30.0), xy(200.0, 70.0), xy(160.0, 70.0)}, xy(0.0, 0.0), xy(0.0, 0.0),
+                         green, green));
+  QJsonArray groups;
+  groups.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("V1")}, {QStringLiteral("items"), items}});
+  QJsonArray box;
+  box.append(xy(40.0, 30.0));
+  box.append(xy(200.0, 70.0));
+  QJsonArray views;
+  views.append(QJsonObject{{QStringLiteral("id"), 1}, {QStringLiteral("type"), QStringLiteral("base")}, {QStringLiteral("box"), box}});
+  DrawingSheetView sheet;
+  sheet.resize(800, 600);
+  sheet.show();
+  sheet.setSheet({{QStringLiteral("width"), 297.0},
+                  {QStringLiteral("height"), 210.0},
+                  {QStringLiteral("views"), views},
+                  {QStringLiteral("annotations"), QJsonArray()},
+                  {QStringLiteral("groups"), groups}});
+  const QImage image = sheet.grab().toImage();
+  const auto at = [&image, &sheet](double x, double y) {
+    return QColor(image.pixel(sheet.toWidget(QPointF(x, y)).toPoint()));
+  };
+  // The red face: red throughout, darker on its left than on its right.
+  const QColor left = at(43.0, 45.0);
+  const QColor right = at(77.0, 45.0);
+  CHECK(left.red() > left.green() + 30 && left.red() > left.blue() + 30);
+  CHECK(right.red() > right.green() + 100 && right.red() > right.blue() + 100);
+  CHECK(right.red() > left.red() + 60);
+  // Between them, in between.
+  const QColor middle = at(60.0, 45.0);
+  CHECK(middle.red() > left.red() + 20 && middle.red() < right.red() - 20);
+  // The blue face: blue.
+  const QColor blue = at(120.0, 45.0);
+  CHECK(blue.blue() > blue.red() + 100 && blue.blue() > blue.green() + 100);
+  // The green square: its diagonal as green as the rest of it.
+  const QColor inside = at(170.0, 60.0);
+  CHECK(inside.green() > inside.red() + 80);
+  for (double t : {0.25, 0.5, 0.75}) {
+    const QColor seam = at(160.0 + 40.0 * t, 30.0 + 40.0 * t);
+    CHECK(std::abs(seam.red() - inside.red()) <= 8 && std::abs(seam.green() - inside.green()) <= 8 &&
+          std::abs(seam.blue() - inside.blue()) <= 8);
+  }
 }
 
 // Hidden-edge dashes on the screen (mitcad#2477, GitHub #695): the pen
@@ -504,6 +572,7 @@ int drawingSheetViewTests() {
   sheet.setPick(SheetPick::None, false);
 
   sheetPenTests();
+  shadeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(drawingSheetViewTests);

@@ -96,6 +96,8 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                       const ExportPlates& plates = {},
                                       const QVector<QPair<QString, QString>>& frames = {});
 
+bool confirmExportOverwrite(QWidget* parent, const QStringList& files);
+
 // The type Export starts with (mitcad#1164): an index into its list of
 // types (STEP AP214, STEP AP242, IGES, STL, OBJ, BRep, DXF, 3MF, USDZ, web
 // page). `remembered`: the type the bodies were last exported as ("step",
@@ -165,9 +167,21 @@ struct MeshInsertChoice {
 std::optional<MeshInsertChoice> askMeshInsert(QWidget* parent, const QString& file);
 
 // Insert Component: linked, the whole design or chosen parts of it
-// (mitcad#2130), or a copy.
+// (mitcad#2130), or a copy. A design with components and configuration
+// rows (`rows`, the `link_parts` query's, in order) linked whole is linked
+// in one of its rows (mitcad#2695): the Configuration row chooser under
+// Whole design, `defaultRow` (else the first row) chosen first, is enabled
+// for Linked > Whole design only. No rows: no chooser.
 enum class InsertLink { Whole, ChooseParts, Copy };
-std::optional<InsertLink> askLinked(QWidget* parent, const QString& file);
+struct InsertLinkChoice {
+  InsertLink how = InsertLink::Whole;
+  // The row chosen (`insert_component`'s `config`); empty: none offered,
+  // or not linked whole.
+  QString row;
+};
+std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file,
+                                          const QStringList& rows = QStringList(),
+                                          const QString& defaultRow = QString());
 
 // Choose Parts… and Choose Linked Parts… (mitcad#2130): the occurrences of
 // a design and the bodies of its root, as the `link_parts` query answers

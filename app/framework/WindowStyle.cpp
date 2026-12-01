@@ -2,6 +2,7 @@
 #include "WindowStyle.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <utility>
 
 #include <QAbstractButton>
@@ -202,6 +203,24 @@ QStyleOptionViewItem panelRowOption(const QStyleOptionViewItem& option) {
   QStyleOptionViewItem plain = option;
   plain.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
   return plain;
+}
+
+QStyleOptionViewItem paintTableRowBand(QPainter* painter, const QTreeView* tree, const QStyleOptionViewItem& option,
+                                       const QModelIndex& index) {
+  QStyleOptionViewItem row = option;
+  for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+    row.palette.setColor(group, QPalette::Highlight, Qt::transparent);
+    row.palette.setColor(group, QPalette::Accent, Qt::transparent);
+    row.palette.setColor(group, QPalette::HighlightedText, option.palette.color(group, QPalette::Text));
+  }
+  if (painter == nullptr || tree == nullptr || !index.isValid() || tree->selectionModel() == nullptr ||
+      !tree->selectionModel()->rowIntersectsSelection(index.row(), index.parent())) {
+    return row;
+  }
+  const QRectF band(panel::kRowInset, option.rect.top() + 1,
+                    std::max(0, tree->viewport()->width() - 2 * panel::kRowInset), option.rect.height() - 2);
+  paintRowBand(painter, band, option.state.testFlag(QStyle::State_Active));
+  return row;
 }
 
 QSize dockedTreeMinimumSize(const QTreeView* tree, const QSize& fallback) {

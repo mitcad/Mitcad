@@ -57,3 +57,6 @@ mod copy_light_bulbs_tests;
 // Construction sets: named Browser groups that collect new sketches,
 // construction geometry and surface bodies while active (mitcad#2514).
 mod construction_set_tests;
+// The empty component of a file an import did not find, filled later by
+// Locate Missing File (mitcad#2658).
+mod missing_file_tests;

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# An angle's value placed out of the view while its arc crosses the view
+# (mitcad#2809, GitHub mitcad/Mitcad#872), on sketch-dimension-reach.json's
+# Sketch1: the reported profile and its 60 degree angle k1 with the value
+# placed about 77 mm above the sketch origin; after the fit its arc runs
+# through the view left of the profile and the placed value is above the
+# view, where it could not be read, clicked, edited or deleted.
+#   1. After the fit the value is drawn on the arc in the view, and a click
+#      on it picks k1.
+#   2. A click on it selects k1 and Delete deletes it; undone.
+#   3. From the original again: a double-click on it edits k1 (55 typed);
+#      undone, and the value is on the arc again.
+#   4. Zoomed out until the placed value is in the view: drawn where it was
+#      placed, the placed value unchanged by the navigation.
+# Run by tools/ui-sketch-dimension-reach-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+mark
+key F6
+wait-idle
+wait-log '^Dimension k1 text at [0-9]+,[0-9]+$' 10
+
+# 1. The value on its arc, picked there.
+expect-sketch-dimension-reach k1 moved
+screenshot '${MITCAD_TEST_WORK}/sketch-dimension-reach.png'
+capture-undo-depth baseline
+
+# 2. Selected and deleted.
+mark
+click-logged '^Dimension k1 text at '
+wait-log '^Selected: 1 dimension' 10
+wait-idle
+key Delete
+wait-log '^Deleted k1$' 30
+wait-idle
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+expect-sketch-dimension-reach k1 moved
+
+# 3. Edited by a double-click on it.
+mark
+dblclick-logged '^Dimension k1 text at '
+wait-log '^Editing dimension k1 ' 10
+wait-log '^Sketch value editor at ' 10
+key ctrl+a
+type 55
+key Return
+wait-log '^Dimension k1 = 55 ' 30
+wait-idle
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-idle
+expect-sketch-dimension-reach k1 moved
+
+# 4. Zoomed out: the placed value in the view, drawn there.
+wheel 50 50 -15
+wait-idle
+expect-sketch-dimension-reach k1 placed
+screenshot '${MITCAD_TEST_WORK}/sketch-dimension-reach-out.png'
+expect-never 'Recompute failed|TestDriver: FAIL'

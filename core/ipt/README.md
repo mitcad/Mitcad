@@ -48,6 +48,7 @@ but not understood further.
 | `appearance` | Appearances (mitcad#1367): the `Protein` stream's asset package, the application segment's rendering and material styles and defaults, the graphics segment's face colours, and the stored bodies' and faces' appearances as the dump's `_f3d.appearance` (*Appearances* below). |
 | `sheet` | Sheet metal (mitcad#211): the sheet-metal style's K-factor, faces, flanges, cuts, corners, bends and folds as the dump's sheet items (*Sheet metal* below). |
 | `naming` | Topological names (mitcad#242): the items features name edges and faces by, the naming table's names, the naming attributes of the ASM entities at a history state, and the edge a name names there (*Topological names* below). |
+| `draft` | Face drafts (mitcad#2789): the drafted faces and the face their fixed edges lie on, found by their names in the history state before the draft, the pull direction and the angle, as the dump's draft (*Features* below). |
 | `testdata`, `testdesign` | Small parts made by these writers: two bodies of MitCad's own ASM writer (a cube and a cylinder), part number, material, inches; the cube with the records of a parameter, a sketch and an extrusion that make it; a part of a mesh feature's tetrahedron; an empty part; the cube and the cylinder with a result list that keeps the cylinder hidden; a cube of keyed faces with styles, face colours and a `Protein` package (mitcad#1367). |
 | `testassembly` | Small assemblies made by these writers and a test project of them (a top assembly as saved on another machine, a sub-assembly, parts found relative to it and by name, a missing one; hidden, grounded and suppressed occurrences; placements that mirror or scale; an assembly converted from a building model with its translation report (the page and its OLE package written here) and parts without bodies, mitcad#1913). |
 | `translation` | The translation report a converted file keeps as an embedded OLE package: its source, translator and the documents made with their messages (*Converted files and their translation reports* below, mitcad#1913). |
@@ -527,6 +528,81 @@ and without the timeline. After a hang, the item that first ran the
 process low on memory takes the file's bodies at once in the next try,
 as the items whose definitions gave no state do.
 
+### Light bulbs
+
+The browser's light bulb of a sketch, work plane, work axis or work point
+is the header flag `0x00004000` (`design::SHOWN`, mitcad#2649): set while
+the browser shows it. Every sketch a feature uses also has `0x00400000`.
+On the private corpus's 900 parts *(seen)*:
+
+| Records | With `0x00004000` |
+|---|---|
+| Sketches under a feature (its label's children) | 1 of 2,702 |
+| Planes, axes and the centre point of the origin | 1 of 6,300 |
+| Sketches at the top of the browser that no feature uses | 55 of 64 |
+| Sketches at the top that a feature uses (`0x00400000`) | 2 of 46 |
+| Work planes, work axes, work points at the top | 39 of 122, 3 of 40, 1 of 27 |
+
+So the file's defaults (the origin and used sketches hidden, other
+sketches and new work features shown) and the user's changes to them
+(a used sketch shown, an unused one or a work plane hidden) agree with
+it. The design gives it to the import as the sketch's and work plane's
+`props.isLightBulbOn`, as the `.f3d` decoder does; the import keeps the
+light bulbs that differ from MitCad's default and counts them in its
+report (`light bulbs: …`). Work axes and points are not timeline items
+(they come in only as the inputs of the features that use them), so their
+flag is not used. An assembly's own overrides of its parts' light bulbs
+(and its object visibility settings) are not decoded: the `.iam` import's
+components copy the parts' designs with the parts' own light bulbs.
+
+Where an assembly keeps its own visibility *(seen, mitcad#2649; on the
+private corpus's 207 assemblies, read with a survey script, not by the
+import)*: the design view segment (`DesignViewSegment`) holds, per design
+view, a record `41a2c29d…` with the view's name (`Default`) and the list
+of its records, a camera `21368208…`, and attribute records, each with
+the common header (u32, u16 id, a reference) and a value. The object an
+attribute applies to is the path record `553a6b21…` whose header id is
+the attribute's plus one: `02 00 00 30`, two counts, u32 0, then u32
+record numbers from the assembly downwards, the tag `21 84 de 7b`,
+eight zero bytes and a 16-byte id twice. A path's last number is a
+record of the document the path ends in: of an occurrence of the
+assembly (one number), or of an occurrence in a sub-assembly (two
+numbers; the first is not an occurrence's record number of the top
+assembly, and what it counts is not known). Attributes seen:
+`818ac947…` a byte 0 or 1, `2123c271…` and `0bbce6f2…` a byte,
+`2133049b…` a u32 (1 or 2) and a u32 6, `f5e1ddd4…` the design view
+name a sub-assembly occurrence shows. `818ac947…` is 0 on the two
+components of a sub-assembly that one assembly (saved in five copies)
+hides below its occurrence of that sub-assembly, whose own design view
+has no attributes; on occurrences of the assembly it does not follow the
+occurrences' hidden flag (most occurrences with the flag have no
+attribute, and some occurrences without the flag have it at 0), so its
+meaning is not settled. No path of the corpus ends in a part's sketch,
+work plane, work axis or work point: no assembly there overrides a
+part's light bulb. The application segment's record `bd4aa6d0…` (a byte
+per setting, 31 bytes) is the same in all 207 assemblies, so which byte,
+if any, is the assembly's visibility of sketches or work features cannot
+be told from them. What would settle both: one part with a shown sketch
+and a shown work plane, placed in three small assemblies saved by the
+authoring program, (a) as it is, (b) with the part's sketch and work
+plane hidden from the assembly (the occurrence's override), (c) with
+sketches and work planes turned off in the assembly's object
+visibility; the records that differ between them are the override and
+the setting.
+
+With `history`, the `.iam` import's report carries each replayed part's
+light-bulb counts (`files[].part.light_bulbs`, the replay's
+`LightBulbReport`) and their sums, each part file once, as
+`light_bulbs`, whose `copied` and `copies_differ` count the parts'
+sketches and construction features copied into the assembly's components
+and of them those shown or hidden otherwise than in the part's own import;
+the text report says, of the items whose light bulb the file tells, how
+many are shown against how many the file shows, per kind ("shown / in the
+file shown", mitcad#2709). A part that came in as its stored bodies has
+no counts. A sketch whose face the replay does not find lies on a fixed
+plane the import makes, hidden as it is made (`carrier_planes`,
+[light bulbs](../import/docs/f3d-appearances.md#light-bulbs)).
+
 ### Sketches
 
 `sketch`. A sketch (`114d8790…`): the header, i32, u32, the list (kind
@@ -776,6 +852,7 @@ value), booleans (`284d8790…`: the value is the last byte), directions
 | Work plane (`42df52ce…`) | its last nine f64: origin, x axis, y axis. Definitions (each the header, an i32, the plane, then references): offset `c0d8280d…` (the plane it is offset from, the offset parameter), mid plane `560a6ccb…` (the two planes), at an angle `8af4e674…` (the work axis it turns about, the plane it is at an angle to, the angle parameter, then data not decoded), through three work points `8a924209…` (the points), through two work axes `5abeff8a…` (the axes), of a work point and a work axis `62b73858…` (through both, or through the point normal to the axis: the plane's geometry tells), parallel to a plane through a work point `63b73858…` (the point, then the plane; the plane's origin is the point) and through a point of the model's geometry `eea9eab3…` (the plane, then an edge `4a068a52…` not decoded, and two f64) *(seen)*; a work point `3edf52ce…`: after the prefix 12 bytes (up to major 18; 16 from 24), its position (three f64, cm) and two empty lists *(seen)*; not decoded: `315417a7…` (a work point and an edge: normal to the edge at the point, by the plane's geometry). Planes the file keeps fixed: those no definition names (their flags after the prefix have `0x100000`; 33 of the 49 fixed planes of the older parts, among them planes of parts made from other formats), those of a definition `118e11a6…` with no references after the plane (7); `61b8480c…` defines a plane off the timeline as another one (its first reference, then the plane it copies) | offset, mid and angle planes (a plane off the timeline by its geometry: the import looks for the face in it); planes through three points, two lines, a line and a point, or normal to a line through a point, the work points and axes as the origin's or fixed where they are (work points and axes are not imported); parallel ones as offsets from their plane to where the point puts them (the point fixed where it is); the others fixed where they are |
 | Combine (`336723c0…`) | 0 the target (a list of bodies `83aadad5…`, one body), 1 the tools (a list of bodies `ae70680e…`), 2 operation (2 cut, 3 join, 4 intersection), 3 keep the tools *(verified: every combine of the test files)* | all |
 | Split (`baa87183…`) | 0 its kind (`1990e1b8…`: 2 split faces, 3 split bodies), 2 the faces to split (a list of face names `f1b2bc24…`), 4 the tool's sketch profiles (as an extrusion's), 5 a work plane as the tool, 7 the bodies (`83aadad5…`) *(seen: 77 face splits by sketch profiles, one body split by a work plane)* | kind, tool and bodies; the faces are found with the history |
+| Face draft (`0009faf4…` label class, `draft`, mitcad#2789) | 0 the pull direction (`40df52ce…`), 1 the drafted faces (`f1b2bc24…`: face items `ccb59f50…`, after the prefix a list (kind 2) of one value and -1; the value is the node of a face reference `2c81aa03…`: the body, the feature nodes, an empty list and a byte, the face's own table entry, u32 n and n entries of the faces around it, the item), 2 the fixed edges (`514d8790…`: edge items `82695c37…`, one per drafted face), 3 the angle, 4 the body (`83aadad5…`), 5 a list `71f23ed8…` of one record `b1377779…` (points and the angle parameter, not decoded), 6 the kind (`b0e57031…`: after the prefix a u32), then booleans and enumerations not decoded *(seen: every face draft of the test files, kind 3, one fixed edge per face, on that face)* | kind 3: the faces by their names in the history state before it; the fixed edges by theirs, in one plane square to the pull direction (within 0.01 mm), MitCad's draft about the first face beside them that is planar and in that plane, else about that plane (an origin plane where it is one, else fixed where it is: the faces beside the edges drafted before at another angle); the angle with its sign (a positive angle removes material on the pull side, as MitCad's: the first test file's draft, pulled along +y at -2.5 degrees about its top face, narrows its sides towards the bottom in its history state); flipped where the face's outward normal is the pull direction. Not translated: fixed edges at several heights (MitCad's draft turns faces about one plane); not decoded: other kinds, the tangent-chain option (the import keeps MitCad's default, the chain) |
 | Shell (`12963cb8…`) | 0 direction (`e469a1b3…`: 0 inside), 1 the faces removed (`f1b2bc24…`), 3 thickness, 9 its body (`ae70680e…`) *(seen: every shell of the test files, inside, removing no face or one)* | all but the faces: their number is given, the import finds them with the history |
 | Sweep (`05daba90…`) | 0 profiles, 1 the path (a profile selection, or a path selection `473f20fc…` of the same layout), 2 operation, 3 taper; the label shows the profile's sketch and the path's (they may be one) *(seen: every sweep of the test files)* | profiles, operation, taper; the path as the curves of the label's sketches on the selected wire |
 
@@ -1597,7 +1674,7 @@ of their history state:
   (the faces of their body the next state no longer has, most of their
   points off its faces) and face splits (the faces of the body the next
   state changed that it no longer has whole, no face there of the same
-  surface and area); drafts need their faces, so they fall back.
+  surface and area); face drafts are read by their names (mitcad#2789, *Features*).
 - **Face splits along open sketch curves**: MitCad's split takes the
   curves around a sketch's regions; a split whose curves bound no region
   of MitCad's sketch falls back.
@@ -1813,7 +1890,10 @@ to 2023, sub-assemblies nested up to seven deep):
   front and back, mitcad#211; topological names, mitcad#242: an item's
   reference and table entry, an edge by its two faces and by its own tag
   in a state, the attribute classes in both spellings, a flange tag's
-  numbers) read into the dump IR, and replayed by the
+  numbers; the light bulbs of a used sketch, of a shown and a hidden
+  unused sketch and of a hidden and a shown work plane, mitcad#2649, also
+  in a copy of the replayed part in an assembly's component) read into
+  the dump IR, and replayed by the
   import on the model's mock kernel (`core/model-tests/imports`,
   `ipt_design_tests.rs`, ctest `core.model.imports`); the
   assemblies written by `testassembly` (files, occurrences, keys, flags,

@@ -35,6 +35,7 @@
 #include "PartOptions.hpp"
 #include "SupplierPartsDialog.hpp"
 
+class QComboBox;
 class QFormLayout;
 class QLabel;
 class QLineEdit;
@@ -59,13 +60,28 @@ public:
   EditOptionsDialog(JsonRunner query, const QString& component, const QString& name,
                     const QJsonObject& libraryTable = QJsonObject(), QWidget* parent = nullptr);
 
+  // A design linked with its components (mitcad#2695): its configuration
+  // rows (the `configure` answer's `rows`) offered by a Row chooser above
+  // the options, its own row (`config`, else `default_row`) chosen first.
+  // Another row chosen takes the row's values: the choosers and the
+  // expressions are disabled, and OK sends the row as `config` with the
+  // component's own values removed (null), but for the options bound to
+  // the design's parameters. Nothing when the component has no options or
+  // its source no rows. Logged: "Edit Options rows: Short, Long (Long
+  // first)" and "Edit Options row chosen: Short".
+  void offerRows();
+  // The row chosen when it is another than the component's (the
+  // `set_component_parameters` command's `config`); else empty.
+  QString config() const;
   // Whether the component has options (else the dialog says why and has
   // nothing to keep).
   bool hasOptions() const { return m_has; }
   // Every option's expression ({"Color": "'Black'", "Length": "Shelf_L"}),
-  // as `set_component_parameters` keeps them.
+  // as `set_component_parameters` keeps them; with another row chosen, the
+  // bound ones and null for the others.
   QJsonObject parameters() const;
-  // "Color = 'Black', Length = Shelf_L".
+  // "Color = 'Black', Length = Shelf_L"; "row Short" first when another row
+  // is chosen.
   QString summary() const;
 
   void accept() override;
@@ -81,8 +97,16 @@ private:
   void showSupplierParts();
   void expressionEdited(const QString& option);
   void logPlaces() const;
+  // The choosers and expressions follow the row chosen (mitcad#2695).
+  void rowChosen();
 
+  JsonRunner m_query;
   QString m_component;
+  // The Row chooser (mitcad#2695), its note and the component's own row;
+  // null and empty while not offered.
+  QComboBox* m_row = nullptr;
+  QLabel* m_rowNote = nullptr;
+  QString m_startRow;
   OptionChooser* m_chooser = nullptr;
   QFormLayout* m_expressionsForm = nullptr;
   QLabel* m_intro = nullptr;

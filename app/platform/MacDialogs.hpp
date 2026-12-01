@@ -26,6 +26,8 @@
 #include <QTreeView>
 #include <QVariant>
 
+#include "../framework/IconSizeStyle.hpp"
+
 #ifdef MITCAD_MAC_UI
 #include <algorithm>
 
@@ -95,6 +97,12 @@ inline void styleDialogButtons(QDialogButtonBox* box, QPushButton* primary = nul
       }
     }
     if (primary == nullptr) { primary = box->button(QDialogButtonBox::Close); }
+  }
+  // Presentation on every platform (mitcad#2727): the primary button in the
+  // accent, the box's other push buttons not, whichever is the default one
+  // (IconSizeStyle draws it so over Qt's portable style).
+  for (QPushButton* button : box->findChildren<QPushButton*>()) {
+    markPrimaryButton(button, button == primary);
   }
 // Keyboard conventions, not presentation: macOS has no mnemonics and Return
 // takes the default button there, in the shared Qt UI too.

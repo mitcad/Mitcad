@@ -427,8 +427,9 @@ private:
     QString type;
     QString other;
     V2 at;
-    // A tangent to a circle or arc the end touches (mitcad#1024): the snap
-    // that holds the end on it.
+    // A tangent to a circle or arc the end touches (mitcad#1024), or a
+    // direction crossing the sketch line the end snapped onto
+    // (mitcad#2771): the snap that holds the end on it.
     std::optional<Snap> hold;
   };
 
@@ -620,6 +621,11 @@ private:
       }
       touch = tangentTouch(m_c.model(), m_start, end, 6.0 * m_c.pixel(), skip);
     }
+    // Onto a line of the sketch, along it (mitcad#2771): an inferred
+    // direction ends the line where it crosses that line. Not with the
+    // palette's Auto constraints, whose direction moves the end on.
+    const CurveData* onto = ontoCurve && !m_snap.onExtension() ? m_c.model().curve(m_snap.curve) : nullptr;
+    const bool lineSnap = !m_plan && onto != nullptr && onto->isLine() && onto->axis.isEmpty();
     if (angle) {
       const V2 dir = typedDirection(*angle, end);
       end = m_start + dir * (length ? *length : std::max(0.0, dot(end - m_start, dir)));
@@ -632,7 +638,28 @@ private:
           m_inference = inference;
           end = inference->at;
         }
-      } else if (const auto inference = infer(end)) {
+      } else if (const auto inference = infer(end); inference && lineSnap) {
+        // Onto a sketch line with a direction near (mitcad#2771, GitHub
+        // mitcad/Mitcad#846): the end goes to where the direction crosses
+        // the line, which the preview shows and the click holds on the
+        // line with the direction kept; the crossing within the curves'
+        // snapping distance (6 px) of the snapped place. Without such a
+        // crossing (off the segment, parallel to it, too far), only what
+        // the snapped place already meets: the direction when it is exact
+        // there, as the click would add it.
+        const auto crossing = dist(inference->at, end) <= 2.0 * m_c.pixel()
+                                  ? alignedLineSnap(m_c.model(), m_snap, m_start, inference->at, 6.0 * m_c.pixel())
+                                  : std::nullopt;
+        if (crossing && dist(crossing->at, m_start) >= 4.0 * m_c.pixel()) {
+          m_inference = inference;
+          m_inference->at = crossing->at;
+          m_inference->hold = crossing;
+          end = crossing->at;
+        } else if (dist(inference->at, end) <= 1e-9) {
+          m_inference = inference;
+          m_inference->at = end;
+        }
+      } else if (inference) {
         // Onto a point that is already level (or square) with the start:
         // the constraint without moving the point.
         if (dist(inference->at, end) <= 2.0 * m_c.pixel()) {
@@ -3097,13 +3124,26 @@ public:
     if (m_control) {
       m_c.hint(QObject::tr("%1: click points; double-click or Enter finishes.").arg(name()));
     } else {
-      m_c.hint(QObject::tr("%1: click points; double-click or Enter finishes; click the first point to close.")
+      m_c.hint(QObject::tr("%1: click points, or drag to set a point's tangent; double-click or Enter "
+                           "finishes; click the first point to close.")
                    .arg(name()));
     }
   }
 
   void move(const Snap& snap) override {
     m_snap = snap;
+    // A drag from the point just placed sets its tangent (mitcad#2627):
+    // the handle's tip follows the cursor.
+    if (m_pressing && !m_points.empty() &&
+        (m_tangentDrag || screenDistance(snap.screen, m_pressScreen) > kTangentDragPixels)) {
+      if (!m_tangentDrag) {
+        qDebug().noquote() << QStringLiteral("%1: dragging the tangent of point %2").arg(name()).arg(m_points.size());
+      }
+      m_tangentDrag = true;
+      const V2 v = snap.at - m_points.back().at;
+      m_drags.back() = norm(v) > 0.0 ? std::optional<V2>(v) : std::nullopt;
+      return;
+    }
     // For the UI tests: when a click would close it (mitcad#783).
     const bool closing = closes(snap);
     if (closing && !m_closing) {
@@ -3121,10 +3161,36 @@ public:
       return;
     }
     m_points.push_back(snap);
+    m_drags.push_back(std::nullopt);
+    // A fit point's tangent is set by a drag from it (mitcad#2627).
+    m_pressing = !m_control;
+    m_tangentDrag = false;
+    m_pressScreen = snap.screen;
+  }
+
+  void release(const Snap& snap) override {
+    if (!m_pressing) {
+      return;
+    }
+    if (m_tangentDrag) {
+      move(snap);
+      if (m_drags.back()) {
+        const V2 v = *m_drags.back();
+        qDebug().noquote() << QStringLiteral("%1: tangent of point %2 set along (%3, %4)")
+                                  .arg(name())
+                                  .arg(m_points.size())
+                                  .arg(v.x, 0, 'f', 3)
+                                  .arg(v.y, 0, 'f', 3);
+      }
+    }
+    m_pressing = false;
+    m_tangentDrag = false;
   }
 
   void doubleClick(const Snap& snap) override {
     Q_UNUSED(snap);
+    m_pressing = false;
+    m_tangentDrag = false;
     finish(false);
   }
 
@@ -3141,6 +3207,9 @@ public:
       return false;
     }
     m_points.pop_back();
+    m_drags.pop_back();
+    m_pressing = false;
+    m_tangentDrag = false;
     return true;
   }
 
@@ -3152,10 +3221,21 @@ public:
     if (points.empty()) {
       return;
     }
-    if (closes(m_snap)) {
+    const bool tangents = std::any_of(m_drags.begin(), m_drags.end(),
+                                      [](const std::optional<V2>& v) { return v.has_value(); });
+    if (m_tangentDrag) {
+      // A point's tangent being dragged (mitcad#2627): the curve so far
+      // with it, and its handle, mirrored before the point.
+      preview.add(tangentFitSplinePreview(points, ownTangents(points, false), false));
+      if (const auto v = m_drags.back()) {
+        const V2 at = points.back();
+        preview.line(points.size() > 1 ? at - *v : at, at + *v, Style::Guide);
+      }
+    } else if (closes(m_snap)) {
       // The closed spline a click there makes (mitcad#783), and a ring on
       // the first point: the click closes it.
-      preview.add(closedFitSplinePreview(points));
+      preview.add(tangents ? tangentFitSplinePreview(points, ownTangents(points, true), true)
+                           : closedFitSplinePreview(points));
       const double r = 6.0 * m_c.pixel();
       preview.curve(Curve2::circle(points.front(), r), r / 4.0, Style::Highlight);
     } else {
@@ -3165,6 +3245,8 @@ public:
       if (m_control) {
         preview.add(points, Style::Guide);
         preview.add(controlSplinePreview(points, 3));
+      } else if (tangents) {
+        preview.add(tangentFitSplinePreview(points, ownTangents(points, false), false));
       } else {
         preview.add(fitSplinePreview(points));
       }
@@ -3185,9 +3267,32 @@ private:
     return (!first.point.isEmpty() && snap.point == first.point) || dist(snap.at, first.at) <= 6.0 * m_c.pixel();
   }
 
+  // The placed points' own tangents dC/ds (mitcad#2627) along `places`
+  // (the placed points, perhaps with the cursor's next one after them): a
+  // drag v from a point puts its handle's tip after it at the point plus v,
+  // so its tangent is 3 v over the chord to the next point; the last
+  // point of an open spline has none after it, and its tip before it is
+  // the point minus v.
+  std::vector<std::optional<V2>> ownTangents(const std::vector<V2>& places, bool closed) const {
+    std::vector<std::optional<V2>> out(places.size());
+    const std::size_t n = places.size();
+    for (std::size_t i = 0; i < m_drags.size() && i < n; ++i) {
+      if (!m_drags[i] || n < 2) {
+        continue;
+      }
+      const bool last = i + 1 == n;
+      const double chord = last && !closed ? dist(places[i - 1], places[i]) : dist(places[i], places[(i + 1) % n]);
+      if (chord > 0.0) {
+        out[i] = *m_drags[i] * (3.0 / chord);
+      }
+    }
+    return out;
+  }
+
   void finish(bool closed) {
     if (m_points.size() < 2) {
       m_points.clear();
+      m_drags.clear();
       return;
     }
     SketchOp op(m_c);
@@ -3203,11 +3308,27 @@ private:
     if (closed) {
       cmd.insert(QStringLiteral("closed"), true);
     }
+    // The points' own tangents set by drags (mitcad#2627).
+    if (!m_control) {
+      std::vector<V2> places;
+      for (const Snap& s : m_points) {
+        places.push_back(s.at);
+      }
+      const std::vector<std::optional<V2>> own = ownTangents(places, closed);
+      if (std::any_of(own.begin(), own.end(), [](const std::optional<V2>& d) { return d.has_value(); })) {
+        QJsonArray tangents;
+        for (const std::optional<V2>& d : own) {
+          tangents.append(d ? QJsonValue(QJsonArray{d->x, d->y}) : QJsonValue());
+        }
+        cmd.insert(QStringLiteral("tangents"), tangents);
+      }
+    }
     cmd.insert(QStringLiteral("construction"), m_c.construction());
     QJsonObject result;
     const std::size_t count = m_points.size();
     const std::vector<Snap> snaps = std::move(m_points);
     m_points.clear();
+    m_drags.clear();
     if (!op.run(cmd, &result)) {
       refuse(m_c, op, name());
       return;
@@ -3223,8 +3344,18 @@ private:
                               .arg(count);
   }
 
+  // How far (pixels) a press moves before it drags a tangent.
+  static constexpr double kTangentDragPixels = 4.0;
+
   bool m_control;
   std::vector<Snap> m_points;
+  // Each placed point's tangent drag (mitcad#2627): from the point to the
+  // handle's tip, none for an automatic tangent.
+  std::vector<std::optional<V2>> m_drags;
+  // The press that placed the last point is held, and whether it drags.
+  bool m_pressing = false;
+  bool m_tangentDrag = false;
+  QPointF m_pressScreen;
   Snap m_snap;
   bool m_closing = false;
 };

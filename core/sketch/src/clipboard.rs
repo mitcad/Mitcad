@@ -17,8 +17,8 @@
 //!   them exists in the target design, else the value. A text that follows
 //!   a text parameter (mitcad#664) keeps it the same way.
 //! - Projected and intersected geometry becomes ordinary geometry: free,
-//!   not reference geometry and following nothing (as Convert to Sketch
-//!   Geometry makes it, mitcad#257). Patterns and offsets are pasted as the
+//!   not reference geometry and following nothing (as Convert to Unlinked
+//!   Sketch Geometry makes it, mitcad#257). Patterns and offsets are pasted as the
 //!   geometry they made.
 //! - [`SketchEdit::paste`] adds a fragment moved by an offset, with new ids;
 //!   the base point ([`Fragment::base`]) is the first selected item's first
@@ -530,10 +530,20 @@ pub(crate) fn mapped(kind: &EntityKind, map: &BTreeMap<EntityUid, EntityUid>) ->
         }
         EntityKind::Spline {
             control: points, ..
-        }
-        | EntityKind::FittedSpline { points, .. } => {
+        } => {
             for p in points.iter_mut() {
                 *p = m(p);
+            }
+        }
+        // A fit point's own tangent goes with it (mitcad#2627).
+        EntityKind::FittedSpline {
+            points, tangents, ..
+        } => {
+            for p in points.iter_mut() {
+                *p = m(p);
+            }
+            for t in tangents.iter_mut() {
+                t.point = m(&t.point);
             }
         }
         EntityKind::Conic {

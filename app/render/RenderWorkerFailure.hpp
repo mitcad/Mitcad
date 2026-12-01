@@ -18,4 +18,29 @@ inline QString workerExitReason(const QString& error, int exitCode, bool crashed
   return exit;
 }
 
+// Whether the rendered view starts again on the CPU after its worker ended
+// on its own (mitcad#2686): when the worker was rendering on the automatic
+// choice (`choice` "auto" or empty), it spoke this protocol (`greeted`: it
+// started and was not of another version), and the view has not already
+// started again on the CPU (`restarted`). A GPU that fails inside the
+// renderer (its driver, or memory that cannot be allocated for it) can end
+// the whole worker, not only its device; the automatic choice then never
+// ends in "the renderer stopped" before the CPU has tried. An explicit
+// choice, a worker that could not start and one of another version end
+// the view with their reason as before.
+inline bool restartsOnCpu(const QString& choice, bool greeted, bool incompatible, bool restarted) {
+  const QString wanted = choice.trimmed();
+  const bool automatic = wanted.isEmpty() || wanted.compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0;
+  return automatic && greeted && !incompatible && !restarted;
+}
+
+// The view's warning when it starts again on the CPU: the device the worker
+// rendered on (its label, empty when it ended before it said) and why it
+// ended, in the words of the CPU's other fallbacks ("Rendering on the CPU:
+// ... failed (...)", RenderDevices.cpp).
+inline QString cpuRestartMessage(const QString& device, const QString& reason) {
+  const QString what = device.isEmpty() ? QObject::tr("the render device") : device;
+  return QObject::tr("Rendering on the CPU: %1 stopped (%2)").arg(what, reason);
+}
+
 } // namespace mitcad::render

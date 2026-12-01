@@ -52,13 +52,38 @@
 // the border too. Over other styles (windows11, windowsvista, macOS)
 // nothing is drawn. A highlighted pop-up row's band is inset inside the
 // list, so it leaves the border whole.
+//
+// Fields, indicators and the primary button (mitcad#2727): over Qt's
+// portable style too (the shared Qt UI on macOS, Linux, Windows 10's dark
+// app mode), whose outlines are the window's colour darkened (about 1.1:1
+// on a dark window, 2:1 on a light one):
+//   - a text field's frame (PE_FrameLineEdit), a spin box's (CC_SpinBox
+//     with a frame) and a text edit's (PE_Frame of a QTextEdit or a
+//     QPlainTextEdit) in the FieldBorder role while it has no focus (the
+//     style's focus ring stays);
+//   - the check box's and the radio button's indicator drawn whole: the
+//     field's fill, a 1 px ring in FieldBorder (the accent with the
+//     keyboard's focus), the check mark, the dash of a partly checked box
+//     or the radio's dot in the text colour; also in item views and menus,
+//     which draw them through the same primitives;
+//   - the primary button (docs/ui-conventions.md, Buttons): the accent fill
+//     with the label in accentTextColor (AccentText), lighter under the
+//     pointer and darker pressed. Primary is the push button marked with
+//     markPrimaryButton (mac::styleDialogButtons marks a dialog's primary
+//     and its other buttons on every platform), else the default button
+//     (DefaultButton: the one Return presses, a message box's).
+// Mnemonics: on macOS, which has no mnemonic convention and where Qt takes
+// no Alt shortcuts, SH_UnderlineShortcut is 0, so that no label or button
+// shows an underlined letter; elsewhere it is the base style's.
 
 #include <QProxyStyle>
+#include <QPushButton>
 #include <QString>
 
 class QPainter;
 class QPalette;
 class QRect;
+class QStyleOption;
 class QStyle;
 class QWidget;
 
@@ -79,6 +104,15 @@ public:
   // when the base style is Qt's portable style (popupBorderStyle).
   void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
                      const QWidget* widget = nullptr) const override;
+
+  // The base style's spin box, then its frame in FieldBorder (mitcad#2727).
+  void drawComplexControl(ComplexControl control, const QStyleOptionComplex* option, QPainter* painter,
+                          const QWidget* widget = nullptr) const override;
+
+  // No underlined letters on macOS (SH_UnderlineShortcut 0); the rest the
+  // base style's.
+  int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
+                QStyleHintReturn* returnData = nullptr) const override;
 
 private:
   // The base style computes some icon metrics from others through its
@@ -134,5 +168,32 @@ bool applicationStyleWrapped();
 // completer's, Command Search's), whose highlighted row IconSizeStyle
 // paints as the accent's band.
 bool popupList(const QWidget* widget);
+
+// Fields, indicators and the primary button (mitcad#2727), see above.
+//
+// The push button's property that marks it as its dialog's primary button
+// (true) or as one that is not, even while it is the default one (false),
+// for IconSizeStyle's accent fill; set by markPrimaryButton (in the header,
+// for the header-only dialog helpers).
+inline constexpr char kPrimaryButtonProperty[] = "mitcadPrimaryButton";
+inline void markPrimaryButton(QPushButton* button, bool primary) {
+  if (button != nullptr) {
+    button->setProperty(kPrimaryButtonProperty, primary);
+    button->update();
+  }
+}
+
+// Whether a push button drawn with `option` for `widget` is the primary
+// one: enabled, not flat, and marked (markPrimaryButton), else the default
+// button.
+bool primaryButton(const QStyleOption* option, const QWidget* widget);
+
+// Whether `element`, drawn for `widget`, is a field's frame that
+// IconSizeStyle draws in FieldBorder: a text field's, or a text edit's.
+bool fieldFrameElement(QStyle::PrimitiveElement element, const QWidget* widget);
+
+// A field's 1 px frame inside `rect` in FieldBorder (light or dark by
+// `palette`), with the corners of the portable style's fields.
+void drawFieldFrame(QPainter* painter, const QRect& rect, const QPalette& palette);
 
 } // namespace mitcad

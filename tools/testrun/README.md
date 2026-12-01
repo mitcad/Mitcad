@@ -90,7 +90,8 @@ lost its lines past that.
 
 For each test that did not pass, the runner quotes the lines of its log
 that name its failures (`check failed`, `FAIL`, `has no translation`,
-`untranslated`, `expected` with `got`, `panicked at`; at most 10, each cut
+`untranslated`, `expected` with `got`, `panicked at`, a speed check's
+`over its limit of`; at most 10, each cut
 to 300 characters, a last line counting the rest): under the test's
 failure in the progress output and in `report.txt` (`| <line>`), and in
 `failures.tsv` (a row per line: test, result, line). `tools/check-all.sh`
@@ -364,6 +365,19 @@ whole compiler process tree, and no hard memory limit is available.
 `--dry-run` shows
 each test's RUN_SERIAL and RESOURCE_LOCK. A test still running two minutes after its ctest TIMEOUT
 (1500 s by default) is stopped and counted as a timeout.
+
+On a slower machine (`MITCAD_TEST_TIME_SCALE`, mitcad#2683;
+[docs/development.md](../../docs/development.md#a-slower-machine)) the
+timeouts are those times the factor: the build multiplies them when it is
+configured (`cmake/TestTimeScale.cmake`; ctest takes no factor of its own)
+and writes the factor to `<build>/test-time-scale.txt`. The runner reads
+that and its own run's variable (`src/time_scale.rs`): the head of its
+output and of `--dry-run` names the factor when it is not 1 (`Time scale 3
+(MITCAD_TEST_TIME_SCALE): ...`), and says when the build was configured
+with another factor than the run's, whose timeouts are then not the run's.
+A test without a TIMEOUT has the default times the build's factor. The
+ctest `tools.testrun` configures a project of its own with and without the
+factor (`tests/runs/time_scale.rs`).
 
 Every failure is printed as it happens (marked `priority lane` for the
 lane's tests) and appended to `status.txt`, so that a fixer can start

@@ -9,7 +9,7 @@
 # after a restart command-layout-restart.mitcad-ui, the same scripts as the
 # Linux and Windows tests'), in the Floating and the Docked layout: Sweep
 # moved from Create to Modify, then shown in both groups; Revolve's button
-# removed by its right-click and Inspect moved after Modify; after the
+# removed by its right-click and Inspect moved after Create; after the
 # restart both kept, Show on Toolbar from Create's caption brings the button
 # back, Remove from Toolbar takes it away again, and Settings › Restore
 # Default Layout puts everything back.
@@ -29,12 +29,12 @@ for layout in floating docked; do
     ui_run_app "command-layout-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout"
   ui_expect_log 'Layout: moved solid.sweep from SOLID/CREATE to SOLID/MODIFY' "Sweep moved ($layout)"
   ui_expect_log 'Layout: removed the button of solid.revolve from SOLID/CREATE' "Revolve's button removed ($layout)"
-  ui_expect_log 'Layout: moved the group SOLID/INSPECT: CREATE, MODIFY, INSPECT, ASSEMBLE' "Inspect moved after Modify ($layout)"
+  ui_expect_log 'Layout: moved the group SOLID/INSPECT: CREATE, INSPECT, MODIFY' "Inspect moved after Create ($layout)"
   ui_expect_log 'TestDriver: done' "the command layout ($layout)"
   ui_expect_no_log '^TestDriver: FAIL' "no failed driver assertion ($layout)"
   MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/command-layout-restart.mitcad-ui \
     ui_run_app "command-layout-restart-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout"
-  ui_expect_log 'Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE' "the order kept after a restart ($layout)"
+  ui_expect_log 'Ribbon groups of SOLID: CREATE, INSPECT, MODIFY' "the order kept after a restart ($layout)"
   ui_expect_log 'Layout: showed the button of solid.revolve in SOLID/CREATE again' "Show on Toolbar ($layout)"
   ui_expect_log 'Preferences: layout restored to the default' "the default restored ($layout)"
   ui_expect_log 'TestDriver: done' "the command layout after a restart ($layout)"

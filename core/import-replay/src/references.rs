@@ -149,7 +149,13 @@ impl Linker {
             if inserted.document != document {
                 continue;
             }
-            match doc.fill_component_copy(source.document, inserted.component, Some(&source.name)) {
+            if crate::abandoned() {
+                break;
+            }
+            let copy =
+                doc.fill_component_copy(source.document, inserted.component, Some(&source.name));
+            crate::tick();
+            match copy {
                 Ok(copies) => {
                     // Its sketches and construction features shown or
                     // hidden as in the document's own import (mitcad#2449).
@@ -271,6 +277,9 @@ impl Linker {
             let Some(conflict) = plan_inside(doc, report, &self.inside, true).conflict else {
                 break;
             };
+            if crate::abandoned() {
+                break;
+            }
             // The first level where the two paths part inside the copy:
             // the occurrence of the later one gets a copy of its component.
             let parting = (conflict.outer..conflict.first.len().min(conflict.second.len()))
@@ -278,7 +287,9 @@ impl Linker {
             let Some(occurrence) = parting.map(|k| conflict.second[k]) else {
                 break;
             };
-            match doc.make_unique(occurrence) {
+            let copy = doc.make_unique(occurrence);
+            crate::tick();
+            match copy {
                 Ok((_, copy)) => {
                     self.register_copy(&copy, report);
                     made += 1;
@@ -418,6 +429,10 @@ fn plan_inside<K: Kernel>(
     let mut positions: Vec<_> = report.components.positions_inside.iter().collect();
     positions.sort_by_key(|p| (p.index, p.inner.len()));
     for p in positions {
+        if crate::abandoned() {
+            break;
+        }
+        crate::tick();
         let a = doc.assembly();
         let item = items.entry(p.index).or_default();
         let mut skip = |why: &str| item.left_out.push(why.to_owned());
@@ -464,6 +479,11 @@ fn plan_inside<K: Kernel>(
             continue;
         }
         let (&last, parents) = path.split_last().expect("a path");
+        // A grounded level stays where the copy has it, also where the
+        // design's paths put it elsewhere at the end (mitcad#2597: placing a
+        // wheel's grounded hub there made the wheel's own as-built joints
+        // carry its bearings along, and the joints of the assembly on them
+        // no longer held).
         if a.occurrence(last).is_some_and(|o| o.grounded) {
             skip("a position of a grounded occurrence");
             continue;
@@ -480,6 +500,16 @@ fn plan_inside<K: Kernel>(
             )
         });
         let local = inverse(&parent).after(&p.placement);
+        if crate::tracing() && p.index == INSIDE_PLACEMENTS_INDEX {
+            eprintln!(
+                "import: a position inside puts {} at {:?} in its parent (path {:?})",
+                a.occurrence_name(last),
+                local.translation,
+                path.iter()
+                    .map(|o| a.occurrence_name(*o))
+                    .collect::<Vec<_>>()
+            );
+        }
         // A shared component: another path that puts the occurrence
         // elsewhere at the same point of the timeline leaves it where it is.
         match placed.get_mut(&last) {
@@ -735,6 +765,10 @@ pub(crate) fn split_variants<K: Kernel>(
         return made;
     }
     for inserted in report.components.inserted.clone() {
+        if crate::abandoned() {
+            break;
+        }
+        crate::tick();
         let Some(source) = sources.get(&inserted.document) else {
             continue;
         };
@@ -834,7 +868,8 @@ pub(crate) fn outer_placements<K: Kernel>(
         // The paths' own placements, grouped by where they leave it.
         let mut groups: Vec<Vec<Steps>> = Vec::new();
         for path in inside {
-            let Some(inner) = inner_placement(source, path.inner.as_deref().unwrap_or_default())
+            let Some(inner) =
+                inner_placement(source, path.inner.as_deref().unwrap_or_default(), false)
             else {
                 continue;
             };
@@ -897,8 +932,14 @@ pub const INSIDE_PLACEMENTS_INDEX: i64 = i64::MAX / 2;
 /// its levels are named by the GUIDs the other document's import gives
 /// the occurrences its object ids name (each level placed in the one
 /// before). A path whose last level is where the other document has it
-/// already, given the outer occurrence's own last placement, makes none.
-/// `outer` are the placements [`outer_placements`] worked out.
+/// already, given the outer occurrence's own last placement, makes none:
+/// where the other document's import leaves it at the end of its timeline
+/// (its own captured positions and joints included), not its stored
+/// transform (mitcad#2597: a wheel's tyre and bearing, which the wheel's
+/// own captured positions move off the axle, and a side assembly's shaft
+/// stayed there, though the design's paths put them on it), where the
+/// paths put the outer occurrence where the design stores it. `outer` are
+/// the placements [`outer_placements`] worked out.
 pub fn inside_positions<K: Kernel>(
     dump: &Dump,
     components: &crate::components::Components,
@@ -951,11 +992,38 @@ pub fn inside_positions<K: Kernel>(
                     })
                     .flatten()
             });
+        // Whether a level is there is decided against where the other
+        // document's import leaves it at its end only where the paths put
+        // the occurrence where the design stores it (at the top of the
+        // design, mitcad#2597): the positions are worked out against the
+        // design's placements, so where the paths' frame for the copy is
+        // not the design's (an older layout keeps no transform on the node)
+        // the stored placements decide, as before.
+        let at_end = path.len() == 1
+            && matches!(
+                (own, node.transform.as_ref().and_then(crate::components::transform)),
+                (Some(own), Some(stored)) if same_within(&own, &stored)
+            );
         // (Whether the other document has it there already, the position.)
         let mut paths: Vec<(bool, crate::captures::InsidePosition)> = Vec::new();
+        if crate::tracing() {
+            eprintln!(
+                "import: paths inside occurrence object {id}: own {:?}, stored {:?}, end placements {at_end}",
+                own.map(|t| t.translation),
+                node.transform
+                    .as_ref()
+                    .and_then(crate::components::transform)
+                    .map(|t| t.translation)
+            );
+        }
         for p in inside {
             let inner = p.inner.as_deref().unwrap_or_default();
             let Some(guids) = inner_guids(source, inner) else {
+                if crate::tracing() {
+                    eprintln!(
+                        "import: path inside occurrence object {id} to {inner:?}: its levels are not the other document's occurrences"
+                    );
+                }
                 continue;
             };
             let Some(last) = p
@@ -969,9 +1037,19 @@ pub fn inside_positions<K: Kernel>(
             };
             // (A path on into the documents the other one copies has no
             // object ids of its own beyond the first of them: its GUIDs
-            // name the levels, mitcad#2528.)
-            let default = inner_placement(source, inner).or_else(|| guid_placement(source, &guids));
+            // name the levels, mitcad#2528.) Where the other document's
+            // import leaves the levels at its end, where that can be
+            // compared (`at_end`, mitcad#2597).
+            let default = inner_placement(source, inner, at_end)
+                .or_else(|| guid_placement(source, &guids, at_end));
             let there = matches!((own, default), (Some(own), Some(d)) if same_within(&own.after(&d), &last));
+            if crate::tracing() {
+                eprintln!(
+                    "import: path inside occurrence object {id} to {inner:?} {guids:?}: there {there}, last {:?}, the other document's {:?}",
+                    last.translation,
+                    own.zip(default).map(|(o, d)| o.after(&d).translation)
+                );
+            }
             paths.push((
                 there,
                 crate::captures::InsidePosition {
@@ -1005,19 +1083,37 @@ pub fn inside_positions<K: Kernel>(
 
 /// The placement in the other document's root component of the path of
 /// its occurrences named by `guids` (from the outermost down, each placed
-/// in the one before), as its import has them, also inside the copies of
-/// the documents it copies; None where a level is not found
+/// in the one before), as its import has them (stored, or with `at_end`
+/// where it leaves them at its end, [`end_placement`]), also inside the
+/// copies of the documents it copies; None where a level is not found
 /// (mitcad#2528).
-fn guid_placement<K: Kernel>(source: &Referenced<'_, K>, guids: &[String]) -> Option<Transform> {
+fn guid_placement<K: Kernel>(
+    source: &Referenced<'_, K>,
+    guids: &[String],
+    at_end: bool,
+) -> Option<Transform> {
     let assembly = source.document.assembly();
     let mut placement = Transform::IDENTITY;
     let mut parent = ComponentUid::ROOT;
     for g in guids {
         let o = inside_occurrence(assembly, source.occurrence_guids, g, parent)?;
-        placement = placement.after(&o.transform);
+        let step = if at_end {
+            end_placement(source, o)
+        } else {
+            o.transform
+        };
+        placement = placement.after(&step);
         parent = o.component;
     }
     Some(placement)
+}
+
+/// Where the other document's import leaves an occurrence in its parent at
+/// the end of its timeline: its own captured positions and joints may
+/// move it from its stored transform, and a copy of the document carries
+/// them (mitcad#2597).
+fn end_placement<K: Kernel>(source: &Referenced<'_, K>, o: &Occurrence) -> Transform {
+    source.document.placement(o.uid).unwrap_or(o.transform)
 }
 
 /// The GUIDs the other document's import gives the occurrences of the
@@ -1166,9 +1262,14 @@ fn same_within(a: &Transform, b: &Transform) -> bool {
 
 /// The placement in the other document's root component of the path of
 /// its occurrences `inner` (object ids in its file, from the outermost
-/// down), each placed in the one before; None where a level is not one of
-/// its occurrences or not placed there.
-fn inner_placement<K: Kernel>(source: &Referenced<'_, K>, inner: &[u64]) -> Option<Transform> {
+/// down), each placed in the one before: by their stored transforms, or
+/// with `at_end` where its import leaves them ([`end_placement`]); None
+/// where a level is not one of its occurrences or not placed there.
+fn inner_placement<K: Kernel>(
+    source: &Referenced<'_, K>,
+    inner: &[u64],
+    at_end: bool,
+) -> Option<Transform> {
     if inner.is_empty() {
         return None;
     }
@@ -1180,7 +1281,12 @@ fn inner_placement<K: Kernel>(source: &Referenced<'_, K>, inner: &[u64]) -> Opti
         if o.parent != parent {
             return None;
         }
-        placement = placement.after(&o.transform);
+        let step = if at_end {
+            end_placement(source, o)
+        } else {
+            o.transform
+        };
+        placement = placement.after(&step);
         parent = o.component;
     }
     Some(placement)

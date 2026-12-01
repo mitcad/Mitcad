@@ -997,6 +997,18 @@ impl SketchEdit<'_> {
         for &p in &points {
             places.push((p, map.apply(self.at(p)?)));
         }
+        // The own tangents of fit point splines that move whole turn with
+        // them (mitcad#2627).
+        for e in &mut self.def.entities {
+            let whole = matches!(
+                &e.kind,
+                EntityKind::FittedSpline { points: fit, tangents, .. }
+                    if !tangents.is_empty() && fit.iter().all(|p| points.contains(p))
+            );
+            if whole {
+                crate::spline_tangents::map_tangents(&mut e.kind, map.m);
+            }
+        }
         if turned {
             // When the turn turned what holds the geometry to the axes, the
             // solve starts where the turn puts the points: from where they
@@ -1312,6 +1324,8 @@ impl SketchEdit<'_> {
             for p in e.kind.points() {
                 kind.replace_point(p, copies[&p]);
             }
+            // A fit point spline's own tangents turn with it (mitcad#2627).
+            crate::spline_tangents::map_tangents(&mut kind, map.m);
             // A mirror turns counter-clockwise arcs around.
             if map.reverses() {
                 match &mut kind {
@@ -3853,6 +3867,7 @@ impl SketchEdit<'_> {
             derived: false,
             round,
             shifts: Vec::new(),
+            point_aliases: self.offset_point_aliases.clone(),
         });
         // The offset's id first in the result, before its own constraints.
         self.report.constraints.insert(first, id);
@@ -3885,7 +3900,7 @@ impl SketchEdit<'_> {
         // The end of curve `k` along the chain (`last`), or its start.
         let end_of = |k: usize, last: bool| -> Option<EntityUid> {
             let (id, forward) = curves[k];
-            let (s, e) = self.def.entity(id)?.kind.ends()?;
+            let (s, e) = self.offset_ends(id)?;
             Some(if forward == last { e } else { s })
         };
         let at = end_of(i, true)?;
@@ -3921,6 +3936,12 @@ impl SketchEdit<'_> {
         }
     }
 
+    pub(crate) fn offset_ends(&self, id: EntityUid) -> Option<(EntityUid, EntityUid)> {
+        let (start, end) = self.def.entity(id)?.kind.ends()?;
+        let canonical = |p| self.offset_point_aliases.get(&p).copied().unwrap_or(p);
+        Some((canonical(start), canonical(end)))
+    }
+
     /// Orders curves into a chain through shared end points. Curves that
     /// are the same (a curve projected twice, mitcad#741) count once: of
     /// such a pair the one that shares its ends with more of the others is
@@ -3939,7 +3960,7 @@ impl SketchEdit<'_> {
         let (curves, twins) = self.without_twins(curves, solved, size, &mut warnings);
         let mut ends: Vec<(EntityUid, Option<(EntityUid, EntityUid)>)> = Vec::new();
         for id in &curves {
-            ends.push((*id, self.curve(*id)?.kind.ends()));
+            ends.push((*id, self.offset_ends(*id)));
         }
         if ends.len() == 1 {
             let closed = ends[0].1.is_none_or(|(s, e)| s == e);
@@ -4015,7 +4036,7 @@ impl SketchEdit<'_> {
         warnings: &mut Vec<String>,
     ) -> (Vec<EntityUid>, BTreeSet<EntityUid>) {
         let tol = super::project::SAME * size;
-        let ends = |id: EntityUid| self.def.entity(id).and_then(|e| e.kind.ends());
+        let ends = |id: EntityUid| self.offset_ends(id);
         let construction = |id: EntityUid| self.def.entity(id).is_some_and(|e| e.construction);
         let twins_of = |id: EntityUid| -> Vec<EntityUid> {
             let Some(c) = solved.curves.get(&id) else {
@@ -4227,7 +4248,7 @@ impl SketchEdit<'_> {
                 {
                     return None;
                 }
-                let (s, t) = e.kind.ends()?;
+                let (s, t) = self.offset_ends(e.id)?;
                 [s, t].into_iter().find_map(|q| {
                     let y = solved.points.get(&q).copied()?;
                     (q != *p && dist(x, y) <= GAP).then_some((e.id, q, dist(x, y)))

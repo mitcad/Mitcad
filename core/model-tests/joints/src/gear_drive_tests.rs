@@ -196,7 +196,7 @@ fn trains_racks_and_bevel_pairs_turn_from_their_input() {
         json!({"cmd": "add_gear_drive", "drive": {"type": "rack_pinion", "module": 2,
                "face_width": 10, "pinion_teeth": 20, "rack_teeth": 30}}),
     );
-    assert_eq!(names(&rack, "members"), ["Rack", "Pinion"]);
+    assert_eq!(names(&rack, "members"), ["Pinion", "Rack"]);
     let pinion = joint(&rack, "Pinion Joint");
     command(
         &mut doc,

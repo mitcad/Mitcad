@@ -24,6 +24,15 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../sketch/SketchController.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kEqualSpacingCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Horizontal"),
+    QT_TRANSLATE_NOOP("Choice", "Vertical"),
+    QT_TRANSLATE_NOOP("Choice", "Along a Line"),
+    QT_TRANSLATE_NOOP("Choice", "Point to Point"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -173,10 +182,10 @@ QString suggestedMode(const SketchModel& model, const QStringList& anchors) {
 }
 
 QVector<QPair<QString, QString>> modeChoices() {
-  return {{kHorizontal, QObject::tr("Horizontal")},
-          {kVertical, QObject::tr("Vertical")},
-          {kAlong, QObject::tr("Along a Line")},
-          {kChain, QObject::tr("Point to Point")}};
+  return {{kHorizontal, QStringLiteral("Horizontal")},
+          {kVertical, QStringLiteral("Vertical")},
+          {kAlong, QStringLiteral("Along a Line")},
+          {kChain, QStringLiteral("Point to Point")}};
 }
 
 // The inputs both panels share after their first: the objects (in order),

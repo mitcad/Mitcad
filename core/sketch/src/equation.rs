@@ -798,7 +798,7 @@ fn spline_of(entities: &[Entity], curve: EntityUid) -> Option<(Vec<EntityUid>, b
         .iter()
         .find(|e| e.id == curve)
         .and_then(|e| match &e.kind {
-            EntityKind::FittedSpline { points, closed } if points.len() >= 2 => {
+            EntityKind::FittedSpline { points, closed, .. } if points.len() >= 2 => {
                 Some((points.clone(), *closed))
             }
             _ => None,
@@ -1035,6 +1035,7 @@ impl SketchEdit<'_> {
         let id = self.add_curve(EntityKind::FittedSpline {
             points: points.clone(),
             closed: placed.closed,
+            tangents: Vec::new(),
         });
         if let Some(e) = self.def.entity_mut(id) {
             e.construction = construction;
@@ -1117,6 +1118,7 @@ impl SketchEdit<'_> {
             e.kind = EntityKind::FittedSpline {
                 points: points.clone(),
                 closed: placed.closed,
+                tangents: Vec::new(),
             };
             e.construction = construction;
         }

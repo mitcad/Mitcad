@@ -36,17 +36,18 @@
 #      come back with the Solid tab shown, Make's out of sight.
 #   4b. Design -> Make -> Design: Make opens on the tab shown last there
 #      (CNC), Design on its Solid tab.
-#   5. An 820 px wide window: the Solid tab's last groups, which do not fit
-#      even collapsed, go into the more menu at the end of the row; its menu
-#      lists them; a picture (workspaces-narrow.png). In a 1024 px window
-#      again the » goes.
+#   5. Design -> Make, then an 820 px wide window: the CNC tab's last
+#      groups, which do not fit even collapsed, go into the more menu at the
+#      end of the row; its menu lists them; a picture (workspaces-narrow.png).
+#      In a 1024 px window again the » goes. (Design's tabs all fit
+#      collapsed at 820 px since the Assembly tab, mitcad#2690.)
 # Each switch logs "Ribbon workspace: <name> (tabs ...)". Run by
 # tools/ui-workspaces-test.sh (Linux) and tools/ui-windows-workspaces-test.ps1
 # (Windows), which read the pictures from MITCAD_TEST_WORK.
 expect-ever 'View area' 30
 window-resize 1024 768
 wait-idle
-expect-ever '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, SHEET PARTS, BUILD, MANAGE[)]$' 30
+expect-ever '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MANAGE[)]$' 30
 expect-ever '^Ribbon workspace at ' 30
 expect-ever '^Ribbon tab SOLID at ' 30
 expect-ever '^Ribbon tab MAKE_PRINT out of sight$' 30
@@ -56,7 +57,7 @@ expect-ever '^Menu bar button at ' 30
 expect-ever '^Menu bar hidden: Floating$' 30
 expect-ever '^Floating cards: .*; titleRow 0,0 ' 30
 expect-ever '^Ribbon group DRAWING/SHEET buttons: drawing.edit_sheet$' 30
-expect-ribbon-labels Start Solid Surface 'Sheet Parts' Build '3D Print' Laser CNC Manage
+expect-ribbon-labels Start Solid Surface 'Sheet Parts' Assembly Build '3D Print' Laser CNC Manage
 wait-idle
 
 # The top bar's items on one centre line: the design's tab (its block) as
@@ -208,7 +209,7 @@ key Up
 key Return
 wait-log '^Ribbon workspace chosen: DESIGN$'
 wait-log '^Workspace DESIGN: the drawing closed$'
-wait-log '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, SHEET PARTS, BUILD, MANAGE[)]$'
+wait-log '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MANAGE[)]$'
 wait-log '^Ribbon tab shown: SOLID$'
 wait-idle
 wait-log '^Ribbon tab SOLID at '
@@ -235,21 +236,32 @@ wait-log '^Ribbon tab shown: SOLID$'
 wait-idle
 
 # 5. The groups that do not fit even collapsed in the more menu (the
-# driver's smallest window: 820 px).
+# driver's smallest window: 820 px), on Make's CNC tab: since the Assemble
+# group has a tab of its own (mitcad#2690), every tab of Design fits
+# collapsed at 820 px.
+sleep 300
+mark
+click-logged '^Ribbon workspace at '
+wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Make [|] Render [|] Drawing$'
+key Down
+key Return
+wait-log '^Ribbon workspace chosen: MAKE$'
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+wait-idle
 mark
 window-resize 820 768
 wait-idle
-wait-log '^Ribbon more SOLID: [A-Z]'
-wait-log '^Ribbon more SOLID at '
+wait-log '^Ribbon more MAKE_CNC: [A-Z]'
+wait-log '^Ribbon more MAKE_CNC at '
 sleep 300
 screenshot '${MITCAD_TEST_WORK}/workspaces-narrow.png'
 mark
-click-logged '^Ribbon more SOLID at '
-wait-log '^Ribbon more menu SOLID: [A-Z]'
+click-logged '^Ribbon more MAKE_CNC at '
+wait-log '^Ribbon more menu MAKE_CNC: [A-Z]'
 key Escape
 wait-idle
 mark
 window-resize 1024 768
 wait-idle
-wait-log '^Ribbon more SOLID: none$'
+wait-log '^Ribbon more MAKE_CNC: none$'
 expect-never 'TestDriver: FAIL'

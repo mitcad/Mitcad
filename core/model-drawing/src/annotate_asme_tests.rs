@@ -263,7 +263,7 @@ fn placing_and_dragging_keep_an_asme_value_horizontal() {
     assert_eq!(angle, 0.0);
     assert!((middle_of(at, "40")[0] - 130.0).abs() < 1e-9);
     // Dragged 5 up along the line: the text and the break follow it.
-    moved(&mut d, &seen, &f, [0.0, 5.0]);
+    moved(&mut d, &seen, &f, None, [0.0, 5.0]);
     let laid = lay_out(&d, &seen, &f, Some(&words("40")), &[]).unwrap();
     let [(angle, at)] = texts(&laid.group)[..] else {
         panic!("{:?}", laid.group.items)
@@ -274,7 +274,7 @@ fn placing_and_dragging_keep_an_asme_value_horizontal() {
     let (low, high) = gap(&along_lines(&laid.group, [0.0, 1.0]), [0.0, 1.0]);
     assert!(((low + high) / 2.0 - 125.0).abs() < 1e-9);
     // Dragged past the upper end: still horizontal, the line run on to it.
-    moved(&mut d, &seen, &f, [0.0, 30.0]);
+    moved(&mut d, &seen, &f, None, [0.0, 30.0]);
     let laid = lay_out(&d, &seen, &f, Some(&words("40")), &[]).unwrap();
     let [(angle, at)] = texts(&laid.group)[..] else {
         panic!("{:?}", laid.group.items)

@@ -179,7 +179,7 @@ void test_six_thousand_edges_fixed_within_six_seconds() {
   CHECK(result.split == 2);
   CHECK(result.wire->NbEdges() == n + 2);
   CHECK(new_edges_at(new_edges(result), crossing_of(points[2999], points[3000], points[3001], points[3002])) == 4);
-  CHECK(result.seconds < 6.0);
+  CHECK(mitcad::test_time::within(result.seconds, 6.0, "the self-intersections of the wire"));
 }
 
 } // namespace

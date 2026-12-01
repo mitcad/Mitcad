@@ -14,7 +14,11 @@
 #include "../MainWindow.hpp"
 #include "../framework/Json.hpp"
 
+#include <array>
 #include <cmath>
+#include <memory>
+#include <optional>
+#include <vector>
 #include <initializer_list>
 #include <tuple>
 #include <utility>
@@ -22,12 +26,31 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QTimer>
 #include <QtLogging>
 
 #include "../commands/CommandSupport.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "CamToolpaths.hpp"
+
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kMainWindowCamTurningChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Bore"),
+    QT_TRANSLATE_NOOP("Choice", "Outside"),
+    QT_TRANSLATE_NOOP("Choice", "Don't plunge"),
+    QT_TRANSLATE_NOOP("Choice", "Tool geometry"),
+    QT_TRANSLATE_NOOP("Choice", "Free"),
+    QT_TRANSLATE_NOOP("Choice", "Clockwise"),
+    QT_TRANSLATE_NOOP("Choice", "Counterclockwise"),
+    QT_TRANSLATE_NOOP("Choice", "Flood"),
+    QT_TRANSLATE_NOOP("Choice", "Off"),
+    // The contour's source and the points profile (mitcad#2766,
+    // mitcad#2767).
+    QT_TRANSLATE_NOOP("Choice", "From model"),
+    QT_TRANSLATE_NOOP("Choice", "New profile"),
+};
 
 namespace mitcad {
 namespace {
@@ -180,6 +203,23 @@ QString defaultLatheTool(const QJsonObject& data, int setup, const QString& type
                          : QString::number(tools.first().toObject().value(QStringLiteral("number")).toInt());
 }
 
+// A lathe setup's points profiles (its `lathe.profiles`).
+QJsonArray profilesOf(const QJsonObject& data, int setup) {
+  return setupOf(data, setup).value(QStringLiteral("lathe")).toObject().value(QStringLiteral("profiles")).toArray();
+}
+
+// Where a roughing or finishing takes its contour: the model, or one of
+// the setup's points profiles (by id).
+Choices geometryChoices(const QJsonObject& data, int setup) {
+  Choices choices{{QStringLiteral("model"), QStringLiteral("From model")}};
+  for (const QJsonValue& value : profilesOf(data, setup)) {
+    const QJsonObject profile = value.toObject();
+    choices.append(qMakePair(QString::number(idOf(profile)),
+                             MainWindow::tr("Points: %1").arg(str(profile, "name"))));
+  }
+  return choices;
+}
+
 // A lathe setup the panels start with: the current one when it is on a
 // lathe, else the first on a lathe.
 int latheSetup(const QJsonObject& data, int current) {
@@ -326,7 +366,9 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
                                                     MainWindow::tr("Stock to Leave along Z")},
         // A Turn Roughing's or Turn Finishing's limits along Z (mitcad#2629).
         std::tuple<const char*, ValueKind, QString>{"limit_from", ValueKind::Length, MainWindow::tr("Limit from Z")},
-        std::tuple<const char*, ValueKind, QString>{"limit_to", ValueKind::Length, MainWindow::tr("Limit to Z")}}) {
+        std::tuple<const char*, ValueKind, QString>{"limit_to", ValueKind::Length, MainWindow::tr("Limit to Z")},
+        // A diameter for roughing, finishing and facing (GitHub mitcad/Mitcad#834).
+        std::tuple<const char*, ValueKind, QString>{"limit_x", ValueKind::Length, MainWindow::tr("Limit X")}}) {
     const QJsonValue v = value(id, kindOf, label);
     if (!v.isNull()) {
       turning.insert(QLatin1String(id), v);
@@ -334,6 +376,12 @@ QJsonObject turningFields(const CommandState& state, const QString& type, QStrin
   }
   if (state.checked(QStringLiteral("constant_rpm"))) {
     turning.insert(QStringLiteral("constant_rpm"), true);
+  }
+  // A points profile in place of the model.
+  const QString geometry = state.choice(QStringLiteral("geometry"));
+  if ((type == QStringLiteral("turn_finish") || type == QStringLiteral("turn_rough")) && !geometry.isEmpty() &&
+      geometry != QStringLiteral("model")) {
+    turning.insert(QStringLiteral("profile"), geometry.toInt());
   }
   if (!turning.isEmpty()) {
     op.insert(QStringLiteral("turning"), turning);
@@ -363,6 +411,412 @@ void MainWindow::registerCamTurningCommands() {
   for (const TurningKind& kind : kTurningKinds) {
     m_registry->add(camTurningCommand(QString::fromLatin1(kind.type)));
   }
+  m_registry->add(camPointsProfileCommand());
+}
+
+// ---------------------------------------------------------------------------
+// Points profiles
+
+namespace {
+
+constexpr const char* kPoints = "points";
+
+QString pointKey(int row, const char* id) {
+  return CommandState::rowKey(QString::fromLatin1(kPoints), row, QString::fromLatin1(id));
+}
+
+// The profile choices of the panel: a new one, or one of the setup's.
+Choices profileChoices(const QJsonObject& data, int setup) {
+  Choices choices{{QStringLiteral("new"), QStringLiteral("New profile")}};
+  for (const QJsonValue& value : profilesOf(data, setup)) {
+    const QJsonObject profile = value.toObject();
+    choices.append(qMakePair(QString::number(idOf(profile)), str(profile, "name")));
+  }
+  return choices;
+}
+
+// A grid cell's value as the panel shows it: a number in the design's
+// length unit (lengths) or degrees, without the unit; an expression as it
+// is.
+void loadPointValue(CommandState& state, const QString& id, const QJsonValue& value, ValueKind kind,
+                    const CommandContext& context) {
+  if (value.isString()) {
+    // A number in the design's unit or in degrees, as a cell keeps it, by
+    // the number alone.
+    QString text = value.toString().trimmed();
+    for (const QString& unit : kind == ValueKind::Length ? QStringList{context.lengthUnit()}
+                                                         : QStringList{QStringLiteral("deg"), QStringLiteral("°")}) {
+      if (text.endsWith(unit)) {
+        const QString number = text.chopped(unit.size()).trimmed();
+        bool ok = false;
+        number.toDouble(&ok);
+        if (ok) {
+          text = number;
+        }
+      }
+    }
+    state.setText(id, text);
+  } else if (value.isDouble()) {
+    state.setText(id, cam::shortNumber(kind == ValueKind::Length ? value.toDouble() / context.unitMillimetres()
+                                                                 : value.toDouble()));
+  }
+}
+
+// A corner as its cell shows it: "R2" a radius, "C1" a chamfer.
+QString cornerText(const QJsonObject& row, const CommandContext& context) {
+  const QJsonValue size = row.value(QStringLiteral("corner"));
+  QString text;
+  if (size.isString()) {
+    text = size.toString().trimmed();
+    const QString unit = QLatin1Char(' ') + context.lengthUnit();
+    bool ok = false;
+    if (text.endsWith(unit) && (text.chopped(unit.size()).toDouble(&ok), ok)) {
+      text.chop(unit.size());
+    }
+  } else if (size.isDouble()) {
+    text = cam::shortNumber(size.toDouble() / context.unitMillimetres());
+  } else {
+    return QString();
+  }
+  return (row.value(QStringLiteral("chamfer")).toBool() ? QStringLiteral("C") : QStringLiteral("R")) + text;
+}
+
+// The points of the panel's rows as far as they can be worked out (X a
+// radius, Z; mm): a row's X and Z, or one of them and the angle of the
+// line from the row before (from +Z, counterclockwise with X up),
+// as the model works them out; none where a row cannot be (yet).
+std::vector<std::optional<std::array<double, 2>>> panelPoints(const CommandState& whole) {
+  const QString list = QString::fromLatin1(kPoints);
+  std::vector<std::optional<std::array<double, 2>>> out;
+  for (int i = 0; i < whole.rows(list); ++i) {
+    const CommandState row = whole.row(list, i);
+    const auto given = [&row](const char* id) -> std::optional<double> {
+      const QString key = QString::fromLatin1(id);
+      if (row.text(key).trimmed().isEmpty() || !std::isfinite(row.value(key))) {
+        return std::nullopt;
+      }
+      return row.value(key);
+    };
+    const std::optional<double> x = given("x");
+    const std::optional<double> z = given("z");
+    const std::optional<double> angle = given("angle");
+    const std::optional<std::array<double, 2>> before = out.empty() ? std::nullopt : out.back();
+    std::optional<std::array<double, 2>> at;
+    if (x && z) {
+      at = std::array<double, 2>{*x / 2.0, *z};
+    } else if ((x || z) && angle && before) {
+      const double a = *angle; // radians, as the panel evaluates it
+      const double dx = std::sin(a);
+      const double dz = std::cos(a);
+      const double t = x ? (std::abs(dx) > 1e-9 ? (*x / 2.0 - (*before)[0]) / dx : -1.0)
+                         : (std::abs(dz) > 1e-9 ? (*z - (*before)[1]) / dz : -1.0);
+      if (t > 1e-9) {
+        at = std::array<double, 2>{(*before)[0] + t * dx, (*before)[1] + t * dz};
+      }
+    }
+    out.push_back(at);
+  }
+  return out;
+}
+
+// What an empty cell of a row works out to (its placeholder): X or Z
+// from the angle, the angle of the line from the row before.
+QString workedOut(const CommandState& row, const CommandContext& context, const char* id) {
+  const int i = row.rowIndex();
+  const auto points = panelPoints(row.whole());
+  if (i < 0 || i >= static_cast<int>(points.size()) || !points[static_cast<std::size_t>(i)]) {
+    return QString();
+  }
+  const std::array<double, 2> at = *points[static_cast<std::size_t>(i)];
+  const QString which = QString::fromLatin1(id);
+  if (which == QStringLiteral("x")) {
+    return cam::shortNumber(std::round(2.0 * at[0] / context.unitMillimetres() * 1000.0) / 1000.0);
+  }
+  if (which == QStringLiteral("z")) {
+    return cam::shortNumber(std::round(at[1] / context.unitMillimetres() * 1000.0) / 1000.0);
+  }
+  if (i == 0 || !points[static_cast<std::size_t>(i - 1)]) {
+    return QString();
+  }
+  const std::array<double, 2> from = *points[static_cast<std::size_t>(i - 1)];
+  double degrees = std::atan2(at[0] - from[0], at[1] - from[1]) * 180.0 / 3.14159265358979323846;
+  if (degrees < 0.0) {
+    degrees += 360.0;
+  }
+  return cam::shortNumber(std::round(degrees * 100.0) / 100.0) + QStringLiteral("°");
+}
+
+// The panel's rows as a points profile's `points` (X a diameter, the
+// values as typed); empty rows left out. What is wrong in `problem`.
+QJsonArray panelRows(const CommandState& state, QString* problem) {
+  QJsonArray rows;
+  for (int i = 0; i < state.rows(QString::fromLatin1(kPoints)); ++i) {
+    const CommandState row = state.row(QString::fromLatin1(kPoints), i);
+    QJsonObject point;
+    for (const auto& [key, kind, label] :
+         {std::tuple{"x", ValueKind::Length, MainWindow::tr("Point %1 X").arg(i + 1)},
+          std::tuple{"z", ValueKind::Length, MainWindow::tr("Point %1 Z").arg(i + 1)},
+          std::tuple{"angle", ValueKind::Angle, MainWindow::tr("Point %1 Angle").arg(i + 1)}}) {
+      QString why;
+      const QJsonValue v = turningValue(row, QString::fromLatin1(key), kind, label, &why);
+      if (!why.isEmpty()) {
+        *problem = why;
+        return {};
+      }
+      if (!v.isNull()) {
+        point.insert(QLatin1String(key), v);
+      }
+    }
+    // The corner: "R2" or "2" a radius, "C1" a chamfer; the size as
+    // typed (an expression the model evaluates).
+    QString corner = row.text(QStringLiteral("corner")).trimmed();
+    if (!corner.isEmpty()) {
+      const bool chamfer = corner.startsWith(QLatin1Char('C'), Qt::CaseInsensitive);
+      if (chamfer || corner.startsWith(QLatin1Char('R'), Qt::CaseInsensitive)) {
+        corner = corner.mid(1).trimmed();
+      }
+      if (corner.isEmpty()) {
+        *problem = MainWindow::tr("Point %1 Corner: give its size after R or C, such as R2 or C1.").arg(i + 1);
+        return {};
+      }
+      point.insert(QStringLiteral("corner"), corner);
+      if (chamfer) {
+        point.insert(QStringLiteral("chamfer"), true);
+      }
+    }
+    if (!point.isEmpty()) {
+      rows.append(point);
+    }
+  }
+  return rows;
+}
+
+// The chosen profile's rows into the panel (a new one: two empty rows).
+void loadProfile(CommandState& state, const CommandContext& context) {
+  const QString chosen = state.choice(QStringLiteral("profile"));
+  QJsonObject profile;
+  for (const QJsonValue& value : profilesOf(camData(state), state.choice(QStringLiteral("setup")).toInt())) {
+    if (QString::number(idOf(value.toObject())) == chosen) {
+      profile = value.toObject();
+    }
+  }
+  const QJsonArray rows = profile.value(QStringLiteral("points")).toArray();
+  state.setText(QStringLiteral("name"), str(profile, "name"));
+  state.setChecked(QStringLiteral("remove"), false);
+  state.setChecked(QStringLiteral("copy"), false);
+  state.setRows(QString::fromLatin1(kPoints), std::max<int>(2, static_cast<int>(rows.size())));
+  for (int i = 0; i < std::max<int>(2, static_cast<int>(rows.size())); ++i) {
+    const QJsonObject row = i < rows.size() ? rows.at(i).toObject() : QJsonObject();
+    for (const auto& [id, kind] : {std::pair{"x", ValueKind::Length}, std::pair{"z", ValueKind::Length},
+                                   std::pair{"angle", ValueKind::Angle}}) {
+      state.setText(pointKey(i, id), QString());
+      loadPointValue(state, pointKey(i, id), row.value(QLatin1String(id)), kind, context);
+    }
+    state.setText(pointKey(i, "corner"), cornerText(row, context));
+  }
+}
+
+} // namespace
+
+CommandDef MainWindow::camPointsProfileCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("make.cam_points_profile");
+  def.name = tr("Points Profile");
+  def.icon = QStringLiteral("cnc-turn-finish");
+  def.tooltip = tr("Points that Turn Roughing and Turn Finishing follow in place of the model");
+  def.keywords = {QStringLiteral("cam"), QStringLiteral("turning"), QStringLiteral("points"),
+                  QStringLiteral("coordinate"), QStringLiteral("profile"), QStringLiteral("lathe")};
+  const auto reload = [](CommandState& state, const CommandContext& context) { loadProfile(state, context); };
+  const auto worked = [](const char* id) {
+    return [id](const CommandState& row, const CommandContext& context) { return workedOut(row, context, id); };
+  };
+  def.inputs = {
+      choiceInput(QStringLiteral("setup"), tr("Setup"), {}, QString())
+          .withChoices([](const CommandState& state) { return latheSetups(camData(state)); })
+          .withOnChange(reload)
+          .withTooltip(tr("The lathe setup that keeps the profile")),
+      choiceInput(QStringLiteral("profile"), tr("Profile"), {}, QStringLiteral("new"))
+          .withChoices([](const CommandState& state) {
+            return profileChoices(camData(state), state.choice(QStringLiteral("setup")).toInt());
+          })
+          .withOnChange(reload)
+          .withTooltip(tr("A new profile, or one of the setup's to change")),
+      textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: Profile and a number")),
+      // A table of points (mitcad#2766): a row per point, its X and
+      // Z, or one of them and the angle of the line to it, and a radius or
+      // chamfer at its corner; an empty cell shows what it works out to.
+      listInput(QString::fromLatin1(kPoints), tr("Points"),
+                {valueInput(QStringLiteral("x"), tr("X ⌀"), ValueKind::Length, QString())
+                     .withAuto(worked("x"))
+                     .withTooltip(tr("The diameter; empty: from Z and the angle")),
+                 valueInput(QStringLiteral("z"), tr("Z"), ValueKind::Length, QString())
+                     .withAuto(worked("z"))
+                     .withTooltip(tr("From the work zero, minus towards the chuck; empty: from X and the angle")),
+                 valueInput(QStringLiteral("angle"), tr("Angle"), ValueKind::Angle, QString())
+                     .withAuto(worked("angle"))
+                     .withTooltip(tr("The line's angle from the point before, for an empty X or Z: 180° to "
+                                     "the chuck, 90° out, 270° in")),
+                 textInput(QStringLiteral("corner"), tr("Corner"))
+                     .withTooltip(tr("A radius (R2, or 2) or a chamfer (C1) at this point's corner; empty: a "
+                                     "sharp corner"))},
+                tr("Add Point"), tr("Point %1"), 2)
+          .asGrid(),
+      // A copy (mitcad#2767): the rows as they are now become a new
+      // profile, the chosen one stays as it was. It and Remove hide each
+      // other.
+      checkInput(QStringLiteral("copy"), tr("Save as a new profile"))
+          .withTooltip(tr("Keeps the chosen profile as it was and saves these points as a new profile"))
+          .withVisible([](const CommandState& state) {
+            return state.choice(QStringLiteral("profile")) != QStringLiteral("new") &&
+                   !state.checked(QStringLiteral("remove"));
+          }),
+      checkInput(QStringLiteral("remove"), tr("Remove this profile"))
+          .withTooltip(tr("Takes the profile out of the setup"))
+          .withVisible([](const CommandState& state) {
+            return state.choice(QStringLiteral("profile")) != QStringLiteral("new") &&
+                   !state.checked(QStringLiteral("copy"));
+          }),
+  };
+  def.init = [this](CommandState& state, const CommandContext& context) {
+    state.setObject(QStringLiteral("cam"), camPanelData());
+    const int setup = latheSetup(camData(state), camDefaultSetup());
+    state.setChoice(QStringLiteral("setup"), setup > 0 ? QString::number(setup) : QString());
+    state.setChoice(QStringLiteral("profile"), QStringLiteral("new"));
+    loadProfile(state, context);
+    qInfo().noquote() << QStringLiteral("CAM points profile panel: setup %1").arg(setup);
+  };
+  def.modelChanged = [this](CommandState& state, const CommandContext&) {
+    state.setObject(QStringLiteral("cam"), camPanelData());
+  };
+  def.build = [](const CommandState& state, const CommandContext&) -> Built {
+    if (state.choice(QStringLiteral("setup")).toInt() <= 0) {
+      return Built::failure(MainWindow::tr("Add a setup on a lathe first: New Setup with a lathe as its machine."),
+                            QStringLiteral("setup"));
+    }
+    QJsonObject def{{QStringLiteral("profile"), state.choice(QStringLiteral("profile"))}};
+    // The rows, for the contour drawn while the panel is open; none when
+    // the profile is removed.
+    QString why;
+    const QJsonArray rows = panelRows(state, &why);
+    if (!why.isEmpty()) {
+      return Built::failure(why, QString());
+    }
+    if (!state.checked(QStringLiteral("remove")) || state.checked(QStringLiteral("copy"))) {
+      def.insert(QStringLiteral("setup"), state.choice(QStringLiteral("setup")).toInt());
+      def.insert(QStringLiteral("points"), rows);
+    }
+    return Built::of(def);
+  };
+  def.acceptPreview = [this](const QJsonObject& def) { return previewCamPointsProfile(def); };
+  def.accept = [this](const CommandState& state, const CommandContext&) { return acceptCamPointsProfile(state); };
+  return def;
+}
+
+QString MainWindow::previewCamPointsProfile(const QJsonObject& def) {
+  m_camPointsPreview = cam::PathLines();
+  QString refused;
+  const QJsonArray rows = def.value(QStringLiteral("points")).toArray();
+  if (!rows.isEmpty()) {
+    try {
+      const QJsonObject answer = query({{QStringLiteral("query"), QStringLiteral("cam_points_path")},
+                                        {QStringLiteral("setup"), def.value(QStringLiteral("setup"))},
+                                        {QStringLiteral("points"), rows}})
+                                     .toObject();
+      refused = answer.value(QStringLiteral("error")).toString();
+      const cam::WorkFrame frame = cam::WorkFrame::of(answer.value(QStringLiteral("work")).toObject());
+      if (refused.isEmpty() && frame.valid) {
+        std::optional<cam::Point3> at;
+        m_camPointsPreview = cam::pathLines(
+            answer.value(QStringLiteral("toolpath")).toObject().value(QStringLiteral("moves")).toArray(), frame, at);
+      }
+    } catch (const std::exception& e) {
+      refused = QString::fromUtf8(e.what());
+    }
+  }
+  qInfo().noquote() << QStringLiteral("CAM points profile drawn: %1 line(s)%2")
+                           .arg((m_camPointsPreview.feeds.size() + m_camPointsPreview.entries.size()) / 6)
+                           .arg(refused.isEmpty() ? QString() : QStringLiteral(", ") + refused);
+  drawCamScene();
+  return refused;
+}
+
+bool MainWindow::acceptCamPointsProfile(const CommandState& state) {
+  const int setupId = state.choice(QStringLiteral("setup")).toInt();
+  const QJsonObject setup = setupOf(camData(state), setupId);
+  if (setup.isEmpty()) {
+    showHint(tr("Add a setup on a lathe first: New Setup with a lathe as its machine."));
+    return false;
+  }
+  QJsonObject lathe = setup.value(QStringLiteral("lathe")).toObject();
+  QJsonArray profiles = lathe.value(QStringLiteral("profiles")).toArray();
+  const QString chosen = state.choice(QStringLiteral("profile"));
+  int id = 0;
+  int at = -1;
+  for (int i = 0; i < profiles.size(); ++i) {
+    const int existing = idOf(profiles.at(i).toObject());
+    id = std::max(id, existing);
+    if (QString::number(existing) == chosen) {
+      at = i;
+    }
+  }
+  // Saved as a new profile (mitcad#2767): the chosen one stays as it was;
+  // the copy gets a new id, and the name typed, or the chosen one's with
+  // "copy" when it was left as it was, apart from the setup's other names.
+  QString copyOf;
+  if (at >= 0 && state.checked(QStringLiteral("copy"))) {
+    copyOf = str(profiles.at(at).toObject(), "name");
+    at = -1;
+  }
+  if (at >= 0 && state.checked(QStringLiteral("remove"))) {
+    profiles.removeAt(at);
+  } else {
+    QString why;
+    const QJsonArray rows = panelRows(state, &why);
+    if (!why.isEmpty()) {
+      showHint(why);
+      return false;
+    }
+    if (rows.size() < 2) {
+      showHint(tr("A points profile needs two points at least."));
+      return false;
+    }
+    const int profileId = at >= 0 ? idOf(profiles.at(at).toObject()) : id + 1;
+    QString name = state.text(QStringLiteral("name")).trimmed();
+    if (!copyOf.isEmpty() && (name.isEmpty() || name == copyOf)) {
+      QStringList taken;
+      for (const QJsonValue& value : std::as_const(profiles)) {
+        taken << str(value.toObject(), "name");
+      }
+      name = tr("%1 copy").arg(copyOf);
+      for (int n = 2; taken.contains(name); ++n) {
+        name = tr("%1 copy %2").arg(copyOf).arg(n);
+      }
+    }
+    if (name.isEmpty()) {
+      name = at >= 0 ? str(profiles.at(at).toObject(), "name") : tr("Profile %1").arg(profileId);
+    }
+    // An edited profile keeps what the panel does not show (its eye).
+    QJsonObject profile = at >= 0 ? profiles.at(at).toObject() : QJsonObject();
+    profile.insert(QStringLiteral("id"), profileId);
+    profile.insert(QStringLiteral("name"), name);
+    profile.insert(QStringLiteral("points"), rows);
+    if (at >= 0) {
+      profiles.replace(at, profile);
+    } else {
+      profiles.append(profile);
+    }
+  }
+  lathe.insert(QStringLiteral("profiles"), profiles);
+  if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("cam_setup_edit")},
+                        {QStringLiteral("setup"), setupId},
+                        {QStringLiteral("changes"), QJsonObject{{QStringLiteral("lathe"), lathe}}}})) {
+    qInfo().noquote() << QStringLiteral("CAM points profile refused: %1").arg(m_lastError);
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("CAM points profile: %1 in %2 (%3 profiles)")
+                           .arg(copyOf.isEmpty() ? chosen : QStringLiteral("copy of ") + copyOf, str(setup, "name"))
+                           .arg(profiles.size());
+  return true;
 }
 
 CommandDef MainWindow::camTurningCommand(const QString& type) {
@@ -422,10 +876,34 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
   };
   if (hasSide(type)) {
     def.inputs.append(choiceInput(QStringLiteral("side"), tr("Side"),
-                                  {{QStringLiteral("outside"), tr("Outside")}, {QStringLiteral("inside"), tr("Bore")}},
+                                  {{QStringLiteral("outside"), QStringLiteral("Outside")}, {QStringLiteral("inside"), QStringLiteral("Bore")}},
                                   QStringLiteral("outside"))
                           .withOnChange(sideChanged)
                           .withTooltip(tr("The outside diameters or the bore")));
+  }
+  if (type == QStringLiteral("turn_finish") || type == QStringLiteral("turn_rough")) {
+    // The contour from the model, or from a points profile of the setup
+    // (Points Profile adds them).
+    def.inputs.append(choiceInput(QStringLiteral("geometry"), tr("Geometry"), {}, QStringLiteral("model"))
+                          .withChoices([](const CommandState& state) {
+                            return geometryChoices(camData(state), state.choice(QStringLiteral("setup")).toInt());
+                          })
+                          .withTooltip(tr("The contour it follows: the model's section, or a points profile of "
+                                          "the setup"))
+                          // The chosen profile in Points Profile (mitcad#2767):
+                          // the operation is confirmed as OK does, and opens
+                          // again when Points Profile closes.
+                          .withButton(tr("Edit…"),
+                                      tr("Confirms the operation, opens its points profile, then this operation "
+                                         "again"),
+                                      [this](const CommandState& state, const CommandContext&) {
+                                        editPointsProfileOf(state.choice(QStringLiteral("setup")).toInt(),
+                                                            state.choice(QStringLiteral("geometry")).toInt());
+                                      })
+                          .withButtonEnabled([](const CommandState& state) {
+                            const QString geometry = state.choice(QStringLiteral("geometry"));
+                            return !geometry.isEmpty() && geometry != QStringLiteral("model");
+                          }));
   }
   if (type == QStringLiteral("turn_finish") || type == QStringLiteral("turn_rough")) {
     // Into undercuts (mitcad#2503, roughing mitcad#2549): Tool geometry
@@ -435,9 +913,9 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     // less; a roughing pocket by pocket, written as moves.
     const bool rough = type == QStringLiteral("turn_rough");
     def.inputs.append(choiceInput(QStringLiteral("plunge"), tr("Plunge"),
-                                  {{QStringLiteral("none"), tr("Don't plunge")},
-                                   {QStringLiteral("tool"), tr("Tool geometry")},
-                                   {QStringLiteral("free"), tr("Free")}},
+                                  {{QStringLiteral("none"), QStringLiteral("Don't plunge")},
+                                   {QStringLiteral("tool"), QStringLiteral("Tool geometry")},
+                                   {QStringLiteral("free"), QStringLiteral("Free")}},
                                   QStringLiteral("none"))
                           .withTooltip(rough ? tr("How the passes go into undercuts: walls falling towards the chuck")
                                              : tr("How the finish goes into undercuts: walls falling towards the chuck")));
@@ -465,6 +943,21 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     def.inputs.append(valueInput(QStringLiteral("limit_to"), tr("Limit to Z"), ValueKind::Length, QString())
                           .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("The part's end"); })
                           .withTooltip(tr("Where the cut ends towards the chuck, in the work's Z")));
+  }
+  // A diameter not cut past into the part (GitHub mitcad/Mitcad#834):
+  // roughing and finishing run along it where the part goes past it,
+  // facing stops at it, short of the center.
+  const bool contour = type == QStringLiteral("turn_finish") || type == QStringLiteral("turn_rough");
+  if (contour || type == QStringLiteral("turn_face")) {
+    InputDef xLimit = valueInput(QStringLiteral("limit_x"), tr("Limit X"), ValueKind::Length, QString())
+                          .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("No limit"); })
+                          .withTooltip(contour ? tr("The diameter not cut past: the tool runs along it where the part "
+                                                    "goes past it")
+                                               : tr("The diameter facing stops at, short of the center"));
+    if (!contour) {
+      xLimit.withHeading(tr("Limits"));
+    }
+    def.inputs.append(xLimit);
   }
   if (type == QStringLiteral("turn_groove")) {
     def.inputs.append(valueInput(QStringLiteral("z_from"), tr("Z From"), ValueKind::Length, QString())
@@ -570,10 +1063,10 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                           .withTooltip(tr("How far the tool backs off after each pass")));
   }
   def.inputs.append(choiceInput(QStringLiteral("spindle"), tr("Spindle"),
-                                {{QStringLiteral("cw"), tr("Clockwise")}, {QStringLiteral("ccw"), tr("Counterclockwise")}},
+                                {{QStringLiteral("cw"), QStringLiteral("Clockwise")}, {QStringLiteral("ccw"), QStringLiteral("Counterclockwise")}},
                                 QStringLiteral("cw")));
   def.inputs.append(choiceInput(QStringLiteral("coolant"), tr("Coolant"),
-                                {{QStringLiteral("off"), tr("Off")}, {QStringLiteral("flood"), tr("Flood")}},
+                                {{QStringLiteral("off"), QStringLiteral("Off")}, {QStringLiteral("flood"), QStringLiteral("Flood")}},
                                 QStringLiteral("off")));
 
   def.init = [this, type](CommandState& state, const CommandContext&) {
@@ -624,10 +1117,14 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     for (const char* key : {"surface_speed", "max_rpm"}) {
       loadTurningValue(state, QString::fromLatin1(key), turning.value(QLatin1String(key)), ValueKind::Unitless, context);
     }
-    for (const char* key : {"feed_per_rev", "depth_of_cut", "peck", "stock_to_leave_z", "limit_from", "limit_to"}) {
+    for (const char* key :
+         {"feed_per_rev", "depth_of_cut", "peck", "stock_to_leave_z", "limit_from", "limit_to", "limit_x"}) {
       loadTurningValue(state, QString::fromLatin1(key), turning.value(QLatin1String(key)), ValueKind::Length, context);
     }
     state.setChecked(QStringLiteral("constant_rpm"), turning.value(QStringLiteral("constant_rpm")).toBool());
+    state.setChoice(QStringLiteral("geometry"), turning.contains(QStringLiteral("profile"))
+                                                    ? QString::number(turning.value(QStringLiteral("profile")).toInt())
+                                                    : QStringLiteral("model"));
     state.setChecked(QStringLiteral("sub_spindle"), op.value(QStringLiteral("sub_spindle")).toBool());
     loadTurningValue(state, QStringLiteral("stock_to_leave"), op.value(QStringLiteral("stock_to_leave")),
                      ValueKind::Length, context);
@@ -651,10 +1148,29 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
     }
     return Built::of(fields);
   };
-  def.accept = [this, type](const CommandState& state, const CommandContext&) { return acceptCamTurning(state, type); };
-  def.ended = [this](bool) {
+  def.accept = [this, type](const CommandState& state, const CommandContext&) {
+    const bool done = acceptCamTurning(state, type);
+    if (!done) {
+      // Geometry's Edit… waits for an OK that did not happen: the panel
+      // stays open and says why, nothing opens after it.
+      m_camProfileAfterSetup = 0;
+      m_camProfileAfter = 0;
+    }
+    return done;
+  };
+  def.ended = [this](bool committed) {
     m_camEditedOperation = 0;
     drawCamScene();
+    // Confirmed through Geometry's Edit… (mitcad#2767): Points Profile on
+    // the profile, then this operation again.
+    const int setup = m_camProfileAfterSetup;
+    const int profile = m_camProfileAfter;
+    m_camProfileAfterSetup = 0;
+    m_camProfileAfter = 0;
+    if (committed && profile > 0) {
+      const int operation = m_camLastTurning;
+      QTimer::singleShot(0, this, [this, setup, profile, operation] { openPointsProfile(setup, profile, operation); });
+    }
   };
   return def;
 }
@@ -682,6 +1198,7 @@ bool MainWindow::acceptCamTurning(const CommandState& state, const QString& type
       return false;
     }
     m_camCurrentSetup = setup;
+    m_camLastTurning = id;
     qInfo().noquote() << QStringLiteral("CAM operation edited: %1 in %2")
                              .arg(str(m_snapshot.camOperation(id), "name"), str(m_snapshot.camSetup(setup), "name"));
     return true;
@@ -696,9 +1213,66 @@ bool MainWindow::acceptCamTurning(const CommandState& state, const QString& type
   }
   m_camCurrentSetup = setup;
   const int id = result.value(QStringLiteral("operation")).toInt();
+  m_camLastTurning = id;
   qInfo().noquote() << QStringLiteral("CAM operation added: %1 to %2")
                            .arg(str(m_snapshot.camOperation(id), "name"), str(m_snapshot.camSetup(setup), "name"));
   return true;
+}
+
+// Geometry's Edit… in Turn Roughing and Turn Finishing (mitcad#2767): the
+// panel is confirmed as OK confirms it, nothing typed in it lost; when it
+// cannot be, it stays open and says why. Once it has closed, its ended()
+// opens Points Profile on the profile (openPointsProfile).
+void MainWindow::editPointsProfileOf(int setup, int profile) {
+  if (setup <= 0 || profile <= 0) {
+    return;
+  }
+  // After the button's click has returned: the panel goes with the commit.
+  QTimer::singleShot(0, this, [this, setup, profile] {
+    if (m_session == nullptr) {
+      return;
+    }
+    m_camLastTurning = 0;
+    m_camProfileAfterSetup = setup;
+    m_camProfileAfter = profile;
+    if (!m_session->commit()) {
+      m_camProfileAfterSetup = 0;
+      m_camProfileAfter = 0;
+    }
+  });
+}
+
+// A points profile's Browser row (Edit, double-click): Points Profile on it.
+void MainWindow::editCamPointsProfile(int setup, int profile) {
+  openPointsProfile(setup, profile, 0);
+}
+
+// Points Profile on a setup's profile; when it closes (OK or Cancel), the
+// operation `reopen` opens again for editing (none: 0).
+void MainWindow::openPointsProfile(int setup, int profile, int reopen) {
+  if (m_mode != Mode::Idle || setup <= 0 || profile <= 0) {
+    return;
+  }
+  const QString id = QStringLiteral("make.cam_points_profile");
+  // Set once the panel is open: a command that does not start calls back
+  // at once, and then nothing opens again.
+  const auto started = std::make_shared<bool>(false);
+  startCommand(id, Selection(), [this, reopen, started](bool) {
+    if (*started && reopen > 0) {
+      QTimer::singleShot(0, this, [this, reopen] { editCamOperation(reopen); });
+    }
+  });
+  *started = m_mode == Mode::Command && m_session != nullptr && m_session->def().id == id;
+  if (!*started) {
+    return;
+  }
+  chooseInCommand(id, QStringLiteral("setup"), QString::number(setup));
+  chooseInCommand(id, QStringLiteral("profile"), QString::number(profile));
+  if (reopen > 0) {
+    qInfo().noquote() << QStringLiteral("CAM points profile opened from operation %1: profile %2").arg(reopen).arg(profile);
+  } else {
+    qInfo().noquote() << QStringLiteral("CAM points profile opened from the Browser: profile %1").arg(profile);
+  }
 }
 
 } // namespace mitcad

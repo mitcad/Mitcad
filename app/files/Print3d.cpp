@@ -33,6 +33,13 @@
 #include <unistd.h>
 #endif
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kPrint3dChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Folder only"),
+    QT_TRANSLATE_NOOP("Choice", "Other program…"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -912,7 +919,7 @@ Slicer slicerOfChoice(const QString& choice) {
 
 QVector<QPair<QString, QString>> slicerChoices(const QVector<Slicer>& found, const Slicer& current,
                                                const Slicer& other) {
-  QVector<QPair<QString, QString>> choices{{kNoSlicer, QObject::tr("Folder only")}};
+  QVector<QPair<QString, QString>> choices{{kNoSlicer, QStringLiteral("Folder only")}};
   QVector<Slicer> listed;
   for (const Slicer& slicer : {current, other}) {
     if (slicer.isValid() && !found.contains(slicer) && !listed.contains(slicer)) {
@@ -923,7 +930,7 @@ QVector<QPair<QString, QString>> slicerChoices(const QVector<Slicer>& found, con
   for (const Slicer& slicer : std::as_const(listed)) {
     choices.append({slicerChoice(slicer), itemLabel(slicer)});
   }
-  choices.append({kOtherSlicer, QObject::tr("Other program…")});
+  choices.append({kOtherSlicer, QStringLiteral("Other program…")});
   return choices;
 }
 

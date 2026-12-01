@@ -5,6 +5,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/framework/ManipulatorOverlay.cpp app/OcctViewer.cpp
 # check-all sources: app/framework/Numbers.cpp
 # check-all sources: core/model/src/document.rs core/model-api/src/lib.rs tools/cli
+# check-all sources: core/model/src/recompute.rs
 # Extrude's provisional drag presentation (mitcad#636) through the real UI,
 # with held drags of the distance's arrow: 180 mouse moves 16 ms apart
 # (xdotool on the hidden Xvfb display, through the X server), a pause of
@@ -129,6 +130,14 @@ drag_summary() {
   [ "$INPUTS" -ge 3 ] || ui_fail "$1: only $INPUTS inputs delivered in ${held} ms ($moves moves reached the handle)"
   [ "$INPUTS" -eq "$semantic" ] ||
     ui_fail "$1: the handle snapped to $semantic values, but $INPUTS reached the command"
+  # Each line written whole (mitcad#2673): the model's timing lines, written
+  # from its thread while a preview evaluated, were written in pieces, and
+  # the proxy's lines of the same moments landed in their middle ("Timing
+  # evaluate Drag proxy Extrude distance: …" and "F5 Extrude2: started"),
+  # so the values above missed them.
+  local split
+  split=$(grep -E ".(Drag proxy Extrude distance: |Timing evaluate )" <<< "$DRAWN" | head -n 3)
+  [ -z "$split" ] || ui_fail "$1: lines of the log written into each other: $split"
   [ "$values" -eq "$INPUTS" ] || ui_fail "$1: the proxy drew $values of the $INPUTS values dragged to"
   awk -v ms="$update_ms" 'BEGIN { exit !(ms <= 5) }' || ui_fail "$1: a proxy update took $update_ms ms (median)"
   at=$(ui_logged_at "Manipulator Extrude distance")

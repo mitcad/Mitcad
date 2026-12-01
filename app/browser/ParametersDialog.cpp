@@ -27,12 +27,14 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QItemSelectionModel>
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -45,6 +47,7 @@
 #include <QTabWidget>
 #include <QStyle>
 #include <QStyleOptionSlider>
+#include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QToolButton>
@@ -66,6 +69,7 @@
 #include "../framework/IdleCall.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../framework/WindowStyle.hpp"
 #include "../platform/MacParameters.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../platform/MacDialogs.hpp"
@@ -101,6 +105,12 @@ constexpr int kUnitRole = Qt::UserRole + 69;
 constexpr int kGroupRole = Qt::UserRole + 70;
 constexpr int kInGroupRole = Qt::UserRole + 71;
 constexpr int kSectionRole = Qt::UserRole + 72;
+// The expression as saved, in a parameter's Expression cell (mitcad#2672):
+// the cell shows only the number of a literal in the row's own unit (`10`
+// of `10 mm`), its editor and Edit Formula the expression as saved; a
+// refused expression is what the cell shows. After NewParameterRowRole
+// (MacParameters.hpp).
+constexpr int kSavedExpressionRole = Qt::UserRole + 74;
 
 // A group path as the model writes it (mitcad#2180): each name trimmed,
 // joined with /.
@@ -280,6 +290,18 @@ public:
     }
   }
 
+  // An Expression cell's editor holds the expression as saved
+  // (mitcad#2672), the cell maybe only its number.
+  void setEditorData(QWidget* editor, const QModelIndex& index) const override {
+    auto* edit = qobject_cast<QLineEdit*>(editor);
+    const QVariant saved = index.data(kSavedExpressionRole);
+    if (edit != nullptr && index.column() == m_expressionColumn && saved.isValid()) {
+      edit->setText(saved.toString());
+      return;
+    }
+    DecimalAlignDelegate::setEditorData(editor, index);
+  }
+
 protected:
   bool eventFilter(QObject* editor, QEvent* event) override {
     // The application losing activation leaves the expression in edit mode.
@@ -313,6 +335,13 @@ QString withUnit(const QString& expression, const QString& unit) {
     return expression;
   }
   return unit.isEmpty() ? number : number + QLatin1Char(' ') + unit;
+}
+
+// A parameter's value as its Value cell shows it (mitcad#2672): the number
+// in its unit without the unit, which the Unit column says; a text
+// parameter's text.
+QString numberText(const QJsonObject& parameter) {
+  return parameter.value(QStringLiteral("number_text")).toString(parameter.value(QStringLiteral("text")).toString());
 }
 
 // A refusal of a parameter's change in the dialog's message line: the
@@ -434,7 +463,12 @@ class ParameterTable : public QTreeWidget {
 public:
   using Closed = std::function<void(int column, QAbstractItemDelegate::EndEditHint hint)>;
   ParameterTable(std::function<void(QTreeWidgetItem*, int)> edit, Closed closed)
-      : m_edit(std::move(edit)), m_closed(std::move(closed)) {}
+      : m_edit(std::move(edit)), m_closed(std::move(closed)) {
+    // The band reaches over the branch's room, which the view does not
+    // repaint with a row whose selection changes.
+    QWidget* rows = viewport();
+    connect(selectionModel(), &QItemSelectionModel::selectionChanged, rows, [rows] { rows->update(); });
+  }
 
   // Called after a drop with the group's path, empty for User Parameters.
   void setDropped(std::function<void(const QString&)> dropped) { m_dropped = std::move(dropped); }
@@ -455,6 +489,13 @@ public:
   }
 
 protected:
+  // A selected row, a group's or a parameter's, as the inset translucent
+  // band of the accent (mitcad#2727, docs/ui-conventions.md, States), not
+  // the style's square highlight.
+  void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    QTreeWidget::drawRow(painter, paintTableRowBand(painter, this, option, index), index);
+  }
+
   bool event(QEvent* event) override {
     // The context menu's keys are the table's, not a shortcut's.
     if (event->type() == QEvent::ShortcutOverride && menuKey(static_cast<QKeyEvent*>(event))) {
@@ -988,8 +1029,14 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   const QString unit = parameter.value(QStringLiteral("unit")).toString();
   row->setText(kUnit, unitDisplayText(unit));
   row->setData(kName, kUnitRole, unit);
-  row->setText(kExpression, parameter.value(QStringLiteral("expression")).toString());
-  row->setText(kValue, parameter.value(QStringLiteral("text")).toString());
+  // No unit the Unit column says already (mitcad#2672): Value the number in
+  // the row's unit, Expression the number alone of a literal in that unit
+  // (`10` of `10 mm`), any other expression as written (`1 in`, `w + 1 mm`).
+  // The expression as saved stays for the cell's editor and Edit Formula.
+  const QString expression = parameter.value(QStringLiteral("expression")).toString();
+  row->setText(kExpression, parameter.value(QStringLiteral("shown_expression")).toString(expression));
+  row->setData(kExpression, kSavedExpressionRole, expression);
+  row->setText(kValue, numberText(parameter));
   row->setText(kComment, parameter.value(QStringLiteral("comment")).toString());
   row->setData(kName, kNameRole, name);
   row->setFlags(row->flags() | Qt::ItemIsEditable | Qt::ItemIsUserCheckable);
@@ -1061,8 +1108,9 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   row->setData(kName, kLimitedRole, limited);
   if (!limited.isEmpty()) {
     row->setText(kValue, QStringLiteral("%1 → %2 %3")
-                             .arg(parameter.value(QStringLiteral("unclamped_text")).toString(),
-                                  parameter.value(QStringLiteral("text")).toString(), limitMark(limited)));
+                             .arg(parameter.value(QStringLiteral("unclamped_number_text"))
+                                      .toString(parameter.value(QStringLiteral("unclamped_text")).toString()),
+                                  numberText(parameter), limitMark(limited)));
     QStringList why{parameter.value(QStringLiteral("limit_message")).toString()};
     const QString bound = limits.value(limited).toString();
     if (!bound.isEmpty()) {
@@ -1086,6 +1134,9 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
     if (refused != m_refused.cend()) {
       // A refused unit as the Unit list shows it: Number for none (mitcad#1920).
       row->setText(column, column == kUnit ? unitDisplayText(refused.value().first) : refused.value().first);
+      if (column == kExpression) {
+        row->setData(kExpression, kSavedExpressionRole, refused.value().first); // edited as shown
+      }
       if (!mac::styleRefusedParameter(row, column)) {
         row->setForeground(column, refusedText());
         row->setBackground(column, refusedFill());
@@ -1583,6 +1634,14 @@ void ParametersDialog::edit(QTreeWidgetItem* item, int column) {
   }
   qDebug().noquote() << QStringLiteral("Editing parameter %1 %2")
                             .arg(item->data(kName, kNameRole).toString(), columnLogName(column));
+  // What the Expression cell's editor holds: the expression as saved, the
+  // cell maybe only its number (mitcad#2672).
+  if (column == kExpression) {
+    if (const auto* editor = qobject_cast<QLineEdit*>(m_table->itemWidget(item, column))) {
+      qDebug().noquote() << QStringLiteral("Expression editor of parameter %1 holds: %2")
+                                .arg(item->data(kName, kNameRole).toString(), editor->text());
+    }
+  }
 }
 
 void ParametersDialog::cellEdited(QTreeWidgetItem* item, int column) {
@@ -1626,10 +1685,19 @@ void ParametersDialog::cellEdited(QTreeWidgetItem* item, int column) {
     command.insert(QStringLiteral("cmd"), QStringLiteral("set_parameter"));
     command.insert(QStringLiteral("unit"), text);
     break;
-  case kExpression:
+  case kExpression: {
+    // The expression as saved back from the editor unchanged (the cell
+    // showed only its number, mitcad#2672): nothing to set, the cell shows
+    // it as before.
+    const QVariant saved = item->data(kExpression, kSavedExpressionRole);
+    if (saved.isValid() && text == saved.toString().trimmed()) {
+      afterEventWhenIdle(m_host, this, [this] { refresh(); });
+      return;
+    }
     command.insert(QStringLiteral("cmd"), QStringLiteral("set_parameter"));
     command.insert(QStringLiteral("expression"), withUnit(text, item->data(kName, kUnitRole).toString()));
     break;
+  }
   case kComment:
     command.insert(QStringLiteral("cmd"), QStringLiteral("set_parameter"));
     command.insert(QStringLiteral("comment"), item->text(column));
@@ -2042,7 +2110,11 @@ void ParametersDialog::editFormula() {
     setMessage(m_scope.holdReason(name));
     return;
   }
-  runFormulaEditor(name, item->data(kName, kUnitRole).toString(), item->text(kExpression));
+  // The expression as saved, which the cell may show only the number of
+  // (mitcad#2672).
+  const QVariant saved = item->data(kExpression, kSavedExpressionRole);
+  runFormulaEditor(name, item->data(kName, kUnitRole).toString(),
+                   saved.isValid() ? saved.toString() : item->text(kExpression));
 }
 
 void ParametersDialog::formulaFromCell(QLineEdit* editor, const QString& name, const QString& unit,
@@ -2457,13 +2529,15 @@ void ParametersDialog::addSlider(QTreeWidgetItem* row, const QJsonObject& parame
 
   const QString name = parameter.value(QStringLiteral("name")).toString();
   const QString unit = parameter.value(QStringLiteral("unit")).toString();
-  // The expression of a handle's position, in the parameter's unit.
-  const auto textAt = [unit, minNumber, maxNumber, increment, positions](int position) {
+  // The number of a handle's position, in the parameter's unit, and its
+  // expression with the unit.
+  const auto numberAt = [minNumber, maxNumber, increment, positions](int position) {
     const double value = position == positions && increment * positions > maxNumber - minNumber
                              ? maxNumber
                              : minNumber + increment * position;
-    return withUnit(QString::number(value, 'g', 12), unit);
+    return QString::number(value, 'g', 12);
   };
+  const auto textAt = [unit, numberAt](int position) { return withUnit(numberAt(position), unit); };
   const auto commit = [this, name, textAt, at](int position) {
     if (position == at) {
       return; // the handle clicked, not moved
@@ -2476,12 +2550,14 @@ void ParametersDialog::addSlider(QTreeWidgetItem* row, const QJsonObject& parame
   };
   // While the handle is dragged (mitcad#2202): the row's Expression and
   // Value and a tooltip at the handle show the value at the handle; the
-  // model gets it when the handle is released, as before.
-  connect(slider, &QSlider::sliderMoved, this, [this, row, slider, name, textAt](int position) {
+  // model gets it when the handle is released, as before. The cells show
+  // the number as the table does, without the unit the Unit column says
+  // (mitcad#2672); the tooltip, away from that column, with it.
+  connect(slider, &QSlider::sliderMoved, this, [this, row, slider, name, numberAt, textAt](int position) {
     const QString text = textAt(position);
     m_building = true; // shown, not edited: no command
-    row->setText(kExpression, text);
-    row->setText(kValue, text);
+    row->setText(kExpression, numberAt(position));
+    row->setText(kValue, numberAt(position));
     m_building = false;
     m_align->invalidate();
     const QRect handle = sliderHandleRect(slider, slider->size());

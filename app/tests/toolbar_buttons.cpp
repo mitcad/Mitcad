@@ -268,19 +268,19 @@ void groupOrderTests() {
   CHECK(stale.applied(base).toJson() == base.toJson());
 
   // Inspect after Modify on the application's Solid tab (the UI test's
-  // case): two Move Group Left, one move recorded.
-  const QStringList solid{QStringLiteral("CREATE"),  QStringLiteral("MODIFY"), QStringLiteral("ASSEMBLE"),
-                          QStringLiteral("CONSTRUCT"), QStringLiteral("INSPECT"), QStringLiteral("INSERT"),
-                          QStringLiteral("RENDER"),  QStringLiteral("SELECT")};
+  // case): two Move Group Left, one move recorded; Inspect after Create
+  // (the Assemble group on the Assembly tab since mitcad#2690).
+  const QStringList solid{QStringLiteral("CREATE"),    QStringLiteral("MODIFY"), QStringLiteral("CONSTRUCT"),
+                          QStringLiteral("INSPECT"),   QStringLiteral("INSERT"), QStringLiteral("SELECT")};
   LayoutUserLayer inspect;
   QStringList current = solid;
   for (int i = 0; i < 2; ++i) {
     current = LayoutUserLayer::movedGroup(current, current, QStringLiteral("INSPECT"), -1);
     inspect.setGroupOrder(QStringLiteral("SOLID"), current, solid, QStringLiteral("INSPECT"));
   }
-  CHECK(current.indexOf(QStringLiteral("INSPECT")) == 2);
+  CHECK(current.indexOf(QStringLiteral("INSPECT")) == 1);
   CHECK(inspect.changes.size() == 1 && inspect.changes.front().id == QStringLiteral("INSPECT") &&
-        inspect.changes.front().after == QStringLiteral("MODIFY"));
+        inspect.changes.front().after == QStringLiteral("CREATE"));
 
   // Any order wanted is what the moves give, however the user got there:
   // a group moved first, another moved twice, the first moved back.

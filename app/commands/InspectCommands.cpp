@@ -2,8 +2,8 @@
 // The INSPECT group of the SOLID tab (U4): Measure, Interference, Section
 // Analysis, Print Analysis, Draft Analysis (mitcad#2166), Point Cloud
 // Deviation (mitcad#2240), Minimum Radius (mitcad#2518), Continuity
-// Analysis (mitcad#2521), Minimum Distance (mitcad#2519) and Physical
-// Properties, on the model's
+// Analysis (mitcad#2521), Minimum Distance (mitcad#2519), Thickness
+// Analysis (mitcad#2639) and Physical Properties, on the model's
 // analysis queries (commands.md, "Analysis queries", "Print analysis").
 // They show answers; only Section, Print and Draft Analysis and the
 // other analyses leave
@@ -79,6 +79,7 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "AccessibilityAnalysis.hpp"
 #include "CommandSupport.hpp"
 #include "ContinuityAnalysis.hpp"
 #include "CurvatureCombCommand.hpp"
@@ -89,9 +90,31 @@
 #include "PrintAnalysis.hpp"
 #include "PropertiesReport.hpp"
 #include "SurfaceAnalysis.hpp"
+#include "ThicknessAnalysis.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "mitcad/geometry/shape.hpp"
+
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kInspectCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Faces, Edges and Vertices"),
+    QT_TRANSLATE_NOOP("Choice", "Bodies"),
+    QT_TRANSLATE_NOOP("Choice", "Sketch Curves and Points"),
+    QT_TRANSLATE_NOOP("Choice", "The bodies' material (else PLA)"),
+    QT_TRANSLATE_NOOP("Choice", "Gaussian"),
+    QT_TRANSLATE_NOOP("Choice", "Mean"),
+    QT_TRANSLATE_NOOP("Choice", "Largest Principal"),
+    QT_TRANSLATE_NOOP("Choice", "Smallest Principal"),
+    QT_TRANSLATE_NOOP("Choice", "Bodies and Components"),
+    // Accessibility Analysis and Thickness Analysis (mitcad#2638, mitcad#2639).
+    QT_TRANSLATE_NOOP("Choice", "Direction"),
+    QT_TRANSLATE_NOOP("Choice", "Plane"),
+    QT_TRANSLATE_NOOP("Choice", "All Visible"),
+    QT_TRANSLATE_NOOP("Choice", "Selected"),
+    QT_TRANSLATE_NOOP("Choice", "Thinnest to Thickest"),
+    QT_TRANSLATE_NOOP("Choice", "Minimum to Maximum"),
+};
 
 namespace mitcad {
 namespace {
@@ -697,6 +720,9 @@ CommandDef measureCommand() {
   def.keywords = {QStringLiteral("distance"), QStringLiteral("angle"), QStringLiteral("dimension")};
   // A download or a dropped file comes in beside it (mitcad#2281).
   def.changesNoDesign = true;
+  // Also during a modeling command, which waits set aside until Close
+  // (mitcad#2769).
+  def.opensOverCommands = true;
   // An explode view shown stays shown, and the picks are measured where
   // it shows them (mitcad#2328).
   def.keepsExplode = true;
@@ -724,9 +750,9 @@ CommandDef measureCommand() {
   const SelectFilter sketchKinds = SelectKind::SketchCurve | SelectKind::SketchPoint;
   def.inputs = {
       choiceInput(QStringLiteral("filter"), QObject::tr("Selection Filter"),
-                  {{QStringLiteral("geometry"), QObject::tr("Faces, Edges and Vertices")},
-                   {QStringLiteral("bodies"), QObject::tr("Bodies")},
-                   {QStringLiteral("sketch"), QObject::tr("Sketch Curves and Points")}},
+                  {{QStringLiteral("geometry"), QStringLiteral("Faces, Edges and Vertices")},
+                   {QStringLiteral("bodies"), QStringLiteral("Bodies")},
+                   {QStringLiteral("sketch"), QStringLiteral("Sketch Curves and Points")}},
                   QStringLiteral("geometry")),
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withVisible(geometry)
@@ -939,14 +965,39 @@ QJsonObject interferenceQuery(const CommandContext& context, const QJsonObject& 
 // deleted since the check was kept).
 const QString kInterferenceBodies = QStringLiteral("bodies");
 
+// The design's body placements, "F2.b0@O1/O4" each (mitcad#2685): the
+// `instances` query's, hidden ones too.
+QStringList placedBodies(const CommandContext& context) {
+  QStringList placed;
+  const QJsonArray instances =
+      context.query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("hidden"), true}})
+          .toArray();
+  for (const QJsonValue& value : instances) {
+    const QJsonObject instance = value.toObject();
+    QStringList path;
+    for (const QJsonValue& occurrence : instance.value(QStringLiteral("path")).toArray()) {
+      path << occurrence.toString();
+    }
+    placed << instance.value(QStringLiteral("body")).toString() + QLatin1Char('@') + path.join(QLatin1Char('/'));
+  }
+  return placed;
+}
+
+// A body picked at an occurrence (mitcad#2685) is gone too when that
+// occurrence no longer places it (the occurrence deleted).
 QList<int> goneBodies(const Selection& items, const CommandContext& context) {
   QStringList present;
   for (const QJsonValue& value : context.queryArray(QStringLiteral("bodies"))) {
     present << value.toObject().value(QStringLiteral("uid")).toString();
   }
+  const bool picked =
+      std::any_of(items.begin(), items.end(), [](const SelectionItem& item) { return !item.occurrence.isEmpty(); });
+  const QStringList placed = picked ? placedBodies(context) : QStringList();
   QList<int> gone;
   for (int i = 0; i < items.size(); ++i) {
-    if (!present.contains(items[i].owner)) {
+    const SelectionItem& item = items[i];
+    if (!present.contains(item.owner) ||
+        (!item.occurrence.isEmpty() && !placed.contains(item.owner + QLatin1Char('@') + item.occurrence))) {
       gone << i;
     }
   }
@@ -960,27 +1011,137 @@ QString goneBodiesText(qsizetype gone) {
                    : QObject::tr("Some bodies of %1 are gone: remove them from the list").arg(QObject::tr("Bodies"));
 }
 
-// The bodies' uids, each once: a body picked in two occurrences of its
-// component is checked once, as the kept check keeps it (mitcad#2664).
-QJsonArray uniqueBodyUids(const Selection& items) {
+// The bodies as the check takes them (mitcad#2685): a body picked at an
+// occurrence as {"body", "occurrence"}, that placement only, so that two
+// placements of one body are checked against each other; a root body (or
+// one a kept check lists by its uid alone: every placement of it) as its
+// uid. Each placement once; a body listed by its uid takes in its picks.
+QJsonArray interferenceBodies(const Selection& items) {
+  QStringList everywhere;
+  for (const SelectionItem& item : items) {
+    if (item.occurrence.isEmpty() && !everywhere.contains(item.owner)) {
+      everywhere << item.owner;
+    }
+  }
   QJsonArray bodies;
-  for (const QJsonValue& uid : bodyUids(items)) {
-    if (!bodies.contains(uid)) {
-      bodies.append(uid);
+  for (const SelectionItem& item : items) {
+    if (item.occurrence.isEmpty()) {
+      if (!bodies.contains(item.owner)) {
+        bodies.append(item.owner);
+      }
+      continue;
+    }
+    if (everywhere.contains(item.owner)) {
+      continue;
+    }
+    const QJsonObject placed{{QStringLiteral("body"), item.owner}, {QStringLiteral("occurrence"), item.occurrence}};
+    if (!bodies.contains(placed)) {
+      bodies.append(placed);
     }
   }
   return bodies;
 }
 
-// The panel's bodies as a kept check's definition (each body once; none:
-// every body), or what is wrong.
+// A kept check's bodies as the panel's picks (mitcad#2685): a uid as the
+// body, {"body", "occurrence"} as the body at that occurrence.
+Selection interferenceItems(const QJsonArray& bodies) {
+  Selection items;
+  for (const QJsonValue& value : bodies) {
+    if (value.isObject()) {
+      const QJsonObject placed = value.toObject();
+      SelectionItem item{SelectKind::Body, placed.value(QStringLiteral("body")).toString(), QString(), QString()};
+      item.occurrence = placed.value(QStringLiteral("occurrence")).toString();
+      items.append(item);
+    } else {
+      items.append({SelectKind::Body, value.toString(), QString(), QString()});
+    }
+  }
+  return items;
+}
+
+// The pairs' sides as the panel's table and log name them (mitcad#2685):
+// each body by its name, and where another side of that name is placed
+// elsewhere (the same body in two placements, or bodies of one name in
+// sibling components) with its occurrence's names in brackets, from below
+// the occurrences every placed side shares ("A:1", not "Component1:1/A:1").
+std::vector<std::array<QString, 2>> interferenceLabels(const QJsonArray& pairs) {
+  struct Side {
+    QString name;
+    QStringList place;
+  };
+  std::vector<std::array<Side, 2>> sides;
+  for (const QJsonValue& value : pairs) {
+    const QJsonObject pair = value.toObject();
+    const QJsonArray names = pair.value(QStringLiteral("names")).toArray();
+    const QJsonArray places = pair.value(QStringLiteral("occurrence_names")).toArray();
+    std::array<Side, 2> both;
+    for (int i = 0; i < 2; ++i) {
+      both[static_cast<std::size_t>(i)] = {names.at(i).toString(),
+                                           places.at(i).toString().split(QLatin1Char('/'), Qt::SkipEmptyParts)};
+    }
+    sides.push_back(both);
+  }
+  // The leading occurrences every placed side shares.
+  std::optional<QStringList> shared;
+  for (const auto& both : sides) {
+    for (const Side& side : both) {
+      if (side.place.isEmpty()) {
+        continue;
+      }
+      if (!shared) {
+        shared = side.place;
+        continue;
+      }
+      qsizetype n = 0;
+      while (n < shared->size() && n < side.place.size() && shared->at(n) == side.place.at(n)) {
+        ++n;
+      }
+      *shared = shared->mid(0, n);
+    }
+  }
+  const qsizetype skip = shared ? shared->size() : 0;
+  const auto ambiguous = [&sides](const Side& side) {
+    return std::any_of(sides.begin(), sides.end(), [&side](const std::array<Side, 2>& both) {
+      return std::any_of(both.begin(), both.end(),
+                         [&side](const Side& other) { return other.name == side.name && other.place != side.place; });
+    });
+  };
+  std::vector<std::array<QString, 2>> labels;
+  for (const auto& both : sides) {
+    std::array<QString, 2> pair;
+    for (std::size_t i = 0; i < 2; ++i) {
+      const Side& side = both[i];
+      pair[i] = side.name;
+      if (!side.place.isEmpty() && ambiguous(side)) {
+        // At least the last occurrence: a side placed where the others share.
+        const QStringList below = side.place.mid(std::min(skip, side.place.size() - 1));
+        pair[i] = QStringLiteral("%1 (%2)").arg(side.name, below.join(QLatin1Char('/')));
+      }
+    }
+    labels.push_back(pair);
+  }
+  return labels;
+}
+
+// A pair's side for the overlap's request (mitcad#2685): the body at the
+// occurrence that places it, or its uid in the root.
+QJsonValue interferencePart(const QJsonObject& pair, const QString& key, int side) {
+  const QString occurrence = pair.value(QStringLiteral("occurrences")).toArray().at(side).toString();
+  if (occurrence.isEmpty()) {
+    return pair.value(key);
+  }
+  return QJsonObject{{QStringLiteral("body"), pair.value(key)}, {QStringLiteral("occurrence"), occurrence}};
+}
+
+// The panel's bodies as a kept check's definition (each placement once,
+// interferenceBodies; none: every body), or what is wrong.
 Built interferenceDefinition(const CommandState& state, const CommandContext& context) {
   const Selection& items = state.items(kInterferenceBodies);
   const QList<int> gone = goneBodies(items, context);
   if (!gone.isEmpty()) {
     return Built::failure(goneBodiesText(gone.size()), kInterferenceBodies);
   }
-  const QJsonArray bodies = uniqueBodyUids(items);
+  const QJsonArray bodies = interferenceBodies(items);
   QJsonObject definition{{QStringLiteral("type"), QStringLiteral("interference")}};
   if (!bodies.isEmpty()) {
     definition.insert(QStringLiteral("bodies"), bodies);
@@ -1008,14 +1169,19 @@ CommandDef interferenceCommand(const CommandContext& context) {
             state.setMissingItems(kInterferenceBodies, goneBodies(state.items(kInterferenceBodies), context));
           }),
   };
-  def.enabled = [&context] { return context.queryArray(QStringLiteral("bodies")).size() > 1; };
+  // Two bodies, or one body placed twice (mitcad#2685: its placements can
+  // overlap each other).
+  def.enabled = [&context] {
+    const qsizetype bodies = context.queryArray(QStringLiteral("bodies")).size();
+    return bodies > 1 || (bodies == 1 && placedBodies(context).size() > 1);
+  };
   def.build = [](const CommandState& state, const CommandContext& context) {
     return interferenceDefinition(state, context);
   };
   // A kept check opened from the Analysis folder: its bodies, those gone
   // since marked (CommandState::missingItems), or none for every body.
   def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
-    const Selection items = bodiesOf(analysis.value(QStringLiteral("bodies")).toArray());
+    const Selection items = interferenceItems(analysis.value(QStringLiteral("bodies")).toArray());
     state.setItems(kInterferenceBodies, items);
     const QList<int> gone = goneBodies(items, context);
     state.setMissingItems(kInterferenceBodies, gone);
@@ -1033,7 +1199,7 @@ CommandDef interferenceCommand(const CommandContext& context) {
       return result;
     }
     if (!bodies.isEmpty()) {
-      request.insert(QStringLiteral("bodies"), uniqueBodyUids(bodies));
+      request.insert(QStringLiteral("bodies"), interferenceBodies(bodies));
     }
     const QJsonObject answer = interferenceQuery(model, request);
     const QJsonArray pairs = answer.value(QStringLiteral("pairs")).toArray();
@@ -1042,16 +1208,18 @@ CommandDef interferenceCommand(const CommandContext& context) {
     builder.MakeCompound(overlaps);
     QStringList rows;
     QStringList log;
-    for (const QJsonValue& value : pairs) {
-      const QJsonObject pair = value.toObject();
-      const QJsonArray names = pair.value(QStringLiteral("names")).toArray();
+    const std::vector<std::array<QString, 2>> labels = interferenceLabels(pairs);
+    for (qsizetype i = 0; i < pairs.size(); ++i) {
+      const QJsonObject pair = pairs.at(i).toObject();
+      const std::array<QString, 2>& names = labels[static_cast<std::size_t>(i)];
       const QString volume = n(pair.value(QStringLiteral("volume")).toDouble());
       rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3 mm³</td></tr>")
-                  .arg(names.at(0).toString().toHtmlEscaped(), names.at(1).toString().toHtmlEscaped(), volume);
-      log << QStringLiteral("%1 x %2: %3").arg(names.at(0).toString(), names.at(1).toString(), volume);
+                  .arg(names[0].toHtmlEscaped(), names[1].toHtmlEscaped(), volume);
+      log << QStringLiteral("%1 x %2: %3").arg(names[0], names[1], volume);
+      // Where the two placements meet in the design (mitcad#2685).
       const TopoDS_Shape overlap = model.analysisShape({{QStringLiteral("shape"), QStringLiteral("interference")},
-                                                        {QStringLiteral("a"), pair.value(QStringLiteral("a"))},
-                                                        {QStringLiteral("b"), pair.value(QStringLiteral("b"))}});
+                                                        {QStringLiteral("a"), interferencePart(pair, QStringLiteral("a"), 0)},
+                                                        {QStringLiteral("b"), interferencePart(pair, QStringLiteral("b"), 1)}});
       if (!overlap.IsNull()) {
         builder.Add(overlaps, overlap);
       }
@@ -1389,9 +1557,13 @@ bool printable(const std::shared_ptr<geometry::Shape>& shape) {
 // The Material row: the bodies' own (PLA for a body without one), or one
 // of the physical materials, the woods and panels left out (mitcad#1706:
 // not printed).
+// The materials' names in English, as the model stores them: the panel
+// translates them in the context Choice like the row's other label
+// (mitcad#2737; translated in another context, a name spelt the same in a
+// language was looked up in Choice again and not found).
 QVector<QPair<QString, QString>> printMaterials() {
-  QVector<QPair<QString, QString>> choices{{QStringLiteral("bodies"), QObject::tr("The bodies' material (else PLA)")}};
-  for (const auto& material : physicalMaterials()) {
+  QVector<QPair<QString, QString>> choices{{QStringLiteral("bodies"), QStringLiteral("The bodies' material (else PLA)")}};
+  for (const auto& material : physicalMaterialSources()) {
     if (!isBuiltInWood(material.first)) {
       choices.append(material);
     }
@@ -2460,10 +2632,10 @@ CommandDef curvatureMapCommand(const CommandContext& model) {
        QStringLiteral("principal curvature"), QStringLiteral("radius"), QStringLiteral("surface quality")});
   def.inputs = surfaceTargetInputs(model);
   def.inputs.push_back(choiceInput(QStringLiteral("kind"), QObject::tr("Curvature"),
-                                   {{QStringLiteral("gaussian"), QObject::tr("Gaussian")},
-                                    {QStringLiteral("mean"), QObject::tr("Mean")},
-                                    {QStringLiteral("maximum"), QObject::tr("Largest Principal")},
-                                    {QStringLiteral("minimum"), QObject::tr("Smallest Principal")}},
+                                   {{QStringLiteral("gaussian"), QStringLiteral("Gaussian")},
+                                    {QStringLiteral("mean"), QStringLiteral("Mean")},
+                                    {QStringLiteral("maximum"), QStringLiteral("Largest Principal")},
+                                    {QStringLiteral("minimum"), QStringLiteral("Smallest Principal")}},
                                    QStringLiteral("gaussian"))
                            .withTooltip(QObject::tr("Gaussian: the two principal curvatures multiplied (1/mm²); "
                                                     "mean, largest or smallest: in 1/mm")));
@@ -3050,8 +3222,8 @@ CommandDef minimumDistanceCommand() {
   const auto onBodies = [](const CommandState& state) { return !distanceGeometry(state); };
   def.inputs = {
       choiceInput(kDistanceFilter, QObject::tr("Selection Filter"),
-                  {{kDistanceBodies, QObject::tr("Bodies and Components")},
-                   {kDistanceGeometry, QObject::tr("Faces, Edges and Vertices")}},
+                  {{kDistanceBodies, QStringLiteral("Bodies and Components")},
+                   {kDistanceGeometry, QStringLiteral("Faces, Edges and Vertices")}},
                   kDistanceBodies),
       selectionInput(QStringLiteral("first"), QObject::tr("Selection 1"), bodies, 1, 0)
           .withVisible(onBodies)
@@ -3157,6 +3329,309 @@ CommandDef minimumDistanceCommand() {
   return def;
 }
 
+// ---------------------------------------------------------------------------
+// Accessibility Analysis (mitcad#2638; app/COMMANDS.md "Accessibility
+// Analysis"): the bodies' faces by whether a tool reaches them from a
+// direction or a plane, the rest of the design in the way, kept in the
+// document as Draft Analysis is.
+
+const QString kAccessMethod = QStringLiteral("method");
+const QString kAccessDirection = QStringLiteral("direction");
+const QString kAccessPlane = QStringLiteral("plane");
+const QString kAccessObstacles = QStringLiteral("obstacles");
+const QString kAccessVisible = QStringLiteral("visible");
+const QString kAccessSelected = QStringLiteral("selected");
+const QString kAccessObstacleItems = QStringLiteral("obstacle_items");
+
+bool accessByPlane(const CommandState& state) { return state.choice(kAccessMethod) == kAccessPlane; }
+
+bool accessBySelection(const CommandState& state) { return state.choice(kAccessObstacles) == kAccessSelected; }
+
+// The panel's values as an analysis' definition, or what is wrong.
+Built accessibilityDefinition(const CommandState& state) {
+  QJsonArray bodies;
+  for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+    if (!bodies.contains(item.owner)) {
+      bodies.append(item.owner);
+    }
+  }
+  if (bodies.isEmpty()) {
+    return Built::failure(QObject::tr("Select the bodies."), QStringLiteral("bodies"));
+  }
+  const bool byPlane = accessByPlane(state);
+  const Selection& reference = state.items(byPlane ? kAccessPlane : kAccessDirection);
+  if (byPlane && reference.isEmpty()) {
+    return Built::failure(QObject::tr("Select the plane the tool comes from."), kAccessPlane);
+  }
+  const double radius = state.value(QStringLiteral("tool_radius"));
+  if (!(radius >= 0.0) || !std::isfinite(radius)) {
+    return Built::failure(QObject::tr("Tool Radius: 0 mm or more."), QStringLiteral("tool_radius"));
+  }
+  std::optional<QJsonArray> obstacles;
+  if (accessBySelection(state)) {
+    // Bodies and components; an empty selection: only the analysed bodies.
+    obstacles = distancePicks(state.items(kAccessObstacleItems));
+  }
+  return Built::of(accessibilityAnalysisDef(bodies, byPlane, reference.isEmpty() ? QJsonValue() : refsOf(reference).first(),
+                                            reference.isEmpty() ? QString() : reference.first().occurrence,
+                                            !byPlane && state.checked(QStringLiteral("flip")), radius, obstacles));
+}
+
+CommandDef accessibilityAnalysisCommand(const CommandContext& model) {
+  CommandDef def;
+  def.id = QStringLiteral("inspect.accessibility_analysis");
+  def.name = QObject::tr("Accessibility Analysis");
+  def.icon = QStringLiteral("accessibility-analysis");
+  def.tooltip = QObject::tr("Faces colored by whether a tool reaches them from a direction or a plane");
+  def.keywords = {QStringLiteral("accessibility"), QStringLiteral("reach"),    QStringLiteral("reachable"),
+                  QStringLiteral("line of sight"), QStringLiteral("tool access"), QStringLiteral("nozzle"),
+                  QStringLiteral("probe"),         QStringLiteral("laser")};
+  // OK keeps it in the document as an analysis, shown (mitcad#41).
+  def.keepsSection = true;
+  const auto byDirection = [](const CommandState& state) { return !accessByPlane(state); };
+  def.inputs = {
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 1, 0)
+          .withAccepts([&model](const SelectionItem& item) { return printable(model.bodyShape(item.owner)); })
+          .withTooltip(QObject::tr("The bodies whose faces are checked: a click adds or removes one")),
+      choiceInput(kAccessMethod, QObject::tr("Method"),
+                  {{kAccessDirection, QStringLiteral("Direction")}, {kAccessPlane, QStringLiteral("Plane")}},
+                  kAccessDirection)
+          .withTooltip(QObject::tr("Whether the tool comes from far away along a direction or from a plane")),
+      selectionInput(kAccessDirection, QObject::tr("Direction"), kPlaneKinds | kAxisKinds, 0, 1)
+          .withAccepts(givesPull)
+          .withVisible(byDirection)
+          .withTooltip(QObject::tr("A plane or face (its normal), an axis, an edge or a sketch line towards the tool; "
+                                   "none: +Z")),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip"))
+          .withVisible(byDirection)
+          .withTooltip(QObject::tr("The tool comes from the other way")),
+      selectionInput(kAccessPlane, QObject::tr("Plane"), kPlaneKinds, 0, 1)
+          .withAccepts(isPlanar)
+          .withVisible(accessByPlane)
+          .withTooltip(QObject::tr("The plane the tool comes from, on either side of it")),
+      valueInput(QStringLiteral("tool_radius"), QObject::tr("Tool Radius"), ValueKind::Length,
+                 QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("A ball of this radius must reach the face; 0: a ray")),
+      choiceInput(kAccessObstacles, QObject::tr("Obstacles"),
+                  {{kAccessVisible, QStringLiteral("All Visible")}, {kAccessSelected, QStringLiteral("Selected")}},
+                  kAccessVisible)
+          .withTooltip(QObject::tr("What is in the tool's way besides the checked bodies")),
+      selectionInput(kAccessObstacleItems, QObject::tr("Obstacle Bodies"), SelectKind::Body | SelectKind::Component,
+                     0, 0)
+          .withVisible(accessBySelection)
+          .withTooltip(QObject::tr("Bodies and components in the tool's way: a click adds or removes one")),
+  };
+  // The bodies the selection stands for, else every shown body (with
+  // Isolate on, those it leaves shown: mitcad#2490), as Draft Analysis
+  // starts.
+  def.preselect = [](const Selection& before, CommandState& state, const CommandContext& context) {
+    bool selected = false;
+    const Selection start =
+        printStartBodies(before, context.queryArray(QStringLiteral("instances")), &selected, context.isolation());
+    Selection bodies;
+    QStringList seen;
+    for (const SelectionItem& item : start) {
+      if (!seen.contains(item.owner) && printable(context.bodyShape(item.owner))) {
+        seen << item.owner;
+        bodies.append(item);
+      }
+    }
+    state.setItems(QStringLiteral("bodies"), bodies);
+  };
+  def.inspect = [](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const Built built = accessibilityDefinition(state);
+    if (!built.error.isEmpty()) {
+      result.error = built.error;
+      return result;
+    }
+    QJsonObject answer;
+    const QString error = runAccessibilityAnalysis(
+        built.def, [&context](const QJsonObject& request, bool slow) { return printQuery(context, request, slow); },
+        answer);
+    if (!error.isEmpty()) {
+      result.error = error;
+      return result;
+    }
+    const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
+    // The swatches in the panel's colors; the view draws the classes in the
+    // view's (CommandHost::showPrintAnalysis): accessible in Draft
+    // Analysis' blue, partly in its violet, not in its raspberry.
+    const AccessColors colors = {themeColor(ColorRole::DraftPositive), themeColor(ColorRole::DraftNegative),
+                                 themeColor(ColorRole::DraftUnder)};
+    result.text = accessibilityAnalysisText(answer, name, colors);
+    accessibilityRows(answer, name, colors, result);
+    result.log = accessibilityAnalysisLog(answer, name);
+    result.printOverlay = accessibilityOverlayJson(answer, QObject::tr("Accessibility Analysis"));
+    return result;
+  };
+  // OK keeps it (add_analysis, or edit_analysis of the one edited;
+  // CommandSession::keepAnalysis).
+  def.build = [](const CommandState& state, const CommandContext&) { return accessibilityDefinition(state); };
+  def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext& context) {
+    state.setItems(QStringLiteral("bodies"), bodiesOf(analysis.value(QStringLiteral("bodies")).toArray()));
+    const bool byPlane = accessibilityPlaneMethod(analysis);
+    state.setChoice(kAccessMethod, byPlane ? kAccessPlane : kAccessDirection);
+    SelectionItem reference = itemOf(analysis.value(byPlane ? kAccessPlane : kAccessDirection), context);
+    if (reference.isValid()) {
+      reference.occurrence = analysis.value(QStringLiteral("occurrence")).toString();
+      state.items(byPlane ? kAccessPlane : kAccessDirection) = {reference};
+    }
+    state.setChecked(QStringLiteral("flip"), analysis.value(QStringLiteral("flip")).toBool());
+    state.setText(QStringLiteral("tool_radius"), QStringLiteral("%1 mm").arg(n(accessibilityToolRadiusOf(analysis))));
+    const QJsonValue obstacles = analysis.value(kAccessObstacles);
+    state.setChoice(kAccessObstacles, obstacles.isArray() ? kAccessSelected : kAccessVisible);
+    Selection items;
+    for (const QJsonValue& value : obstacles.toArray()) {
+      const QJsonObject pick = value.toObject();
+      SelectionItem item = distancePickItem(pick);
+      if (!item.isValid() && pick.value(QStringLiteral("occurrence")).isString()) {
+        // A component, as the occurrence it was picked through places it.
+        const QString path = pick.value(QStringLiteral("occurrence")).toString();
+        item = SelectionItem{SelectKind::Component, occurrenceComponent(path, context), QString(), QString()};
+        item.occurrence = path;
+      }
+      if (item.isValid()) {
+        items.append(item);
+      }
+    }
+    state.setItems(kAccessObstacleItems, items);
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Thickness Analysis (mitcad#2639; app/COMMANDS.md "Thickness Analysis"):
+// every face of the bodies colored by the wall behind it, from the rays
+// Print Analysis casts, the walls under a minimum and over a maximum
+// marked (the design's Plastic Rules' limits by default), kept in the
+// document as Draft Analysis is (ThicknessAnalysis.hpp).
+
+// The panel's values as an analysis' definition, or what is wrong.
+Built thicknessDefinition(const CommandState& state) {
+  // Each body once, in the order picked.
+  QJsonArray bodies;
+  for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+    if (!bodies.contains(item.owner)) {
+      bodies.append(item.owner);
+    }
+  }
+  if (bodies.isEmpty()) {
+    return Built::failure(QObject::tr("Select the bodies."), QStringLiteral("bodies"));
+  }
+  const bool rules = state.checked(QStringLiteral("rules"));
+  double minimum = 0.0;
+  double maximum = 0.0;
+  if (!rules) {
+    minimum = state.value(QStringLiteral("minimum"));
+    if (!(minimum > 0.0 && std::isfinite(minimum))) {
+      return Built::failure(QObject::tr("Minimum: more than 0 mm."), QStringLiteral("minimum"));
+    }
+    maximum = state.value(QStringLiteral("maximum"));
+    if (!(maximum >= 0.0 && std::isfinite(maximum))) {
+      return Built::failure(QObject::tr("Maximum: 0 mm or more."), QStringLiteral("maximum"));
+    }
+    if (maximum > 0.0 && maximum <= minimum) {
+      return Built::failure(QObject::tr("Maximum: more than the minimum, or 0 for none."),
+                            QStringLiteral("maximum"));
+    }
+  }
+  const bool limits = state.choice(QStringLiteral("scale")) == QStringLiteral("limits");
+  return Built::of(thicknessAnalysisDef(bodies, rules, minimum, maximum, limits));
+}
+
+CommandDef thicknessAnalysisCommand(const CommandContext& model) {
+  CommandDef def;
+  def.id = QStringLiteral("inspect.thickness_analysis");
+  def.name = QObject::tr("Thickness Analysis");
+  def.icon = QStringLiteral("thickness-analysis");
+  def.tooltip = QObject::tr("Faces colored by the wall thickness behind them, thin and thick walls marked");
+  def.keywords = {QStringLiteral("thickness"), QStringLiteral("wall thickness"), QStringLiteral("thin wall"),
+                  QStringLiteral("thick wall"), QStringLiteral("sink mark"), QStringLiteral("molding"),
+                  QStringLiteral("casting"), QStringLiteral("plastic")};
+  // OK keeps it in the document as an analysis, shown (mitcad#41).
+  def.keepsSection = true;
+  def.changesNoDesign = true;
+  const auto own = [](const CommandState& state) { return !state.checked(QStringLiteral("rules")); };
+  def.inputs = {
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0)
+          .withAccepts([&model](const SelectionItem& item) { return model.bodyShape(item.owner) != nullptr; })
+          .withTooltip(QObject::tr("Bodies whose every face is analysed: a click on a body adds or removes it")),
+      checkInput(QStringLiteral("rules"), QObject::tr("Limits from Plastic Rules"), true)
+          .withTooltip(QObject::tr("The design's Plastic Rules give the limits; else 0.8 mm and no maximum")),
+      valueInput(QStringLiteral("minimum"), QObject::tr("Minimum"), ValueKind::Length,
+                 QStringLiteral("%1 mm").arg(n(kDefaultThicknessMinimum)))
+          .withStepMinimum(0.0, true)
+          .withVisible(own)
+          .withTooltip(QObject::tr("Walls thinner than this are marked")),
+      valueInput(QStringLiteral("maximum"), QObject::tr("Maximum"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withStepMinimum(0.0, false)
+          .withVisible(own)
+          .withTooltip(QObject::tr("Walls thicker than this are marked; 0: none")),
+      choiceInput(QStringLiteral("scale"), QObject::tr("Color Scale"),
+                  {{QStringLiteral("found"), QStringLiteral("Thinnest to Thickest")},
+                   {QStringLiteral("limits"), QStringLiteral("Minimum to Maximum")}},
+                  QStringLiteral("found"))
+          .withTooltip(QObject::tr("What the colors run between: the walls found, or the limits")),
+  };
+  // The bodies the selection stands for, or every shown body (with Isolate
+  // on, those it leaves shown: mitcad#2490), as Draft Analysis starts.
+  def.preselect = [](const Selection& before, CommandState& state, const CommandContext& context) {
+    bool selected = false;
+    const Selection start =
+        printStartBodies(before, context.queryArray(QStringLiteral("instances")), &selected, context.isolation());
+    Selection bodies;
+    QStringList seen;
+    for (const SelectionItem& item : start) {
+      if (!seen.contains(item.owner) && context.bodyShape(item.owner) != nullptr) {
+        seen << item.owner;
+        bodies.append(item);
+      }
+    }
+    state.setItems(QStringLiteral("bodies"), bodies);
+  };
+  def.inspect = [](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const Built built = thicknessDefinition(state);
+    if (!built.error.isEmpty()) {
+      result.error = built.error;
+      return result;
+    }
+    QJsonObject answer;
+    const QString error = runThicknessAnalysis(
+        built.def, [&context](const QJsonObject& request, bool slow) { return printQuery(context, request, slow); },
+        answer);
+    if (!error.isEmpty()) {
+      result.error = error;
+      return result;
+    }
+    const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
+    // The swatches in the panel's colors; the view draws the faces in the
+    // view's (CommandHost::showPrintAnalysis).
+    ThicknessColors colors = thicknessColors(false);
+    colors.thin = themeColor(ColorRole::PrintThin);
+    result.text = thicknessAnalysisText(answer, name, colors);
+    result.log = thicknessAnalysisLog(answer, name);
+    result.printOverlay = thicknessOverlayJson(answer, QObject::tr("Thickness Analysis"));
+    return result;
+  };
+  // OK keeps it (add_analysis, or edit_analysis of the one edited;
+  // CommandSession::keepAnalysis).
+  def.build = [](const CommandState& state, const CommandContext&) { return thicknessDefinition(state); };
+  def.load = [](const QJsonObject& analysis, CommandState& state, const CommandContext&) {
+    state.setItems(QStringLiteral("bodies"), bodiesOf(analysis.value(QStringLiteral("bodies")).toArray()));
+    const bool rules = thicknessRulesOf(analysis);
+    state.setChecked(QStringLiteral("rules"), rules);
+    const double minimum = thicknessMinimumOf(analysis);
+    state.setText(QStringLiteral("minimum"),
+                  QStringLiteral("%1 mm").arg(n(minimum > 0.0 ? minimum : kDefaultThicknessMinimum)));
+    state.setText(QStringLiteral("maximum"), QStringLiteral("%1 mm").arg(n(thicknessMaximumOf(analysis))));
+    state.setChoice(QStringLiteral("scale"),
+                    thicknessScaleLimitsOf(analysis) ? QStringLiteral("limits") : QStringLiteral("found"));
+  };
+  return def;
+}
+
 } // namespace
 
 void registerInspectCommands(CommandRegistry& registry, const CommandContext& context,
@@ -3176,6 +3651,8 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(isocurveAnalysisCommand(context));
   registry.add(environmentMapCommand(context));
   registry.add(curvatureCombCommand());       // mitcad#2520
+  registry.add(accessibilityAnalysisCommand(context)); // mitcad#2638
+  registry.add(thicknessAnalysisCommand(context)); // mitcad#2639
 
   CommandDef properties;
   properties.id = QStringLiteral("inspect.properties");

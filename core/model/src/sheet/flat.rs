@@ -601,7 +601,36 @@ pub(crate) fn evaluate<K: Kernel>(
                 .ok_or_else(|| invalid("the face of a bead is not developed".into()))?,
         );
         let section = bead.section.section().map_err(invalid)?;
-        let outline = bead.outline(&section).map_err(invalid)?;
+        let drawn = bead.outline(&section).map_err(invalid)?;
+        let (outline, centre_lines) = if super::folded::bead::reaches_bend(&state, bead, &section)
+            .map_err(invalid)?
+        {
+            // Across bends (mitcad#2748): through the bends' developed
+            // strips onto the faces beyond, on the sheet's material.
+            let to_bead = inverse(front_maps[&domain]);
+            let maps: BTreeMap<SheetDomainRef, Isometry2> = front_maps
+                .iter()
+                .map(|(d, m)| (*d, then(*m, to_bead)))
+                .collect();
+            (
+                super::folded::bead::on_sheet(&drawn, &state, &maps).map_err(invalid)?,
+                super::folded::bead::on_sheet(&bead.centre_lines(), &state, &maps)
+                    .map_err(invalid)?,
+            )
+        } else {
+            // Drawn on the face's material only: a bead may run off the
+            // face's edge or across a hole (mitcad#2682).
+            let regions = &state
+                .charts
+                .iter()
+                .find(|p| p.domain == domain)
+                .ok_or_else(|| invalid("the face of a bead is not developed".into()))?
+                .regions;
+            (
+                super::folded::bead::on_material(&drawn, regions).map_err(invalid)?,
+                super::folded::bead::on_material(&bead.centre_lines(), regions).map_err(invalid)?,
+            )
+        };
         // The side it stands out of: its face's when it stands out.
         let raised = match bead.section.direction {
             super::bead::BeadDirection::Out => bead.side,
@@ -621,8 +650,7 @@ pub(crate) fn evaluate<K: Kernel>(
                 .iter()
                 .map(|g| super::bead::mapped_geometry(g, map))
                 .collect(),
-            centerlines: bead
-                .centre_lines()
+            centerlines: centre_lines
                 .iter()
                 .map(|g| super::bead::mapped_geometry(g, map))
                 .collect(),

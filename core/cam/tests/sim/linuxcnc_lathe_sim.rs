@@ -28,7 +28,10 @@
 //! operation's feed, the spindle turning in its sense at its constant
 //! surface speed with its limit or at its constant speed (always for a
 //! thread), its coolant; each tool change's tool, and with G43 the tool
-//! table's offsets of that tool or of its offset number. The interpreter
+//! table's offsets of that tool or of its offset number; at the end, after
+//! parting off at a constant surface speed, the spindle stopped and the
+//! program's own G97 (the constant speed mode, the G97 block's call with
+//! line numbers) before the program end (mitcad#2803). The interpreter
 //! is a GPL program run apart, never linked; the test is ignored in
 //! `core.cam` and run by the ctest `core.cam_linuxcnc_sim`, which prints
 //! "simulator: skipped" (and is reported as skipped) without the variable.
@@ -38,6 +41,22 @@
 //! (lengths and feeds; the inch feed, written with six, comes back within
 //! 0.00005 in/rev).
 //! The comparisons allow these, nothing more.
+//!
+//! A remapped T word (mitcad#2804): the shaft posted for a lathe whose T
+//! is remapped to load the tool and apply its geometry and wear offsets,
+//! in either order of the T word's two numbers, runs on an INI with that
+//! remap (`REMAP = T prolog=… ngc=toolchange`, a Python prolog handing the
+//! T number to the remap's own G-code, both written by the test) and a
+//! tool table with a geometry entry per station and a wear row (10000 +
+//! the offset number) per offset number, all different. Each tool change
+//! must load the station's tool with the station's geometry and the
+//! offset number's wear added once (the threading tool's station and
+//! offset number differ); the block's M6 after the remap's own change
+//! changes nothing. The same run in the order of LinuxCNC's own
+//! `lathe-fanucy` sample configuration, on that sample's own files where
+//! the interpreter's installation has them ("lathe-fanucy sample:
+//! skipped" otherwise); and a program of one order run on the other
+//! order's remap loads another tool, so the check tells them apart.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -48,6 +67,8 @@ use mitcad_cam::turning::{
     TurningProgram, TurningProgramOp, TurningTool, TurningToolKind, face, finish, groove, part_off,
     rough, thread, turning_post,
 };
+// A remapped T word (mitcad#2804).
+use mitcad_cam::turning::{LinuxCncTurningRemappedT, TRemap, TurningPost};
 use mitcad_cam::{Coolant, PostSettings, SpindleDirection, Units};
 
 /// The simulator's path from its variable, or `None` (with the skip
@@ -342,6 +363,180 @@ fn table_offset(number: u32) -> [f64; 2] {
     ]
 }
 
+/// A wear row's X and Z offsets (mm), small, different for each offset
+/// number and from every geometry entry.
+fn wear_offset(number: u32) -> [f64; 2] {
+    [0.01 * f64::from(number), -0.005 * f64::from(number)]
+}
+
+// ---------------------------------------------------------------------------
+// The lathe's configuration: stock, or a remapped T word (mitcad#2804).
+
+/// The remap's Python prolog: hands the T word's number to the remap's
+/// G-code as `#<t_word>`.
+const REMAP_PY: &str = "\
+from interpreter import INTERP_OK, INTERP_ERROR
+
+
+def t_number(self, **words):
+    block = self.blocks[self.remap_level]
+    if not block.t_flag:
+        self.set_errormsg(\"T needs a number\")
+        return INTERP_ERROR
+    self.params[\"t_word\"] = block.t_number
+    return INTERP_OK
+";
+
+/// The remap's G-code for an order of the T word: the station and the wear
+/// row (10000 + the offset number, none for a bare station below 100), the
+/// tool loaded, its geometry offset and the wear row added (G43.2).
+fn toolchange_ngc(order: TRemap) -> String {
+    let split = match order {
+        TRemap::StationOffset => {
+            "\
+o100 if [#<t_word> GE 100]
+  #<station> = FIX[#<t_word> / 100]
+  #<wear> = [10000 + [#<t_word> MOD 100]]
+o100 else
+  #<station> = #<t_word>
+  #<wear> = 10000
+o100 endif
+"
+        }
+        TRemap::OffsetStation => {
+            "\
+#<station> = [#<t_word> MOD 100]
+#<wear> = [10000 + FIX[#<t_word> / 100]]
+"
+        }
+    };
+    format!(
+        "o<toolchange> sub\n{split}M6 T#<station>\nG43 H#<station>\n\
+         o101 if [#<wear> GT 10000]\n  G43.2 H#<wear>\no101 endif\n\
+         o<toolchange> endsub [0]\n"
+    )
+}
+
+/// LinuxCNC's own `lathe-fanucy` sample configuration (its remap's G-code
+/// and Python) and the Python glue it uses, where the interpreter's
+/// installation has them: a package's (`<prefix>/bin/rs274`) or a source
+/// tree's run in place (`<tree>/bin/rs274`).
+fn upstream_sample(sim: &Path) -> Option<(PathBuf, PathBuf)> {
+    let prefix = sim.parent()?.parent()?;
+    let layouts = [
+        (
+            prefix.join("share/doc/linuxcnc/examples/sample-configs/sim/axis/lathe-fanucy"),
+            prefix.join("share/linuxcnc/ncfiles/remap_lib/python-stdglue"),
+        ),
+        (
+            prefix.join("configs/sim/axis/lathe-fanucy"),
+            prefix.join("nc_files/remap_lib/python-stdglue"),
+        ),
+    ];
+    layouts.into_iter().find(|(sample, glue)| {
+        ["toolchange.ngc", "remap.py", "toplevel.py"]
+            .iter()
+            .all(|f| sample.join(f).is_file())
+            && glue.join("stdglue.py").is_file()
+    })
+}
+
+/// The lathe's LinuxCNC configuration a program runs on.
+#[derive(Clone, Debug)]
+enum Config {
+    /// LinuxCNC as it comes: T selects, M6 changes, G43 applies.
+    Stock,
+    /// The T word remapped in an order, by the test's own remap.
+    Remap(TRemap),
+    /// LinuxCNC's `lathe-fanucy` sample's own remap (its folder and the
+    /// Python glue's).
+    Sample(PathBuf, PathBuf),
+}
+
+impl Config {
+    /// The order of the T word the configuration reads, if remapped.
+    fn order(&self) -> Option<TRemap> {
+        match self {
+            Config::Stock => None,
+            Config::Remap(order) => Some(*order),
+            Config::Sample(..) => Some(TRemap::OffsetStation),
+        }
+    }
+
+    /// The dialect that writes for it.
+    fn dialect(&self) -> Box<dyn TurningPost> {
+        match self.order() {
+            None => Box::new(LinuxCncTurning),
+            Some(order) => Box::new(LinuxCncTurningRemappedT(order)),
+        }
+    }
+
+    /// The tool table: an entry per station and per offset number, and
+    /// with a remap a wear row per offset number.
+    fn table(&self, program: &TurningProgram) -> String {
+        let mut table = tool_table(program);
+        if self.order().is_some() {
+            let mut rows: Vec<u32> = program
+                .operations
+                .iter()
+                .map(|o| 10000 + o.tool.offset_number())
+                .collect();
+            rows.sort_unstable();
+            rows.dedup();
+            for n in rows {
+                let [x, z] = wear_offset(n - 10000);
+                table.push_str(&format!("T{n} P{n} X{x:.4} Z{z:.4} D0.8 Q3 ;wear {n}\n"));
+            }
+        }
+        table
+    }
+
+    /// The INI's lines for the remap after `[RS274NGC]`'s parameter file,
+    /// its files written into `dir`.
+    fn ini_lines(&self, dir: &Path) -> String {
+        let (code, python, glue) = match self {
+            Config::Stock => return String::new(),
+            Config::Remap(order) => {
+                std::fs::write(dir.join("toolchange.ngc"), toolchange_ngc(*order)).unwrap();
+                std::fs::write(dir.join("remap.py"), REMAP_PY).unwrap();
+                std::fs::write(dir.join("toplevel.py"), "import remap\n").unwrap();
+                (dir.to_path_buf(), dir.to_path_buf(), None)
+            }
+            Config::Sample(sample, glue) => (sample.clone(), sample.clone(), Some(glue.clone())),
+        };
+        let prolog = if glue.is_some() {
+            "get_T_number"
+        } else {
+            "t_number"
+        };
+        let mut lines = format!(
+            "SUBROUTINE_PATH = {}\nREMAP = T prolog={prolog} ngc=toolchange\n\
+             [PYTHON]\nPATH_PREPEND = {}\nTOPLEVEL = {}\nLOG_LEVEL = 0\n",
+            code.display(),
+            python.display(),
+            python.join("toplevel.py").display()
+        );
+        if let Some(glue) = glue {
+            lines.push_str(&format!("PATH_APPEND = {}\n", glue.display()));
+        }
+        lines
+    }
+
+    /// The offsets in force after a change to `tool` (mm): with a remap
+    /// the station's geometry and its offset number's wear row added once;
+    /// stock with G43 the table's offsets of its offset number, none
+    /// without (a remapped M6).
+    fn offsets(&self, tool: &TurningTool, with_offset: bool) -> Option<[f64; 2]> {
+        if self.order().is_some() {
+            let [gx, gz] = table_offset(tool.number);
+            let [wx, wz] = wear_offset(tool.offset_number());
+            Some([gx + wx, gz + wz])
+        } else {
+            with_offset.then(|| table_offset(tool.offset_number()))
+        }
+    }
+}
+
 /// The tool table: an entry per turret station and per offset number.
 fn tool_table(program: &TurningProgram) -> String {
     let mut numbers: Vec<u32> = Vec::new();
@@ -366,11 +561,13 @@ fn tool_table(program: &TurningProgram) -> String {
 // The interpreter's run and its calls.
 
 /// One canonical call: its name and its arguments, the numbers among
-/// them parsed (the rest, as `CANON_PLANE_XZ`, as text).
+/// them parsed (the rest, as `CANON_PLANE_XZ`, as text), and the line
+/// number of the block that made it (none without one: `N.....`).
 #[derive(Debug)]
 struct Call {
     name: String,
     args: Vec<String>,
+    block: Option<u32>,
 }
 
 impl Call {
@@ -384,13 +581,39 @@ impl Call {
 
 /// Runs the interpreter on `text` and gives its calls; fails when the
 /// interpreter refuses the program.
-fn interpret(sim: &Path, name: &str, text: &str, table: &str) -> Vec<Call> {
-    run_interpreter(sim, name, text, table).unwrap_or_else(|e| panic!("{e}"))
+fn interpret(sim: &Path, name: &str, text: &str, table: &str, config: &Config) -> Vec<Call> {
+    run_interpreter_on(sim, name, text, table, "", config).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Runs the interpreter on `text`: its calls, or what it said when it
 /// stopped (a block it refuses: exit status 1) with its calls up to there.
 fn run_interpreter(sim: &Path, name: &str, text: &str, table: &str) -> Result<Vec<Call>, String> {
+    run_interpreter_with(sim, name, text, table, "")
+}
+
+/// [`run_interpreter`] with `parameters` in the parameter file (lines of
+/// `<number> <value>` in increasing order, as rs274 reads them; the
+/// parameters it does not name 0).
+fn run_interpreter_with(
+    sim: &Path,
+    name: &str,
+    text: &str,
+    table: &str,
+    parameters: &str,
+) -> Result<Vec<Call>, String> {
+    run_interpreter_on(sim, name, text, table, parameters, &Config::Stock)
+}
+
+/// [`run_interpreter_with`] on the lathe's configuration `config` (a
+/// remapped T word, mitcad#2804).
+fn run_interpreter_on(
+    sim: &Path,
+    name: &str,
+    text: &str,
+    table: &str,
+    parameters: &str,
+    config: &Config,
+) -> Result<Vec<Call>, String> {
     let dir = scratch(name);
     let program = dir.join("program.ngc");
     let out = dir.join("canon.txt");
@@ -399,17 +622,23 @@ fn run_interpreter(sim: &Path, name: &str, text: &str, table: &str) -> Result<Ve
     let var = dir.join("lathe.var");
     std::fs::write(&program, text).unwrap();
     std::fs::write(&tbl, table).unwrap();
-    // The parameter file, empty (every parameter 0, the work offsets
-    // too): rs274 reads it at the start and, when it saves the parameters
-    // at the end, links the old file to its backup first, which says
-    // "link (updating variable file): No such file or directory" when
-    // there is none (mitcad#2425).
-    std::fs::write(&var, "").unwrap();
+    // The parameter file, empty but for `parameters` (every other
+    // parameter 0, the work offsets too): rs274 reads it at the start and,
+    // when it saves the parameters at the end, links the old file to its
+    // backup first, which says "link (updating variable file): No such
+    // file or directory" when there is none (mitcad#2425).
+    std::fs::write(&var, parameters).unwrap();
+    // The interpreter is given the parameter file by its name in the
+    // scratch folder, where it runs: it keeps the name in 100 characters
+    // and quietly cuts a longer path short, then finds no file there and
+    // takes every parameter as 0 (mitcad#2765: the G30 position was lost
+    // under a check worktree's longer build path).
+    const VAR: &str = "lathe.var";
     std::fs::write(
         &ini,
         format!(
-            "[EMC]\nMACHINE = MitCad lathe test\n[TRAJ]\nLINEAR_UNITS = mm\n[RS274NGC]\nPARAMETER_FILE = {}\n",
-            var.display()
+            "[EMC]\nMACHINE = MitCad lathe test\n[TRAJ]\nLINEAR_UNITS = mm\n[RS274NGC]\nPARAMETER_FILE = {VAR}\n{}",
+            config.ini_lines(&dir)
         ),
     )
     .unwrap();
@@ -422,12 +651,14 @@ fn run_interpreter(sim: &Path, name: &str, text: &str, table: &str) -> Result<Ve
         .arg("-t")
         .arg(&tbl)
         .arg("-v")
-        .arg(&var)
+        .arg(VAR)
         .arg(&program)
         .arg(&out)
         .current_dir(&dir)
         .env("HOME", &dir)
         .env("TMPDIR", &dir)
+        // A remap's Python writes no compiled files beside its sources.
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .stdin(Stdio::null())
         .output()
         .expect("the interpreter runs");
@@ -445,7 +676,10 @@ fn run_interpreter(sim: &Path, name: &str, text: &str, table: &str) -> Result<Ve
             // `<count> N<…> CALL(arguments)`.
             let mut parts = l.split_whitespace();
             parts.next()?;
-            parts.next()?;
+            let block = parts
+                .next()?
+                .strip_prefix('N')
+                .and_then(|n| n.parse::<u32>().ok());
             let call: Vec<&str> = parts.collect();
             let call = call.join(" ");
             let open = call.find('(')?;
@@ -458,6 +692,7 @@ fn run_interpreter(sim: &Path, name: &str, text: &str, table: &str) -> Result<Ve
             Some(Call {
                 name: call[..open].to_owned(),
                 args,
+                block,
             })
         })
         .collect();
@@ -581,6 +816,10 @@ fn replay(calls: &[Call], inches: bool) -> Run {
             "MIST_ON" => mist = true,
             "MIST_OFF" => mist = false,
             "SELECT_TOOL" => selected = Some(c.num(0) as u32),
+            // A remapped T word's block (mitcad#2804): its M6 after the
+            // remap's own change, to the same tool before any motion, is
+            // part of that change and leaves its offsets as they are.
+            "CHANGE_TOOL" if changing && tool.is_some() && tool == selected => {}
             "CHANGE_TOOL" => {
                 tool = selected;
                 run.changes.push((selected.expect("T before M6"), None));
@@ -676,15 +915,119 @@ fn wanted(program: &TurningProgram, inches: bool) -> Vec<(Option<usize>, TurnMov
     out
 }
 
+/// Each tool change of the run: to the tool's station, with the offsets
+/// the configuration applies (none without G43 on a stock lathe), within
+/// the interpreter's four decimals in the program's units.
+fn check_changes(
+    name: &str,
+    run: &Run,
+    tools: &[&TurningTool],
+    config: &Config,
+    with_offset: bool,
+    inches: bool,
+) {
+    let near = if inches { 2e-3 } else { 1e-3 };
+    for ((number, offsets), t) in run.changes.iter().zip(tools) {
+        assert_eq!(*number, t.number, "{name}: the tool changed to");
+        match config.offsets(t, with_offset) {
+            Some([x, z]) => {
+                let got = offsets.unwrap_or_else(|| panic!("{name}: no offsets after T{number}"));
+                assert!(
+                    (got[0] - x).abs() < near && (got[1] - z).abs() < near,
+                    "{name}: tool {number}'s offsets {got:?} against {x} {z}"
+                );
+            }
+            None => assert_eq!(*offsets, None, "{name}: G43 after T{number} M6"),
+        }
+    }
+}
+
 /// Posts the shaft with `settings`, runs it and checks the run against
 /// the program.
+/// The program's end after a last operation at a constant surface speed
+/// (mitcad#2803): after the last motion the spindle stops (M5), then the
+/// program's own G97 sets the constant speed mode (`SET_SPINDLE_MODE`
+/// without a limit) before `PROGRAM_END`, apart from what M2 resets. With
+/// line numbers that call is told apart by its block: the G97 line's.
+fn check_end(name: &str, program: &TurningProgram, text: &str, calls: &[Call]) {
+    assert!(
+        matches!(
+            program.operations.last().map(|o| &o.spindle),
+            Some(TurnSpindle::Css { .. })
+        ),
+        "{name}: the last operation at a constant surface speed"
+    );
+    let lines: Vec<&str> = text.lines().collect();
+    // A block's code without its line number.
+    let code = |l: &&str| -> String {
+        match l.split_once(' ') {
+            Some((n, rest)) if n.starts_with('N') => rest.to_owned(),
+            _ => (*l).to_owned(),
+        }
+    };
+    let tail: Vec<String> = lines.iter().rev().take(4).map(code).collect();
+    assert_eq!(tail, ["%", "M2", "G97", "M5"], "{name}: the program's end");
+    let g97_block = lines[lines.len() - 3]
+        .strip_prefix('N')
+        .and_then(|l| l.split_once(' '))
+        .and_then(|(n, _)| n.parse::<u32>().ok());
+
+    let end = calls
+        .iter()
+        .position(|c| c.name == "PROGRAM_END")
+        .unwrap_or_else(|| panic!("{name}: no PROGRAM_END"));
+    let last_motion = calls[..end]
+        .iter()
+        .rposition(|c| {
+            matches!(
+                c.name.as_str(),
+                "STRAIGHT_TRAVERSE" | "STRAIGHT_FEED" | "ARC_FEED"
+            )
+        })
+        .unwrap_or_else(|| panic!("{name}: no motion before the end"));
+    let stop = (last_motion..end)
+        .find(|&i| calls[i].name == "STOP_SPINDLE_TURNING")
+        .unwrap_or_else(|| panic!("{name}: the spindle not stopped before the end"));
+    let mode = (stop..end)
+        .find(|&i| calls[i].name == "SET_SPINDLE_MODE")
+        .unwrap_or_else(|| {
+            panic!(
+                "{name}: no spindle mode change between the stop and PROGRAM_END: {:?}",
+                &calls[stop..=end]
+            )
+        });
+    assert_eq!(
+        calls[mode].num(1),
+        0.0,
+        "{name}: {:?} is not a constant speed",
+        calls[mode]
+    );
+    if let Some(block) = g97_block {
+        // The program's own G97, not the reset at M2.
+        assert_eq!(
+            calls[mode].block,
+            Some(block),
+            "{name}: {:?} is not the G97 block's",
+            calls[mode]
+        );
+    }
+}
+
 fn check_run(sim: &Path, name: &str, settings: &PostSettings) {
+    check_run_on(sim, name, settings, &Config::Stock);
+}
+
+/// [`check_run`] for and on the lathe's configuration `config` (a remapped
+/// T word, mitcad#2804): each tool change's offsets as the configuration
+/// applies them.
+fn check_run_on(sim: &Path, name: &str, settings: &PostSettings, config: &Config) {
     let program = shaft_program();
-    let text = turning_post(&program, &LinuxCncTurning, settings).unwrap();
+    let text = turning_post(&program, config.dialect().as_ref(), settings).unwrap();
     let inches = settings.units == Units::Inches;
-    let calls = interpret(sim, name, &text, &tool_table(&program));
+    let calls = interpret(sim, name, &text, &config.table(&program), config);
     let run = replay(&calls, inches);
     assert!(run.ended, "{name}: no program end");
+    check_end(name, &program, &text, &calls);
     // Every motion in the ZX plane, blending corners within the arc
     // tolerance.
     for m in &run.motions {
@@ -809,19 +1152,7 @@ fn check_run(sim: &Path, name: &str, settings: &PostSettings) {
     }
     assert_eq!(run.changes.len(), tools.len(), "{name}: {:?}", run.changes);
     let with_offset = settings.tool_length_offset.unwrap_or(true);
-    for ((number, offsets), t) in run.changes.iter().zip(&tools) {
-        assert_eq!(*number, t.number, "{name}: the tool changed to");
-        if with_offset {
-            let [x, z] = table_offset(t.offset_number());
-            let got = offsets.unwrap_or_else(|| panic!("{name}: no G43 after T{number} M6"));
-            assert!(
-                (got[0] - x).abs() < 1e-3 && (got[1] - z).abs() < 1e-3,
-                "{name}: tool {number}'s offsets {got:?} against {x} {z}"
-            );
-        } else {
-            assert_eq!(*offsets, None, "{name}: G43 after T{number} M6");
-        }
-    }
+    check_changes(name, &run, &tools, config, with_offset, inches);
     // It ends at the change position.
     let last = run.motions.last().unwrap();
     assert!(
@@ -829,6 +1160,186 @@ fn check_run(sim: &Path, name: &str, settings: &PostSettings) {
         "{name}: it ends at {:?}",
         last.to
     );
+}
+
+// ---------------------------------------------------------------------------
+// The tool change position by the controller's G30 (mitcad#2765).
+
+/// The G30 position in the parameter file (parameters 5181 and 5183, in
+/// the machine's millimetres, X a radius), away from the program's change
+/// position so that a move there is told apart.
+const G30_AT: PXZ = [80.0, 170.0];
+
+fn g30_parameters() -> String {
+    format!("5181\t{:.6}\n5183\t{:.6}\n", G30_AT[0], G30_AT[1])
+}
+
+/// A step of the G30 program's run.
+#[derive(Debug)]
+enum Step {
+    /// A toolpath's move, with its operation's index.
+    Move(usize, TurnMove),
+    /// G30's first rapid: to the point it passes through, where the tool
+    /// is when it has no axis words.
+    Through,
+    /// G30's second rapid: to the G30 position, in the program's
+    /// coordinates (less the active tool's offsets).
+    Reference(PXZ),
+}
+
+/// The G30 program's run as the interpreter must make it: before each tool
+/// change and at the end G30's two rapids in place of the change
+/// position's, the active tool's table offsets taken off the G30 position
+/// when the program applies them (G43); every move of the toolpaths but
+/// those that move nothing at the program's digits, the first after each
+/// change always.
+fn wanted_g30(
+    program: &TurningProgram,
+    inches: bool,
+    with_offset: bool,
+    config: &Config,
+) -> Vec<Step> {
+    let written = |p: PXZ| -> (i64, i64) {
+        let (unit, digits) = if inches { (25.4, 1e4) } else { (1.0, 1e3) };
+        (
+            (2.0 * p[0] / unit * digits).round() as i64,
+            (p[1] / unit * digits).round() as i64,
+        )
+    };
+    let reference = |tool: Option<&TurningTool>| -> PXZ {
+        let [x, z] = tool
+            .and_then(|t| config.offsets(t, with_offset))
+            .unwrap_or([0.0, 0.0]);
+        [G30_AT[0] - x, G30_AT[1] - z]
+    };
+    let mut out = Vec::new();
+    let mut at: Option<(i64, i64)> = None;
+    let mut tool: Option<&TurningTool> = None;
+    for (i, o) in program.operations.iter().enumerate() {
+        if tool.map(|t| t.number) != Some(o.tool.number) {
+            out.push(Step::Through);
+            out.push(Step::Reference(reference(tool)));
+            at = None;
+            tool = Some(&o.tool);
+        }
+        for m in &o.path.moves {
+            let to = written(m.to());
+            if at == Some(to) {
+                continue;
+            }
+            at = Some(to);
+            out.push(Step::Move(i, *m));
+        }
+    }
+    out.push(Step::Through);
+    out.push(Step::Reference(reference(tool)));
+    out
+}
+
+/// Posts the shaft with the tool change position by G30 and `settings`,
+/// runs it with the G30 position in the parameters and checks the run:
+/// every block accepted; each G30 a rapid straight on from where the last
+/// cut or move left the tool (it passes through nowhere else) and a rapid
+/// to the G30 position, none to the setup's change position; the first
+/// move after each tool change to where the program says in both axes,
+/// every toolpath's move in order with its tool; each tool change's tool
+/// and G43's offsets (none with a remapped M6); the end at the G30
+/// position.
+fn check_g30_run(sim: &Path, name: &str, settings: &PostSettings) {
+    check_g30_run_on(sim, name, settings, &Config::Stock);
+}
+
+/// [`check_g30_run`] for and on the lathe's configuration `config` (a
+/// remapped T word, mitcad#2804): the G30 position less the offsets the
+/// configuration applies.
+fn check_g30_run_on(sim: &Path, name: &str, settings: &PostSettings, config: &Config) {
+    let mut program = shaft_program();
+    program.change_g30 = true;
+    let text = turning_post(&program, config.dialect().as_ref(), settings).unwrap();
+    // Seven tool changes and the end (a block number before it with line
+    // numbers).
+    let g30s = text
+        .lines()
+        .filter(|l| *l == "G30" || l.ends_with(" G30"))
+        .count();
+    assert_eq!(g30s, 8, "{name}: {text}");
+    let inches = settings.units == Units::Inches;
+    let calls = run_interpreter_on(
+        sim,
+        name,
+        &text,
+        &config.table(&program),
+        &g30_parameters(),
+        config,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let run = replay(&calls, inches);
+    assert!(run.ended, "{name}: no program end");
+    let with_offset = settings.tool_length_offset.unwrap_or(true);
+    let wanted = wanted_g30(&program, inches, with_offset, config);
+    assert_eq!(
+        run.motions.len(),
+        wanted.len(),
+        "{name}: the motions:\n{:#?}\nagainst\n{wanted:#?}",
+        run.motions
+    );
+    let tolerance = if inches { 0.003 } else { 0.0006 };
+    let close =
+        |p: PXZ, q: PXZ| (p[0] - q[0]).abs() <= tolerance && (p[1] - q[1]).abs() <= tolerance;
+    let mut from: Option<PXZ> = None;
+    for (k, (got, want)) in run.motions.iter().zip(&wanted).enumerate() {
+        let what = format!("{name}: motion {k} {got:?} against {want:?}");
+        match want {
+            Step::Through => {
+                assert_eq!(got.kind, Kind::Rapid, "{what}");
+                // The approach from the last cut: straight on from there.
+                if let Some(f) = from {
+                    assert!(close(got.to, f), "{what}: G30 went elsewhere first");
+                }
+            }
+            Step::Reference(at) => {
+                assert_eq!(got.kind, Kind::Rapid, "{what}");
+                assert!(close(got.to, *at), "{what}: the G30 position");
+                assert!(
+                    !close(got.to, program.change_position),
+                    "{what}: the setup's change position"
+                );
+            }
+            Step::Move(i, m) => {
+                assert!(close(got.to, m.to()), "{what}: its end");
+                let same_kind = matches!(
+                    (&got.kind, m),
+                    (Kind::Rapid, TurnMove::Rapid { .. })
+                        | (Kind::Feed, TurnMove::Line { .. })
+                        | (Kind::Arc { .. }, TurnMove::Arc { .. })
+                        | (Kind::Synced { .. }, TurnMove::Thread { .. })
+                );
+                assert!(same_kind, "{what}: another kind of motion");
+                assert_eq!(
+                    got.tool,
+                    Some(program.operations[*i].tool.number),
+                    "{what}: the tool"
+                );
+            }
+        }
+        from = Some(got.to);
+    }
+    // A tool change per change of tool, with G43's offsets of that tool or
+    // of its offset number, none with a remapped M6.
+    let mut tools: Vec<&TurningTool> = Vec::new();
+    for o in &program.operations {
+        if tools.last().is_none_or(|t| t.number != o.tool.number) {
+            tools.push(&o.tool);
+        }
+    }
+    assert_eq!(run.changes.len(), tools.len(), "{name}: {:?}", run.changes);
+    check_changes(name, &run, &tools, config, with_offset, inches);
+    // It ends at the G30 position.
+    let last = run.motions.last().unwrap();
+    let Some(Step::Reference(end)) = wanted.last() else {
+        panic!("{name}: the run does not end with G30");
+    };
+    assert!(close(last.to, *end), "{name}: it ends at {:?}", last.to);
 }
 
 mod linuxcnc_sim {
@@ -885,5 +1396,200 @@ mod linuxcnc_sim {
             message.contains("the interpreter stopped") && message.to_lowercase().contains("g33"),
             "{message}"
         );
+    }
+
+    /// The tool change position by the controller's G30 (mitcad#2765) in
+    /// millimetres with G43: the G30 position less the active tool's
+    /// offsets, the first one before any tool's.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_shaft_goes_to_the_g30_position_in_millimetres() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        check_g30_run(&sim, "shaft-g30-mm", &PostSettings::default());
+    }
+
+    /// G30 with a remapped M6 (no G43, the remap applying the offsets), in
+    /// inches with line numbers.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_shaft_goes_to_the_g30_position_with_a_remapped_m6() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        check_g30_run(
+            &sim,
+            "shaft-g30-inch",
+            &PostSettings {
+                units: Units::Inches,
+                line_numbers: true,
+                tool_length_offset: Some(false),
+                ..PostSettings::default()
+            },
+        );
+    }
+
+    /// LinuxCNC's G30 with axis words passes through them first: a program
+    /// with `G30 X…` is refused by MitCad's reading (mitcad#2765), and the
+    /// interpreter, taking it, makes the extra move the reading guards
+    /// against.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn a_g30_with_an_axis_word_passes_through_it_first() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        let text = "%\nG21 G18 G7 G90 G91.1 G40 G80 G95\nG54\nG0 X40. Z5.\nG30 X60.\nM2\n%\n";
+        assert!(
+            mitcad_cam::turning::check_program_as(
+                text,
+                &mitcad_cam::turning::MillTurn::default(),
+                mitcad_cam::turning::Control::LinuxCnc
+            )
+            .is_err()
+        );
+        let calls = run_interpreter_with(
+            &sim,
+            "g30-through",
+            text,
+            "T1 P1 X0 Z0 D0.8 Q3 ;\n",
+            &g30_parameters(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let run = replay(&calls, false);
+        let ends: Vec<PXZ> = run.motions.iter().map(|m| m.to).collect();
+        // From X20 (radius) Z5 through X30 Z5, then X alone to the G30
+        // position's X: Z stays.
+        assert_eq!(ends.len(), 3, "{ends:?}");
+        assert!(
+            (ends[1][0] - 30.0).abs() < 1e-3 && (ends[1][1] - 5.0).abs() < 1e-3,
+            "{ends:?}"
+        );
+        assert!(
+            (ends[2][0] - G30_AT[0]).abs() < 1e-3 && (ends[2][1] - 5.0).abs() < 1e-3,
+            "{ends:?}"
+        );
+    }
+
+    // A remapped T word (mitcad#2804).
+
+    /// The station first (`T0515` for the threading tool on offset 15), in
+    /// millimetres: each change loads the station's tool with its geometry
+    /// and its offset number's wear row added once.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_shaft_runs_with_the_station_first_in_the_t_word() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        check_run_on(
+            &sim,
+            "shaft-t-station-offset",
+            &PostSettings::default(),
+            &Config::Remap(TRemap::StationOffset),
+        );
+    }
+
+    /// The offset number first (`T1505`), in inches with line numbers and
+    /// canned cycles asked for; the tool length offset setting off changes
+    /// nothing (the remap applies the offsets).
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_shaft_runs_with_the_offset_first_in_the_t_word() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        check_run_on(
+            &sim,
+            "shaft-t-offset-station",
+            &PostSettings {
+                units: Units::Inches,
+                line_numbers: true,
+                canned_cycles: true,
+                tool_length_offset: Some(false),
+                ..PostSettings::default()
+            },
+            &Config::Remap(TRemap::OffsetStation),
+        );
+    }
+
+    /// Both orders with the tool change position by G30: the G30 position
+    /// less the geometry and wear in force.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_shaft_goes_to_the_g30_position_with_a_remapped_t_word() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        for (name, order) in [
+            ("shaft-g30-t-station-offset", TRemap::StationOffset),
+            ("shaft-g30-t-offset-station", TRemap::OffsetStation),
+        ] {
+            check_g30_run_on(&sim, name, &PostSettings::default(), &Config::Remap(order));
+        }
+    }
+
+    /// The offset number first on LinuxCNC's own `lathe-fanucy` sample
+    /// configuration's remap, where the interpreter's installation has it.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_lathe_fanucy_sample_reads_the_offset_first_t_word() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        let Some((sample, glue)) = upstream_sample(&sim) else {
+            println!("lathe-fanucy sample: skipped (not installed with the interpreter)");
+            return;
+        };
+        check_run_on(
+            &sim,
+            "shaft-t-lathe-fanucy",
+            &PostSettings::default(),
+            &Config::Sample(sample, glue),
+        );
+    }
+
+    /// A program of one order run on the other order's remap loads another
+    /// tool for the threading tool (station 5 on offset 15: tool 15), so
+    /// the runs above tell the orders apart.
+    #[test]
+    #[ignore = "needs LinuxCNC's interpreter: ctest core.cam_linuxcnc_sim"]
+    fn the_two_orders_are_told_apart() {
+        let Some(sim) = simulator() else {
+            return;
+        };
+        let program = shaft_program();
+        for (name, written, read) in [
+            (
+                "t-station-offset-on-offset-station",
+                TRemap::StationOffset,
+                TRemap::OffsetStation,
+            ),
+            (
+                "t-offset-station-on-station-offset",
+                TRemap::OffsetStation,
+                TRemap::StationOffset,
+            ),
+        ] {
+            let text = turning_post(
+                &program,
+                &LinuxCncTurningRemappedT(written),
+                &PostSettings::default(),
+            )
+            .unwrap();
+            let config = Config::Remap(read);
+            // The wear row the other order reads (the station's, 5).
+            let [x, z] = wear_offset(5);
+            let table = format!(
+                "{}T10005 P10005 X{x:.4} Z{z:.4} D0.8 Q3 ;wear 10005\n",
+                config.table(&program)
+            );
+            let calls = interpret(&sim, name, &text, &table, &config);
+            let run = replay(&calls, false);
+            let tools: Vec<u32> = run.changes.iter().map(|c| c.0).collect();
+            assert!(tools.contains(&THREAD_OFFSET), "{name}: {tools:?}");
+            assert!(!tools.contains(&5), "{name}: {tools:?}");
+        }
     }
 }

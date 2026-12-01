@@ -15,7 +15,12 @@
 # MITCAD_CEF_ROOT names it (else the fetch scripts' folder is looked in).
 # libcef_dll_wrapper is built here from the distribution's sources with
 # CEF's own CMake files, with the DLL runtime of the rest of MitCad on
-# Windows and without CEF's sandbox (no_sandbox: the helper runs without
+# Windows and with USE_SANDBOX off: on Linux the sandbox is libcef's own
+# (user namespaces, or the setuid helper chrome-sandbox the runtime carries)
+# and needs nothing built, and CEF asks for it at run time where the system
+# gives it (BrowserSandbox.hpp, mitcad#2679); on Windows USE_SANDBOX makes
+# the client a DLL of CEF's bootstrap executable, and on macOS it links the
+# sandbox into the helper apps, neither built yet (their helpers run without
 # it). MITCAD_BROWSER_COMPONENT: AUTO builds the component where the
 # distribution is, ON requires it (the release tooling), OFF leaves it out.
 # The licences: CEF and Chromium are BSD-3-Clause with Chromium's bundled
@@ -87,7 +92,7 @@ endif()
 # --- CEF and libcef_dll_wrapper ------------------------------------------------
 set(CEF_ROOT "${MITCAD_CEF_ROOT}")
 list(APPEND CMAKE_MODULE_PATH "${CEF_ROOT}/cmake")
-set(USE_SANDBOX OFF CACHE BOOL "CEF's sandbox (off: MitCad's helper runs without it)" FORCE)
+set(USE_SANDBOX OFF CACHE BOOL "CEF's sandbox library and bootstrap (off: Linux's sandbox needs neither)" FORCE)
 set(CEF_RUNTIME_LIBRARY_FLAG "/MD" CACHE STRING "The runtime of libcef_dll_wrapper: the DLL one, as MitCad's" FORCE)
 # CEF's CMake files (FindCEF.cmake, cef_variables.cmake) change the compiler
 # and linker flags of the directory that includes them, for CEF's own code:
@@ -232,7 +237,10 @@ add_library(mitcad-webbrowser MODULE
   cef/CefBridgeConfig.hpp
   # What a tutorial page may make MitCad do (mitcad#2615).
   TutorialPageRules.cpp
-  TutorialPageRules.hpp)
+  TutorialPageRules.hpp
+  # Whether CEF's helpers run sandboxed (mitcad#2679).
+  BrowserSandbox.cpp
+  BrowserSandbox.hpp)
 target_include_directories(mitcad-webbrowser PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 # CEF's headers as the system's: MitCad's warning flags are for its own code.
 target_include_directories(mitcad-webbrowser SYSTEM PRIVATE "${CEF_INCLUDE_PATH}")

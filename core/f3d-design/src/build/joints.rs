@@ -70,7 +70,15 @@
 //!
 //! A ground item ([`GROUND_OCCURRENCE`]) refers to a placement whose path
 //! names the grounded occurrence (the reference model's ground item names
-//! the occurrence its dump grounds).
+//! the occurrence its dump grounds): `root part | u8 grounded | ref
+//! placement | ...`. The byte is 1 on an item that grounds its occurrence
+//! and 0 on one that frees it again (an unground item, mitcad#2706)
+//! *(read from the reported assembly package: a planetary gear assembly's
+//! 43 ground items take each of its 15 occurrences in turn 1, 0, 1, 0 …,
+//! never twice the same in a row, and its top design grounds its shell and
+//! frees it again; every ground item of the reference models and the
+//! corpus has 1)*. An occurrence is grounded where its last ground item
+//! grounds it ([`grounded`]).
 //!
 //! A captured position ([`SNAPSHOT`], mitcad#75) lists placements, each
 //! with the occurrence's matrix in the item's component *(read from the
@@ -907,7 +915,8 @@ impl Builder<'_> {
         self.joint_geometry(f)
     }
 
-    /// A ground item's detail: the grounded occurrence.
+    /// A ground item's detail: the occurrence, and whether the item
+    /// grounds it or frees it again (`isGrounded`, mitcad#2706).
     pub(super) fn ground(&self, it: &TimelineEntry) -> Detail {
         let mut map = Map::new();
         if let Some(o) = inputs_of(self.seg, it.id, PLACEMENT)
@@ -915,6 +924,9 @@ impl Builder<'_> {
             .and_then(|&p| self.placement_occurrence(p))
         {
             map.insert("occurrence".into(), o);
+        }
+        if let Some(on) = ground_flag(self.seg, it.id) {
+            map.insert("isGrounded".into(), json!(on));
         }
         Detail::Other(map)
     }
@@ -988,21 +1000,49 @@ fn snapshot_entries(seg: &Segment, id: u64) -> Option<Vec<(u64, Option<Mat4>)>> 
     Some(out)
 }
 
-/// The occurrence object ids the ground items ground (the last level of
-/// each path).
+/// Whether a ground item grounds its occurrence (its byte after the root
+/// part 1) or frees it again (0, an unground item, mitcad#2706); `None`
+/// where no placement reference follows the byte.
+fn ground_flag(seg: &Segment, id: u64) -> Option<bool> {
+    let d = seg.data_of(id);
+    let p = seg.root_part(d)?.end;
+    let flag = *d.get(p)?;
+    let r = seg.ref_at(d, p + 1)?;
+    (flag <= 1 && seg.guid_of(r.id) == Some(PLACEMENT)).then_some(flag == 1)
+}
+
+/// The occurrence object ids the ground items leave grounded (the last
+/// level of each path): those whose last ground item in the timeline
+/// grounds them; an item that frees its occurrence (`isGrounded` false,
+/// mitcad#2706) takes back the grounds before it. An item without the
+/// flag grounds.
 pub(super) fn grounded(items: &[TimelineItem]) -> Vec<u64> {
-    items
+    let mut last: Vec<(u64, bool)> = Vec::new();
+    for item in items
         .iter()
         .filter(|i| i.object_type() == Some("GroundOccurrence"))
-        .filter_map(|i| match &i.detail {
-            Some(Detail::Other(m)) => m
-                .get("occurrence")?
-                .pointer("/_f3d/path")?
-                .as_array()?
-                .last()?
-                .as_u64(),
-            _ => None,
-        })
+    {
+        let Some(Detail::Other(m)) = &item.detail else {
+            continue;
+        };
+        let Some(id) = m
+            .get("occurrence")
+            .and_then(|o| o.pointer("/_f3d/path"))
+            .and_then(Value::as_array)
+            .and_then(|p| p.last())
+            .and_then(Value::as_u64)
+        else {
+            continue;
+        };
+        let on = m.get("isGrounded").and_then(Value::as_bool).unwrap_or(true);
+        match last.iter_mut().find(|(o, _)| *o == id) {
+            Some(entry) => entry.1 = on,
+            None => last.push((id, on)),
+        }
+    }
+    last.into_iter()
+        .filter(|&(_, on)| on)
+        .map(|(id, _)| id)
         .collect()
 }
 

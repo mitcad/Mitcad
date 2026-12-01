@@ -102,6 +102,41 @@ pub struct UrdfExported {
     pub warnings: Vec<String>,
 }
 
+/// The exact outputs of a URDF export, before anything is written.
+pub struct UrdfPlan {
+    exported: UrdfExported,
+    files: Vec<(PathBuf, Vec<u8>)>,
+}
+
+impl UrdfPlan {
+    pub fn existing_files(&self) -> Result<Vec<&Path>, ModelError> {
+        let mut existing = Vec::new();
+        for (path, _) in &self.files {
+            match path.symlink_metadata() {
+                Ok(_) => existing.push(path.as_path()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(invalid(format!("cannot check {}: {error}", path.display())));
+                }
+            }
+        }
+        Ok(existing)
+    }
+
+    pub fn write(self) -> Result<UrdfExported, ModelError> {
+        for sub in ["urdf", "meshes"] {
+            let dir = self.exported.folder.join(sub);
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| invalid(format!("cannot make the folder {}: {e}", dir.display())))?;
+        }
+        for (path, bytes) in self.files {
+            std::fs::write(&path, bytes)
+                .map_err(|e| invalid(format!("cannot write {}: {e}", path.display())))?;
+        }
+        Ok(self.exported)
+    }
+}
+
 // The robot description, as written.
 
 /// A URDF robot: links and joints that form a tree from the first link.
@@ -430,13 +465,16 @@ pub fn is_package_name(name: &str) -> bool {
 
 /// `name`, or `name_2`, `name_3`, … when taken; taken then.
 fn unique(name: &str, taken: &mut BTreeSet<String>) -> String {
+    unique_by(name, taken, str::to_owned)
+}
+
+fn unique_by(name: &str, taken: &mut BTreeSet<String>, key: impl Fn(&str) -> String) -> String {
     let mut candidate = name.to_owned();
     let mut n = 2;
-    while taken.contains(&candidate) {
+    while !taken.insert(key(&candidate)) {
         candidate = format!("{name}_{n}");
         n += 1;
     }
-    taken.insert(candidate.clone());
     candidate
 }
 
@@ -538,6 +576,10 @@ impl<K: Kernel> Document<K> {
         path: &str,
         options: &UrdfOptions,
     ) -> Result<UrdfExported, ModelError> {
+        self.prepare_urdf(path, options)?.write()
+    }
+
+    pub fn prepare_urdf(&self, path: &str, options: &UrdfOptions) -> Result<UrdfPlan, ModelError> {
         let stem = Path::new(path)
             .file_stem()
             .and_then(|s| s.to_str())
@@ -581,35 +623,28 @@ impl<K: Kernel> Document<K> {
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let folder = parent.join(&package);
-        let write = |file: &Path, data: &[u8]| {
-            std::fs::write(file, data)
-                .map_err(|e| invalid(format!("cannot write {}: {e}", file.display())))
-        };
-        for sub in ["urdf", "meshes"] {
-            let dir = folder.join(sub);
-            std::fs::create_dir_all(&dir)
-                .map_err(|e| invalid(format!("cannot make the folder {}: {e}", dir.display())))?;
-        }
         let urdf = folder.join("urdf").join(format!("{robot_name}.urdf"));
-        write(&urdf, robot_xml(&robot).as_bytes())?;
-        for (name, data) in &meshes {
-            write(&folder.join("meshes").join(name), data)?;
-        }
-        write(
-            &folder.join("package.xml"),
-            package_xml(&package).as_bytes(),
-        )?;
-        write(
-            &folder.join("CMakeLists.txt"),
-            package_cmake(&package).as_bytes(),
-        )?;
+        let mut files = vec![(urdf.clone(), robot_xml(&robot).into_bytes())];
+        exported.meshes = meshes.iter().map(|(name, _)| name.clone()).collect();
+        files.extend(
+            meshes
+                .into_iter()
+                .map(|(name, data)| (folder.join("meshes").join(name), data)),
+        );
+        files.push((
+            folder.join("package.xml"),
+            package_xml(&package).into_bytes(),
+        ));
+        files.push((
+            folder.join("CMakeLists.txt"),
+            package_cmake(&package).into_bytes(),
+        ));
         exported.folder = folder;
         exported.package = package;
         exported.urdf = urdf;
         exported.links = robot.links.iter().map(|l| l.name.clone()).collect();
         exported.joints = robot.joints.iter().map(|j| j.name.clone()).collect();
-        exported.meshes = meshes.into_iter().map(|(name, _)| name).collect();
-        Ok(exported)
+        Ok(UrdfPlan { exported, files })
     }
 
     /// The robot of the design, its mesh files (name, bytes) and what was
@@ -894,9 +929,10 @@ impl<K: Kernel> Document<K> {
                         .map(|[a, b, c]| if mirrored { [*a, *c, *b] } else { [*a, *b, *c] })
                         .collect(),
                 };
-                let file = unique(
+                let file = unique_by(
                     &format!("{name}_{}", xml_name(&view.name, "body")),
                     &mut mesh_names,
+                    str::to_ascii_lowercase,
                 );
                 let file = format!("{file}.stl");
                 meshes.push((file.clone(), stl::write(&moved, &view.name, false)));

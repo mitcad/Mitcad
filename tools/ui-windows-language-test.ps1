@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/Language.cpp app/framework/Language.hpp app/framework/CommandSearch.cpp app/framework/Ribbon.cpp app/main.cpp app/view/ViewController.cpp app/translations cmake/Translations.cmake tools/translations
+# check-all sources: tools/ui-scripts
 # check-all sources: app/framework/ModelMessages.cpp app/framework/ModelMessages.hpp app/framework/ModelMessageTemplates.cpp
-# Each start also shows a model message (mitcad#1284), the model's refusal of
-# a feature that does not exist: English, Finnish, the pseudo-language.
-# The interface language (mitcad#1460) in the build VM, as
-# tools/ui-language-test.sh on Linux: the shared steps
-# tools/ui-scripts/language-*.mitcad-ui. Four starts:
-#   1. default: as every UI test starts MitCad (ui-windows-lib.ps1 sets
-#      MITCAD_LANGUAGE=en): English.
-#   2. en: --language en over a stored Finnish preference: English.
-#   3. fi: --language fi: the tabs in Finnish, the command search finds a
-#      command by its English name, Preferences > General > Language set to
-#      English is saved for the next start.
-#   4. pseudo: --language xx, the tests' pseudo-language beside mitcad.exe in
-#      a test build: every text marked and longer, no group caption cut.
+# The interface language (mitcad#1460) in the build VM, as in
+# tools/ui-language-test.sh on Linux. Start in English by default, verify
+# --language en overrides a saved Finnish preference, and check the Finnish
+# preferences workflow. Start once in each other registered interface
+# language and run its shared script. The test build's pseudo-language
+# checks the ribbon for clipped captions.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-language-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(
@@ -30,6 +24,9 @@ $baseIni = @(Get-Content $ini -ErrorAction SilentlyContinue)
 # the app ends with them.
 function Run-Language([string]$Name, [string]$Script, [string[]]$Arguments) {
   $env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot "ui-scripts/$Script.mitcad-ui"
+  if (-not (Test-Path -LiteralPath $env:MITCAD_TEST_INPUT -PathType Leaf)) {
+    Ui-Fail "${Name}: missing language test script $Script.mitcad-ui"
+  }
   Ui-StartApp $Name (@('--ui=qt', '--no-mcp') + $Arguments)
   $null = $script:UiProcess.Handle
   if (-not $script:UiProcess.WaitForExit(180000)) { Ui-Fail "${Name}: the driver timed out" }
@@ -59,10 +56,19 @@ Run-Language 'fi' 'language-fi' @('--language=fi')
 if (-not ((Get-Content $ini) -contains 'language=en')) { Ui-Fail 'fi: English is not saved as interface/language' }
 Write-Host 'ok   fi: Finnish tabs, the command search by the English name, the preference saved'
 
+$languages = Join-Path $PSScriptRoot '../app/translations/languages.txt'
+foreach ($line in Get-Content -LiteralPath $languages) {
+  if ($line -cmatch '^\s*([a-z]{2,3}(?:_[A-Z]{2})?)[ 	]+[0-9]+(?:[ 	]+#.*)?[ 	]*$') {
+    $code = $Matches[1]
+    if ($code -in @('en', 'fi')) { continue }
+    Run-Language $code "language-$code" @("--language=$code")
+  }
+}
+
 if (Test-Path (Join-Path (Split-Path $App) 'translations\mitcad_xx.qm')) {
   Run-Language 'pseudo' 'language-pseudo' @('--language=xx')
   Write-Host 'ok   pseudo: every text marked and longer, no group caption cut'
 } else {
   Write-Host 'skip pseudo: no translations\mitcad_xx.qm beside mitcad.exe (not a test build)'
 }
-Write-Host 'PASS: the interface language: English by default and with --language en, Finnish with --language fi, the pseudo-language'
+Write-Host 'PASS: interface language startup and ribbon, search and model-message checks'

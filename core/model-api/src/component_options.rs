@@ -63,14 +63,16 @@ pub(crate) fn changed_json<K: Kernel>(doc: &Document<K>, changed: &OptionsChange
 }
 
 /// The `configure` query with `component`: the choosers' view of that
-/// component's options, `parameters` tried instead of its own.
+/// component's options, `parameters` tried instead of its own, in the row
+/// `config` instead of its own when given (mitcad#2695).
 pub(crate) fn configure_json<K: Kernel>(
     doc: &Document<K>,
     component: &str,
     parameters: &BTreeMap<String, ValueInput>,
+    config: Option<&str>,
 ) -> Result<Value, ApiError> {
     let uid = doc.component_ref(component)?;
-    let mut value = doc.component_configure_json(uid, parameters)?;
+    let mut value = doc.component_configure_json_in(uid, parameters, config)?;
     value["component"] = json!(uid);
     Ok(value)
 }

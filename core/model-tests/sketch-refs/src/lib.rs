@@ -2,7 +2,7 @@
 //! Tests of the Mitcad model through its JSON api (mitcad#777): Sketch
 //! geometry from elsewhere and kept regular: regular polygons, equal
 //! spacing, driven references, dimension names, projections and their
-//! offsets, Convert to Sketch Geometry, assembly constraints, section
+//! offsets, Convert to Unlinked Sketch Geometry, assembly constraints, section
 //! curves and selected profile areas.
 //!
 //! A test crate of its own, so that a test added here recompiles only
@@ -60,3 +60,6 @@ mod spatial_face_frame_2465_tests;
 // Circles of the automatic face outline chosen to bound profiles: holes in
 // an inset of the outline (mitcad#2551).
 mod profile_boundary_2551_tests;
+// Project with the Construction mode on: guides that bound no profile
+// (mitcad#2786).
+mod project_construction_2786_tests;

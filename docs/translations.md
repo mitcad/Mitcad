@@ -1,9 +1,11 @@
 # Interface languages
 
 MitCad's interface is written in English, the source language of every
-text, and can show another language: Finnish today, more later
-(mitcad#1284, mitcad#1460). This page is for those who build, translate or
-add a language. Users choose the language in Preferences › General ›
+text. It can also show Finnish, Brazilian Portuguese (`pt_BR`,
+mitcad#2652), Spanish (`es`, mitcad#2654), Italian
+(`it`, mitcad#2656), Japanese (`ja`, mitcad#2655), Simplified Chinese
+(`zh_CN`, mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`,
+mitcad#2653) and French (`fr`, mitcad#2651). Users choose the language in Preferences › General ›
 Language ([user guide](user-guide.md#language)).
 
 ## How it works
@@ -76,29 +78,54 @@ Language ([user guide](user-guide.md#language)).
   drop-down or buttons) are given in English in the command definitions
   and translated as the panel shows them, in the context `Choice`; each is
   listed for the catalogues in `kChoiceNames`
-  (`app/framework/CommandPanel.cpp`). A label the definition translated
-  already (its `tr()`) is shown as it is. A new label is marked
-  `QT_TRANSLATE_NOOP("Choice", "…")` in the same change (or given through
-  its definition's `tr()`): the ctest `repo.choice-labels`
+  (`app/framework/CommandPanel.cpp`) or in a list of the defining file's
+  own (`k<File>ChoiceNames`). A new label is marked
+  `QT_TRANSLATE_NOOP("Choice", "…")` in the same change; a label with a
+  disambiguation is translated where it is given, with
+  `QCoreApplication::translate("Choice", "…", "<disambiguation>")`. A
+  fixed label is never translated in a context of its own (`tr()`,
+  `QObject::tr()`, `Text::tr()`; mitcad#2737): the panel shows a label
+  whose translation differs from its English as it is, but a translation a
+  language spells as the English ("Horizontal" in French) looks like an
+  untranslated label and is looked up in `Choice` again, where it is
+  missing. Lists made from model data give their English names too (the
+  physical materials as choices: `physicalMaterialSources`, marked in
+  `Choice` beside their `MaterialName` entries). A text outside the panel
+  that names the choice made takes the panel's translation
+  (`cmd::shownLabel`, `choiceText`); a log keeps the English label
+  (`cmd::label`). Run-time labels (a design's names, a text made with
+  `arg()`) are shown as they are. The ctest `repo.choice-labels`
   (`tools/choice-labels`, a source scan run with `python3 -I`, no build
   needed) fails on a literal label of a fixed choice list in `app/` that is
-  neither, and `repo.choice-labels-self-test` checks the scan on planted
-  sources (mitcad#2362).
+  not marked in `Choice` or is translated in another context, and
+  `repo.choice-labels-self-test` checks the scan on planted sources
+  (mitcad#2362). The app.unit test `choice_label_catalogues` (no window,
+  about a second) looks every text the panels look up in `Choice` up in
+  every catalogue of `languages.txt` as the panel does: the labels the
+  scan finds in the sources (`check-choice-labels.py --labels`, written at
+  the build) and the lists made from model data; a translation only in
+  another context or in the context-free copy counts as none.
 - **English names.** MitCad remembers the English source of each text the
   catalogue translated (`englishText`): the command search finds a command
-  by its shown name and by its English name.
+  by its shown name and by its English name. A text the catalogue
+  translated as its very English source (French "Horizontal") counts as
+  translated too (`translatedText`, mitcad#2651): a choice label or a
+  model message is not looked up again for it.
 - **Tests.** The UI test libraries (`tools/ui-test-lib.sh`,
   `tools/ui-windows-lib.ps1`, `tools/ui-macos-lib.sh`) and the Python UI
   tests set `MITCAD_LANGUAGE=en`: the tests read English texts whatever the
   machine's language. `tools/ui-language-test.sh` and
-  `app.ui-windows-language` start MitCad in English, in Finnish and in the
-  pseudo-language. `tools/ui-language-walk-test.sh` walks the Finnish
-  interface (below).
+  `app.ui-windows-language` start MitCad in English, in the registered
+  interface languages and in the pseudo-language. Each translated
+  interface has its own macOS test, `app.ui-macos-language-<code>`, and
+  every language its start test ([below](#the-start-test)); the commands
+  are walked once, in English ([the command walk](#the-command-walk)).
 
 ## Adding a language
 
 1. Start its file and its line in the list (German, `de`, as the example;
-   a code such as `pt_BR` for a regional variant):
+   a code such as `pt_BR` for a regional variant, as Brazilian Portuguese
+   was added in mitcad#2652):
 
    ```bash
    cmake -DLUPDATE=<Qt>/bin/lupdate -DTOOL=<build>/tools/translations/mitcad-translations \
@@ -111,8 +138,39 @@ Language ([user guide](user-guide.md#language)).
 2. Translate (below). The first message to translate is the language's own
    name: the context `LanguageName`, source `English`, translated as the
    language names itself (`Deutsch`). Preferences lists the language by it.
-3. Add a column to the [glossary](#glossary) and keep to it.
-4. Build: the catalogue is compiled, installed and listed in Preferences
+3. Add a column to the [glossary](#glossary), with the language's style
+   (its form of address, its capitals), before the bulk of the
+   translation, and keep to it: the terms of the CAD programs people use
+   in the language, not word-for-word translations.
+4. Name it where Finnish is named: the user guide's
+   [Language](user-guide.md#language) section; Qt's own catalogue
+   `qtbase_<code>.qm` (Qt names a regional one so: `qtbase_pt_BR.qm`) in
+   the setup scripts (`tools/dev-env/setup-user.sh`, `setup-macos.sh`,
+   `setup-windows.ps1`) and the package checks (`tools/appimage-test.sh`,
+   `tools/check-bundle-macos.sh`, `tools/installer-windows-test.ps1`); a
+   start in it in `tools/ui-language-test.sh` and
+   `app.ui-windows-language` (`tools/ui-scripts/language-<code>.mitcad-ui`);
+   its catalogue in the unit tests (`app/tests/language.cpp`, and
+   `app/tests/model_messages.cpp`, which checks that every model message
+   template is translated); its start test, a UI test of its own on Linux,
+   `tools/ui-language-start-<code>-test.sh` (a copy of the German one,
+   `ui-language-start-de-test.sh`, with its code; `tools/ui-language-test.sh`
+   fails while a language of the list has none). The Windows and macOS
+   start tests take every language of the list by themselves, as does the
+   [lookup check](#the-lookup-check), which checks its catalogue against
+   every text the command walk looked up. A code with a region (`zh_CN`, `pt_BR`)
+   is matched to what systems call it, also with a script (`zh-Hans-CN`;
+   `codesFor` in `app/framework/Language.cpp`). A language in a script of
+   its own needs a font with its glyphs. The Linux test environments install
+   `fonts-noto-cjk` for Chinese and Japanese through `tools/dev-env/install-packages.sh`
+   or `tools/dev-env/build-root.sh`. The unit tests' glyph checks
+   (Japanese, Simplified Chinese, Ukrainian) ask the interface font with
+   Qt's fallback to a font of the writing system, as the application
+   does; where the tests' offscreen platform has no font of that writing
+   system (on Windows it has no fonts at all: it reads Qt's own
+   `lib/fonts`, which Qt no longer ships), the check is left out with a
+   note (mitcad#2753).
+5. Build: the catalogue is compiled, installed and listed in Preferences
    with no change of code. Check it with `--language de`, and the layouts
    with the pseudo-language (below).
 
@@ -124,7 +182,13 @@ Language ([user guide](user-guide.md#language)).
   tests and the paused AppKit frontend, its Objective-C++ files of the
   shared UI included (the macOS render client), `-no-obsolete`, no source
   locations, then the new counts written into `languages.txt`). New texts
-  come in unfinished and show in English until translated.
+  come in unfinished and show in English until translated. How a new text
+  is checked: `repo.translations` counts it unfinished in every language
+  until it is translated ([the check](#the-check)); once the command walk
+  reaches it, the walk adds its lookup to `app/translations/lookups.tsv`
+  and fails until that list is committed, and `repo.translation-lookups`
+  then fails on each language that does not translate it in the context it
+  is looked up in ([the lookup check](#the-lookup-check)).
 - **Translating.** Open the `.ts` file in Qt Linguist, or edit the XML: fill
   `<translation>` and remove `type="unfinished"` from an entry that is
   done. Only finished entries are compiled.
@@ -214,7 +278,10 @@ translates what it shows the user, as it shows it (mitcad#1284).
   `ModelMessage` of each language's `app/translations/model_<code>.ts`. That
   file is compiled with `mitcad_<code>.ts` into one catalogue, is checked by
   `repo.translations` with it and counts in its baseline; it is apart only
-  because one file would pass the size the repository takes.
+  because one file would pass the size the repository takes (3 MB a
+  file). `model_fi.ts` and `model_pt_BR.ts` are close to it: their
+  translations are kept concise, and a language whose model catalogue
+  would pass it needs that file split.
 - **On display.** `modelMessage` (`app/framework/ModelMessages.hpp`)
   matches a message to its template (the whole message; of several that
   match, the one with the most fixed text), takes its values, translates
@@ -313,14 +380,18 @@ translates what it shows the user, as it shows it (mitcad#1284).
   a word with "(s)", "(es)" or "(ies)", up to two words between and none
   of them a determiner or a word that ends a noun phrase (mitcad#1759).
 - **Tests.** `test_app`'s model message tests check the matching, the
-  values and the English fallback, and that every template has its Finnish
-  and its pseudo-language translation. The pseudo-language marks the
+  values and English fallback and verify every template in Finnish, Italian,
+  Simplified Chinese, Brazilian Portuguese, Spanish, German, French and the pseudo-language. The pseudo-language marks the
   model's messages too, so a model message left English shows without
   brackets; `MITCAD_LOG_UNTRANSLATED=1` logs each shown text that stayed
-  English (`Untranslated model message: <text>`; the application's own
-  texts that pass the same displays may show there too). The language UI
+  English (`Untranslated model message: <text>`), but not a text the
+  application composed of its own translations, which is in the language
+  already: a command's name and its prompt ("Deixar pender: selecione
+  item."), a translated hint with its key filled in (mitcad#2753,
+  `interfaceComposed` in `app/framework/Language.cpp`). The language UI
   tests show the model's refusal of a feature that does not exist in
-  English, Finnish and the pseudo-language.
+  English, Finnish, Italian, Simplified Chinese, Brazilian Portuguese,
+  Spanish, German, French and the pseudo-language.
 
 ## The check
 
@@ -333,6 +404,76 @@ of unfinished entries is its baseline. A count above the baseline fails
 it fails too and names the lower baseline to write: the baseline only goes
 down as the language is completed, to 0. `repo.translations-self-test`
 checks the scanner on planted catalogues.
+
+## The lookup check
+
+A text is found only in the context the code looks it up in at run time,
+which is not always the one `lupdate` filed it under: a label marked in
+`QObject` and looked up in `Choice` is missing from every catalogue at once,
+so the catalogues agree with each other and a comparison between them does
+not see it (mitcad#2755). So the [command walk](#the-command-walk) records
+every lookup MitCad makes and one check compares every catalogue with that
+record, whatever languages the walks walk.
+
+- **The record.** With `MITCAD_RECORD_LOOKUPS=<file>`, MitCad writes each
+  translation lookup it makes, once, to that file (`LookupRecorder` in
+  `app/framework/Language.cpp`, installed after every catalogue so that it
+  is asked first; it gives no translation, so the interface is as without
+  it): the context, the source text, the disambiguation and whether the
+  language's catalogue has it in that context (`found`), only in its
+  context-free copy (`without-context`) or not at all (`missing`); `-` in
+  English, which loads no catalogue but its plural forms. Tabs, line ends
+  and backslashes in a field are written `\t`, `\n`, `\r` and `\\`. It
+  records in any language; the command walk runs in English.
+- **The list.** The walks write the record, sorted, beside their log as
+  `lookups.tsv`: on Linux `<log>.lookups.tsv` (and
+  `ui-command-walk.lookups.tsv` in check-all's log folder), on Windows and
+  macOS in the test's output folder. The Linux walk also refreshes the list
+  kept in the repository, `app/translations/lookups.tsv`
+  (`tools/translations/check-lookups.py --refresh`): the lookups it made, and
+  the listed ones it did not reach whose text the catalogues still have (a
+  text removed from the code leaves the list with it). It fails when the
+  list changed, with the list written: when it looked up a text the list
+  did not have (naming it), or a listed text is gone from the catalogues (a
+  text taken out, or a list a walk of another tree wrote); the change that
+  altered the texts commits the list. The list holds only the lookups the
+  check reads (below).
+- **The check.** The ctest `repo.translation-lookups`
+  (`tools/translations/check-lookups.py`, run with `python3 -I`, seconds, no
+  build and no walk) reads the list and every catalogue of `languages.txt`
+  (`mitcad_<code>.ts`, not `en`) and fails on each looked-up text that a
+  catalogue does not translate (a finished entry) in that very context,
+  with the same disambiguation, naming the languages, the context and the
+  text, and saying where the catalogues have it instead when they have it
+  in another context. It also fails on each lookup the walk found only
+  without its context. It does not read the lookups in Qt's own contexts
+  (Qt's catalogue of the language translates them; the list of the
+  start test, below, and the few others Qt asks for: a tab's close button, file,
+  image and socket errors), the model's messages (context `ModelMessage`,
+  [below](#the-models-messages)) or texts without a letter. It fails when
+  the list holds no lookup. A listed lookup whose text no catalogue has in
+  any context and no source of `app/` or `core/` writes (a text of a branch
+  the tree does not have, or one taken out of the code) is stale: it is
+  named in a note, not counted, and the walk's next refresh drops it; a
+  text the sources do write and no catalogue has (marked nowhere) fails.
+  A text the sources write only as pieces of several literals is not
+  found there and counts as stale. `repo.translation-lookups-self-test` checks it
+  on planted catalogues: a text missing in one language, a text marked in
+  another context only, another disambiguation, a lookup found without its
+  context, a stale lookup, and the refresh.
+- **A new language** is checked by this check alone: its catalogue is read
+  as soon as its line is in `languages.txt`, against every text the walk
+  looked up.
+- **A failure** is fixed in the catalogues or the code, not in the list: a
+  text missing in one language is translated there; a text the catalogues
+  have only in another context is marked for `lupdate` in the context it
+  is looked up in (`QT_TRANSLATE_NOOP("<context>", "…")`, or its call names
+  that context) and translated; a text for logs or agents is taken out of
+  `tr()`. The walk reaches what an empty design with a body, a sketch and a
+  drawing shows: the panels of a feature being edited, the dialogs a
+  command opens only on a pick and the texts of errors are not in the
+  list; the unit test `choice_label_catalogues` covers every fixed choice's
+  label.
 
 ## The pseudo-language
 
@@ -347,34 +488,102 @@ width shows where a longer language would not fit. `MITCAD_LOG_UNTRANSLATED=1`
 logs each text no catalogue translated (`Untranslated: <context>: <text>`)
 and each text found only through the context-free copy
 (`Fallback: <context>: <text>`: its context at run time is not the one
-`lupdate` recorded), in any language. `tools/ui-language-test.sh` checks that the tabs show the
-pseudo-language and that no group caption of the ribbon is cut.
+`lupdate` recorded), in any language. The language smoke tests check the
+pseudo-language's ribbon captions, Box panel, Appearances dialog and
+language choice in Preferences. On macOS, `app.ui-macos-language-xx` runs
+these checks in the Floating and Docked layouts.
 
-## The walk
+The same layout checks run for a language whose smoke-test script has
+them (`language-es.mitcad-ui`, `language-fr.mitcad-ui`): its Box panel,
+an Extrude choice, the Appearances dialog and Preferences' language
+choice and note, besides the tabs' captions. On Linux,
+`tools/ui-language-test.sh` runs such a script, marked by a line
+`# Layouts: Docked and Floating`, once more in the Floating layout with
+the toolbar's labels under the icons, where longer captions have the
+least room (mitcad#2779). Pictures for a review of a language's layout:
+`tools/ui-language-look.sh <code> <dir>` saves, on the hidden display and
+in both layouts, the window with its ribbon, the Box panel, the
+Appearances dialog, Preferences and its open language list.
 
-`tools/ui-language-walk-test.sh` starts MitCad in Finnish with
-`MITCAD_LOG_UNTRANSLATED=1` and walks its interface
-(`tools/ui-scripts/language-walk.mitcad-ui`, the test steps of
+## The start test
+
+The languages are not walked command by command (mitcad#2793; a walk of
+every command took about 400 s a language, an hour of UI test time for all
+of them). Their texts are checked without a run: a text at a translation
+call is found by `lupdate` and counted by [the check](#the-check) in every
+language alike, and a fixed choice's label by `repo.choice-labels` and the
+unit test `choice_label_catalogues` ([Fixed choices](#how-it-works)). What
+needs a running MitCad, its start in the language, its menus and Qt's own
+catalogue, is the start test's, and every command opened and closed is
+[the command walk](#the-command-walk)'s, once, in English.
+
+Each language's start test is a test of its own, so that they run side by
+side rather than one after the other in one test, about 20 s each. On
+Linux it is `tools/ui-language-start-<code>-test.sh`
+(`ui-language-start-de-test.sh`, `ui-language-start-fr-test.sh`, ...; one
+per language of `languages.txt` but `en`, English's plural forms), which
+`check-all.sh` runs as the UI test `ui-language-start-<code>` with its own
+display, time limit and application log. The Windows test is
+`app.ui-windows-language-start-<code>`. On macOS,
+`app.ui-macos-language-<code>` runs the language's smoke script and then
+its start test. All three use the shared driver script.
+
+`ui_language_start <code>` (`tools/ui-language-start-lib.sh`, which each
+Linux start test calls) starts MitCad with `--language <code>` and
+`MITCAD_LOG_UNTRANSLATED=1` and runs
+`tools/ui-scripts/language-start.mitcad-ui`: every menu of the window
+filled as when it opens (`walk-menus`: the menu bar's, the ribbon's and
+the panels' drop-downs), then Qt's own file dialog (Import) opened, its
+File name field found, and closed again. It fails when MitCad did not
+start in the language, on each `Untranslated:` or `Fallback:` line of a
+text of MitCad's the menus show, naming the menu; Qt's own texts that
+Qt's catalogue lacks (its key names) are left out, but not the labels of
+Qt's file dialog (Look in, Files of type, File name), which the Qt
+catalogues for Finnish, Brazilian Portuguese, Spanish, Italian,
+Simplified Chinese, Ukrainian, German and French provide.
+MitCad supplies any missing mnemonic forms in their original Qt context.
+The setup scripts and package checks cover each language's Qt catalogue.
+The start-up logs whether it loaded Qt's catalogue
+(`Language: Qt's catalogue qtbase_<code>.qm loaded`, or `not loaded` and
+why), and the start test fails with that cause when it did not
+(mitcad#2753). The lines `Untranslated: QGuiApplication: QT_LAYOUT_DIRECTION`
+(asked while the catalogues are installed, before Qt's) and
+`Untranslated: QProgressBar: %p%` are Qt's own and appear in every
+language; `Untranslated model message:` lines are not counted. On
+Windows the start test also writes the lines it counts to
+`untranslated.txt` in its output folder. A text it reports is marked for
+`lupdate` in its context and translated (above), or, a text for logs or
+agents, taken out of `tr()`.
+
+## The command walk
+
+The command walk is a command smoke test, not a language test: it runs
+once, in English, without the log of untranslated texts. On Linux it is
+`tools/ui-command-walk-test.sh` (the UI test `ui-command-walk`, its time
+limit check-all's `UI_TIMEOUT`, 1800 seconds by default), on Windows
+`app.ui-windows-command-walk`, on macOS `app.ui-macos-command-walk`. All
+three run `tools/ui-scripts/command-walk.mitcad-ui` (the test steps of
 `app/framework/TestDriverWalk.cpp`): every menu filled as when it opens
 (`walk-menus`), the context menu of each row of the Browser and the other
 visible lists (`walk-context-menus`), every command opened as its button
 would and closed again, its dialogs and windows closed and its panel
 cancelled (`walk-commands`), then the sketch's commands in a sketch and a
-drawing's in a drawing. A command that leaves the sketch (Finish Sketch,
-Cancel Sketch) is left out of the sketch's walk: once the sketch is gone,
-every later command would wait for it until its time runs out, so
-`walk-commands` fails at the first command that leaves the sketch and
-names it (mitcad#2261). It fails on each `Untranslated:` or `Fallback:`
-line of a text of MitCad's, naming the step that showed it; Qt's own texts
-that Qt's catalogue lacks (its key names) are left out, but not the labels of
-Qt's file dialog (Look in, Files of type, File name), which Qt's Finnish
-catalogue has: one left English means `qtbase_fi.qm` was not loaded
-(mitcad#1674).
-A text it reports is marked for `lupdate` in its context and translated
-(above), or, a text for logs or agents, taken out of `tr()`. The walk
-reaches what an empty design with a body, a sketch and a drawing shows;
-the panels of a feature being edited, the dialogs a command opens only on
-a pick and the texts of errors are not walked.
+drawing's in a drawing. It fails on a command that crashes MitCad, leaves
+something open or cannot be closed, and when the steps do not reach their
+end. A command that leaves the sketch (Finish Sketch, Cancel Sketch) is
+left out of the sketch's walk: once the sketch is gone, every later
+command would wait for it until its time runs out, so `walk-commands`
+fails at the first command that leaves the sketch and names it
+(mitcad#2261). The walk reaches what an empty design with a body, a sketch
+and a drawing shows; the panels of a feature being edited, the dialogs a
+command opens only on a pick and the texts of errors are not walked.
+
+The command walk also records the lookups of the
+[lookup check](#the-lookup-check) (mitcad#2755): it runs with
+`MITCAD_RECORD_LOOKUPS` and fails, too, when it recorded no lookup. Each of
+the three writes its lookups beside its log; the Linux walk refreshes
+`app/translations/lookups.tsv` and fails when that list changed, the list
+written to be committed.
 
 ## Contributions
 
@@ -605,3 +814,1865 @@ päätä", never "napsauta keskipiste".
 | Break, Split at Point, Blend Curve (sketch) | Pilko, Jaa pisteessä, Liitoskäyrä | Trim stays Katkaise; break (the drawing view's) stays katkaisu |
 | Extend to Meet (sketch) | Jatka kohtaamaan | Extend stays Jatka; not Liitä, which is the body Join (mitcad#2178) |
 | Sheet Parts (the tab) | Levyosat | the tab of sheet metal, board and laser-cut sheet (mitcad#2602, the Sheet Metal tab before); sheet metal itself stays ohutlevy, Convert to Sheet Metal stays Muunna ohutlevyksi |
+
+### Italian (it)
+
+Italian (mitcad#2656) follows the terms of the CAD and CAM programs people
+use in Italian and of Italian technical drawing (UNI, ISO), not
+word-for-word translations. Its column is a table of its own, by the same
+English terms as above. Style:
+
+- The user is addressed with *tu*, as Italian software does ("Seleziona una
+  faccia", "Vuoi salvare le modifiche?"); commands, buttons and menu items
+  are imperatives ("Crea schizzo", "Salva", "Offset faccia"); hints and
+  tooltips say the result first ("Chiudi facendo clic sul primo punto" or
+  "Fai clic sul primo punto per chiudere").
+- Sentence case, no English title case ("Create New Sketch" is "Crea nuovo
+  schizzo"). The apostrophe of elision is the plain `'` (l'arco,
+  dell'operazione, un'occorrenza).
+- Numbers keep the decimal point the source writes, units and symbols stay
+  (`mm`, `°`, `mm/min`, `rpm`).
+- A model message that starts lowercase stays lowercase; English "a"/"an"
+  before a kind takes the Italian article of its gender ("a face does not
+  exist" is "una faccia non esiste", "a feature does not exist" is
+  "un'operazione non esiste").
+- Plurals: two forms, as Qt's rule for `it` has them: one for 1, the other
+  for every other count, 0 included ("0 facce").
+- Loan words that Italian CAD and CAM use as they are stay English and
+  invariable: mesh, spline, loft, sweep, offset, layer, slicer, preset,
+  template, texture, cache, toolpath only in the name of a format or an id.
+
+| English | Italian (it) | Note |
+|---|---|---|
+| design | modello | the document; a new design: nuovo modello; an AI's model is modello linguistico |
+| project | progetto | |
+| Cloud project, Local project | progetto cloud, progetto locale | |
+| version | versione | record a version: registra una versione; Version History: Cronologia versioni |
+| repository | repository | remote: repository remoto |
+| sync | sincronizzare | Sync: Sincronizza; a sync: sincronizzazione |
+| edit lock | blocco di modifica | read-only: sola lettura |
+| live updates | aggiornamenti in tempo reale | broker: broker |
+| component | componente | |
+| occurrence | occorrenza | not istanza (a block's) or copia (a pattern's) |
+| body | corpo | solid body: corpo solido; surface body: corpo superficie; mesh body: corpo mesh |
+| mesh | mesh | feminine, invariable: la mesh, le mesh; Convert Mesh: Converti mesh; Save as Mesh: Salva come mesh |
+| feature | operazione | the timeline's items; a CAM operation is lavorazione |
+| sketch | schizzo | Create Sketch: Crea schizzo; Finish Sketch: Termina schizzo |
+| through the bodies (drawn) | attraverso i corpi | Sketches Through Bodies: Schizzi attraverso i corpi; Selection Through Bodies: Selezione attraverso i corpi; Show All Sketches, Hide All Sketches: Mostra tutti gli schizzi, Nascondi tutti gli schizzi |
+| 3D sketch | schizzo 3D | Create 3D Sketch: Crea schizzo 3D; Convert to 3D Sketch: Converti in schizzo 3D; 3D Sketch Palette: Tavolozza schizzo 3D; route: percorso |
+| text (sketch) | testo | anchor: ancoraggio; Position X, Y: Posizione X, Y; a text on a path: testo su percorso; QR code: codice QR |
+| Flex (the tool and what it lays) | Flex | the item: elemento flessibile (elemento after the first mention); node: nodo; end of a pipe: estremità del tubo; twist: torsione; bend radius on edge: raggio di curvatura sul bordo; flat side: lato piatto; hose: tubo flessibile; wire: filo; strip: nastro |
+| relation (3D sketch) | relazione | Relations: Relazioni; In plane: Nel piano; in-plane relation, Fix, dimension: relazione nel piano, fissaggio nel piano, quota nel piano; Align X: Allinea X; Keep Axis, Keep Plane: Mantieni sull'asse, Mantieni sul piano |
+| On Sketch Plane | Sul piano di schizzo | Release from Plane: Rilascia dal piano; Release Plane: Rilascia piano |
+| attach, detach (3D sketch) | collegare, scollegare | Attach: Collega; Detach: Scollega; linked reference: riferimento collegato; source: origine; Replace Reference: Sostituisci riferimento; reference curve: curva di riferimento; On Face: Sulla faccia |
+| handle (3D sketch) | maniglia | tangent handle: maniglia tangente; anchor: ancoraggio; Pick Normal: Scegli normale; seen edge-on: visto di taglio |
+| wall (grown from sketch curves) | parete | thin walls, ribs, webs: pareti sottili, nervature, anime; sketch plane: piano di schizzo; Thin Extrude: Estrusione sottile |
+| profile | profilo | |
+| curve | curva | |
+| line | linea | |
+| arc | arco | |
+| circle | cerchio | |
+| rectangle | rettangolo | |
+| slot | asola | |
+| spline | spline | feminine: la spline |
+| point | punto | |
+| vertex | vertice | |
+| edge | spigolo | a body's edge; the border of a sheet or a page: bordo |
+| face | faccia | a body's face |
+| surface | superficie | Surface group: Superficie |
+| plane | piano | construction plane: piano di costruzione |
+| axis | asse | construction axis: asse di costruzione |
+| construction geometry | geometria di costruzione | Construct group: Costruzione |
+| constraint | vincolo | to constrain: vincolare |
+| dimension | quota | Sketch Dimension: Quota schizzo; to dimension: quotare |
+| parameter | parametro | user parameter: parametro utente |
+| configuration | configurazione | option: opzione; row: riga; rule: regola; binding: associazione (a configuration's only; input bindings are associazioni dei tasti) |
+| table | tabella | key column: colonna chiave; parameter column: colonna parametro |
+| extrude | estrusione (estrudere) | Extrude: Estrusione, the command named by its feature as Revolve: Rivoluzione, Fillet: Raccordo |
+| revolve | rivoluzione | Revolve: Rivoluzione |
+| sweep | sweep | masculine, invariable: lo sweep |
+| loft | loft | masculine, invariable: il loft |
+| fillet | raccordo (raccordare) | |
+| chamfer | smusso (smussare) | |
+| shell | guscio | Shell: Guscio |
+| draft | sformo | taper angle: angolo di sformo |
+| hole | foro | clearance hole: foro passante; tapped: filettato; press fit: accoppiamento forzato |
+| thread | filettatura | |
+| pattern | serie | rectangular: serie rettangolare; circular: serie circolare |
+| mirror | specchio (specchiare) | Mirror: Specchio |
+| offset | offset | Offset Face: Offset faccia; to offset: eseguire l'offset, spostare |
+| split | dividere (divisione) | |
+| combine | combina | join: unisci; cut: taglia; intersect: interseca |
+| assembly | assieme | Assemble group: Assieme |
+| joint | giunto | |
+| ground, unground (an occurrence) | fissare, sbloccare | Ground: Fissa; Unground: Sblocca; grounded: fisso; the render environment's ground: terreno |
+| flexible (an occurrence, a subassembly) | flessibile | Flexible: Flessibile; rigid: rigido |
+| sheet metal | lamiera | flat pattern: sviluppo; bend: piega |
+| drawing | tavola | the drawing document and its sheets; the act of drawing: disegno |
+| view (a drawing's) | vista | base view: vista base; Flat Pattern View: vista sviluppo; projected: vista proiettata; section: sezione; detail: dettaglio; break: interruzione; parent view: vista padre; the 3D view: vista 3D |
+| orientation cube | cubo di orientamento | its faces, in capitals: FRONTE, RETRO, SINISTRA, DESTRA, SOPRA, SOTTO |
+| standard view | vista + direction | Front View: Vista frontale; Back View: Vista posteriore; Left View, Right View: Vista sinistra, Vista destra; Top View, Bottom View: Vista superiore, Vista inferiore; Isometric View: Vista isometrica; each a whole text |
+| sheet (a drawing's) | foglio | template: template; title block: cartiglio; scale: scala; first/third angle: proiezione europea (primo diedro), proiezione americana (terzo diedro) |
+| drawing symbols | simboli | balloon: pallinatura (a balloon: pallino); center mark: segno di centro; centerline: linea d'asse; datum label: identificatore di riferimento; feature control frame: riquadro di tolleranza; surface finish: rugosità superficiale; hatching: tratteggio; hole table: tabella fori |
+| drawing dimensions | quotatura | ordinate: quote coordinate; baseline: quote in parallelo; chain: quote in serie; aligned: allineata |
+| annotation | annotazione | |
+| note | nota | |
+| geometric tolerance | tolleranza geometrica | straightness: rettilineità; flatness: planarità; circularity: circolarità; cylindricity: cilindricità; profile of a line, of a surface: profilo di una linea, di una superficie; parallelism: parallelismo; perpendicularity: perpendicolarità; angularity: inclinazione; concentricity: concentricità; runout: oscillazione; datum: riferimento; fit: accoppiamento; deviation: scostamento; leader: linea di richiamo; characteristic: caratteristica |
+| comment | commento | open: aperto; addressed (by an agent): gestito; resolved: risolto; resolution: risoluzione; retarget: riassegnare; pin: puntina |
+| bill of materials | distinta base | |
+| cut list | distinta di taglio | cut sheet: foglio di taglio |
+| stock (cut list) | grezzo | stock length: lunghezza della barra; offcut: sfrido; kerf: spessore di taglio; running meters: metri lineari; grade (timber): classe di resistenza; finish: finitura; part number: codice articolo |
+| opening (Build) | apertura | sill: davanzale; partition: tramezzo; rough opening: vano grezzo; top plate, bottom plate: corrente superiore, corrente inferiore |
+| material | materiale | classes: Metal: metallo; Resin: resina; Wood: legno |
+| material properties | proprietà del materiale | material dataset: dataset di materiali; Young's modulus: modulo di Young; Poisson's ratio: coefficiente di Poisson; yield strength: carico di snervamento; a material's variant: variante |
+| built-in materials (their names) | materiali predefiniti | Steel: Acciaio; Stainless Steel: Acciaio inossidabile; Cast Iron: Ghisa; Aluminum: Alluminio; Copper: Rame; Brass: Ottone; Titanium: Titanio; ABS Plastic: Plastica ABS; PLA Plastic: Plastica PLA; Nylon: Nylon; Polycarbonate: Policarbonato; Glass: Vetro; Water: Acqua; Resin - Standard: Resina - standard; PA (Nylon): PA (nylon); ABS, ASA, PETG, PLA and TPU as they are |
+| appearance | aspetto | |
+| texture | texture | base color: colore base; roughness: rugosità; opacity: opacità; emission: emissione |
+| property set | set di proprietà | property type: tipo di proprietà |
+| design policy | criteri del modello | violation: violazione; sketch attachment: ancoraggio degli schizzi |
+| timeline | cronologia | the feature history under the view |
+| Browser | Browser | the panel; a web browser: browser web |
+| Preferences | Preferenze | |
+| command | comando | |
+| command panel | pannello comando | float the panel: sgancia il pannello; dock it: ancora il pannello |
+| AI assistant | assistente IA | AI Assistants (Preferences page): Assistenti IA |
+| agent | agente | custom agent: agente personalizzato; custom command: comando personalizzato |
+| chat, conversation | conversazione | New Conversation: Nuova conversazione; chat history: cronologia delle conversazioni |
+| model (an AI's) | modello linguistico | modello alone is a design |
+| sign in | accedere | sign-in: accesso; signed in: connesso |
+| API key | chiave API | |
+| configuration (an assistant's) | configurazione | |
+| extension (an assistant's) | estensione | |
+| listener | servizio di ascolto | MitCad's listener for assistants |
+| cache | cache | memory cache: cache in memoria; disk cache: cache su disco |
+| formula | formula | Formula Editor: Editor formule; formula template: template di formula |
+| expression | espressione | |
+| parent (component) | componente padre | child: figlio |
+| body transfer | trasferimento di corpi | |
+| hybrid assembly | assieme ibrido | |
+| snap | agganciare | snapped: agganciato; a snap: aggancio |
+| preview | anteprima | |
+| pick | scegliere | Pick Normal: Scegli normale; pick a face (in the view): scegli una faccia |
+| select | selezionare | selection: selezione |
+| navigation | navigazione | pan: panoramica; orbit: orbita; zoom: zoom; left, middle, right drag: trascinamento sinistro, centrale, destro; middle button: pulsante centrale; trackpad: trackpad; snapshot: istantanea |
+| input bindings | associazioni dei tasti | navigation bindings: associazioni di navigazione; modifier keys: tasti modificatori; a configuration's binding: associazione |
+| typed (a value) | digitato | a typed value: valore digitato; type the radius: digita il raggio |
+| exit code, exit status | codice di uscita | |
+| web viewer (a project's) | visualizzatore web | Update Web Viewer: Aggiorna visualizzatore web |
+| layer (DXF, DWG, 3D print) | layer | masculine, invariable; never piano; layer height: altezza layer |
+| view cube, orientation cube | cubo di orientamento | |
+| root component | componente radice | the root's default name, Root: Radice |
+| render environment | ambiente di rendering | light: luce; point, spot, area light: luce puntiforme, faretto, luce d'area; sun: sole; ground: terreno; exposure: esposizione; samples: campioni; denoise: riduzione del rumore; scene: scena; render worker: processo di rendering |
+| motion study | studio del movimento | key: fotogramma chiave; step: passo |
+| update | aggiornamento | release: versione; pre-release: versione preliminare; release notes: note di rilascio; channel: canale |
+| report (to the developers) | segnalazione | feedback: feedback; bug report: segnalazione di errore; the kinds Bug, Tweak, Feature: Errore, Ritocco, Funzionalità; issue form: modulo di segnalazione; debug log: log di debug |
+| render | renderizzare | rendering (the act and the picture): rendering |
+| print (3D) | stampa 3D | slicer: slicer; to slice: eseguire lo slicing; print bed: piano di stampa |
+| printer, process (3D print) | stampante, processo | plate: piatto; print value: valore di stampa; nozzle: ugello; filament: filamento; purge volumes: volumi di spurgo |
+| preset (a slicer's) | preset | filament preset: preset filamento; variant: variante; built-in: predefinito; My library: La mia libreria |
+| print (paper) | stampare | page: pagina; fit to page: adatta alla pagina; portrait/landscape: verticale/orizzontale |
+| tolerance | tolleranza | |
+| export | esportare | Export…: Esporta…; import: importare |
+| stored bodies | corpi memorizzati | an imported file's; base feature: operazione base; replay: riprodurre |
+| recover | ripristinare | autosave: salvataggio automatico; discard: scartare |
+| library | libreria | library component: componente di libreria; supplier: fornitore |
+| Start, Solid, Build, Make | Inizio, Solido, Costruisci, Produci | the tabs |
+| 3D Print, Laser, CNC | Stampa 3D, Laser, CNC | the Make tabs; groups Slice: Slicing; Printers: Stampanti; Prepare: Prepara; Setup: Piazzamento; 2D Milling: Fresatura 2D; 3D Milling: Fresatura 3D; Turning: Tornitura; Toolpath: Percorso utensile |
+| Create, Modify, Inspect, Insert, Select | Crea, Modifica, Analizza, Inserisci, Seleziona | the groups |
+| Auto | Auto | an input's automatic value: Auto (%1) |
+| Cancel | Annulla | every Cancel button; Undo is Annulla too, Redo Ripeti; OK stays OK; Apply: Applica; Close: Chiudi; Delete: Elimina; Edit: Modifica; Warning: Avviso |
+| member (Build) | elemento strutturale | timber: legname; stud: montante; plate: corrente; joist: travetto; rafter: puntone; header: architrave; trimmer: montante di rinforzo |
+| connector | connettore | junction: punto di giunzione |
+| fastener | elemento di fissaggio | wood screw: vite per legno; nail: chiodo; set screw: grano |
+| miter | quartabuono | a miter joint: giunto a quartabuono; butt: giunto di testa |
+| frame (coordinates) | terna | mount frame: terna di montaggio |
+| joint motion | rotazione, scorrimento | Turn Z: Rotazione Z; Slide Z: Scorrimento Z; rest: valore di riposo |
+| driver, follower | movente, cedente | |
+| Machine Elements | Organi di macchine | gears, pulleys and bearings |
+| gear | ruota dentata | gears in mesh, a gear pair: ingranaggio; module: modulo; pressure angle: angolo di pressione; mesh (gears): ingranamento; backlash: gioco; profile shift: spostamento di profilo |
+| pulley | puleggia | belt: cinghia; travel: corsa |
+| bearing | cuscinetto | rolling element: corpo volvente |
+| bore, hub, keyway | foro d'albero, mozzo, cava per linguetta | |
+| mortise and tenon | mortasa e tenone | the command: Mortasa e tenone |
+| equal spacing | spaziatura uniforme | |
+| rail | binario | guide rail: binario di guida |
+| section (loft) | sezione | |
+| relief (sheet metal) | scarico | bend relief: scarico di piega |
+| hem | orlo | |
+| K-factor | fattore K | |
+| stitch, unstitch | cucire, scucire | |
+| patch | toppa | |
+| thicken | ispessire | Thicken: Ispessisci |
+| boss, rib (plastic) | torretta, nervatura | |
+| Anaglyph 3D | Anaglifo 3D | stereo depth: profondità stereo; convergence: convergenza |
+| suppressed (a feature) | soppresso | |
+| pattern instance | copia | not occorrenza, an occurrence |
+| helix, coil | elica | |
+| replay (an import's history) | riproduzione | translated (an imported item): convertito; not translated: non convertito; decoded: decodificato |
+| counterbore, countersink, counterdrill | lamatura, svasatura, controforatura | |
+| heat-set insert | inserto a caldo | its hole: foro dell'inserto |
+| nut pocket | sede per dado | width across flats: apertura chiave |
+| print bridging (of a hole) | ponte | bridged: con ponte |
+| stair run, riser, tread | rampa, alzata, pedata | landing: pianerottolo |
+| prime tower (3D print) | torre di spurgo | brim: brim; skirt: skirt; raft: raft; ironing: stiratura; retraction: retrazione |
+| key names | Shift, Ctrl, Alt, Enter | as on the keyboard, never translated (not Maiusc, Invio) |
+| navigation bar, toolbar | barra di navigazione, barra degli strumenti | Pin to Navigation Bar: Fissa alla barra di navigazione; Unpin from Navigation Bar: Rimuovi dalla barra di navigazione; Pin to Toolbar: Fissa alla barra degli strumenti |
+| node, twist (a flexible item laid through the model) | nodo, torsione | Delete Node: Elimina nodo; Set Twist: Imposta torsione; Reset Twist: Azzera torsione; tightest bend: curva più stretta; to route: instradare; an end: estremità |
+| gravity, let hang, keep shape (a hanging cable) | gravità, lascia pendere, mantieni la forma | Let It Hang: Lascia pendere (Gravity: Gravità; Direction From: Direzione da; Clear Gravity: Rimuovi gravità; Damping: Smorzamento; Ends: Estremità; Start pinned: Inizio fissato; End pinned: Fine fissata); pinned: fissato (pin: fissa); let go: rilascia; hangs free: pende libero; settle, rest: assestarsi, a riposo; pulled tight: teso; fixed length: lunghezza fissa; slack: lasco |
+| setup (CAM) | piazzamento | New Setup: Nuovo piazzamento; never impostazione or configurazione |
+| operation (CAM) | lavorazione | Facing: Spianatura; Contour: Contornatura; Pocket: Svuotatura; Drill: Foratura; Adaptive Clearing: Sgrossatura adattiva; Rest Machining: Lavorazione del residuo |
+| toolpath | percorso utensile | Generate: Genera; Simulate: Simula; Post Process…: Post-processa…; the program: programma |
+| stock (CAM) | grezzo | stock body: corpo grezzo; margin: margine; stock to leave: sovrametallo |
+| work zero, work offset | zero pezzo, origine pezzo | probe the work zero: rileva lo zero pezzo con la sonda; G54–G59 as they are |
+| machine (CNC) | macchina | controller: controllo; travel: corsa; tool changer: cambio utensile; router: fresatrice CNC (pantografo); rapid: rapido; machine library: libreria macchine |
+| tool (CAM) | utensile | flat end mill: fresa piatta; ball end mill: fresa sferica; bull nose end mill: fresa torica; drill: punta; chamfer mill: fresa per smussi; engraving cutter: fresa per incisione; cutter: fresa; tool library: libreria utensili |
+| flute length | lunghezza tagliente | flutes: taglienti; stick-out: sporgenza; corner radius: raggio d'angolo; point angle: angolo di punta; shank: gambo; holder: portautensile; collet: pinza; collet nut: ghiera |
+| spindle | mandrino | spindle speed: velocità del mandrino; coolant: refrigerante; flood: refrigerazione abbondante; mist: nebulizzato; air blast: getto d'aria |
+| feed | avanzamento | plunge feed: avanzamento in tuffo; feeds and speeds: avanzamenti e velocità; climb, conventional: concorde, discorde |
+| heights, depths (CAM) | altezze, profondità | clearance height: altezza di disimpegno; retract height: altezza di ritrazione; safe height: altezza di sicurezza; step down: passo verticale; stepover: passo laterale |
+| entry (CAM) | attacco | plunge: tuffo; ramp: rampa; helix: elicoidale; lead in and out: attacco e uscita; engagement: angolo di impegno |
+| holding tab | ponticello | peck drilling: foratura a scarico truciolo; canned cycle: ciclo fisso |
+| acknowledge (a warning) | confermare | Acknowledge Warning: Conferma avviso; Acknowledge All Warnings: Conferma tutti gli avvisi; acknowledged: confermato; Show Again: Mostra di nuovo |
+| toolbar labels | etichette della barra degli strumenti | Icons only: Solo icone; Labels under icons: Etichette sotto le icone; the buttons' short labels (the context `RibbonLabel`): Sketch: Schizzo; Section: Sezione |
+| Fill Hole, Bridge (Form) | Riempi apertura, Ponte | an opening of the cage: apertura; quads: quadrilateri; segments: segmenti; whole openings: aperture intere |
+| shared miter | quartabuono condiviso | Miter Shared: Condiviso; Meets end %1 of %2: Incontra l'estremità %1 di %2; Leans: Inclinazione |
+| rip (sheet metal) | strappo (strappare) | Rip Edges: Spigoli di strappo; Bend Edges: Spigoli di piega; corner gap: gioco d'angolo; Convert to Sheet Metal: Converti in lamiera |
+| layout (toolbars and menus) | layout | default layout: layout predefinito; Restore Default Layout: Ripristina layout predefinito; Move to Group: Sposta nel gruppo; Also Show in Group: Mostra anche nel gruppo |
+| along sketch lines (Build) | lungo le linee dello schizzo | Chain: Catena; Place along sketch lines: Posiziona lungo le linee dello schizzo; edge frame: terna di spigolo; left square: lasciati a squadra |
+| second direction (sketch pattern) | seconda direzione | Direction 2: Direzione 2; At Right Angles: Ad angolo retto; As Stored: Come memorizzato |
+| Manage (the tab), other new tabs and groups | Gestisci | Parameters: Parametri; Configurations: Configurazioni; Rules: Regole; Design: Modello; Curves: Curve; Joinery: Falegnameria; Project / Include: Proietta / includi; Customize Toolbar…: Personalizza barra degli strumenti…; Reset Toolbar: Ripristina barra degli strumenti; Recompute All: Ricalcola tutto |
+| sheet process | processo della lastra | Metal: Metallo; Board: Cartone (corrugated board: cartone ondulato; fluted plastic sheet: plastica alveolare; folding carton: cartoncino pieghevole; corrugated polypropylene: polipropilene alveolare); Laser Sheet: Lastra laser; plate (laser-cut): lastra |
+| bend allowance, bend deduction | compensazione di piega, deduzione di piega | Allowance (how the flat length is worked out): Calcolo dello sviluppo; per 90°: per 90° |
+| crease (board) | cordonatura | to crease: cordonare; crease line: linea di cordonatura; Crease Table: Tabella cordonature; Crease Deduction: Deduzione di cordonatura; flute (corrugated board): onda, tipo di onda; along/across the flutes: lungo l'onda / trasversale all'onda; blank: fustellato |
+| kerf (laser) | solco di taglio | kerf bend (living hinge): piega a intagli (cerniera flessibile); slit: intaglio; Slit Lattice: Reticolo di intagli; Row Pitch: Passo tra le righe |
+| finger joint | giunto a dita | finger: dito; End Margin: Margine finale; T-nut slot: asola per dado a T; Mating Plate: Lastra accoppiata; Flat Pack: Kit piatto |
+| glue flap | aletta di incollaggio | Taper: Rastremazione; End Inset: Rientro finale; Standard Box: Scatola standard |
+| die line | tracciato di fustella | Export Die Line…: Esporta tracciato di fustella…; cut and crease lines: linee di taglio e cordonatura; engrave: incisione; score: rigatura; nest (parts on a sheet): disporre (nesting) |
+| block (sketch) | blocco | block instance: istanza di blocco (not occorrenza, an occurrence; not copia, a pattern instance); base point: punto base; Create Block: Crea blocco; Insert Block: Inserisci blocco; Explode Block: Esplodi blocco; Edit Block: Modifica blocco; Finish Block: Termina blocco; Cancel Block: Annulla blocco; Sketch Blocks: Blocchi dello schizzo |
+| Break, Split at Point, Blend Curve (sketch) | Spezza, Dividi nel punto, Curva di raccordo | Trim: Taglia; break (the drawing view's) stays interruzione |
+| Extend to Meet (sketch) | Estendi fino all'incontro | Extend: Estendi; not Unisci, which is the body Join |
+| Sheet Parts (the tab) | Lastre | the tab of sheet metal, board and laser-cut sheet; sheet metal itself stays lamiera, Convert to Sheet Metal stays Converti in lamiera |
+| main menus | &File, &Modifica, &Visualizza, &Strumenti, A&iuto | Tools › Preferences: Strumenti › Preferenze |
+| driven, driving dimension | quota guidata, quota pilota | Driven: Guidata; fully constrained: completamente vincolato; unconstrained: non vincolato; Auto Constrain: Vincola automaticamente |
+| Fit Point Spline, Control Point Spline | Spline per punti di passaggio, Spline per punti di controllo | |
+| explode | esplodere | exploded view: vista esplosa |
+| box (the solid primitive) | parallelepipedo | Box, Cylinder, Sphere, Torus: Parallelepipedo, Cilindro, Sfera, Toro; a carton box: scatola; bounding box: riquadro di delimitazione |
+| pieces (of a split body) | frammenti | not pezzi, which reads as components |
+| interference | interferenza | wall thickness (a measure): spessore di parete; Home (the view): Vista iniziale; Share (a project): Condividi; Connect: Connetti |
+
+### Simplified Chinese (zh_CN)
+
+Simplified Chinese (mitcad#2650, `简体中文`) has its column as a table of
+its own, row for row the rows of the table above, so that languages added
+side by side do not edit the same lines. The terms are those of the CAD
+programs used in mainland China and of the national standards (GB/T:
+几何公差, 表面粗糙度, 第一角投影), not word-for-word translations.
+
+Simplified Chinese style:
+
+- **Punctuation.** Chinese sentences take full-width punctuation: `，。：；？！、`
+  and the quotes `“”` around a name or value (`"%1"` is `“%1”`). Brackets
+  are full-width `（）` around Chinese text and half-width `()` around
+  what is only Latin letters, numbers, units, placeholders or a file
+  filter (`(%1)`, `(mm)`, `(*.stl *.obj)`). A label's or a lead-in's colon is
+  full-width (`名称：`, `%1：%2`). The ellipsis stays as the source writes it
+  (`…` or `...`).
+- **Spacing.** One half-width space between Chinese and Latin letters,
+  digits or a placeholder (`草图 %1`, `3D 草图`, `%n 个实体`, `%1 mm`), none
+  next to full-width punctuation. A source's leading or trailing space, a
+  fragment's (`" and along their sides"`), stays.
+- **Accelerators.** Chinese has no letters to underline: the source's
+  accelerated letter goes in half-width brackets after the text, as Qt's
+  own Chinese catalogue writes it (`&File` is `文件(&F)`, `&Open…` is
+  `打开(&O)…`, `&Name:` is `名称(&N)：`).
+- **Plurals.** Chinese has one plural form: a `%n` message has one
+  `<numerusform>`, with a measure word (`%n 个实体`, `%n 条边`, `%n 个面`).
+- **Commands and instructions.** A command names its action, verb and
+  object (`Create Sketch`: `创建草图`); a command that makes a feature is
+  named by the feature (`Extrude`: `拉伸`, `Fillet`: `圆角`). An instruction
+  is a plain imperative (`Select a face`: `选择一个面`); `请` only where a
+  dialog asks something of the user, and `您`, never `你`, where a sentence
+  addresses the user. Labels of the ribbon (`RibbonName`, `RibbonLabel`),
+  choices (`Choice`), column headers and buttons are short: two to four
+  characters where an established term allows.
+- **Messages.** The model's messages are whole Chinese sentences in the
+  application's words, with no topological names or ids (`docs/ui-conventions.md`,
+  "What a message says"); a value `%1` (a name, a number with its unit,
+  another message) is put after a noun (`特征 %1`, `值 %1`) or before a
+  colon.
+
+| English | Simplified Chinese (zh_CN) | Note |
+|---|---|---|
+| design | 设计 | the document; a new design: 新建设计 |
+| project | 项目 | |
+| Cloud project, Local project | 云项目, 本地项目 | |
+| version | 版本 | record a version: 记录版本; Version History: 版本历史 |
+| repository | 仓库 | remote: 远程仓库 |
+| sync | 同步 | Sync: 同步; a sync: 同步 |
+| edit lock | 编辑锁 | read-only: 只读 |
+| live updates | 实时更新 | broker: 消息代理 |
+| component | 零部件 | |
+| occurrence | 实例 | not 副本, a pattern instance; not 块参照, a block instance |
+| body | 实体 | solid body: 实心实体; a solid (closed): 实心体; surface body: 曲面实体; mesh body: 网格实体 |
+| mesh | 网格 | Convert Mesh: 转换网格; Save as Mesh: 另存为网格 |
+| feature | 特征 | |
+| sketch | 草图 | Create Sketch: 创建草图; Finish Sketch: 完成草图 |
+| through the bodies (drawn) | 透过实体 | Sketches Through Bodies: 透过实体显示草图; Selection Through Bodies: 透过实体选择; Show All Sketches, Hide All Sketches: 显示所有草图, 隐藏所有草图 |
+| 3D sketch | 3D 草图 | Create 3D Sketch: 创建 3D 草图; Convert to 3D Sketch: 转换为 3D 草图; 3D Sketch Palette: 3D 草图选项板; route (a 3D sketch's path): 路径 |
+| text (sketch) | 文字 | anchor (a text's): 锚点; Position X, Y: 位置 X, Y; a text on a path: 沿路径文字; QR code: 二维码 |
+| Flex (the tool and what it lays) | Flex | the item: 柔性件; node: 节点; end of a pipe: 管端; twist: 扭转; bend radius on edge: 侧向弯曲半径; flat side: 平侧; hose: 软管; wire: 导线; strip: 带材 |
+| relation (3D sketch) | 关系 | a 3D sketch's constraint; Relations: 关系; In plane: 在平面内; in-plane relation, Fix, dimension: 平面内关系, 平面内固定, 平面内尺寸; Align X: 对齐 X; Keep Axis, Keep Plane: 保持在轴上, 保持在平面上 |
+| On Sketch Plane | 在草图平面上 | the relation; Release from Plane: 从平面释放; Release Plane: 释放平面 |
+| attach, detach (3D sketch) | 附着, 分离 | Attach: 附着; Detach: 分离; linked reference: 链接参考; source: 源; Replace Reference: 替换参考; reference curve: 参考曲线; On Face (a point on a face): 在面上 |
+| handle (3D sketch) | 控制柄 | tangent handle: 切线控制柄; anchor: 锚点; Pick Normal: 拾取法向; seen edge-on: 侧视成线 |
+| wall (grown from sketch curves) | 壁 | thin walls, ribs, webs: 薄壁, 筋, 腹板; sketch plane: 草图平面; Thin Extrude: 薄壁拉伸 |
+| profile | 轮廓 | |
+| curve | 曲线 | |
+| line | 直线 | |
+| arc | 圆弧 | |
+| circle | 圆 | |
+| rectangle | 矩形 | |
+| slot | 槽口 | |
+| spline | 样条曲线 | |
+| point | 点 | |
+| vertex | 顶点 | |
+| edge | 边 | |
+| face | 面 | a body's face |
+| surface | 曲面 | the surface of a face; Surface group: 曲面 |
+| plane | 平面 | construction plane: 构造平面 |
+| axis | 轴 | construction axis: 构造轴 |
+| construction geometry | 构造几何 | Construct group: 构造 |
+| constraint | 约束 | |
+| dimension | 尺寸 | Sketch Dimension: 草图尺寸 |
+| parameter | 参数 | user parameter: 用户参数 |
+| configuration | 配置 | option: 选项; row: 行; rule: 规则; binding: 绑定 (a configuration's only; input bindings are 输入绑定) |
+| table | 表格 | key column: 键列; parameter column: 参数列 |
+| extrude | 拉伸 | |
+| revolve | 旋转 | |
+| sweep | 扫掠 | |
+| loft | 放样 | |
+| fillet | 圆角 | |
+| chamfer | 倒角 | |
+| shell | 抽壳 | the feature; a shell of faces (topology): 壳 |
+| draft | 拔模 | taper angle: 拔模角 |
+| hole | 孔 | clearance hole: 过孔; tapped: 螺纹孔; press fit: 压配合 |
+| thread | 螺纹 | |
+| pattern | 阵列 | rectangular: 矩形阵列; circular: 环形阵列 |
+| mirror | 镜像 | |
+| offset | 偏移 | Offset Face: 偏移面 |
+| split | 分割 | |
+| combine | 组合 | join: 合并; cut: 剪切; intersect: 相交 |
+| assembly | 装配 | Assemble group: 装配 |
+| joint | 联接 | |
+| ground, unground (an occurrence) | 固定, 取消固定 | Ground: 固定; Unground: 取消固定; grounded: 已固定; never 接地 (electrical earthing); the render environment's ground: 地面 |
+| flexible (an occurrence, a subassembly) | 柔性 | Flexible: 柔性; its own joints move in its parent; rigid there: 刚性 |
+| sheet metal | 钣金 | flat pattern: 展开图; bend: 折弯 |
+| drawing | 工程图 | |
+| view (a drawing's) | 视图 | base view: 基础视图; Flat Pattern View: 展开图视图 (mitcad#2446); projected: 投影视图; section: 剖视图; detail: 局部视图; break: 断裂视图; parent view: 父视图; the 3D view: 3D 视图 |
+| orientation cube | 方向立方体 | its faces: 前, 后, 左, 右, 上, 下 (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+| standard view | 视图 by direction | Front View: 前视图; Back View: 后视图; Left View, Right View: 左视图, 右视图; Top View, Bottom View: 俯视图, 仰视图; Isometric View: 等轴测视图; each a whole text, never a name put into "%1 View" (mitcad#1687) |
+| sheet (a drawing's) | 图纸 | template: 模板; title block: 标题栏; scale: 比例; first/third angle: 第一角投影, 第三角投影 |
+| drawing symbols | 符号 | balloon: 零件序号; center mark: 中心标记; centerline: 中心线; datum label: 基准符号; feature control frame: 几何公差框格; surface finish: 表面粗糙度; hatching: 剖面线; hole table: 孔表 |
+| drawing dimensions | 尺寸标注 | ordinate: 坐标尺寸; baseline: 基线尺寸; chain: 链式尺寸; aligned: 对齐尺寸 |
+| annotation | 注解 | |
+| note | 注释 | |
+| geometric tolerance | 几何公差 | straightness: 直线度; flatness: 平面度; circularity: 圆度; cylindricity: 圆柱度; profile of a line, of a surface: 线轮廓度, 面轮廓度; parallelism: 平行度; perpendicularity: 垂直度; angularity: 倾斜度; concentricity: 同轴度; runout: 跳动; datum: 基准; fit: 配合; deviation: 偏差; leader: 引线; characteristic (GD&T): 公差特征 |
+| comment | 评论 | open: 未解决; addressed (by an agent): 已处理; resolved: 已解决; resolution: 解决说明; retarget: 重新定位; pin: 图钉 |
+| bill of materials | 物料清单 | |
+| cut list | 下料清单 | cut sheet: 下料图 |
+| stock (cut list) | 坯料 | stock length: 坯料长度; offcut: 余料; kerf: 锯缝; running meters: 延米; grade (timber): 强度等级; finish: 表面处理; part number: 零件编号 |
+| opening (Build) | 洞口 | sill: 窗台; partition: 隔墙; rough opening: 毛洞口; top plate, bottom plate: 顶梁, 底梁 |
+| material | 材料 | classes: Metal: 金属; Resin: 树脂; Wood: 木材 |
+| material properties | 材料属性 | material dataset: 材料数据集; Young's modulus: 杨氏模量; Poisson's ratio: 泊松比; yield strength: 屈服强度; a material's variant: 变体 |
+| built-in materials (their names) | 内置材料 | Steel: 钢; Stainless Steel: 不锈钢; Cast Iron: 铸铁; Aluminum: 铝; Copper: 铜; Brass: 黄铜; Titanium: 钛; ABS Plastic: ABS 塑料; PLA Plastic: PLA 塑料; Nylon: 尼龙; Polycarbonate: 聚碳酸酯; Glass: 玻璃; Water: 水; Resin - Standard: 树脂 - 标准; the base library's PA (Nylon): PA (尼龙); ABS, ASA, PETG, PLA and TPU as they are; shown translated, stored in English (mitcad#1689) |
+| appearance | 外观 | |
+| texture | 纹理 | base color: 基色; roughness: 粗糙度; opacity: 不透明度; emission: 自发光 |
+| property set | 属性集 | property type: 属性类型 |
+| design policy | 设计规范 | violation: 违规; sketch attachment: 草图附着 |
+| timeline | 时间轴 | |
+| Browser | 浏览器 | the panel |
+| Preferences | 首选项 | |
+| command | 命令 | |
+| command panel | 命令面板 | float the panel: 浮动面板; dock it: 停靠面板 |
+| AI assistant | AI 助手 | AI Assistants (Preferences page): AI 助手 |
+| agent | 智能体 | custom agent: 自定义智能体; custom command: 自定义命令 |
+| chat, conversation | 对话 | New Conversation: 新建对话; chat history: 对话历史 |
+| model (an AI's) | 模型 | language model: 语言模型; never 设计, which is a design |
+| sign in | 登录 | sign-in: 登录; signed in: 已登录 |
+| API key | API 密钥 | |
+| configuration (an assistant's) | 设置 | a design's configuration: 配置 |
+| extension (an assistant's) | 扩展 | |
+| listener | 监听器 | MitCad's listener for assistants |
+| cache | 缓存 | memory cache: 内存缓存; disk cache: 磁盘缓存 |
+| formula | 公式 | Formula Editor: 公式编辑器; formula template: 公式模板 |
+| expression | 表达式 | |
+| parent (component) | 父零部件 | |
+| body transfer | 实体转移 | |
+| hybrid assembly | 混合装配 | |
+| snap | 捕捉 | snapped: 已捕捉 |
+| preview | 预览 | |
+| pick | 拾取 | |
+| select | 选择 | selection: 选择 |
+| navigation | 导航 | pan: 平移; orbit: 环绕; zoom: 缩放; left, middle, right drag: 左键拖动, 中键拖动, 右键拖动; middle button: 中键; trackpad: 触控板; snapshot: 快照 |
+| input bindings | 输入绑定 | navigation bindings: 导航绑定; modifier keys: 修饰键; a configuration's binding: 绑定 |
+| typed (a value) | 输入的 | a typed value: 输入值; type the radius: 输入半径 |
+| exit code, exit status | 退出代码 | |
+| web viewer (a project's) | 网页查看器 | Update Web Viewer: 更新网页查看器 |
+| layer (DXF, DWG, 3D print) | 图层 (DXF, DWG), 层 (3D print) | never 平面, which is a plane; layer height: 层高 |
+| view cube, orientation cube | 方向立方体 | its faces: 前, 后, 左, 右, 上, 下 |
+| root component | 根零部件 | the root's default name, Root: 根 |
+| render environment | 渲染环境 | light: 光源; point, spot, area light: 点光源, 聚光灯, 面光源; sun: 太阳; ground: 地面; exposure: 曝光; samples: 采样; denoise: 降噪; scene: 场景; render worker: 渲染进程 |
+| motion study | 运动研究 | key: 关键帧; step: 步 |
+| update | 更新 | release: 发行版; pre-release: 预发行版; release notes: 发行说明; channel: 通道 |
+| report (to the developers) | 报告 | feedback: 反馈; bug report: 错误报告; the report kinds Bug, Tweak, Feature: 错误, 改进, 新功能; issue form: 问题表单; debug log: 调试日志 |
+| render | 渲染 | |
+| print (3D) | 3D 打印 | slicer: 切片软件; print bed: 打印平台 |
+| printer, process (3D print) | 打印机, 工艺 | plate: 打印板; print value: 打印参数; nozzle: 喷嘴; filament: 耗材; purge volumes: 冲刷体积 |
+| preset (a slicer's) | 预设 | filament preset: 耗材预设; variant: 变体; built-in: 内置; My library: 我的库 |
+| print (paper) | 打印 | page: 页面; fit to page: 适合页面; portrait/landscape: 纵向/横向 |
+| tolerance | 公差 | a fit's or a drawing's; the geometric tolerance of a computation or an import (0.01 mm): 容差 |
+| export | 导出 | Export…: 导出…; import: 导入 |
+| stored bodies | 存储的实体 | an imported file's; base feature: 基础特征; replay: 重放 |
+| recover | 恢复 | autosave: 自动保存; discard: 放弃 |
+| library | 库 | library component: 库零部件; supplier: 供应商 |
+| Start, Solid, Build, Make | 开始, 实体, 建造, 制造 | the tabs |
+| 3D Print, Laser, CNC | 3D 打印, 激光, CNC | the Make workspace's tabs; its groups Slice: 切片, Printers: 打印机, Prepare: 准备, Setup: 装夹, 2D Milling: 2D 铣削, 3D Milling: 3D 铣削, Turning: 车削, Toolpath: 刀具路径 |
+| Create, Modify, Inspect, Insert, Select | 创建, 修改, 检查, 插入, 选择 | the groups |
+| Auto | 自动 | an input's automatic value: 自动 (%1) |
+| Cancel | 取消 | every Cancel button, Qt's own dialogs too; OK: 确定; Apply: 应用; Close: 关闭 |
+| member (Build) | 构件 | timber: 木材; stud: 立柱; plate: 横梁; joist: 搁栅; rafter: 椽子; header: 过梁; trimmer: 洞口边柱 |
+| connector | 连接件 | junction: 交接处 |
+| fastener | 紧固件 | wood screw: 木螺钉; nail: 钉子; set screw: 紧定螺钉 |
+| miter | 斜接 | butt: 对接 |
+| frame (coordinates) | 坐标系 | mount frame: 安装坐标系 |
+| joint motion | 转动, 滑动 | Turn Z: 转动 Z; Slide Z: 滑动 Z; rest: 静止值 |
+| driver, follower | 主动件, 从动件 | |
+| Machine Elements | 机械元件 | the Create menu's group of gears, pulleys and bearings |
+| gear | 齿轮 | module: 模数; pressure angle: 压力角; mesh (gears): 啮合; backlash: 侧隙; profile shift: 变位 |
+| pulley | 带轮 | belt: 皮带; travel: 行程 |
+| bearing | 轴承 | rolling element: 滚动体 |
+| bore, hub, keyway | 轴孔, 轮毂, 键槽 | |
+| mortise and tenon | 榫卯 | the command: 榫卯连接 |
+| equal spacing | 等间距 | |
+| rail | 导轨 | guide rail: 导轨 |
+| section (loft) | 截面 | |
+| relief (sheet metal) | 止裂槽 | bend relief: 折弯止裂槽 |
+| hem | 卷边 | |
+| K-factor | K 因子 | |
+| stitch, unstitch | 缝合, 取消缝合 | |
+| patch | 修补 | |
+| thicken | 加厚 | |
+| boss, rib (plastic) | 凸台, 加强筋 | |
+| Anaglyph 3D | 红青立体 | stereo depth: 立体深度; convergence: 会聚 |
+| suppressed (a feature) | 已抑制 | suppress: 抑制; unsuppress: 取消抑制 |
+| pattern instance | 副本 | not 实例, an occurrence; a geometric pattern: 阵列 |
+| control cage | 控制网格 | the cage edited in Form: 造型 |
+| Autoselect profile groups | 投影轮廓, 绘制轮廓, 混合轮廓 | Drawings here means profiles made from drawn sketch curves. |
+| helix, coil | 螺旋线, 螺旋 | a helix curve: 螺旋线; the Coil feature: 螺旋 |
+| replay (an import's history) | 重放 | translated (an imported item): 已转换; not translated: 不转换; decoded: 已解码 |
+| counterbore, countersink, counterdrill | 柱形沉孔, 锥形沉孔, 钻尖沉孔 | The counterdrill has a conical floor under the wider cylindrical part. |
+| press fit | 过盈配合 | crush ribs: 可压溃筋 |
+| heat-set insert | 热熔螺母 | its hole: 热熔螺母孔 |
+| nut pocket | 螺母槽 | width across flats: 对边宽度 |
+| print bridging (of a hole) | 打印搭桥 | bridged: 已搭桥 |
+| stair run, riser, tread | 梯段, 踢面, 踏面 | landing: 平台 |
+| prime tower (3D print) | 擦拭塔 | brim: 边缘; skirt: 裙边; raft: 底座; ironing: 熨烫; retraction: 回抽 |
+| key names | Shift, Ctrl, Alt, Enter | as on the keyboard, never translated |
+| navigation bar, toolbar | 导航栏, 工具栏 | Pin to Navigation Bar: 固定到导航栏; Unpin from Navigation Bar: 从导航栏取消固定; Pin to Toolbar: 固定到工具栏 |
+| node, twist (a flexible item laid through the model) | 节点, 扭转 | Delete Node: 删除节点; Set Twist: 设置扭转; Reset Twist: 重置扭转; tightest bend: 最小弯曲半径; to route: 布线; an end (of a pipe or an item): 端部 |
+| gravity, let hang, keep shape (a hanging cable) | 重力, 自然下垂, 保持形状 | Let It Hang: 自然下垂 (its panel's Gravity: 重力; Direction From: 方向参考; Clear Gravity: 清除重力; Damping: 阻尼; Ends: 端部; Start pinned: 起点固定; End pinned: 终点固定); pinned: 固定; let go (a node): 释放; hangs free: 自由悬挂; settle, rest: 稳定, 静止; pulled tight: 拉紧; fixed length: 固定长度; slack: 松弛 |
+| setup (CAM) | 装夹 | New Setup: 新建装夹; never 设置, which is a setting |
+| operation (CAM) | 工序 | Facing: 端面铣; Contour: 轮廓; Pocket: 型腔; Drill: 钻孔; Adaptive Clearing: 自适应清除; Rest Machining: 残料加工; contour (the operation) in a sentence: 轮廓加工 |
+| toolpath | 刀具路径 | Generate: 生成; Simulate: 仿真; Post Process…: 后处理…; the program: 程序 |
+| stock (CAM) | 毛坯 | stock body: 毛坯实体; margin: 余量; stock to leave: 预留余量 |
+| work zero, work offset | 工件零点, 工件坐标系 | probe the work zero: 探测工件零点; G54–G59 as they are |
+| machine (CNC) | 机床 | controller: 控制器; travel: 行程; tool changer: 换刀装置; router: 雕刻机; rapid: 快速移动; machine library: 机床库 |
+| tool (CAM) | 刀具 | flat end mill: 平底立铣刀; ball end mill: 球头立铣刀; bull nose end mill: 圆鼻立铣刀; drill: 钻头; chamfer mill: 倒角铣刀; engraving cutter: 雕刻刀; cutter: 刀具; tool library: 刀具库 |
+| flute length | 刃长 | flutes: 刃数; stick-out: 伸出长度; corner radius: 刀尖圆角半径; point angle: 顶角; shank: 刀杆; holder: 刀柄; collet: 夹头; collet nut: 夹头螺母 |
+| spindle | 主轴 | spindle speed: 主轴转速; coolant: 冷却; flood: 浇注冷却; mist: 喷雾冷却; air blast: 吹气 |
+| feed | 进给 | plunge feed: 下刀进给; feeds and speeds: 进给与转速; climb, conventional: 顺铣, 逆铣 |
+| heights, depths (CAM) | 高度, 深度 | clearance height: 间隙高度; retract height: 退刀高度; safe height: 安全高度; step down: 每层切深; stepover: 步距 |
+| entry (CAM) | 进刀 | plunge: 垂直下刀; ramp: 斜坡下刀; helix: 螺旋下刀 (a helix curve is 螺旋线); lead in and out: 进刀和退刀圆弧; engagement: 切入角 |
+| holding tab | 连接桥 | peck drilling: 啄钻; canned cycle: 固定循环 |
+| acknowledge (a warning) | 确认 | Acknowledge Warning: 确认警告; Acknowledge All Warnings: 确认所有警告; acknowledged: 已确认; Show Again: 再次显示 (mitcad#1935) |
+| toolbar labels | 工具栏标签 | Icons only: 仅图标; Labels under icons: 图标下方显示标签; the buttons' short labels (the context `RibbonLabel`): Sketch: 草图; Section: 剖切 |
+| Fill Hole, Bridge (Form) | 填充孔洞, 桥接 | an opening of the cage: 开口; quads: 四边形; segments: 段; whole openings: 整个开口 (mitcad#1941) |
+| shared miter | 共享斜接 | Miter Shared (the choice): 共享; the component an end meets: 相接零部件; Meets end %1 of %2: 与 %2 的端部 %1 相接; Leans: 倾斜 (mitcad#1940) |
+| rip (sheet metal) | 切口 | Rip Edges: 切口边; Bend Edges: 折弯边; corner gap: 角间隙; Convert to Sheet Metal: 转换为钣金 (mitcad#1949) |
+| layout (toolbars and menus) | 布局 | default layout: 默认布局; Restore Default Layout: 恢复默认布局; Move to Group: 移至组; Also Show in Group: 同时在组中显示 (mitcad#1951) |
+| along sketch lines (Build) | 沿草图线 | Chain: 链; Place along sketch lines: 沿草图线放置; edge frame: 边坐标系; left square: 保持方正 (mitcad#1965) |
+| second direction (sketch pattern) | 第二方向 | Direction 2: 方向 2; At Right Angles: 垂直; As Stored: 按存储 (mitcad#1969) |
+| Manage (the tab), other new tabs and groups | 管理 | Parameters: 参数; Configurations: 配置; Rules: 规则; Design: 设计; Curves: 曲线; Joinery: 木工连接; Project / Include: 投影 / 包含; Customize Toolbar…: 自定义工具栏…; Reset Toolbar: 重置工具栏; Recompute All: 全部重新计算 (mitcad#1975) |
+| sheet process | 板材工艺 | Metal: 金属; Board: 纸板 (cardboard, corrugated board, fluted plastic sheet: 纸板, 瓦楞纸板, 中空塑料板; folding carton: 折叠纸盒; corrugated polypropylene: 中空 PP 板); Laser Sheet: 激光板材; plate (laser-cut): 板 |
+| bend allowance, bend deduction | 折弯余量, 折弯扣除 | Allowance (how the flat length is worked out): 展开计算; per 90°: 每 90° |
+| crease (board) | 压痕 | to crease: 压痕; creasing, crease line: 压痕, 压痕线; Crease Table: 压痕表; Crease Deduction: 压痕扣除; flute (corrugated board): 楞, 楞型; along/across the flutes: 顺楞/横楞; blank: 坯料 |
+| kerf (laser) | 切缝 | kerf bend (living hinge): 切缝折弯 (活动铰链); slit: 割缝; Slit Lattice: 割缝阵列; Row Pitch: 行距 |
+| finger joint | 指接 | finger: 指; End Margin: 端部余量; T-nut slot: T 型螺母槽; Mating Plate: 配合板; Flat Pack: 平板组装 |
+| glue flap | 粘合舌 | Taper: 收窄; End Inset: 端部内缩; Standard Box: 标准盒 |
+| die line | 刀模线 | Export Die Line…: 导出刀模线…; cut and crease lines: 切割线和压痕线; engrave: 雕刻; score: 刻痕; nest (parts on a sheet): 排样 |
+| block (sketch) | 块 | block instance: 块参照 (not 实例, an occurrence; not 副本, a pattern instance); base point: 基点; Create Block: 创建块; Insert Block: 插入块; Explode Block: 分解块; Edit Block: 编辑块; Finish Block: 完成块; Cancel Block: 取消块; Sketch Blocks: 草图块 |
+| Break, Split at Point, Blend Curve (sketch) | 打断, 在点处分割, 混合曲线 | Trim: 修剪; break (the drawing view's): 断裂 |
+| Extend to Meet (sketch) | 延伸至相交 | Extend: 延伸; not 合并, which is the body Join (mitcad#2178) |
+| Sheet Parts (the tab) | 板件 | the tab of sheet metal, board and laser-cut sheet (mitcad#2602); sheet metal itself stays 钣金, Convert to Sheet Metal stays 转换为钣金 |
+
+### Ukrainian (uk)
+
+Ukrainian follows terminology used in Ukrainian courses on [3D CAD modelling](https://elib.lntu.edu.ua/sites/default/files/elib_upload/%D0%91%D1%83%D0%BB%D1%96%D0%BA%20%D0%92%D1%96%D1%82%D0%B0%D0%BB%D1%96%D0%B9/page32.html)
+and [machine elements](https://elib.lntu.edu.ua/sites/default/files/elib_upload/%D0%94%D0%B5%D1%82%D0%B0%D0%BB%D1%96%20%D0%BC%D0%B0%D1%88%D0%B8%D0%BD%20%D0%95%D0%9B%D0%9F%202016/page21.html).
+
+Prefer a short imperative for Ukrainian commands and instructions, such as
+«Виберіть грань». Use «проєкт» and «з’єднання», and keep UI labels and
+catalogues consistent. For displayed counts with `%n`, provide the
+forms for 1, 2–4 and 0 or 5 and above, as
+selected by Qt using the last digits of the number. For example, 1 and
+21 use the first form, 2 and 22 use the second, and 0, 5 and 11 use the
+third. In a
+selection count that uses `%1` for all non-singular values, use a
+count label such as «граней: %1» so it works for both 2 and 5.
+
+Use `відгин листа` for a bent sheet wall and `полиця` for a structural profile’s flange. The shared command caption `Фланець` also names a bearing’s flange.
+The interface uses the system font. Its Ukrainian letters include і, ї, є and ґ.
+
+| English | Ukrainian (uk) | Note |
+|---|---|---|
+| design | модель | The CAD document. |
+| project | проєкт |  |
+| Cloud project, Local project | хмарний проєкт, локальний проєкт |  |
+| version | версія |  |
+| repository | репозиторій |  |
+| sync | синхронізувати; синхронізація |  |
+| edit lock | блокування редагування |  |
+| live updates | оновлення в реальному часі |  |
+| component | компонент |  |
+| occurrence | екземпляр компонента | A placed instance of a component. |
+| body | тіло | Solid body: тверде тіло. Surface body: поверхневе тіло. Mesh body: сіткове тіло. |
+| mesh | сітка |  |
+| feature | операція |  |
+| sketch | ескіз |  |
+| through the bodies (drawn) | крізь тіла |  |
+| 3D sketch | 3D-ескіз |  |
+| text (sketch) | текст |  |
+| Flex (the tool and what it lays) | Flex; гнучкий елемент |  |
+| relation (3D sketch) | зв’язок |  |
+| On Sketch Plane | На площині ескізу |  |
+| attach, detach (3D sketch) | прив’язати, від’єднати |  |
+| handle (3D sketch) | маркер |  |
+| wall (grown from sketch curves) | стінка |  |
+| profile | профіль |  |
+| curve | крива |  |
+| line | лінія |  |
+| arc | дуга |  |
+| circle | коло |  |
+| rectangle | прямокутник |  |
+| slot | паз |  |
+| spline | сплайн |  |
+| point | точка |  |
+| vertex | вершина |  |
+| edge | ребро |  |
+| face | грань |  |
+| surface | поверхня |  |
+| plane | площина |  |
+| axis | вісь |  |
+| construction geometry | допоміжна геометрія | A construction set is набір допоміжної геометрії. |
+| constraint | обмеження |  |
+| dimension | розмір |  |
+| parameter | параметр |  |
+| configuration | конфігурація |  |
+| table | таблиця |  |
+| extrude | витягування |  |
+| revolve | обертання |  |
+| sweep | протягування вздовж траєкторії | Ribbon caption: Протягування. |
+| loft | перехід за перерізами | Ribbon caption: Перехід. |
+| fillet | заокруглення |  |
+| chamfer | фаска |  |
+| shell | оболонка |  |
+| draft | ухил |  |
+| hole | отвір |  |
+| thread | різьба |  |
+| pattern | масив |  |
+| mirror | дзеркальне відображення |  |
+| offset | зміщення |  |
+| split | розділити |  |
+| combine | об’єднати |  |
+| assembly | складання |  |
+| joint | з’єднання |  |
+| ground, unground (an occurrence) | зафіксувати, зняти фіксацію |  |
+| flexible (an occurrence, a subassembly) | гнучкий |  |
+| sheet metal | листовий метал |  |
+| drawing | креслення |  |
+| view (a drawing's) | вигляд | Flat Pattern View: Вигляд розгортки. |
+| orientation cube | куб орієнтації |  |
+| standard view | стандартний вигляд |  |
+| sheet (a drawing's) | аркуш |  |
+| drawing symbols | умовні позначення |  |
+| drawing dimensions | нанесення розмірів |  |
+| annotation | анотація |  |
+| note | примітка |  |
+| geometric tolerance | геометричний допуск |  |
+| comment | коментар |  |
+| bill of materials | специфікація |  |
+| cut list | список розкрою |  |
+| stock (cut list) | заготовка |  |
+| opening (Build) | проріз |  |
+| material | матеріал |  |
+| material properties | властивості матеріалу |  |
+| built-in materials (their names) | вбудовані матеріали |  |
+| appearance | зовнішній вигляд |  |
+| texture | текстура |  |
+| property set | набір властивостей |  |
+| design policy | правила моделі |  |
+| timeline | шкала операцій |  |
+| Browser | Дерево моделі |  |
+| Preferences | Налаштування |  |
+| command | команда |  |
+| command panel | панель команди |  |
+| AI assistant | ШІ-помічник |  |
+| agent | агент |  |
+| chat, conversation | розмова |  |
+| model (an AI's) | мовна модель |  |
+| sign in | увійти |  |
+| API key | ключ API |  |
+| configuration (an assistant's) | налаштування |  |
+| extension (an assistant's) | розширення |  |
+| listener | слухач |  |
+| cache | кеш |  |
+| formula | формула |  |
+| expression | вираз |  |
+| parent (component) | батьківський компонент |  |
+| body transfer | перенесення тіла |  |
+| hybrid assembly | гібридне складання |  |
+| snap | прив’язати |  |
+| preview | попередній перегляд |  |
+| pick | вказати |  |
+| select | вибрати |  |
+| navigation | навігація |  |
+| input bindings | призначення клавіш і кнопок |  |
+| typed (a value) | введений |  |
+| exit code, exit status | код завершення |  |
+| web viewer (a project's) | вебпереглядач |  |
+| layer (DXF, DWG, 3D print) | шар |  |
+| view cube, orientation cube | куб орієнтації |  |
+| root component | кореневий компонент |  |
+| render environment | середовище візуалізації |  |
+| motion study | аналіз руху |  |
+| update | оновлення |  |
+| report (to the developers) | звіт |  |
+| render | візуалізувати |  |
+| print (3D) | 3D-друк |  |
+| printer, process (3D print) | принтер, процес |  |
+| preset (a slicer's) | попереднє налаштування |  |
+| print (paper) | друкувати |  |
+| tolerance | допуск |  |
+| export | експортувати |  |
+| stored bodies | збережені тіла |  |
+| recover | відновити |  |
+| library | бібліотека |  |
+| Start, Solid, Build, Make | Початок, Тіла, Побудова, Виготовлення |  |
+| 3D Print, Laser, CNC | 3D-друк, Лазер, ЧПК |  |
+| Create, Modify, Inspect, Insert, Select | Створити, Змінити, Аналіз, Вставити, Вибрати |  |
+| Auto | Авто |  |
+| Cancel | Скасувати |  |
+| member (Build) | елемент конструкції |  |
+| connector | з’єднувач |  |
+| fastener | кріпильний елемент |  |
+| miter | з’єднання на вус |  |
+| frame (coordinates) | система координат |  |
+| joint motion | обертання, ковзання |  |
+| driver, follower | ведучий, ведений |  |
+| Machine Elements | Деталі машин |  |
+| gear | зубчасте колесо |  |
+| pulley | шків |  |
+| bearing | підшипник |  |
+| bore, hub, keyway | отвір вала, маточина, шпонковий паз |  |
+| mortise and tenon | гніздо і шип |  |
+| equal spacing | рівні проміжки |  |
+| rail | напрямна |  |
+| section (loft) | переріз |  |
+| relief (sheet metal) | розвантажувальний виріз |  |
+| hem | підгин крайки |  |
+| K-factor | коефіцієнт K |  |
+| stitch, unstitch | зшити, розшити |  |
+| patch | латка |  |
+| thicken | потовщити |  |
+| boss, rib (plastic) | бобишка, ребро жорсткості |  |
+| Anaglyph 3D | Анагліфне 3D |  |
+| suppressed (a feature) | пригнічена |  |
+| pattern instance | копія масиву |  |
+| helix, coil | гвинтова лінія, спіраль |  |
+| replay (an import's history) | відтворення історії |  |
+| counterbore, countersink, counterdrill | циліндричне заглиблення, конічна зенківка, ступінчастий отвір | The counterdrill has a conical floor under its wider cylindrical part. |
+| heat-set insert | термовставка з різьбою |  |
+| nut pocket | гніздо під гайку |  |
+| print bridging (of a hole) | друк перемичкою |  |
+| stair run, riser, tread | сходовий марш, підсхідник, проступ |  |
+| prime tower (3D print) | вежа продування |  |
+| key names | Shift, Ctrl, Alt, Enter | Keep the written key names as on the keyboard. |
+| navigation bar, toolbar | панель навігації, панель інструментів |  |
+| node, twist (a flexible item laid through the model) | вузол, скручування |  |
+| gravity, let hang, keep shape (a hanging cable) | сила тяжіння, залишити підвішеним, зберегти форму | Let It Hang: Залишити підвішеним. |
+| setup (CAM) | установ |  |
+| operation (CAM) | операція обробки |  |
+| toolpath | траєкторія інструмента |  |
+| stock (CAM) | заготовка |  |
+| work zero, work offset | нуль деталі, зміщення робочих координат |  |
+| machine (CNC) | верстат |  |
+| tool (CAM) | інструмент |  |
+| flute length | довжина різальної частини |  |
+| spindle | шпиндель |  |
+| feed | подача |  |
+| heights, depths (CAM) | висоти, глибини | Clearance Height: Висота безпечного переміщення. Stepover: Бічний крок. |
+| entry (CAM) | врізання |  |
+| holding tab | перемичка |  |
+| acknowledge (a warning) | підтвердити |  |
+| toolbar labels | підписи на панелі інструментів | The short ribbon captions include Натиск/тяга, Сер. площ. and Фільтри. |
+| Fill Hole, Bridge (Form) | Закрити отвір, Перемичка |  |
+| shared miter | спільний зріз на вус | Use зріз на вус for the cut and з’єднання на вус for the joint. |
+| rip (sheet metal) | розріз | Corner gap: зазор у куті. |
+| layout (toolbars and menus) | компонування |  |
+| along sketch lines (Build) | уздовж ліній ескізу |  |
+| second direction (sketch pattern) | другий напрямок |  |
+| Manage (the tab), other new tabs and groups | Керування |  |
+| sheet process | процес обробки листа |  |
+| bend allowance, bend deduction | припуск на згин, віднімання на згин |  |
+| crease (board) | лінія бігування | Along/across the flutes: уздовж/упоперек гофр. |
+| kerf (laser) | ширина різу |  |
+| finger joint | зубчасте з’єднання |  |
+| glue flap | клапан для склеювання |  |
+| die line | контур висікання |  |
+| block (sketch) | блок |  |
+| Break, Split at Point, Blend Curve (sketch) | Розірвати, Розділити в точці, Спряження кривих |  |
+| Extend to Meet (sketch) | Подовжити до перетину |  |
+| Sheet Parts (the tab) | Листові деталі | The tab holds sheet metal, board and laser-cut sheet tools. |
+
+### Japanese (ja)
+
+Japanese (mitcad#2655) uses the katakana and kanji terms established in
+Japanese CAD and engineering, not word-for-word translations. Its column is
+a table of its own, by the same English terms as above. Style:
+
+- Sentences addressed to the user are polite (*desu/masu*): "面を選択してください",
+  "変更を保存しますか?". Commands, buttons and menu items are short noun
+  phrases or *object + verbal noun* without *suru* ("スケッチを作成", "保存",
+  "面をオフセット"). Labels and statuses are nouns.
+- A model message that is a lowercase fragment in English is a fragment in
+  Japanese too, without a closing "。"; a sentence ends with "。" where the
+  English ends with a period. Japanese commas are "、".
+- No spaces between Japanese and a placeholder, a Latin word or a number
+  (`%1を選択`, `3Dスケッチ`, `STEPファイル`); the spaces inside Latin and
+  numeric parts stay (`10 mm`, `Ctrl+S`). Parentheses, colons and
+  semicolons are the half-width ones, as the source has them; a trailing
+  colon stays `:`, a trailing ellipsis `…`.
+- Katakana words keep their long vowel mark (`フィーチャー`, `パラメーター`,
+  `ユーザー`, `フォルダー`, `ブラウザー`), as the operating systems write
+  them.
+- An accelerator follows the text in brackets with the source's letter,
+  as Qt's own Japanese catalogue writes it: `&File` is `ファイル(&F)`.
+- Japanese has one plural form: a text with `%n` has one, with the number
+  (`%n個のボディ`, `%n面`).
+- Units, symbols, key names (`Shift`, `Ctrl`, `Alt`, `Enter`, `Esc`), product
+  and format names stay as the source writes them; numbers keep the
+  source's decimal point.
+
+| English | Japanese (ja) | Note |
+|---|---|---|
+| design | デザイン | the document; a new design: 新しいデザイン; never モデル, which is an AI's |
+| project | プロジェクト | |
+| Cloud project, Local project | クラウドプロジェクト, ローカルプロジェクト | |
+| version | バージョン | record a version: バージョンを記録; Version History: バージョン履歴 |
+| repository | リポジトリ | remote: リモートリポジトリ |
+| sync | 同期 | Sync: 同期; a sync: 同期 |
+| edit lock | 編集ロック | read-only: 読み取り専用 |
+| live updates | ライブ更新 | broker: ブローカー |
+| component | コンポーネント | |
+| occurrence | オカレンス | not インスタンス or コピー |
+| body | ボディ | solid body: ソリッドボディ; surface body: サーフェスボディ; mesh body: メッシュボディ |
+| mesh | メッシュ | Convert Mesh: メッシュを変換; Save as Mesh: メッシュとして保存 |
+| feature | フィーチャー | the timeline's items; a CAM operation is 加工操作 |
+| sketch | スケッチ | Create Sketch: スケッチを作成; Finish Sketch: スケッチを終了 |
+| through the bodies (drawn) | ボディ越し | Sketches Through Bodies: ボディ越しのスケッチ; Selection Through Bodies: ボディ越しに選択; Show All Sketches, Hide All Sketches: すべてのスケッチを表示, すべてのスケッチを非表示 |
+| 3D sketch | 3Dスケッチ | Create 3D Sketch: 3Dスケッチを作成; Convert to 3D Sketch: 3Dスケッチに変換; 3D Sketch Palette: 3Dスケッチパレット; route: ルート |
+| text (sketch) | テキスト | anchor: アンカー; Position X, Y: 位置 X, Y; a text on a path: パス上のテキスト; QR code: QRコード |
+| Flex (the tool and what it lays) | Flex | the item: フレックス部品; node: ノード; end of a pipe: パイプ端; twist: ねじれ; bend radius on edge: エッジ曲げ半径; flat side: 平らな側; hose: ホース; wire: ワイヤー; strip: ストリップ |
+| relation (3D sketch) | リレーション | Relations: リレーション; In plane: 平面内; Align X: X に整列; Keep Axis, Keep Plane: 軸上に保持, 平面上に保持 |
+| On Sketch Plane | スケッチ平面上 | Release from Plane: 平面から解放; Release Plane: 平面を解放 |
+| attach, detach (3D sketch) | アタッチ, デタッチ | linked reference: リンクされた参照; source: ソース; Replace Reference: 参照を置換; reference curve: 参照曲線; On Face: 面上 |
+| handle (3D sketch) | ハンドル | tangent handle: 接線ハンドル; Pick Normal: 法線を指定 |
+| wall (grown from sketch curves) | 壁 | thin walls, ribs, webs: 薄肉壁, リブ, ウェブ; Thin Extrude: 薄肉押し出し |
+| profile | プロファイル | |
+| curve | 曲線 | |
+| line | 線分 | a sketch line; line type, a drawing's line: 線 |
+| arc | 円弧 | |
+| circle | 円 | |
+| rectangle | 長方形 | |
+| slot | 長穴 | |
+| spline | スプライン | |
+| point | 点 | |
+| vertex | 頂点 | |
+| edge | エッジ | |
+| face | 面 | a body's face |
+| surface | サーフェス | Surface (tab, group): サーフェス |
+| plane | 平面 | construction plane: 構築平面 |
+| axis | 軸 | construction axis: 構築軸 |
+| construction geometry | 構築ジオメトリ | Construct group: 構築 |
+| constraint | 拘束 | fully constrained: 完全拘束; unconstrained: 拘束なし; Auto Constrain: 自動拘束 |
+| dimension | 寸法 | Sketch Dimension: スケッチ寸法; to dimension: 寸法を記入 |
+| parameter | パラメーター | user parameter: ユーザーパラメーター |
+| configuration | コンフィギュレーション | option: オプション; row: 行; rule: ルール; binding: バインド |
+| table | テーブル | key column: キー列; parameter column: パラメーター列 |
+| extrude | 押し出し | |
+| revolve | 回転 | |
+| sweep | スイープ | |
+| loft | ロフト | |
+| fillet | フィレット | |
+| chamfer | 面取り | |
+| shell | シェル | |
+| draft | 抜き勾配 | taper angle: テーパー角度 |
+| hole | 穴 | clearance hole: キリ穴; tapped: タップ穴; press fit: 圧入 |
+| thread | ねじ | |
+| pattern | パターン | rectangular: 矩形状パターン; circular: 円形状パターン |
+| mirror | ミラー | |
+| offset | オフセット | Offset Face: 面をオフセット |
+| split | 分割 | |
+| combine | 結合 | join: 接合; cut: 切り取り; intersect: 交差 |
+| assembly | アセンブリ | Assemble group: アセンブル |
+| joint | ジョイント | |
+| ground, unground (an occurrence) | 固定, 固定解除 | grounded: 固定済み; the render environment's ground: 地面 |
+| flexible (an occurrence, a subassembly) | フレキシブル | rigid: リジッド |
+| sheet metal | 板金 | flat pattern: 展開; bend: 曲げ |
+| drawing | 図面 | |
+| view (a drawing's) | ビュー | base view: ベースビュー; projected: 投影ビュー; section: 断面ビュー; detail: 詳細ビュー; break: 破断; parent view: 親ビュー; the 3D view: 3Dビュー |
+| orientation cube, view cube | ビューキューブ | its faces: 前, 後, 左, 右, 上, 下 |
+| standard view | each a whole text | Front View: 正面; Back View: 背面; Left View, Right View: 左側面, 右側面; Top View, Bottom View: 平面, 底面; Isometric View: 等角図 |
+| sheet (a drawing's) | シート | template: テンプレート; title block: 表題欄; scale: 尺度; first/third angle: 第一角法/第三角法 |
+| drawing symbols | 記号 | balloon: バルーン; center mark: センターマーク; centerline: 中心線; datum label: データム記号; feature control frame: 幾何公差枠; surface finish: 表面性状; hatching: ハッチング; hole table: 穴テーブル |
+| drawing dimensions | 寸法記入 | ordinate: 座標寸法; baseline: 並列寸法; chain: 直列寸法; aligned: 平行寸法 |
+| annotation | 注釈 | |
+| note | 注記 | |
+| geometric tolerance | 幾何公差 | straightness: 真直度; flatness: 平面度; circularity: 真円度; cylindricity: 円筒度; profile of a line, of a surface: 線の輪郭度, 面の輪郭度; parallelism: 平行度; perpendicularity: 直角度; angularity: 傾斜度; concentricity: 同心度; runout: 振れ; datum: データム; fit: はめあい; deviation: 偏差; leader: 引出線 |
+| comment | コメント | open: 未解決; resolved: 解決済み; pin: ピン |
+| bill of materials | 部品表 | |
+| cut list | カットリスト | cut sheet: カットシート |
+| stock (cut list) | 素材 | stock length: 定尺; offcut: 端材; kerf: 切り代; running meters: 総延長; grade (timber): 等級; part number: 部品番号 |
+| opening (Build) | 開口部 | sill: 窓台; partition: 間仕切り; top plate, bottom plate: 頭つなぎ, 土台 |
+| material | 材料 | classes: Metal: 金属; Resin: 樹脂; Wood: 木材 |
+| material properties | 材料特性 | Young's modulus: ヤング率; Poisson's ratio: ポアソン比; yield strength: 降伏強さ |
+| built-in materials (their names) | 組み込み材料 | Steel: 鋼; Stainless Steel: ステンレス鋼; Cast Iron: 鋳鉄; Aluminum: アルミニウム; Copper: 銅; Brass: 真鍮; Titanium: チタン; ABS Plastic: ABS樹脂; PLA Plastic: PLA樹脂; Nylon: ナイロン; Polycarbonate: ポリカーボネート; Glass: ガラス; Water: 水; Resin - Standard: レジン - 標準; ABS, ASA, PETG, PLA and TPU as they are |
+| appearance | 外観 | |
+| texture | テクスチャ | base color: ベースカラー; roughness: 粗さ; opacity: 不透明度; emission: 発光 |
+| property set | プロパティセット | |
+| design policy | デザインポリシー | violation: 違反 |
+| timeline | タイムライン | |
+| Browser | ブラウザー | the panel; a web browser: Webブラウザー |
+| Preferences | 基本設定 | Tools › Preferences: ツール › 基本設定 |
+| command | コマンド | |
+| command panel | コマンドパネル | float: フロート; dock: ドッキング |
+| AI assistant | AIアシスタント | |
+| agent | エージェント | |
+| chat, conversation | 会話 | New Conversation: 新しい会話; chat history: 会話履歴 |
+| model (an AI's) | モデル | never デザイン |
+| sign in | サインイン | signed in: サインイン済み |
+| API key | APIキー | |
+| cache | キャッシュ | |
+| formula | 数式 | Formula Editor: 数式エディター |
+| expression | 式 | |
+| snap | スナップ | |
+| preview | プレビュー | |
+| pick | 指定 | Pick Normal: 法線を指定 |
+| select | 選択 | selection: 選択 |
+| navigation | ナビゲーション | pan: パン; orbit: オービット; zoom: ズーム; middle button: 中ボタン; trackpad: トラックパッド; snapshot: スナップショット |
+| input bindings | 入力の割り当て | modifier keys: 修飾キー |
+| typed (a value) | 入力 | type the radius: 半径を入力 |
+| layer (DXF, DWG, 3D print) | レイヤー | layer height: 積層ピッチ |
+| root component | ルートコンポーネント | the root's default name, Root: ルート |
+| render environment | レンダリング環境 | light: ライト; sun: 太陽; exposure: 露出; samples: サンプル; denoise: ノイズ除去 |
+| motion study | モーションスタディ | key: キー; step: ステップ |
+| update | 更新 | release: リリース; release notes: リリースノート; channel: チャネル |
+| report (to the developers) | レポート | feedback: フィードバック; bug report: バグレポート; Bug, Tweak, Feature: バグ, 改善, 新機能 |
+| render | レンダリング | |
+| print (3D) | 3Dプリント | slicer: スライサー; print bed: ビルドプレート |
+| printer, process (3D print) | プリンター, プロセス | plate: プレート; nozzle: ノズル; filament: フィラメント |
+| preset (a slicer's) | プリセット | |
+| print (paper) | 印刷 | |
+| tolerance | 公差 | a computation's or an import's tolerance: 許容差 |
+| export, import | エクスポート, インポート | Export…: エクスポート… |
+| stored bodies | 保存されたボディ | base feature: ベースフィーチャー; replay: 再生 |
+| recover | 復元 | autosave: 自動保存; discard: 破棄 |
+| library | ライブラリ | supplier: サプライヤー |
+| Start, Solid, Surface, Sheet Parts, Build | スタート, ソリッド, サーフェス, 板材, 建築 | the tabs |
+| 3D Print, Laser, CNC, Manage | 3Dプリント, レーザー, CNC, 管理 | the tabs |
+| Create, Modify, Inspect, Insert, Select | 作成, 修正, 検査, 挿入, 選択 | the groups |
+| Cancel, OK, Apply, Close | キャンセル, OK, 適用, 閉じる | the buttons |
+| member (Build) | 部材 | stud: 間柱; joist: 根太; rafter: 垂木; header: まぐさ |
+| connector, fastener | コネクター, 締結部品 | wood screw: 木ねじ; nail: 釘; set screw: 止めねじ |
+| miter | 留め | butt: 突き付け |
+| gear | 歯車 | module: モジュール; pressure angle: 圧力角; backlash: バックラッシ; profile shift: 転位 |
+| pulley, bearing | プーリー, 軸受 | belt: ベルト |
+| mortise and tenon | ほぞ穴とほぞ | |
+| rail | レール | guide rail: ガイドレール |
+| relief (sheet metal) | リリーフ | bend relief: 曲げリリーフ |
+| hem | ヘム | |
+| K-factor | K係数 | |
+| stitch, patch, thicken | ステッチ, パッチ, 厚み付け | |
+| boss, rib | ボス, リブ | |
+| suppressed (a feature) | 抑制 | |
+| pattern instance | インスタンス | not オカレンス |
+| helix, coil | ヘリックス, コイル | |
+| counterbore, countersink | 座ぐり, 皿穴 | |
+| key names | Shift, Ctrl, Alt, Enter | as on the keyboard |
+| setup (CAM) | セットアップ | |
+| operation (CAM) | 加工操作 | Facing: 正面加工; Contour: 輪郭; Pocket: ポケット; Drill: 穴あけ |
+| toolpath | ツールパス | Post Process…: ポスト処理… |
+| stock (CAM) | ストック | stock to leave: 削り残し |
+| work zero, work offset | ワーク原点, ワーク座標 | |
+| machine, tool (CAM) | 工作機械, 工具 | flat end mill: フラットエンドミル; ball end mill: ボールエンドミル; drill: ドリル |
+| spindle, feed | 主軸, 送り | coolant: クーラント; plunge feed: 突っ込み送り |
+| heights, depths (CAM) | 高さ, 深さ | clearance height: クリアランス高さ; step down: 切込み深さ; stepover: ステップオーバー |
+| holding tab | タブ | peck drilling: ペック加工; canned cycle: 固定サイクル |
+| acknowledge (a warning) | 確認 | |
+| layout | レイアウト | Restore Default Layout: 既定のレイアウトに戻す |
+| block (sketch) | ブロック | block instance: ブロックインスタンス; base point: 基点; Explode Block: ブロックを分解 |
+| Trim, Extend, Break, Split at Point, Blend Curve | トリム, 延長, ブレーク, 点で分割, ブレンド曲線 | Extend to Meet: 交点まで延長 |
+| crease (board) | 罫線 | flute (corrugated board): 段 |
+| die line | 抜き型線 | |
+| kerf bend | カーフベンド | |
+| finger joint | フィンガージョイント | |
+| glue flap | のりしろ | |
+| main menus | ファイル(&F), 編集(&E), 表示(&V), ツール(&T), ヘルプ(&H) | |
+| driven, driving dimension | 従属寸法, 駆動寸法 | |
+| explode | 分解 | exploded view: 分解図 |
+| box, cylinder, sphere, torus | ボックス, 円柱, 球, トーラス | bounding box: バウンディングボックス |
+| pieces (of a split body) | 断片 | |
+| interference | 干渉 | wall thickness: 肉厚; Home (the view): ホーム |
+
+### Brazilian Portuguese (pt_BR)
+
+Brazilian Portuguese style (mitcad#2652): Brazil's spelling and terms
+(arquivo, tela, salvar, excluir, usuário), never European Portuguese
+(ficheiro, ecrã, guardar). Sentence case: "Criar esboço", not "Criar
+Esboço". Commands, menu items and buttons in the infinitive ("Salvar",
+"Exportar…"), or a noun where English has one (Extrude: Extrusão);
+instructions to the user in the imperative of *você* without the pronoun
+("Selecione uma face", "Clique para fechar"); a command's description in
+the third person ("Cria um esboço em um plano"). A value is put after a
+noun that names it ("o recurso %1 não existe"), so no word has to agree
+with the value's gender. Plurals have two forms, the singular also for
+zero. The model's messages are kept as concise as the English: their file
+is close to the size the repository takes (below).
+
+Its column is a table of its own, by the same English terms as above.
+
+| English | Brazilian Portuguese (pt_BR) |
+|---|---|
+| design | modelo; a new design: novo modelo |
+| project | projeto |
+| Cloud project, Local project | projeto na nuvem, projeto local |
+| version | versão; record a version: registrar uma versão; Version History: Histórico de versões |
+| repository | repositório; remote: repositório remoto |
+| sync | sincronizar; Sync: Sincronizar; a sync: sincronização |
+| edit lock | bloqueio de edição; read-only: somente leitura |
+| live updates | atualizações ao vivo; broker: servidor intermediário |
+| component | componente |
+| occurrence | ocorrência |
+| body | corpo; solid body: corpo sólido; surface body: corpo de superfície; mesh body: corpo de malha |
+| mesh | malha; Convert Mesh: Converter malha; Save as Mesh: Salvar como malha |
+| feature | recurso |
+| sketch | esboço; Create Sketch: Criar esboço; Finish Sketch: Concluir esboço |
+| through the bodies (drawn) | através dos corpos; Sketches Through Bodies: Esboços através dos corpos; Selection Through Bodies: Seleção através dos corpos; Show All Sketches, Hide All Sketches: Mostrar todos os esboços, Ocultar todos os esboços |
+| 3D sketch | esboço 3D; Create 3D Sketch: Criar esboço 3D; Convert to 3D Sketch: Converter em esboço 3D; 3D Sketch Palette: Paleta de esboço 3D; route: rota |
+| text (sketch) | texto; anchor: âncora; Position X, Y: Posição X, Y; a text on a path: texto em um caminho; QR code: código QR |
+| Flex (the tool and what it lays) | Flex; the item: peça flexível; node: nó; end of a pipe: ponta do tubo; twist: torção; bend radius on edge: raio de dobra de cutelo; flat side: lado plano; hose: mangueira; wire: fio; strip: fita |
+| relation (3D sketch) | relação; Relations: Relações; In plane: No plano; in-plane relation, Fix, dimension: relação no plano, fixação no plano, cota no plano; Align X: Alinhar X; Keep Axis, Keep Plane: Manter no eixo, Manter no plano |
+| On Sketch Plane | No plano do esboço; Release from Plane: Liberar do plano; Release Plane: Liberar plano |
+| attach, detach (3D sketch) | vincular, desvincular; Attach: Vincular; Detach: Desvincular; linked reference: referência vinculada; source: origem; Replace Reference: Substituir referência; reference curve: curva de referência; On Face: Na face |
+| handle (3D sketch) | alça; tangent handle: alça tangente; anchor: âncora; Pick Normal: Selecionar normal; seen edge-on: visto de perfil |
+| wall (grown from sketch curves) | parede; sketch plane: plano do esboço; Thin Extrude: Extrusão fina |
+| profile | perfil |
+| curve | curva |
+| line | linha |
+| arc | arco |
+| circle | círculo |
+| rectangle | retângulo |
+| slot | rasgo |
+| spline | spline |
+| point | ponto |
+| vertex | vértice |
+| edge | aresta |
+| face | face |
+| surface | superfície; Surface group: Superfície |
+| plane | plano; construction plane: plano de construção |
+| axis | eixo; construction axis: eixo de construção |
+| construction geometry | geometria de construção; Construct group: Construção |
+| constraint | restrição |
+| dimension | cota; Sketch Dimension: Cota de esboço |
+| parameter | parâmetro; user parameter: parâmetro do usuário |
+| configuration | configuração; option: opção; row: linha; rule: regra; binding: vínculo |
+| table | tabela; key column: coluna-chave; parameter column: coluna de parâmetro |
+| extrude | extrusão (extrudar) |
+| revolve | revolução (revolucionar) |
+| sweep | varredura |
+| loft | loft |
+| fillet | filete (aplicar filete) |
+| chamfer | chanfro (chanfrar) |
+| shell | casca |
+| draft | inclinação; taper angle: ângulo de inclinação |
+| hole | furo; clearance hole: furo com folga; tapped: roscado; press fit: ajuste com interferência |
+| thread | rosca |
+| pattern | padrão; rectangular: padrão retangular; circular: padrão circular |
+| mirror | espelhamento (espelhar) |
+| offset | deslocamento; Offset Face: Deslocar face |
+| split | divisão (dividir) |
+| combine | combinar; join: unir; cut: cortar |
+| assembly | montagem; Assemble group: Montagem |
+| joint | junta |
+| ground, unground (an occurrence) | fixar, liberar; Ground: Fixar; Unground: Liberar; grounded: fixo; the render environment's ground: solo |
+| flexible (an occurrence, a subassembly) | flexível; Flexible: Flexível; rigid: rígido |
+| sheet metal | chapa metálica; flat pattern: planificação; bend: dobra |
+| drawing | desenho |
+| view (a drawing's) | vista; base view: vista base; Flat Pattern View: vista planificada; projected: vista projetada; section: vista em corte; detail: vista de detalhe; break: quebra; parent view: vista de origem; the 3D view: visualização 3D |
+| orientation cube | cubo de orientação; its faces: FRENTE, TRÁS, ESQUERDA, DIREITA, SUPERIOR, INFERIOR |
+| standard view | vista + direction; Front View: Vista frontal; Back View: Vista posterior; Left View, Right View: Vista lateral esquerda, Vista lateral direita; Top View, Bottom View: Vista superior, Vista inferior; Isometric View: Vista isométrica |
+| sheet (a drawing's) | folha; template: template; title block: legenda; scale: escala; first/third angle: 1º diedro/3º diedro |
+| drawing symbols | símbolos; balloon: balão; center mark: marca de centro; centerline: linha de centro; datum label: identificador de referência; feature control frame: quadro de tolerância; surface finish: acabamento superficial; hatching: hachura; hole table: tabela de furos |
+| drawing dimensions | cotagem; ordinate: cotagem por coordenadas; baseline: cotagem em paralelo; chain: cotagem em série; aligned: alinhada |
+| annotation | anotação |
+| note | nota |
+| geometric tolerance | tolerância geométrica; straightness: retilineidade; flatness: planeza; circularity: circularidade; cylindricity: cilindricidade; profile of a line, of a surface: perfil de linha, perfil de superfície; parallelism: paralelismo; perpendicularity: perpendicularidade; angularity: inclinação; concentricity: concentricidade; runout: batimento; datum: referência; fit: ajuste; deviation: desvio; leader: linha de chamada; characteristic: característica |
+| comment | comentário; open: aberto; addressed: tratado; resolved: resolvido; resolution: resolução; retarget: redirecionar; pin: alfinete |
+| bill of materials | lista de materiais |
+| cut list | lista de corte; cut sheet: plano de corte |
+| stock (cut list) | matéria-prima; stock length: comprimento da barra; offcut: sobra; kerf: largura do corte; running meters: metros lineares; grade: classe; finish: acabamento; part number: número da peça |
+| opening (Build) | abertura; sill: peitoril; partition: divisória; rough opening: vão bruto; top plate, bottom plate: guia superior, guia inferior |
+| material | material; Metal: Metal; Resin: Resina; Wood: Madeira |
+| material properties | propriedades do material; material dataset: conjunto de dados de materiais; Young's modulus: módulo de elasticidade; Poisson's ratio: coeficiente de Poisson; yield strength: limite de escoamento; a material's variant: variante |
+| built-in materials (their names) | materiais integrados; Steel: Aço; Stainless Steel: Aço inoxidável; Cast Iron: Ferro fundido; Aluminum: Alumínio; Copper: Cobre; Brass: Latão; Titanium: Titânio; ABS Plastic: Plástico ABS; PLA Plastic: Plástico PLA; Nylon: Náilon; Polycarbonate: Policarbonato; Glass: Vidro; Water: Água; Resin - Standard: Resina - padrão; PA (Nylon): PA (náilon) |
+| appearance | aparência |
+| texture | textura; base color: cor base; roughness: rugosidade; opacity: opacidade; emission: emissão |
+| property set | conjunto de propriedades; property type: tipo de propriedade |
+| design policy | política do modelo; violation: violação; sketch attachment: fixação dos esboços |
+| timeline | linha do tempo |
+| Browser | Navegador |
+| Preferences | Preferências |
+| command | comando |
+| command panel | painel de comando; float the panel: desancorar o painel; dock it: ancorar o painel |
+| AI assistant | assistente de IA; AI Assistants: Assistentes de IA |
+| agent | agente; custom agent: agente personalizado; custom command: comando personalizado |
+| chat, conversation | conversa; New Conversation: Nova conversa; chat history: histórico de conversas |
+| model (an AI's) | modelo de IA; never modelo alone, which is a design |
+| sign in | entrar; sign-in: login; signed in: conectado |
+| API key | chave de API |
+| configuration (an assistant's) | configuração do assistente |
+| extension (an assistant's) | extensão |
+| listener | ouvinte |
+| cache | cache; memory cache: cache de memória; disk cache: cache em disco |
+| formula | fórmula; Formula Editor: Editor de fórmulas; formula template: template de fórmula |
+| expression | expressão |
+| parent (component) | componente pai |
+| body transfer | transferência de corpos |
+| hybrid assembly | montagem híbrida |
+| snap | encaixar; snapped: encaixado |
+| preview | pré-visualização |
+| pick | selecionar |
+| select | selecionar; selection: seleção |
+| navigation | navegação; pan: panorâmica; orbit: órbita; zoom: zoom; left, middle, right drag: arrastar com o botão esquerdo, do meio, direito; middle button: botão do meio; trackpad: trackpad; snapshot: instantâneo |
+| input bindings | atribuições de entrada; navigation bindings: atribuições de navegação; modifier keys: teclas modificadoras; a configuration's binding: vínculo |
+| typed (a value) | digitado; a typed value: valor digitado; type the radius: digite o raio |
+| exit code, exit status | código de saída |
+| web viewer (a project's) | visualizador web; Update Web Viewer: Atualizar visualizador web |
+| layer (DXF, DWG, 3D print) | camada; layer height: altura de camada |
+| view cube, orientation cube | cubo de orientação; its faces: FRENTE, TRÁS, ESQUERDA, DIREITA, SUPERIOR, INFERIOR |
+| root component | componente raiz; Root: Raiz |
+| render environment | ambiente de renderização; light: luz; point, spot, area light: luz pontual, luz spot, luz de área; sun: sol; ground: solo; exposure: exposição; samples: amostras; denoise: redução de ruído; scene: cena; render worker: processo de renderização |
+| motion study | estudo de movimento; key: quadro-chave; step: passo |
+| update | atualização; release: lançamento; pre-release: pré-lançamento; release notes: notas de lançamento; channel: canal |
+| report (to the developers) | relatório; feedback: feedback; bug report: relatório de erro; Bug, Tweak, Feature: Erro, Ajuste, Nova função; issue form: formulário de relato; debug log: log de depuração |
+| render | renderizar |
+| print (3D) | impressão 3D; slicer: fatiador; print bed: mesa de impressão |
+| printer, process (3D print) | impressora, processo; plate: placa; print value: valor de impressão; nozzle: bico; filament: filamento; purge volumes: volumes de purga |
+| preset (a slicer's) | predefinição; filament preset: predefinição de filamento; variant: variante; built-in: integrada; My library: Minha biblioteca |
+| print (paper) | imprimir; page: página; fit to page: ajustar à página; portrait/landscape: retrato/paisagem |
+| tolerance | tolerância |
+| export | exportar; Export…: Exportar…; import: importar |
+| stored bodies | corpos armazenados; base feature: recurso base; replay: reproduzir |
+| recover | recuperar; autosave: salvamento automático; discard: descartar |
+| library | biblioteca; library component: componente de biblioteca; supplier: fornecedor |
+| Start, Solid, Build, Make | Início, Sólido, Construção, Fabricação |
+| 3D Print, Laser, CNC | Impressão 3D, Laser, CNC; Slice: Fatiar; Printers: Impressoras; Prepare: Preparar; Setup: Setup; 2D Milling: Fresamento 2D; 3D Milling: Fresamento 3D; Turning: Torneamento; Toolpath: Percurso |
+| Create, Modify, Inspect, Insert, Select | Criar, Modificar, Inspecionar, Inserir, Selecionar |
+| Auto | Auto; Auto (%1) |
+| Cancel | Cancelar |
+| member (Build) | peça estrutural; timber: madeira serrada; stud: montante; plate: guia; joist: barrote; rafter: caibro; header: verga; trimmer: montante de reforço |
+| connector | conector; junction: junção |
+| fastener | fixador; wood screw: parafuso para madeira; nail: prego; set screw: parafuso sem cabeça |
+| miter | meia-esquadria; butt: junta de topo |
+| frame (coordinates) | referencial; mount frame: referencial de montagem |
+| joint motion | rotação, deslizamento; Turn Z: Rotação Z; Slide Z: Deslizamento Z; rest: valor de repouso |
+| driver, follower | acionador, seguidor |
+| Machine Elements | Elementos de máquinas |
+| gear | engrenagem; module: módulo; pressure angle: ângulo de pressão; mesh: engrenamento; backlash: folga entre dentes; profile shift: deslocamento de perfil |
+| pulley | polia; belt: correia; travel: curso |
+| bearing | rolamento; rolling element: elemento rolante |
+| bore, hub, keyway | furo do eixo, cubo, rasgo de chaveta |
+| mortise and tenon | encaixe e espiga; the command: Junta de espiga |
+| equal spacing | espaçamento igual |
+| rail | trilho; guide rail: trilho guia |
+| section (loft) | seção |
+| relief (sheet metal) | alívio; bend relief: alívio de dobra |
+| hem | bainha |
+| K-factor | fator K |
+| stitch, unstitch | costurar, descosturar |
+| patch | remendo |
+| thicken | espessar |
+| boss, rib (plastic) | ressalto, nervura |
+| Anaglyph 3D | Anáglifo 3D; stereo depth: profundidade estéreo; convergence: convergência |
+| suppressed (a feature) | suprimido |
+| pattern instance | cópia; not ocorrência, an occurrence |
+| helix, coil | hélice; coil: espiral |
+| replay (an import's history) | reprodução; translated: convertido; not translated: não convertido; decoded: decodificado |
+| counterbore, countersink, counterdrill | rebaixo, escareado, contrafuro |
+| heat-set insert | inserto roscado a quente; its hole: furo do inserto |
+| nut pocket | alojamento de porca; width across flats: medida entre faces |
+| print bridging (of a hole) | ponte de impressão; bridged: com ponte |
+| stair run, riser, tread | lance, espelho, piso; landing: patamar |
+| prime tower (3D print) | torre de purga; brim: borda; skirt: saia; raft: base; ironing: alisamento; retraction: retração |
+| key names | Shift, Ctrl, Alt, Enter |
+| navigation bar, toolbar | barra de navegação, barra de ferramentas; Pin to Navigation Bar: Fixar na barra de navegação; Unpin from Navigation Bar: Desafixar da barra de navegação; Pin to Toolbar: Fixar na barra de ferramentas |
+| node, twist (a flexible item laid through the model) | nó, torção; Delete Node: Excluir nó; Set Twist: Definir torção; Reset Twist: Redefinir torção; tightest bend: dobra mais fechada; to route: rotear; an end: ponta |
+| gravity, let hang, keep shape (a hanging cable) | gravidade, deixar pender, manter a forma; Let It Hang: Deixar pender; Gravity: Gravidade; Direction From: Direção a partir de; Clear Gravity: Remover gravidade; Damping: Amortecimento; Ends: Pontas; Start pinned: Início fixo; End pinned: Fim fixo; pinned: fixo (pin: fixar); let go: soltar; hangs free: pende livre; settle, rest: acomodar-se, em repouso; pulled tight: esticado; fixed length: comprimento fixo; slack: frouxo |
+| setup (CAM) | setup; New Setup: Novo setup; never configuração, which is a configuration |
+| operation (CAM) | operação; Facing: Faceamento; Contour: Contorno; Pocket: Bolsão; Drill: Furação; Adaptive Clearing: Desbaste adaptativo; Rest Machining: Usinagem de material restante; contour in a sentence: usinagem de contorno |
+| toolpath | percurso da ferramenta; Generate: Gerar; Simulate: Simular; Post Process…: Pós-processar…; the program: programa |
+| stock (CAM) | bruto; stock body: corpo do bruto; margin: margem; stock to leave: sobremetal |
+| work zero, work offset | zero-peça, deslocamento de trabalho; probe the work zero: apalpar o zero-peça; G54–G59 as they are |
+| machine (CNC) | máquina; controller: comando; travel: curso; tool changer: trocador de ferramentas; router: router; rapid: avanço rápido; machine library: biblioteca de máquinas |
+| tool (CAM) | ferramenta; flat end mill: fresa de topo reto; ball end mill: fresa esférica; bull nose end mill: fresa toroidal; drill: broca; chamfer mill: fresa de chanfro; engraving cutter: fresa de gravação; cutter: fresa; tool library: biblioteca de ferramentas |
+| flute length | comprimento de corte; flutes: arestas de corte; stick-out: balanço; corner radius: raio de canto; point angle: ângulo de ponta; shank: haste; holder: porta-ferramenta; collet: pinça; collet nut: porca da pinça |
+| spindle | eixo-árvore; spindle speed: rotação do eixo-árvore; coolant: refrigeração; flood: refrigeração abundante; mist: névoa; air blast: jato de ar |
+| feed | avanço; plunge feed: avanço de mergulho; feeds and speeds: avanços e velocidades; climb, conventional: concordante, discordante |
+| heights, depths (CAM) | alturas, profundidades; clearance height: altura de afastamento; retract height: altura de retração; safe height: altura segura; step down: passo vertical; stepover: passo lateral |
+| entry (CAM) | entrada; plunge: mergulho; ramp: rampa; helix: hélice; lead in and out: entrada e saída; engagement: engajamento |
+| holding tab | aba de fixação; peck drilling: furação com quebra-cavaco; canned cycle: ciclo fixo |
+| acknowledge (a warning) | confirmar; Acknowledge Warning: Confirmar aviso; Acknowledge All Warnings: Confirmar todos os avisos; acknowledged: confirmado; Show Again: Mostrar novamente |
+| toolbar labels | rótulos da barra de ferramentas; Icons only: Somente ícones; Labels under icons: Rótulos sob os ícones; Sketch: Esboço; Section: Corte; Press Pull: Arrastar; Selection Filters: Filtros |
+| Fill Hole, Bridge (Form) | Preencher abertura, Ponte; an opening of the cage: abertura; quads: quadriláteros; segments: segmentos; whole openings: aberturas inteiras |
+| shared miter | meia-esquadria compartilhada; Miter Shared: Compartilhada; the component an end meets: componente encontrado; Meets end %1 of %2: Encontra a ponta %1 de %2; Leans: Inclinação |
+| rip (sheet metal) | separação (separar); Rip Edges: Arestas de separação; Bend Edges: Arestas de dobra; corner gap: folga de canto; Convert to Sheet Metal: Converter em chapa metálica |
+| layout (toolbars and menus) | layout; default layout: layout padrão; Restore Default Layout: Restaurar layout padrão; Move to Group: Mover para o grupo; Also Show in Group: Mostrar também no grupo |
+| along sketch lines (Build) | ao longo das linhas do esboço; Chain: Cadeia; Place along sketch lines: Posicionar ao longo das linhas do esboço; edge frame: referencial de aresta; left square: deixadas em esquadro |
+| second direction (sketch pattern) | segunda direção; Direction 2: Direção 2; At Right Angles: Em ângulo reto; As Stored: Como armazenado |
+| Manage (the tab), other new tabs and groups | Gerenciar; Parameters: Parâmetros; Configurations: Configurações; Rules: Regras; Design: Modelo; Curves: Curvas; Joinery: Marcenaria; Project / Include: Projetar / incluir; Customize Toolbar…: Personalizar barra de ferramentas…; Reset Toolbar: Redefinir barra de ferramentas; Recompute All: Recalcular tudo |
+| sheet process | processo de chapa; Metal: Metal; Board: Papelão (cardboard, corrugated board, fluted plastic sheet: papelão, papelão ondulado, chapa plástica alveolar; folding carton: cartão dobrável; corrugated polypropylene: polipropileno alveolar); Laser Sheet: Chapa a laser; plate: chapa |
+| bend allowance, bend deduction | compensação de dobra, dedução de dobra; Allowance: Cálculo da planificação; per 90°: por 90° |
+| crease (board) | vinco; to crease: vincar; creasing, crease line: vincagem, linha de vinco; Crease Table: Tabela de vincos; Crease Deduction: Dedução de vinco; flute: onda, tipo de onda; along/across the flutes: no sentido das ondas/transversal às ondas; blank: blank |
+| kerf (laser) | largura de corte; kerf bend: dobra por cortes (dobradiça viva); slit: fenda; Slit Lattice: Padrão de fendas; Row Pitch: Passo das fileiras |
+| finger joint | junta de dedos; finger: dedo; End Margin: Margem final; T-nut slot: rasgo para porca T; Mating Plate: Chapa de encaixe; Flat Pack: Montagem plana |
+| glue flap | aba de cola; Taper: Afunilamento; End Inset: Recuo da extremidade; Standard Box: Caixa padrão |
+| die line | faca; Export Die Line…: Exportar faca…; cut and crease lines: linhas de corte e vinco; engrave: gravação; score: meio-corte; nest: aninhar |
+| block (sketch) | bloco; block instance: instância de bloco (not ocorrência, not cópia); base point: ponto base; Create Block: Criar bloco; Insert Block: Inserir bloco; Explode Block: Explodir bloco; Edit Block: Editar bloco; Finish Block: Concluir bloco; Cancel Block: Cancelar bloco; Sketch Blocks: Blocos de esboço |
+| Break, Split at Point, Blend Curve (sketch) | Quebrar, Dividir no ponto, Curva de concordância; Trim: Aparar; break (the drawing view's): quebra |
+| Extend to Meet (sketch) | Estender até encontrar; Extend: Estender; not Unir, which is the body Join |
+| Sheet Parts (the tab) | Peças de chapa; sheet metal stays chapa metálica; Convert to Sheet Metal: Converter em chapa metálica |
+
+### Spanish (es)
+
+Spanish (mitcad#2654) is neutral international Spanish, not a regional
+variant: where Spain and Latin America differ and a neutral term exists,
+the neutral one. Its column is a table of its own, by the same English
+terms as above. Style:
+
+- The user is addressed as *usted* ("Seleccione una cara", "¿Desea guardar
+  los cambios?"); commands, buttons and menu items are infinitives ("Crear
+  boceto", "Guardar", "Desfasar cara"); hints and tooltips say the result
+  first ("Haga clic en el primer punto para cerrar").
+- Sentence case, no English title case ("Create New Sketch" is "Crear
+  nuevo boceto"). Questions and exclamations open with `¿` and `¡`.
+- Numbers keep the decimal point the source writes, units and symbols stay
+  (`mm`, `°`, `mm/min`, `rpm`).
+- A model message that starts lowercase stays lowercase; English "a"/"an"
+  before a kind takes the Spanish article of its gender ("a face does not
+  exist" is "no existe una cara").
+
+| English | Spanish (es) | Note |
+|---|---|---|
+| design | diseño | the document; a new design: nuevo diseño; never modelo, which is an AI's |
+| project | proyecto | |
+| Cloud project, Local project | proyecto en la nube, proyecto local | |
+| version | versión | record a version: registrar una versión; Version History: Historial de versiones |
+| repository | repositorio | remote: repositorio remoto |
+| sync | sincronizar | Sync: Sincronizar; a sync: sincronización |
+| edit lock | bloqueo de edición | read-only: solo lectura |
+| live updates | actualizaciones en vivo | broker: intermediario |
+| component | componente | |
+| occurrence | ocurrencia | not instancia or copia |
+| body | cuerpo | solid body: cuerpo sólido; surface body: cuerpo de superficie; mesh body: cuerpo de malla |
+| mesh | malla | Convert Mesh: Convertir malla; Save as Mesh: Guardar como malla |
+| feature | operación | the timeline's items; a CAM operation is operación de mecanizado where both could be meant |
+| sketch | boceto | Create Sketch: Crear boceto; Finish Sketch: Terminar boceto |
+| through the bodies (drawn) | a través de los cuerpos | Sketches Through Bodies: Bocetos a través de los cuerpos; Selection Through Bodies: Selección a través de los cuerpos; Show All Sketches, Hide All Sketches: Mostrar todos los bocetos, Ocultar todos los bocetos |
+| 3D sketch | boceto 3D | Create 3D Sketch: Crear boceto 3D; Convert to 3D Sketch: Convertir en boceto 3D; 3D Sketch Palette: Paleta de boceto 3D; route: ruta |
+| text (sketch) | texto | anchor: anclaje; Position X, Y: Posición X, Y; a text on a path: texto sobre trayecto; QR code: código QR |
+| Flex (the tool and what it lays) | Flex | the item: pieza flexible (pieza after the first mention); node: nodo; end of a pipe: extremo del tubo; twist: torsión; bend radius on edge: radio de curvatura sobre el canto; flat side: cara plana; hose: manguera; wire: cable; strip: cinta |
+| relation (3D sketch) | relación | Relations: Relaciones; In plane: En el plano; in-plane relation, Fix, dimension: relación en plano, fijación en plano, cota en plano; Align X: Alinear X; Keep Axis, Keep Plane: Mantener en eje, Mantener en plano |
+| On Sketch Plane | En plano de boceto | Release from Plane: Liberar del plano; Release Plane: Liberar plano |
+| attach, detach (3D sketch) | vincular, desvincular | Attach: Vincular; Detach: Desvincular; linked reference: referencia vinculada; source: origen; Replace Reference: Reemplazar referencia; reference curve: curva de referencia; On Face: En cara |
+| handle (3D sketch) | tirador | tangent handle: tirador de tangente; anchor: anclaje; Pick Normal: Designar normal; seen edge-on: visto de canto |
+| wall (grown from sketch curves) | pared | thin walls, ribs, webs: paredes delgadas, nervios, almas; sketch plane: plano de boceto; Thin Extrude: Extrusión delgada |
+| profile | perfil | |
+| curve | curva | |
+| line | línea | |
+| arc | arco | |
+| circle | círculo | |
+| rectangle | rectángulo | |
+| slot | ranura | |
+| spline | spline | |
+| point | punto | |
+| vertex | vértice | |
+| edge | arista | |
+| face | cara | a body's face |
+| surface | superficie | Surface group: Superficie |
+| plane | plano | construction plane: plano de construcción |
+| axis | eje | construction axis: eje de construcción |
+| construction geometry | geometría de construcción | Construct group: Construcción |
+| constraint | restricción | |
+| dimension | cota | Sketch Dimension: Cota de boceto; to dimension: acotar |
+| parameter | parámetro | user parameter: parámetro de usuario |
+| configuration | configuración | option: opción; row: fila; rule: regla; binding: vínculo (a configuration's only; input bindings are asignaciones) |
+| table | tabla | key column: columna clave; parameter column: columna de parámetro |
+| extrude | extrusión (extruir) | |
+| revolve | revolución (revolucionar) | |
+| sweep | barrido | |
+| loft | recubrimiento | |
+| fillet | redondeo (redondear) | |
+| chamfer | chaflán (achaflanar) | |
+| shell | vaciado | |
+| draft | desmoldeo | taper angle: ángulo de desmoldeo |
+| hole | agujero | clearance hole: agujero pasante; tapped: roscado; press fit: ajuste a presión |
+| thread | rosca | |
+| pattern | patrón | rectangular: patrón rectangular; circular: patrón circular |
+| mirror | simetría | the command: Simetría; to mirror: reflejar |
+| offset | desfase | Offset Face: Desfasar cara |
+| split | dividir (división) | |
+| combine | combinar | join: unir; cut: cortar; intersect: intersecar |
+| assembly | ensamblaje | Assemble group: Ensamblar |
+| joint | unión | |
+| ground, unground (an occurrence) | fijar, liberar | Ground: Fijar; Unground: Liberar; grounded: fijo; the render environment's ground: suelo |
+| flexible (an occurrence, a subassembly) | flexible | Flexible: Flexible; rigid: rígido |
+| sheet metal | chapa | flat pattern: desarrollo; bend: pliegue |
+| drawing | dibujo | |
+| view (a drawing's) | vista | base view: vista base; Flat Pattern View: vista de desarrollo; projected: vista proyectada; section: vista de sección; detail: vista de detalle; break: rotura; parent view: vista principal; the 3D view: vista 3D |
+| orientation cube | cubo de orientación | its faces, in capitals: FRONTAL, POSTERIOR, IZQUIERDA, DERECHA, SUPERIOR, INFERIOR |
+| standard view | vista + direction | Front View: Vista frontal; Back View: Vista posterior; Left View, Right View: Vista izquierda, Vista derecha; Top View, Bottom View: Vista superior, Vista inferior; Isometric View: Vista isométrica; each a whole text |
+| sheet (a drawing's) | hoja | template: plantilla; title block: cuadro de rotulación; scale: escala; first/third angle: primer/tercer diedro |
+| drawing symbols | símbolos | balloon: globo; center mark: marca de centro; centerline: línea de centro; datum label: identificador de referencia; feature control frame: marco de control de tolerancia; surface finish: acabado superficial; hatching: rayado; hole table: tabla de agujeros |
+| drawing dimensions | acotación | ordinate: cotas por coordenadas; baseline: cotas desde línea base; chain: cotas en cadena; aligned: alineada |
+| annotation | anotación | |
+| note | nota | |
+| geometric tolerance | tolerancia geométrica | straightness: rectitud; flatness: planitud; circularity: circularidad; cylindricity: cilindricidad; profile of a line, of a surface: perfil de una línea, de una superficie; parallelism: paralelismo; perpendicularity: perpendicularidad; angularity: inclinación; concentricity: concentricidad; runout: oscilación; datum: referencia; fit: ajuste; deviation: desviación; leader: directriz; characteristic: característica |
+| comment | comentario | open: abierto; addressed (by an agent): atendido; resolved: resuelto; resolution: resolución; retarget: reasignar; pin: chincheta |
+| bill of materials | lista de materiales | |
+| cut list | lista de cortes | cut sheet: hoja de cortes |
+| stock (cut list) | material en bruto | stock length: longitud de barra; offcut: retal; kerf: ancho de corte; running meters: metros lineales; grade (timber): clase resistente; finish: acabado; part number: número de pieza |
+| opening (Build) | abertura | sill: alféizar; partition: tabique; rough opening: hueco de obra; top plate, bottom plate: solera superior, solera inferior |
+| material | material | classes: Metal: metal; Resin: resina; Wood: madera |
+| material properties | propiedades del material | material dataset: conjunto de datos de materiales; Young's modulus: módulo de Young; Poisson's ratio: coeficiente de Poisson; yield strength: límite elástico; a material's variant: variante |
+| built-in materials (their names) | materiales integrados | Steel: Acero; Stainless Steel: Acero inoxidable; Cast Iron: Hierro fundido; Aluminum: Aluminio; Copper: Cobre; Brass: Latón; Titanium: Titanio; ABS Plastic: Plástico ABS; PLA Plastic: Plástico PLA; Nylon: Nailon; Polycarbonate: Policarbonato; Glass: Vidrio; Water: Agua; Resin - Standard: Resina - estándar; PA (Nylon): PA (nailon); ABS, ASA, PETG, PLA and TPU as they are |
+| appearance | apariencia | |
+| texture | textura | base color: color base; roughness: rugosidad; opacity: opacidad; emission: emisión |
+| property set | conjunto de propiedades | property type: tipo de propiedad |
+| design policy | política de diseño | violation: infracción; sketch attachment: fijación de bocetos |
+| timeline | línea de tiempo | |
+| Browser | Navegador | the panel; a web browser: navegador web |
+| Preferences | Preferencias | |
+| command | comando | |
+| command panel | panel de comando | float the panel: desacoplar el panel; dock it: acoplar el panel |
+| AI assistant | asistente de IA | AI Assistants (Preferences page): Asistentes de IA |
+| agent | agente | custom agent: agente personalizado; custom command: comando personalizado |
+| chat, conversation | conversación | New Conversation: Nueva conversación; chat history: historial de conversaciones |
+| model (an AI's) | modelo | never diseño |
+| sign in | iniciar sesión | sign-in: inicio de sesión; signed in: con sesión iniciada |
+| API key | clave de API | |
+| configuration (an assistant's) | configuración | |
+| extension (an assistant's) | extensión | |
+| listener | servicio de escucha | MitCad's listener for assistants |
+| cache | caché | memory cache: caché en memoria; disk cache: caché en disco |
+| formula | fórmula | Formula Editor: Editor de fórmulas; formula template: plantilla de fórmula |
+| expression | expresión | |
+| parent (component) | componente principal | |
+| body transfer | transferencia de cuerpos | |
+| hybrid assembly | ensamblaje híbrido | |
+| snap | ajustar | snapped: ajustado |
+| preview | vista previa | |
+| pick | designar | Pick Normal: Designar normal |
+| select | seleccionar | selection: selección |
+| navigation | navegación | pan: encuadre; orbit: órbita; zoom: zoom; left, middle, right drag: arrastre izquierdo, central, derecho; middle button: botón central; trackpad: panel táctil; snapshot: instantánea |
+| input bindings | asignaciones de entrada | navigation bindings: asignaciones de navegación; modifier keys: teclas modificadoras; a configuration's binding: vínculo |
+| typed (a value) | introducido | a typed value: valor introducido; type the radius: escriba el radio |
+| exit code, exit status | código de salida | |
+| web viewer (a project's) | visor web | Update Web Viewer: Actualizar visor web |
+| layer (DXF, DWG, 3D print) | capa | never plano; layer height: altura de capa |
+| view cube, orientation cube | cubo de orientación | |
+| root component | componente raíz | the root's default name, Root: Raíz |
+| render environment | entorno de renderizado | light: luz; point, spot, area light: luz puntual, foco, luz de área; sun: sol; ground: suelo; exposure: exposición; samples: muestras; denoise: eliminación de ruido; scene: escena; render worker: proceso de renderizado |
+| motion study | estudio de movimiento | key: clave; step: paso |
+| update | actualización | release: versión publicada; pre-release: versión preliminar; release notes: notas de la versión; channel: canal |
+| report (to the developers) | informe | feedback: comentarios; bug report: informe de error; the kinds Bug, Tweak, Feature: Error, Ajuste, Función nueva; issue form: formulario de incidencia; debug log: registro de depuración |
+| render | renderizar | |
+| print (3D) | impresión 3D | slicer: laminador; print bed: cama de impresión |
+| printer, process (3D print) | impresora, proceso | plate: placa; print value: valor de impresión; nozzle: boquilla; filament: filamento; purge volumes: volúmenes de purga |
+| preset (a slicer's) | preajuste | filament preset: preajuste de filamento; variant: variante; built-in: integrado; My library: Mi biblioteca |
+| print (paper) | imprimir | page: página; fit to page: ajustar a la página; portrait/landscape: vertical/horizontal |
+| tolerance | tolerancia | |
+| export | exportar | Export…: Exportar…; import: importar |
+| stored bodies | cuerpos almacenados | an imported file's; base feature: operación base; replay: reproducir |
+| recover | recuperar | autosave: guardado automático; discard: descartar |
+| library | biblioteca | library component: componente de biblioteca; supplier: proveedor |
+| Start, Solid, Build, Make | Inicio, Sólido, Construir, Fabricar | the tabs |
+| 3D Print, Laser, CNC | Impresión 3D, Láser, CNC | the Make tabs; groups Slice: Laminar; Printers: Impresoras; Prepare: Preparar; Setup: Montaje; 2D Milling: Fresado 2D; 3D Milling: Fresado 3D; Turning: Torneado; Toolpath: Trayectoria |
+| Create, Modify, Inspect, Insert, Select | Crear, Modificar, Inspeccionar, Insertar, Seleccionar | the groups |
+| Auto | Auto | an input's automatic value: Auto (%1) |
+| Cancel | Cancelar | every Cancel button |
+| member (Build) | elemento estructural | timber: madera; stud: montante; plate: solera; joist: vigueta; rafter: cabio; header: dintel; trimmer: jamba |
+| connector | conector | junction: punto de conexión |
+| fastener | elemento de fijación | wood screw: tornillo para madera; nail: clavo; set screw: prisionero |
+| miter | inglete | butt: unión a tope |
+| frame (coordinates) | marco | mount frame: marco de montaje |
+| joint motion | giro, deslizamiento | Turn Z: Giro Z; Slide Z: Deslizamiento Z; rest: valor de reposo |
+| driver, follower | impulsor, seguidor | |
+| Machine Elements | Elementos de máquinas | gears, pulleys and bearings |
+| gear | engranaje | module: módulo; pressure angle: ángulo de presión; mesh (gears): engrane; backlash: juego entre dientes; profile shift: desplazamiento de perfil |
+| pulley | polea | belt: correa; travel: recorrido |
+| bearing | rodamiento | rolling element: elemento rodante |
+| bore, hub, keyway | agujero del eje, cubo, chavetero | |
+| mortise and tenon | caja y espiga | the command: Caja y espiga |
+| equal spacing | espaciado uniforme | |
+| rail | carril | guide rail: carril guía |
+| section (loft) | sección | |
+| relief (sheet metal) | desahogo | bend relief: desahogo de pliegue |
+| hem | dobladillo | |
+| K-factor | factor K | |
+| stitch, unstitch | coser, descoser | |
+| patch | parche | |
+| thicken | engrosar | |
+| boss, rib (plastic) | saliente, nervio | |
+| Anaglyph 3D | Anaglifo 3D | stereo depth: profundidad estéreo; convergence: convergencia |
+| suppressed (a feature) | suprimido | |
+| pattern instance | copia | not ocurrencia, an occurrence |
+| helix, coil | hélice | |
+| replay (an import's history) | reproducción | translated (an imported item): convertido; not translated: no se convierte; decoded: decodificado |
+| counterbore, countersink, counterdrill | escariado, avellanado, contrataladrado | |
+| heat-set insert | inserto térmico | its hole: agujero del inserto |
+| nut pocket | alojamiento de tuerca | width across flats: entrecaras |
+| print bridging (of a hole) | puenteo | bridged: con puente |
+| stair run, riser, tread | tramo, contrahuella, huella | landing: descanso |
+| prime tower (3D print) | torre de purga | brim: borde; skirt: falda; raft: balsa; ironing: alisado; retraction: retracción |
+| key names | Shift, Ctrl, Alt, Enter | as on the keyboard, never translated (not Mayús) |
+| navigation bar, toolbar | barra de navegación, barra de herramientas | Pin to Navigation Bar: Anclar a la barra de navegación; Unpin from Navigation Bar: Desanclar de la barra de navegación; Pin to Toolbar: Anclar a la barra de herramientas |
+| node, twist (a flexible item laid through the model) | nodo, torsión | Delete Node: Eliminar nodo; Set Twist: Definir torsión; Reset Twist: Restablecer torsión; tightest bend: curvatura más cerrada; to route: trazar; an end: extremo |
+| gravity, let hang, keep shape (a hanging cable) | gravedad, dejar colgar, mantener la forma | Let It Hang: Dejar colgar (Gravity: Gravedad; Direction From: Dirección desde; Clear Gravity: Quitar gravedad; Damping: Amortiguación; Ends: Extremos; Start pinned: Inicio fijado; End pinned: Final fijado); pinned: fijado (pin: fijar); let go: soltar; hangs free: cuelga libre; settle, rest: asentarse, en reposo; pulled tight: tenso; fixed length: longitud fija; slack: holgado |
+| setup (CAM) | montaje | New Setup: Nuevo montaje; never configuración, which is a setting or a design's configuration |
+| operation (CAM) | operación de mecanizado | Facing: Planeado; Contour: Contorno; Pocket: Cajera; Drill: Taladrado; Adaptive Clearing: Desbaste adaptativo; Rest Machining: Mecanizado de material restante |
+| toolpath | trayectoria | Generate: Generar; Simulate: Simular; Post Process…: Posprocesar…; the program: programa |
+| stock (CAM) | material en bruto | stock body: cuerpo en bruto; margin: margen; stock to leave: material a dejar |
+| work zero, work offset | cero pieza, origen de trabajo | probe the work zero: palpar el cero pieza; G54–G59 as they are |
+| machine (CNC) | máquina | controller: control; travel: recorrido; tool changer: cambiador de herramientas; router: router CNC; rapid: movimiento rápido; machine library: biblioteca de máquinas |
+| tool (CAM) | herramienta | flat end mill: fresa plana; ball end mill: fresa esférica; bull nose end mill: fresa tórica; drill: broca; chamfer mill: fresa de chaflanar; engraving cutter: fresa de grabado; cutter: fresa; tool library: biblioteca de herramientas |
+| flute length | longitud de corte | flutes: filos; stick-out: voladizo; corner radius: radio de esquina; point angle: ángulo de punta; shank: mango; holder: portaherramientas; collet: pinza; collet nut: tuerca de pinza |
+| spindle | husillo | spindle speed: velocidad del husillo; coolant: refrigerante; flood: refrigeración por inundación; mist: niebla; air blast: soplado de aire |
+| feed | avance | plunge feed: avance de penetración; feeds and speeds: avances y velocidades; climb, conventional: en concordancia, en oposición |
+| heights, depths (CAM) | alturas, profundidades | clearance height: altura de despeje; retract height: altura de retracción; safe height: altura de seguridad; step down: paso vertical; stepover: paso lateral |
+| entry (CAM) | entrada | plunge: penetración; ramp: rampa; helix: hélice; lead in and out: entrada y salida; engagement: ángulo de contacto |
+| holding tab | puente de sujeción | peck drilling: taladrado por picoteo; canned cycle: ciclo fijo |
+| acknowledge (a warning) | confirmar | Acknowledge Warning: Confirmar advertencia; Acknowledge All Warnings: Confirmar todas las advertencias; acknowledged: confirmado; Show Again: Volver a mostrar |
+| toolbar labels | etiquetas de la barra de herramientas | Icons only: Solo iconos; Labels under icons: Etiquetas bajo los iconos; the buttons' short labels (the context `RibbonLabel`): Sketch: Boceto; Section: Sección |
+| Fill Hole, Bridge (Form) | Rellenar hueco, Puente | an opening of the cage: abertura; quads: cuadriláteros; segments: segmentos; whole openings: aberturas completas |
+| shared miter | inglete compartido | Miter Shared: Compartido; Meets end %1 of %2: Llega al extremo %1 de %2; Leans: Inclinación |
+| rip (sheet metal) | rasgado (rasgar) | Rip Edges: Aristas de rasgado; Bend Edges: Aristas de pliegue; corner gap: separación de esquina; Convert to Sheet Metal: Convertir en chapa |
+| layout (toolbars and menus) | disposición | default layout: disposición predeterminada; Restore Default Layout: Restaurar disposición predeterminada; Move to Group: Mover al grupo; Also Show in Group: Mostrar también en el grupo |
+| along sketch lines (Build) | a lo largo de líneas de boceto | Chain: Cadena; Place along sketch lines: Colocar a lo largo de líneas de boceto; edge frame: marco de arista; left square: se dejan rectos |
+| second direction (sketch pattern) | segunda dirección | Direction 2: Dirección 2; At Right Angles: En ángulo recto; As Stored: Como se guardó |
+| Manage (the tab), other new tabs and groups | Gestionar | Parameters: Parámetros; Configurations: Configuraciones; Rules: Reglas; Design: Diseño; Curves: Curvas; Joinery: Carpintería; Project / Include: Proyectar / incluir; Customize Toolbar…: Personalizar barra de herramientas…; Reset Toolbar: Restablecer barra de herramientas; Recompute All: Recalcular todo |
+| sheet process | proceso de lámina | Metal: Metal; Board: Cartón (corrugated board: cartón ondulado; fluted plastic sheet: plástico alveolar; folding carton: cartulina plegable; corrugated polypropylene: polipropileno alveolar); Laser Sheet: Lámina láser; plate (laser-cut): placa |
+| bend allowance, bend deduction | margen de pliegue, deducción de pliegue | Allowance (how the flat length is worked out): Cálculo del desarrollo; per 90°: por 90° |
+| crease (board) | hendido | to crease: hender; crease line: línea de hendido; Crease Table: Tabla de hendidos; Crease Deduction: Deducción de hendido; flute (corrugated board): onda, tipo de onda; along/across the flutes: a lo largo de la onda / a través de la onda; blank: plancha |
+| kerf (laser) | ancho de corte | kerf bend (living hinge): flexión por cortes (bisagra viva); slit: hendidura; Slit Lattice: Retícula de hendiduras; Row Pitch: Paso entre filas |
+| finger joint | unión de dedos | finger: dedo; End Margin: Margen final; T-nut slot: ranura para tuerca en T; Mating Plate: Placa de acople; Flat Pack: Kit plano |
+| glue flap | solapa de pegado | Taper: Estrechamiento; End Inset: Retranqueo final; Standard Box: Caja estándar |
+| die line | línea de troquel | Export Die Line…: Exportar línea de troquel…; cut and crease lines: líneas de corte y hendido; engrave: grabado; score: marcado; nest (parts on a sheet): anidar |
+| block (sketch) | bloque | block instance: instancia de bloque (not ocurrencia, an occurrence; not copia, a pattern instance); base point: punto base; Create Block: Crear bloque; Insert Block: Insertar bloque; Explode Block: Descomponer bloque; Edit Block: Editar bloque; Finish Block: Terminar bloque; Cancel Block: Cancelar bloque; Sketch Blocks: Bloques de boceto |
+| Break, Split at Point, Blend Curve (sketch) | Partir, Dividir en punto, Curva de fusión | Trim: Recortar; break (the drawing view's) stays rotura |
+| Extend to Meet (sketch) | Alargar hasta unir | Extend: Alargar; not Unir alone, which is the body Join |
+| Sheet Parts (the tab) | Láminas | the tab of sheet metal, board and laser-cut sheet; sheet metal itself stays chapa, Convert to Sheet Metal stays Convertir en chapa |
+| main menus | &Archivo, &Edición, &Ver, &Herramientas, Ay&uda | Tools › Preferences: Herramientas › Preferencias |
+| driven, driving dimension | cota conducida, cota motriz | Driven: Conducida; fully constrained: totalmente restringido; unconstrained: sin restricciones; Auto Constrain: Restringir automáticamente |
+| Fit Point Spline, Control Point Spline | Spline por puntos de ajuste, Spline por puntos de control | |
+| explode | explosionar | exploded view: vista explosionada; Explode Block stays Descomponer bloque |
+| box (the solid primitive) | caja | Box, Cylinder, Sphere, Torus: Caja, Cilindro, Esfera, Toroide; a carton box: caja de cartón; bounding box: cuadro delimitador |
+| pieces (of a split body) | fragmentos | not piezas, which suggests components |
+| interference | interferencia | wall thickness (a measure): espesor de pared; Home (the view): Vista inicial; Share (a project): Compartir; Connect: Conectar |
+
+### German (de)
+
+German (mitcad#2653) has its column as a table of its own, by the same
+English terms as above; a cell's notes follow the term after a semicolon
+or in brackets.
+
+Style: the formal form, *Sie*, where a sentence
+speaks to the user ("Möchten Sie die Änderungen speichern?"); commands,
+buttons and menu items in the infinitive ("Skizze erstellen", "Speichern");
+hints and tooltips impersonal, the result first ("Zum Schließen auf den
+ersten Punkt klicken"). No English title case: nouns are capitalised, the
+rest is not. Quotation marks „…“. Where two established CAD terms exist,
+the shorter is used (the ribbon's labels).
+
+| English | German (de) |
+|---|---|
+| design | Konstruktion (the document; a new design: neue Konstruktion; never Modell, which is ambiguous with an AI's Sprachmodell) |
+| project | Projekt |
+| Cloud project, Local project | Cloud-Projekt, lokales Projekt |
+| version | Version; record a version: Version anlegen; Version History: Versionsverlauf |
+| repository | Repository; remote: Remote-Repository |
+| sync | synchronisieren; Sync: Synchronisieren; a sync: Synchronisierung |
+| edit lock | Bearbeitungssperre; read-only: schreibgeschützt |
+| live updates | Live-Aktualisierungen; broker: Broker |
+| component | Komponente |
+| occurrence | Vorkommen (not Instanz or Exemplar) |
+| body | Körper; solid body: Volumenkörper; surface body: Flächenkörper; mesh body: Netzkörper |
+| mesh | Netz; Convert Mesh: Netz konvertieren; Save as Mesh: Als Netz speichern |
+| feature | Feature (plural Features) |
+| sketch | Skizze; Create Sketch: Skizze erstellen; Finish Sketch: Skizze beenden |
+| through the bodies (drawn) | durch die Körper; Sketches Through Bodies: Skizzen durch Körper; Selection Through Bodies: Auswahl durch Körper; Show All Sketches, Hide All Sketches: Alle Skizzen einblenden, Alle Skizzen ausblenden |
+| 3D sketch | 3D-Skizze; Create 3D Sketch: 3D-Skizze erstellen; Convert to 3D Sketch: In 3D-Skizze umwandeln; 3D Sketch Palette: 3D-Skizzenpalette; route: Route |
+| text (sketch) | Text; anchor: Anker; Position X, Y: Position X, Y; a text on a path: Text auf Pfad; QR code: QR-Code |
+| Flex (the tool and what it lays) | Flex; the item: flexibles Teil (Teil after the first mention); node: Knoten; end of a pipe: Rohrende; twist: Verdrehung; bend radius on edge: Biegeradius über Kante; flat side: Breitseite; hose: Schlauch; wire: Leitung; strip: Band |
+| relation (3D sketch) | Beziehung; Relations: Beziehungen; In plane: In Ebene; in-plane relation, Fix, dimension: Ebenenbeziehung, Ebenenfixierung, Ebenenbemaßung; Align X: X ausrichten; Keep Axis, Keep Plane: Auf Achse halten, In Ebene halten |
+| On Sketch Plane | Auf Skizzenebene; Release from Plane: Von Ebene lösen; Release Plane: Ebene lösen |
+| attach, detach (3D sketch) | verknüpfen, lösen; Attach: Verknüpfen; Detach: Lösen; linked reference: verknüpfte Referenz; source: Quelle; Replace Reference: Referenz ersetzen; reference curve: Referenzkurve; On Face: Auf Fläche |
+| handle (3D sketch) | Griff; tangent handle: Tangentengriff; anchor: Anker; Pick Normal: Normale wählen; seen edge-on: von der Kante gesehen |
+| wall (grown from sketch curves) | Wand; thin walls, ribs, webs: dünne Wände, Rippen, Stege; sketch plane: Skizzenebene; Thin Extrude: Dünne Extrusion |
+| profile | Profil |
+| curve | Kurve |
+| line | Linie |
+| arc | Bogen |
+| circle | Kreis |
+| rectangle | Rechteck |
+| slot | Langloch |
+| spline | Spline; fit point spline: Passpunkt-Spline; control point spline: Kontrollpunkt-Spline |
+| point | Punkt |
+| vertex | Eckpunkt |
+| edge | Kante |
+| face | Fläche (a body's face) |
+| surface | Oberfläche (the surface of a face); Surface group: Flächen |
+| plane | Ebene; construction plane: Arbeitsebene |
+| axis | Achse; construction axis: Arbeitsachse |
+| construction geometry | Konstruktionsgeometrie; Construct group: Konstruieren |
+| constraint | Abhängigkeit |
+| dimension | Bemaßung (a single one also Maß); Sketch Dimension: Skizzenbemaßung; driven, driving: getrieben, steuernd; fully constrained: vollständig bestimmt |
+| parameter | Parameter; user parameter: Benutzerparameter |
+| configuration | Konfiguration; option: Option; row: Zeile; rule: Regel; binding: Bindung (a configuration's only; input bindings are Tastenbelegung) |
+| table | Tabelle; key column: Schlüsselspalte; parameter column: Parameterspalte |
+| extrude | Extrusion (extrudieren) |
+| revolve | Drehung (drehen) |
+| sweep | Sweep (the feature; to sweep along: entlang führen) |
+| loft | Erhebung |
+| fillet | Abrundung (abrunden) |
+| chamfer | Fase (fasen) |
+| shell | Wandstärke (the feature; to shell: aushöhlen) |
+| draft | Formschräge; taper angle: Verjüngungswinkel |
+| hole | Bohrung; clearance hole: Durchgangsbohrung; tapped: mit Gewinde; press fit: Presspassung |
+| thread | Gewinde |
+| pattern | Muster; rectangular: rechteckiges Muster; circular: kreisförmiges Muster |
+| mirror | Spiegeln (Spiegelung) |
+| offset | Versatz; Offset Face: Fläche versetzen |
+| split | Teilen (teilen) |
+| combine | Kombinieren; join: Verbinden; cut: Ausschneiden; intersect: Schnittmenge |
+| assembly | Baugruppe; Assemble group: Zusammenbauen |
+| joint | Gelenk; a timber or frame joint (Build): Verbindung, never Gelenk |
+| ground, unground (an occurrence) | fixieren, Fixierung aufheben; Ground: Fixieren; Unground: Fixierung aufheben; grounded: fixiert; never erden (electrical earthing); the render environment's ground: Boden |
+| flexible (an occurrence, a subassembly) | flexibel; Flexible: Flexibel; rigid: starr |
+| sheet metal | Blech; flat pattern: Abwicklung; bend: Biegung |
+| drawing | Zeichnung; drawing book: Zeichnungsmappe |
+| view (a drawing's) | Ansicht; base view: Basisansicht; Flat Pattern View: Abwicklungsansicht; projected: projizierte Ansicht; section: Schnittansicht; detail: Detailansicht; break: Unterbrechung; parent view: übergeordnete Ansicht; the 3D view: Ansichtsbereich |
+| orientation cube | Ansichtswürfel; its faces, in capitals: VORNE, HINTEN, LINKS, RECHTS, OBEN, UNTEN |
+| standard view | Vorderansicht, Rückansicht, Ansicht von links, Ansicht von rechts, Draufsicht, Untersicht, Isometrische Ansicht; each a whole text |
+| sheet (a drawing's) | Blatt; template: Vorlage; title block: Schriftfeld; scale: Maßstab; first/third angle: Projektionsmethode 1/3 |
+| drawing symbols | Symbole; balloon: Positionsnummer; center mark: Mittelpunktmarkierung; centerline: Mittellinie; datum label: Bezugskennzeichen; feature control frame: Toleranzrahmen; surface finish: Oberflächenbeschaffenheit; hatching: Schraffur; hole table: Bohrungstabelle |
+| drawing dimensions | Bemaßung; ordinate: Koordinatenbemaßung; baseline: Bezugsbemaßung; chain: Kettenbemaßung; aligned: ausgerichtet |
+| annotation | Beschriftung |
+| note | Notiz |
+| geometric tolerance | Form- und Lagetoleranz; straightness: Geradheit; flatness: Ebenheit; circularity: Rundheit; cylindricity: Zylinderform; profile of a line, of a surface: Linienform, Flächenform; parallelism: Parallelität; perpendicularity: Rechtwinkligkeit; angularity: Neigung; concentricity: Konzentrizität; runout: Lauf; datum: Bezug; fit: Passung; deviation: Abmaß; leader: Hinweislinie; characteristic: Toleranzart |
+| comment | Kommentar; open: offen; addressed: bearbeitet; resolved: erledigt; resolution: Lösung; retarget: neu zuordnen; pin: Pin |
+| bill of materials | Stückliste |
+| cut list | Zuschnittliste; cut sheet: Zuschnittplan |
+| stock (cut list) | Rohmaterial; stock length: Rohlänge; offcut: Reststück; kerf: Schnittfuge; running meters: laufende Meter; grade: Festigkeitsklasse; finish: Oberflächenbehandlung; part number: Teilenummer |
+| opening (Build) | Öffnung; sill: Brüstung; partition: Trennwand; rough opening: Rohbauöffnung; top plate, bottom plate: Rähm, Schwelle; level (a building storey): Geschoss, never Ebene |
+| material | Material; classes: Metal: Metall; Resin: Harz; Wood: Holz |
+| material properties | Materialeigenschaften; material dataset: Materialdatensatz; Young's modulus: Elastizitätsmodul; Poisson's ratio: Querkontraktionszahl; yield strength: Streckgrenze; variant: Variante |
+| built-in materials (their names) | integrierte Materialien; Steel: Stahl; Stainless Steel: Edelstahl; Cast Iron: Gusseisen; Aluminum: Aluminium; Copper: Kupfer; Brass: Messing; Titanium: Titan; ABS Plastic: ABS-Kunststoff; PLA Plastic: PLA-Kunststoff; Nylon: Nylon; Polycarbonate: Polycarbonat; Glass: Glas; Water: Wasser; Resin - Standard: Harz - Standard; PA (Nylon): PA (Nylon); ABS, ASA, PETG, PLA and TPU as they are |
+| appearance | Erscheinungsbild |
+| texture | Textur; base color: Grundfarbe; roughness: Rauheit; opacity: Deckkraft; emission: Emission |
+| property set | Eigenschaftssatz; property type: Eigenschaftstyp |
+| design policy | Konstruktionsrichtlinie; violation: Verstoß; sketch attachment: Skizzenbindung |
+| timeline | Zeitachse |
+| Browser | Browser |
+| Preferences | Einstellungen; the menus File, Edit, View, Tools, Help: Datei, Bearbeiten, Ansicht, Extras, Hilfe |
+| command | Befehl |
+| command panel | Befehlsfenster; float the panel: abdocken; dock it: andocken |
+| AI assistant | KI-Assistent; AI Assistants: KI-Assistenten |
+| agent | Agent; custom agent: eigener Agent; custom command: eigener Befehl |
+| chat, conversation | Unterhaltung; New Conversation: Neue Unterhaltung; chat history: Chatverlauf |
+| model (an AI's) | Sprachmodell; never Konstruktion or Modell alone |
+| sign in | anmelden; sign-in: Anmeldung; signed in: angemeldet |
+| API key | API-Schlüssel |
+| configuration (an assistant's) | Einrichtung; a design's configuration: Konfiguration |
+| extension (an assistant's) | Erweiterung |
+| listener | Listener |
+| cache | Cache; memory cache: Speicher-Cache; disk cache: Festplatten-Cache |
+| formula | Formel; Formula Editor: Formeleditor; formula template: Formelvorlage |
+| expression | Ausdruck |
+| parent (component) | übergeordnete Komponente |
+| body transfer | Körperübertragung |
+| hybrid assembly | Hybridbaugruppe |
+| snap | einrasten; snapped: eingerastet; the snap: Fang |
+| preview | Vorschau |
+| pick | wählen (a pick: Wahl); click: klicken |
+| select | auswählen; selection: Auswahl |
+| navigation | Navigation; pan: Verschieben; orbit: Orbit; zoom: Zoomen; left, middle, right drag: Ziehen mit linker, mittlerer, rechter Maustaste; middle button: mittlere Maustaste; trackpad: Trackpad; snapshot: Momentaufnahme |
+| input bindings | Tastenbelegung; navigation bindings: Navigationsbelegung; modifier keys: Zusatztasten; a configuration's binding: Bindung |
+| typed (a value) | eingegeben; a typed value: eingegebener Wert; type the radius: Radius eingeben |
+| exit code, exit status | Exitcode |
+| web viewer (a project's) | Web-Ansicht; Update Web Viewer: Web-Ansicht aktualisieren |
+| layer (DXF, DWG, 3D print) | Layer (DXF, DWG); Schicht (3D print); never Ebene, which is a plane; layer height: Schichthöhe |
+| view cube, orientation cube | Ansichtswürfel; its faces: VORNE, HINTEN, LINKS, RECHTS, OBEN, UNTEN |
+| root component | Stammkomponente; the root's default name, Root: Stamm |
+| render environment | Renderumgebung; light: Licht; point, spot, area light: Punktlicht, Spotlicht, Flächenlicht; sun: Sonne; ground: Boden; exposure: Belichtung; samples: Samples; denoise: Entrauschen; scene: Szene; render worker: Renderprozess |
+| motion study | Bewegungsstudie; key: Schlüsselbild; step: Schritt |
+| update | Update; release: Version; pre-release: Vorabversion; release notes: Versionshinweise; channel: Kanal |
+| report (to the developers) | Bericht; feedback: Feedback; bug report: Fehlerbericht; the report kinds Bug, Tweak, Feature: Fehler, Verbesserung, Neue Funktion; issue form: Meldeformular; debug log: Debug-Protokoll |
+| render | rendern |
+| print (3D) | 3D-Druck; slicer: Slicer; print bed: Druckbett; print bed face: Auflagefläche |
+| printer, process (3D print) | Drucker, Prozess; plate: Druckplatte; print value: Druckwert; nozzle: Düse; filament: Filament; purge volumes: Spülvolumen |
+| preset (a slicer's) | Voreinstellung; filament preset: Filament-Voreinstellung; variant: Variante; built-in: integriert; My library: Meine Bibliothek |
+| print (paper) | drucken; page: Seite; fit to page: an Seite anpassen; portrait/landscape: Hochformat/Querformat |
+| tolerance | Toleranz |
+| export | exportieren; Export…: Exportieren…; import: importieren |
+| stored bodies | gespeicherte Körper; base feature: Basis-Feature; replay: wiedergeben |
+| recover | wiederherstellen; autosave: automatisches Speichern; discard: verwerfen |
+| library | Bibliothek; library component: Bibliothekskomponente; supplier: Lieferant |
+| Start, Solid, Build, Make | Start, Volumenkörper, Bauen, Fertigung; Surface (the tab): Flächen |
+| 3D Print, Laser, CNC | 3D-Druck, Laser, CNC; its groups Slice: Slicen, Printers: Drucker, Prepare: Vorbereiten, Setup: Aufspannung, 2D Milling: 2D-Fräsen, 3D Milling: 3D-Fräsen, Turning: Drehen, Toolpath: Werkzeugweg |
+| Create, Modify, Inspect, Insert, Select | Erstellen, Ändern, Prüfen, Einfügen, Auswählen |
+| Auto | Auto; an input's automatic value: Auto (%1) |
+| Cancel | Abbrechen |
+| member (Build) | Bauteil; timber: Bauholz; stud: Ständer; plate: Schwelle (bottom), Rähm (top); joist: Balken; rafter: Sparren; header: Sturz; trimmer: Laibungsständer |
+| connector | Verbinder; junction: Verbindungsstelle |
+| fastener | Befestigungselement; wood screw: Holzschraube; nail: Nagel; set screw: Gewindestift |
+| miter | Gehrung; butt: Stumpfstoß |
+| frame (coordinates) | Koordinatensystem; mount frame: Montagekoordinatensystem |
+| joint motion | Drehung, Schiebung; Turn Z: Drehung Z; Slide Z: Schiebung Z; rest: Ruhewert |
+| driver, follower | Antrieb, Folger |
+| Machine Elements | Maschinenelemente |
+| gear | Zahnrad; module: Modul; pressure angle: Eingriffswinkel; mesh (gears): Eingriff; backlash: Flankenspiel; profile shift: Profilverschiebung |
+| pulley | Riemenscheibe; belt: Riemen; travel: Verfahrweg |
+| bearing | Lager; rolling element: Wälzkörper |
+| bore, hub, keyway | Bohrung, Nabe, Passfedernut |
+| mortise and tenon | Schlitz und Zapfen; the command: Zapfenverbindung |
+| equal spacing | gleichmäßige Teilung |
+| rail | Schiene; guide rail: Führungsschiene |
+| section (loft) | Querschnitt |
+| relief (sheet metal) | Freistich; bend relief: Biegefreistich |
+| hem | Falz |
+| K-factor | K-Faktor |
+| stitch, unstitch | Vernähen, Vernähung lösen |
+| patch | Patch |
+| thicken | Aufdicken |
+| boss, rib (plastic) | Dom, Rippe |
+| Anaglyph 3D | Anaglyphen-3D; stereo depth: Stereotiefe; convergence: Konvergenz |
+| suppressed (a feature) | unterdrückt |
+| pattern instance | Exemplar; not Vorkommen, an occurrence |
+| helix, coil | Helix; coil: Wendel |
+| replay (an import's history) | Wiedergabe; translated (an imported item): übertragen; not translated: nicht übertragen; decoded: dekodiert; history state: Verlaufszustand; attachment offset: Anbindungsversatz |
+| counterbore, countersink, counterdrill | Zylindersenkung, Kegelsenkung, Senkbohrung |
+| heat-set insert | Einschmelzgewinde; its hole: Einsatzbohrung |
+| nut pocket | Muttertasche; width across flats: Schlüsselweite |
+| print bridging (of a hole) | Brückendruck; bridged: überbrückt |
+| stair run, riser, tread | Treppenlauf, Setzstufe, Trittstufe; landing: Podest |
+| prime tower (3D print) | Reinigungsturm; brim: Rand; skirt: Skirt; raft: Raft; ironing: Glätten; retraction: Rückzug |
+| key names | as the source writes them: Shift, Ctrl, Alt, Enter, Esc (Qt's own key texts in shortcuts may differ) |
+| navigation bar, toolbar | Navigationsleiste, Symbolleiste; Pin to Navigation Bar: An Navigationsleiste anheften; Unpin from Navigation Bar: Von Navigationsleiste lösen; Pin to Toolbar: An Symbolleiste anheften |
+| node, twist (a flexible item laid through the model) | Knoten, Verdrehung; Delete Node: Knoten löschen; Set Twist: Verdrehung festlegen; Reset Twist: Verdrehung zurücksetzen; tightest bend: engste Biegung; to route: verlegen; an end: Ende |
+| gravity, let hang, keep shape (a hanging cable) | Schwerkraft, hängen lassen, Form beibehalten; Let It Hang: Hängen lassen; Gravity: Schwerkraft; Direction From: Richtung von; Clear Gravity: Schwerkraft entfernen; Damping: Dämpfung; Ends: Enden; Start pinned: Anfang fixiert; End pinned: Ende fixiert; pinned: fixiert; let go: freigeben; hangs free: hängt frei; settle, rest: einpendeln, in Ruhe; pulled tight: straff; fixed length: feste Länge; slack: locker |
+| setup (CAM) | Aufspannung; New Setup: Neue Aufspannung; never Einrichtung or Einstellung |
+| operation (CAM) | Bearbeitung; Facing: Planen; Contour: Kontur; Pocket: Tasche; Drill: Bohren; Adaptive Clearing: Adaptives Ausräumen; Rest Machining: Restmaterialbearbeitung; contour in a sentence: Konturbearbeitung |
+| toolpath | Werkzeugweg; Generate: Berechnen; Simulate: Simulieren; Post Process…: Postprozessor…; the program: Programm |
+| stock (CAM) | Rohteil; stock body: Rohteilkörper; margin: Zugabe; stock to leave: Aufmaß |
+| work zero, work offset | Werkstücknullpunkt, Nullpunktverschiebung; probe the work zero: Werkstücknullpunkt antasten; G54–G59 as they are |
+| machine (CNC) | Maschine; controller: Steuerung; travel: Verfahrbereich; tool changer: Werkzeugwechsler; router: CNC-Fräse; rapid: Eilgang; machine library: Maschinenbibliothek |
+| tool (CAM) | Werkzeug; flat end mill: Schaftfräser; ball end mill: Kugelfräser; bull nose end mill: Torusfräser; drill: Bohrer; chamfer mill: Fasenfräser; engraving cutter: Gravierstichel; cutter: Fräser; tool library: Werkzeugbibliothek |
+| flute length | Schneidenlänge; flutes: Schneiden; stick-out: Auskraglänge; corner radius: Eckenradius; point angle: Spitzenwinkel; shank: Schaft; holder: Halter; collet: Spannzange; collet nut: Spannmutter |
+| spindle | Spindel; spindle speed: Spindeldrehzahl; coolant: Kühlung; flood: Überflutung; mist: Sprühnebel; air blast: Druckluft |
+| feed | Vorschub; plunge feed: Eintauchvorschub; feeds and speeds: Schnittwerte; climb, conventional: Gleichlauf, Gegenlauf |
+| heights, depths (CAM) | Höhen, Tiefen; clearance height: Freifahrhöhe; retract height: Rückzugshöhe; safe height: Sicherheitshöhe; step down: Zustelltiefe; stepover: seitliche Zustellung |
+| entry (CAM) | Anfahren; plunge: Eintauchen; ramp: Rampe; helix: Helix; lead in and out: An- und Abfahrbögen; engagement: Eingriffswinkel |
+| holding tab | Haltesteg; peck drilling: Tieflochbohren; canned cycle: Bohrzyklus der Steuerung |
+| acknowledge (a warning) | bestätigen; Acknowledge Warning: Warnung bestätigen; Acknowledge All Warnings: Alle Warnungen bestätigen; acknowledged: bestätigt; Show Again: Wieder anzeigen |
+| toolbar labels | Symbolleistenbeschriftung; Icons only: Nur Symbole; Labels under icons: Beschriftung unter Symbolen; the buttons' short labels (RibbonLabel): Sketch: Skizze; Section: Schnitt |
+| Fill Hole, Bridge (Form) | Loch füllen, Brücke; an opening of the cage: Öffnung; quads: Vierecke; segments: Segmente; whole openings: ganze Öffnungen |
+| shared miter | gemeinsame Gehrung; Miter Shared: Gehrung gemeinsam; the component an end meets: getroffene Komponente; Meets end %1 of %2: Trifft Ende %1 von %2; Leans: Neigung |
+| rip (sheet metal) | Trennung (trennen); Rip Edges: Trennkanten; Bend Edges: Biegekanten; corner gap: Eckspalt; Convert to Sheet Metal: In Blech umwandeln |
+| layout (toolbars and menus) | Layout; default layout: Standardlayout; Restore Default Layout: Standardlayout wiederherstellen; Move to Group: In Gruppe verschieben; Also Show in Group: Auch in Gruppe anzeigen |
+| along sketch lines (Build) | entlang Skizzenlinien; Chain: Kette; Place along sketch lines: Entlang Skizzenlinien platzieren; edge frame: Kantenrahmen; left square: rechtwinklig belassen |
+| second direction (sketch pattern) | zweite Richtung; Direction 2: Richtung 2; At Right Angles: Rechtwinklig; As Stored: Wie gespeichert |
+| Manage (the tab), other new tabs and groups | Verwalten; Parameters: Parameter; Configurations: Konfigurationen; Rules: Regeln; Design: Konstruktion; Curves: Kurven; Joinery: Holzverbindungen; Project / Include: Projizieren / Einbeziehen; Customize Toolbar…: Symbolleiste anpassen…; Reset Toolbar: Symbolleiste zurücksetzen; Recompute All: Alles neu berechnen |
+| sheet process | Plattenverfahren; Metal: Metall; Board: Karton (cardboard, corrugated board, fluted plastic sheet: Karton, Wellpappe, Hohlkammerplatte; folding carton: Faltschachtelkarton; corrugated polypropylene: PP-Hohlkammerplatte); Laser Sheet: Laserplatte; plate (laser-cut): Platte |
+| bend allowance, bend deduction | Biegezugabe, Biegeabzug; Allowance: Abwicklungsberechnung; per 90°: je 90° |
+| crease (board) | Rillung; to crease: rillen; crease line: Rilllinie; Crease Table: Rilltabelle; Crease Deduction: Rillabzug; flute: Welle, Wellenart; along/across the flutes: längs/quer zur Welle; blank: Zuschnitt |
+| kerf (laser) | Schnittfuge; kerf bend (living hinge): Schlitzbiegung (Filmscharnier); slit: Schlitz; Slit Lattice: Schlitzmuster; Row Pitch: Reihenabstand |
+| finger joint | Fingerzinken; finger: Zinke; End Margin: Endabstand; T-nut slot: T-Nut-Schlitz; Mating Plate: Gegenplatte; Flat Pack: Flachpaket |
+| glue flap | Klebelasche; Taper: Verjüngung; End Inset: Endeinzug; Standard Box: Standardschachtel |
+| die line | Stanzkontur; Export Die Line…: Stanzkontur exportieren…; cut and crease lines: Schnitt- und Rilllinien; engrave: Gravur; score: Ritzen; nest (parts on a sheet): verschachteln |
+| block (sketch) | Block; block instance: Blockexemplar (not Vorkommen, an occurrence); base point: Basispunkt; Create Block: Block erstellen; Insert Block: Block einfügen; Explode Block: Block auflösen; Edit Block: Block bearbeiten; Finish Block: Block beenden; Cancel Block: Block abbrechen; Sketch Blocks: Skizzenblöcke |
+| Break, Split at Point, Blend Curve (sketch) | Brechen, An Punkt teilen, Übergangskurve; Trim: Stutzen; the drawing view's break: Unterbrechung |
+| Extend to Meet (sketch) | Bis zum Treffen verlängern; Extend: Verlängern; not Verbinden, which is the body Join |
+| Sheet Parts (the tab) | Plattenteile; sheet metal itself stays Blech, Convert to Sheet Metal stays In Blech umwandeln |
+
+### French (fr)
+
+French (mitcad#2651) has its column as a table of its own, by the same
+English terms as above.
+
+Style: the established terms of French CAD
+software, not word-for-word translations (an extrude is an *extrusion*, a
+fillet a *congé*, a pattern a *réseau*, a feature a *fonction*). A
+command that makes a feature is named by the feature (Extrude:
+Extrusion, Fillet: Congé); other commands, buttons, menu items and titles
+take the infinitive in sentence case ("Créer une esquisse", "Terminer
+l'esquisse", "Exporter…"); an instruction to the user
+takes the imperative with *vous* ("Sélectionnez une face", "Cliquez sur le
+premier point pour fermer"). Typography: a no-break space (U+00A0) before
+`:`, `;`, `?` and `!` and inside guillemets, which replace English quotes
+(`« %1 »`); so a `%1 :` label never breaks before its colon, and a status
+line breaks only at ordinary spaces. Not in key names, times, ratios,
+URLs, formulas or anything the user types (`Ctrl+S`, `12:30`, `1:2`). The
+apostrophe is the straight one ('). Two plural forms, 0 and 1 singular. A
+value never takes an elision or contraction: "de la fonction %1", "le
+corps %1", not "d'%1" or "du %1"; a sentence is put around a value so its
+gender does not matter. Suppress is *désactiver*, since *supprimer* is
+delete. Merge (edges, faces, a mesh's facets) is *réunir*, *réunion*; a
+git merge is an *intégration*.
+
+Room (mitcad#2779): French runs about a fifth longer than English, so a
+text with a fixed room takes its short form, as Spanish's does: the
+Select group's Selection Filters button is *Filtres* (a label under an
+icon is cut past two and a half icons), the Preferences search field
+*Rechercher* (it is as wide as the page list under it). The language
+smoke test checks French in both layouts.
+
+| English | French (fr) |
+|---|---|
+| design | conception; une nouvelle conception |
+| project | projet |
+| Cloud project, Local project | projet cloud, projet local |
+| version | version; enregistrer une version; Version History: Historique des versions |
+| repository | dépôt; remote: dépôt distant |
+| sync | synchroniser; Sync: Synchroniser; a sync: synchronisation |
+| edit lock | verrou de modification; read-only: lecture seule |
+| live updates | mises à jour en direct; broker: serveur relais |
+| component | composant |
+| occurrence | occurrence |
+| body | corps; solid body: corps solide; surface body: corps surfacique; mesh body: corps maillé |
+| mesh | maillage; Convert Mesh: Convertir le maillage; Save as Mesh: Enregistrer en maillage |
+| feature | fonction; never caractéristique |
+| sketch | esquisse; Create Sketch: Créer une esquisse; Finish Sketch: Terminer l'esquisse |
+| through the bodies (drawn) | à travers les corps; Sketches Through Bodies: Esquisses à travers les corps; Selection Through Bodies: Sélection à travers les corps; Show All Sketches, Hide All Sketches: Afficher toutes les esquisses, Masquer toutes les esquisses |
+| 3D sketch | esquisse 3D; Create 3D Sketch: Créer une esquisse 3D; Convert to 3D Sketch: Convertir en esquisse 3D; 3D Sketch Palette: Palette d'esquisse 3D; route: tracé |
+| text (sketch) | texte; anchor: ancrage; Position X, Y: Position X, Y; a text on a path: texte sur une trajectoire; QR code: code QR |
+| Flex (the tool and what it lays) | Flex; the item: élément souple (élément after the first mention); node: nœud; end of a pipe: extrémité; twist: torsion; bend radius on edge: rayon de pliage sur chant; flat side: face plate; hose: flexible; wire: fil; strip: bande |
+| relation (3D sketch) | relation; Relations: Relations; In plane: Dans le plan; in-plane relation, Fix, dimension: relation dans le plan, fixation dans le plan, cote dans le plan; Align X: Aligner sur X; Keep Axis, Keep Plane: Garder sur l'axe, Garder dans le plan |
+| On Sketch Plane | Sur le plan d'esquisse; Release from Plane: Libérer du plan; Release Plane: Libérer le plan |
+| attach, detach (3D sketch) | lier, détacher; Attach: Lier; Detach: Détacher; linked reference: référence liée; source: source; Replace Reference: Remplacer la référence; reference curve: courbe de référence; On Face: Sur la face |
+| handle (3D sketch) | poignée; tangent handle: poignée de tangence; anchor: ancrage; Pick Normal: Désigner la normale; seen edge-on: vu par la tranche |
+| wall (grown from sketch curves) | paroi; sketch plane: plan d'esquisse; Thin Extrude: Extrusion mince |
+| profile | profil |
+| curve | courbe |
+| line | ligne |
+| arc | arc |
+| circle | cercle |
+| rectangle | rectangle |
+| slot | rainure |
+| spline | spline |
+| point | point |
+| vertex | sommet |
+| edge | arête |
+| face | face |
+| surface | surface; Surface group: Surface |
+| plane | plan; construction plane: plan de construction |
+| axis | axe; construction axis: axe de construction |
+| construction geometry | géométrie de construction; Construct group: Construire |
+| constraint | contrainte |
+| dimension | cote; Sketch Dimension: Cote d'esquisse |
+| parameter | paramètre; user parameter: paramètre utilisateur |
+| configuration | configuration; option: option; row: ligne; rule: règle; binding: association |
+| table | tableau; key column: colonne clé; parameter column: colonne de paramètre |
+| extrude | extrusion (extruder) |
+| revolve | révolution |
+| sweep | balayage (balayer) |
+| loft | lissage |
+| fillet | congé |
+| chamfer | chanfrein (chanfreiner) |
+| shell | coque |
+| draft | dépouille; taper angle: angle de dépouille |
+| hole | perçage (the feature), trou (the geometry); clearance hole: trou de passage; tapped: taraudé; press fit: ajustement serré |
+| thread | filetage (thread of a hole: taraudage) |
+| pattern | réseau; rectangular: réseau rectangulaire; circular: réseau circulaire |
+| mirror | symétrie |
+| offset | décalage; Offset Face: Décaler la face |
+| split | scission (scinder) |
+| combine | combiner; join: joindre; cut: couper |
+| assembly | assemblage; Assemble group: Assembler |
+| joint | liaison |
+| ground, unground (an occurrence) | fixer, libérer; Ground: Fixer; Unground: Libérer; grounded: fixe; the render environment's ground: sol |
+| flexible (an occurrence, a subassembly) | flexible; Flexible: Flexible; rigid there: rigide |
+| sheet metal | tôlerie; flat pattern: déplié; bend: pli |
+| drawing | mise en plan |
+| view (a drawing's) | vue; base view: vue de base; Flat Pattern View: vue du déplié; projected: vue projetée; section: vue en coupe; detail: vue de détail; break: interruption; parent view: vue parente; the 3D view: la vue 3D |
+| orientation cube | cube d'orientation; its faces: AVANT, ARRIÈRE, GAUCHE, DROITE, HAUT, BAS |
+| standard view | Front View: Vue de face; Back View: Vue arrière; Left View, Right View: Vue de gauche, Vue de droite; Top View, Bottom View: Vue de dessus, Vue de dessous; Isometric View: Vue isométrique; each a whole text |
+| sheet (a drawing's) | feuille; template: modèle; title block: cartouche; scale: échelle; first/third angle: premier/troisième dièdre |
+| drawing symbols | symboles; balloon: repère; center mark: marque de centre; centerline: ligne d'axe; datum label: symbole de référence; feature control frame: cadre de tolérance; surface finish: état de surface; hatching: hachures; hole table: tableau des perçages |
+| drawing dimensions | cotation; ordinate: cotation en coordonnées; baseline: cotation en parallèle; chain: cotation en chaîne; aligned: alignée |
+| annotation | annotation |
+| note | note |
+| geometric tolerance | tolérance géométrique; straightness: rectitude; flatness: planéité; circularity: circularité; cylindricity: cylindricité; profile of a line, of a surface: forme d'une ligne, forme d'une surface; parallelism: parallélisme; perpendicularity: perpendicularité; angularity: inclinaison; concentricity: concentricité; runout: battement; datum: référence; fit: ajustement; deviation: écart; leader: ligne de repère; characteristic: caractéristique |
+| comment | commentaire; open: ouvert; addressed: traité; resolved: résolu; resolution: résolution; retarget: réaffecter; pin: épingle |
+| bill of materials | nomenclature |
+| cut list | liste de débit; cut sheet: feuille de débit |
+| stock (cut list) | brut; stock length: longueur brute; offcut: chute; kerf: trait de scie; running meters: mètres linéaires; grade: classe de résistance; finish: finition; part number: référence |
+| opening (Build) | ouverture; sill: appui; partition: cloison; rough opening: ouverture brute; top plate, bottom plate: lisse haute, lisse basse |
+| material | matériau; Metal: métal; Resin: résine; Wood: bois |
+| material properties | propriétés du matériau; material dataset: jeu de données de matériaux; Young's modulus: module de Young; Poisson's ratio: coefficient de Poisson; yield strength: limite d'élasticité; a material's variant: variante |
+| built-in materials (their names) | matériaux intégrés; Steel: Acier; Stainless Steel: Acier inoxydable; Cast Iron: Fonte; Aluminum: Aluminium; Copper: Cuivre; Brass: Laiton; Titanium: Titane; ABS Plastic: Plastique ABS; PLA Plastic: Plastique PLA; Nylon: Nylon; Polycarbonate: Polycarbonate; Glass: Verre; Water: Eau; Resin - Standard: Résine - standard; PA (Nylon): PA (nylon) |
+| appearance | apparence |
+| texture | texture; base color: couleur de base; roughness: rugosité; opacity: opacité; emission: émission |
+| property set | jeu de propriétés; property type: type de propriété |
+| design policy | charte de conception; violation: non-conformité; sketch attachment: rattachement des esquisses |
+| timeline | chronologie |
+| Browser | Navigateur |
+| Preferences | Préférences |
+| command | commande |
+| command panel | panneau de commande; float the panel: détacher le panneau; dock it: ancrer le panneau |
+| AI assistant | assistant IA; AI Assistants: Assistants IA |
+| agent | agent; custom agent: agent personnalisé; custom command: commande personnalisée |
+| chat, conversation | conversation; New Conversation: Nouvelle conversation; chat history: historique des conversations |
+| model (an AI's) | modèle de langage (modèle alone in its own context); never conception |
+| sign in | se connecter; sign-in: connexion; signed in: connecté |
+| API key | clé API |
+| configuration (an assistant's) | réglages (a design's configuration: configuration) |
+| extension (an assistant's) | extension |
+| listener | écouteur |
+| cache | cache; memory cache: cache mémoire; disk cache: cache disque |
+| formula | formule; Formula Editor: Éditeur de formules; formula template: modèle de formule |
+| expression | expression |
+| parent (component) | composant parent |
+| body transfer | transfert de corps |
+| hybrid assembly | assemblage hybride |
+| snap | accrocher; snapped: accroché |
+| preview | aperçu |
+| pick | désigner |
+| select | sélectionner; selection: sélection |
+| navigation | navigation; pan: panoramique; orbit: orbite; zoom: zoom; left, middle, right drag: glisser gauche, glisser milieu, glisser droit; middle button: bouton du milieu; trackpad: pavé tactile; snapshot: instantané |
+| input bindings | affectations d'entrée; navigation bindings: affectations de navigation; modifier keys: touches de modification; a configuration's binding: association |
+| typed (a value) | saisi; a typed value: valeur saisie; type the radius: saisissez le rayon |
+| exit code, exit status | code de sortie |
+| web viewer (a project's) | visionneuse web; Update Web Viewer: Mettre à jour la visionneuse web |
+| layer (DXF, DWG, 3D print) | calque (DXF, DWG), couche (3D print); never plan; layer height: hauteur de couche |
+| view cube, orientation cube | cube d'orientation |
+| root component | composant racine; Root: Racine |
+| render environment | environnement de rendu; light: lumière; point, spot, area light: lumière ponctuelle, projecteur, lumière surfacique; sun: soleil; ground: sol; exposure: exposition; samples: échantillons; denoise: débruitage; scene: scène; render worker: processus de rendu |
+| motion study | étude de mouvement; key: image clé; step: pas |
+| update | mise à jour; release: version; pre-release: préversion; release notes: notes de version; channel: canal |
+| report (to the developers) | rapport; feedback: commentaires; bug report: rapport de bogue; Bug, Tweak, Feature: Bogue, Ajustement, Fonctionnalité; issue form: formulaire de signalement; debug log: journal de débogage |
+| render | rendu (effectuer le rendu) |
+| print (3D) | impression 3D; slicer: trancheur; print bed: plateau d'impression |
+| printer, process (3D print) | imprimante, procédé; plate: plateau; print value: valeur d'impression; nozzle: buse; filament: filament; purge volumes: volumes de purge |
+| preset (a slicer's) | préréglage; filament preset: préréglage de filament; variant: variante; built-in: intégré; My library: Ma bibliothèque |
+| print (paper) | imprimer; page: page; fit to page: ajuster à la page; portrait/landscape: portrait/paysage |
+| tolerance | tolérance |
+| export | exporter; Export…: Exporter…; import: importer |
+| stored bodies | corps enregistrés; base feature: fonction de base; replay: rejouer |
+| recover | récupérer; autosave: enregistrement automatique; discard: abandonner |
+| library | bibliothèque; library component: composant de bibliothèque; supplier: fournisseur |
+| Start, Solid, Build, Make | Accueil, Solide, Construction, Fabrication |
+| 3D Print, Laser, CNC | Impression 3D, Laser, CNC; Slice: Tranchage; Printers: Imprimantes; Prepare: Préparer; Setup: Montage; 2D Milling: Fraisage 2D; 3D Milling: Fraisage 3D; Turning: Tournage; Toolpath: Parcours d'outil |
+| Create, Modify, Inspect, Insert, Select | Créer, Modifier, Inspecter, Insérer, Sélectionner |
+| Auto | Auto; Auto (%1) |
+| Cancel | Annuler |
+| member (Build) | élément de structure; timber: bois de charpente; stud: montant; plate: lisse; joist: solive; rafter: chevron; header: linteau; trimmer: montant d'ouverture |
+| connector | connecteur; junction: jonction |
+| fastener | fixation; wood screw: vis à bois; nail: clou; set screw: vis de pression |
+| miter | onglet; butt: bout à bout |
+| frame (coordinates) | repère; mount frame: repère de montage |
+| joint motion | rotation, glissement; Turn Z: Rotation Z; Slide Z: Glissement Z; rest: valeur de repos |
+| driver, follower | menant, mené |
+| Machine Elements | Éléments de machine |
+| gear | engrenage; module: module; pressure angle: angle de pression; mesh (gears): engrènement; backlash: jeu de denture; profile shift: déport de profil |
+| pulley | poulie; belt: courroie; travel: course |
+| bearing | roulement; rolling element: élément roulant |
+| bore, hub, keyway | alésage, moyeu, rainure de clavette |
+| mortise and tenon | tenon et mortaise; the command: Tenon-mortaise |
+| equal spacing | répartition égale |
+| rail | rail; guide rail: rail de guidage |
+| section (loft) | section |
+| relief (sheet metal) | dégagement; bend relief: dégagement de pli |
+| hem | ourlet |
+| K-factor | facteur K |
+| stitch, unstitch | coudre, découdre |
+| patch | surface de remplissage; the command Patch: Remplissage |
+| thicken | épaissir |
+| boss, rib (plastic) | bossage, nervure |
+| Anaglyph 3D | Anaglyphe 3D; stereo depth: profondeur stéréo; convergence: convergence |
+| suppressed (a feature) | désactivé; Suppress: Désactiver; Unsuppress: Réactiver; never supprimé, which is deleted |
+| pattern instance | instance; not occurrence |
+| helix, coil | hélice |
+| replay (an import's history) | rejeu; translated: converti; not translated: non converti; decoded: décodé |
+| counterbore, countersink, counterdrill | lamage, fraisure, contre-perçage |
+| heat-set insert | insert thermique; its hole: trou d'insert |
+| nut pocket | logement d'écrou; width across flats: surplat |
+| print bridging (of a hole) | pontage d'impression; bridged: ponté |
+| stair run, riser, tread | volée, contremarche, marche; landing: palier |
+| prime tower (3D print) | tour de purge; brim: bordure; skirt: jupe; raft: radeau; ironing: repassage; retraction: rétraction |
+| key names | Shift, Ctrl, Alt, Enter; as on the keyboard, never translated (not Maj, not Entrée) |
+| navigation bar, toolbar | barre de navigation, barre d'outils; Pin to Navigation Bar: Épingler à la barre de navigation; Unpin from Navigation Bar: Retirer de la barre de navigation; Pin to Toolbar: Épingler à la barre d'outils |
+| node, twist (a flexible item laid through the model) | nœud, torsion; Delete Node: Supprimer le nœud; Set Twist: Définir la torsion; Reset Twist: Réinitialiser la torsion; tightest bend: courbure la plus serrée; to route: acheminer; an end: extrémité |
+| gravity, let hang, keep shape (a hanging cable) | gravité, laisser pendre, garder la forme; Let It Hang: Laisser pendre (Gravity: Gravité; Direction From: Direction depuis; Clear Gravity: Retirer la gravité; Damping: Amortissement; Ends: Extrémités; Start pinned: Début fixé; End pinned: Fin fixée); pinned: fixé (pin: fixer); let go: relâcher; hangs free: pend librement; settle, rest: se stabiliser, au repos; pulled tight: tendu; fixed length: longueur fixe; slack: mou |
+| setup (CAM) | montage; New Setup: Nouveau montage; never réglage, which is a setting |
+| operation (CAM) | opération; Facing: Surfaçage; Contour: Contournage; Pocket: Poche; Drill: Perçage; Adaptive Clearing: Ébauche adaptative; Rest Machining: Reprise d'usinage |
+| toolpath | parcours d'outil; Generate: Générer; Simulate: Simuler; Post Process…: Post-traiter…; the program: programme |
+| stock (CAM) | brut; stock body: corps brut; margin: marge; stock to leave: surépaisseur |
+| work zero, work offset | origine pièce, décalage d'origine; probe the work zero: palper l'origine pièce; G54–G59 as they are |
+| machine (CNC) | machine; controller: commande numérique; travel: courses; tool changer: changeur d'outils; router: défonceuse CNC; rapid: avance rapide; machine library: bibliothèque de machines |
+| tool (CAM) | outil; flat end mill: fraise deux tailles; ball end mill: fraise hémisphérique; bull nose end mill: fraise torique; drill: foret; chamfer mill: fraise à chanfreiner; engraving cutter: outil de gravure; cutter: fraise; tool library: bibliothèque d'outils |
+| flute length | longueur de coupe; flutes: dents; stick-out: dépassement; corner radius: rayon de bec; point angle: angle de pointe; shank: queue; holder: porte-outil; collet: pince; collet nut: écrou de pince |
+| spindle | broche; spindle speed: vitesse de broche; coolant: arrosage; flood: arrosage abondant; mist: brouillard; air blast: soufflage d'air |
+| feed | avance; plunge feed: avance de plongée; feeds and speeds: conditions de coupe; climb, conventional: en avalant, en opposition |
+| heights, depths (CAM) | hauteurs, profondeurs; clearance height: hauteur de dégagement; retract height: hauteur de retrait; safe height: hauteur de sécurité; step down: profondeur de passe; stepover: pas latéral |
+| entry (CAM) | entrée; plunge: plongée; ramp: rampe; helix: hélice; lead in and out: entrée et sortie; engagement: engagement |
+| holding tab | attache; peck drilling: perçage avec débourrage; canned cycle: cycle fixe |
+| acknowledge (a warning) | acquitter; Acknowledge Warning: Acquitter l'avertissement; Acknowledge All Warnings: Acquitter tous les avertissements; acknowledged: acquitté; Show Again: Afficher de nouveau |
+| toolbar labels | libellés de la barre d'outils; Icons only: Icônes seules; Labels under icons: Libellés sous les icônes; Sketch: Esquisse; Section: Coupe |
+| Fill Hole, Bridge (Form) | Combler le trou, Pont; an opening of the cage: ouverture; quads: quadrangles; segments: segments; whole openings: ouvertures entières |
+| shared miter | onglet partagé; Miter Shared: Partagé; the component an end meets: composant rencontré; Meets end %1 of %2: Rencontre l'extrémité %1 de %2; Leans: Inclinaison |
+| rip (sheet metal) | déchirure (déchirer); Rip Edges: Arêtes de déchirure; Bend Edges: Arêtes de pli; corner gap: jeu d'angle; Convert to Sheet Metal: Convertir en tôlerie |
+| layout (toolbars and menus) | disposition; default layout: disposition par défaut; Restore Default Layout: Restaurer la disposition par défaut; Move to Group: Déplacer vers le groupe; Also Show in Group: Afficher aussi dans le groupe |
+| along sketch lines (Build) | le long des lignes d'esquisse; Chain: Chaîne; Place along sketch lines: Placer le long des lignes d'esquisse; edge frame: repère d'arête; left square: laissées d'équerre |
+| second direction (sketch pattern) | deuxième direction; Direction 2: Direction 2; At Right Angles: À angle droit; As Stored: Tel qu'enregistré |
+| Manage (the tab), other new tabs and groups | Gérer; Parameters: Paramètres; Configurations: Configurations; Rules: Règles; Design: Conception; Curves: Courbes; Joinery: Assemblages bois; Project / Include: Projeter / inclure; Customize Toolbar…: Personnaliser la barre d'outils…; Reset Toolbar: Réinitialiser la barre d'outils; Recompute All: Tout recalculer |
+| sheet process | procédé de feuille; Metal: Métal; Board: Carton (cardboard, corrugated board, fluted plastic sheet: carton, carton ondulé, plastique alvéolaire; folding carton: carton plat; corrugated polypropylene: polypropylène alvéolaire); Laser Sheet: Plaque laser; plate (laser-cut): plaque |
+| bend allowance, bend deduction | tolérance de pliage, déduction de pliage; Allowance: Calcul du développé; per 90°: pour 90° |
+| crease (board) | rainage (rainer); creasing, crease line: rainage, ligne de rainage; Crease Table: Table de rainage; Crease Deduction: Déduction de rainage; flute: cannelure, type de cannelure; along/across the flutes: dans le sens / en travers des cannelures; blank: flan |
+| kerf (laser) | saignée; kerf bend (living hinge): pliage par fentes (charnière vivante); slit: fente; Slit Lattice: Motif de fentes; Row Pitch: Pas des rangées |
+| finger joint | assemblage à créneaux; finger: créneau; End Margin: Marge d'extrémité; T-nut slot: encoche d'écrou en T; Mating Plate: Plaque de jonction; Flat Pack: Kit à plat |
+| glue flap | patte de collage; Taper: Rétrécissement; End Inset: Retrait d'extrémité; Standard Box: Boîte standard |
+| die line | tracé de découpe; Export Die Line…: Exporter le tracé de découpe…; cut and crease lines: lignes de découpe et de rainage; engrave: gravure; score: marquage; nest: imbriquer |
+| block (sketch) | bloc; block instance: référence de bloc (not instance, a pattern instance; not occurrence); base point: point de base; Create Block: Créer un bloc; Insert Block: Insérer un bloc; Explode Block: Décomposer le bloc; Edit Block: Modifier le bloc; Finish Block: Terminer le bloc; Cancel Block: Annuler le bloc; Sketch Blocks: Blocs d'esquisse |
+| Break, Split at Point, Blend Curve (sketch) | Couper, Scinder au point, Courbe de raccordement; Trim: Ajuster; break (the drawing view's): interruption |
+| Extend to Meet (sketch) | Prolonger jusqu'à; Extend: Prolonger; not Joindre, which is the body Join |
+| Sheet Parts (the tab) | Pièces en feuille; sheet metal itself: tôlerie; Convert to Sheet Metal: Convertir en tôlerie |

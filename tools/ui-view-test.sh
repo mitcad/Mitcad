@@ -17,7 +17,9 @@
 #     from the isometric view drawn otherwise. In each, the picks inside
 #     the outline, and clicks on a face or an edge turn the view there.
 #   - Each visual style, checked on a screenshot of the view: faces, dark
-#     edges and the body's red where the style draws them.
+#     edges and the body's red where the style draws them. The hidden
+#     edges' dashes lie on the edges (mitcad#2661): a pan and an orbit lay
+#     none again, a zoom does.
 #   - Section Analysis: the cut's caps drawn, flipped, removed.
 #   - Named views: saved in the document and in its file, shown again from
 #     the browser; the environment's background; Preferences' navigation
@@ -416,6 +418,7 @@ shot hidden-edges visible-edges
 more "edges are drawn" "$STAT_grey" $((SHADED_GREY + 200))
 more "the body stays red" "$STAT_warm" $((SHADED_WARM / 2))
 more "the hole's hidden edges show through" "$STAT_changed" 150
+ui_expect_new "View hidden-edge dash period" "the hidden edges are dashed on the edges themselves (mitcad#2661)"
 ui_step "wireframe (search)"               ui_command "Wireframe"
 ui_expect_new "Visual style Wireframe" "wireframe"
 shot wireframe
@@ -437,6 +440,37 @@ shot wireframe-visible wireframe-hidden
 more "the faces are not drawn red" "$((SHADED_WARM / 10))" "$STAT_warm"
 more "the edges in sight are drawn" "$STAT_object" 500
 more "no dashed edges behind faces" "$HIDDEN_OBJECT" $((STAT_object + 100))
+# The dashes of the hidden edges are pieces of the edges (mitcad#2661,
+# GitHub mitcad/Mitcad#752): a pan and an orbit carry them with the body
+# and lay none again; a zoom lays them again at their size on the screen.
+pan_view() {
+  xdotool keydown ctrl
+  ui_view_drag 2 "$@"
+  xdotool keyup ctrl
+}
+ui_mark
+ui_step "hidden edges again (search)"      ui_command "Shaded with Hidden Edges"
+ui_expect_new "Visual style Shaded with Hidden Edges" "shaded with hidden edges again"
+ui_sync
+ui_mark
+ui_step "pan (Ctrl + middle drag)"         pan_view 50 50 60 56
+ui_step "orbit (middle drag)"              ui_view_drag 2 50 50 56 50
+ui_expect_new "Camera direction" "the view panned and orbited" 8
+ui_sync
+grep -q "View hidden-edge dashes laid again" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "a pan or an orbit laid the hidden edges' dashes again"
+echo "ok   a pan and an orbit keep the dashes on the edges"
+ui_mark
+for _ in $(seq 1 20); do
+  xdotool mousemove $(ui_view_at 50 50) click 4
+  ui_sync
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "View hidden-edge dashes laid again" && break
+done
+ui_expect_new "View hidden-edge dashes laid again" "zooming in lays the dashes again"
+ui_mark
+ui_step "isometric view (search)"          ui_command "Isometric View"
+expect_camera "-0.577 0.577 -0.577" "the isometric view again"
+ui_step "fit (F6)"                         ui_key F6
 ui_step "back to visible edges (search)"   ui_command "Shaded with Visible Edges Only"
 ui_expect_new "Visual style Shaded with Visible Edges Only" "the default style again"
 

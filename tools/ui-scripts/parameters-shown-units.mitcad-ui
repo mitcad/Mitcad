@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters' Expression and Value cells without the unit the Unit
+# column says (mitcad#2672, GitHub mitcad/Mitcad#709), on
+# parameters-shown-units.json (in millimetres: bare = 10 saved without a
+# unit, explicit = 10 mm, imperial = 1 in, formula = explicit * 2 + 1 mm, and
+# limited = 60 mm with a maximum of 50 mm):
+#   1. bare and explicit both show 10 in Expression and in Value; imperial
+#      shows 1 in and 25.4; the formula as written and 21; the limited
+#      value both numbers and its mark.
+#   2. Edit Formula… on explicit opens with the expression as saved,
+#      10 mm; Cancel leaves it.
+#   3. The Expression cell's editor holds 10 mm too; Enter without a
+#      change sets nothing, and the cell shows 10 again.
+# Run by tools/ui-parameters-shown-units-test.sh (Linux),
+# tools/ui-windows-parameters-shown-units-test.ps1 (Windows) and
+# tools/ui-macos-parameters-shown-units-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters new name at '
+wait-idle
+
+# 1. The cells: no unit the Unit column says.
+expect-parameter-cell bare 2 '^10$' visible
+expect-parameter-cell bare 3 '^10$' visible
+expect-parameter-cell explicit 2 '^10$' visible
+expect-parameter-cell explicit 3 '^10$' visible
+expect-parameter-cell imperial 2 '^1 in$' visible
+expect-parameter-cell imperial 3 '^25[.]4$' visible
+expect-parameter-cell formula 2 '^explicit [*] 2 [+] 1 mm$' visible
+expect-parameter-cell formula 3 '^21$' visible
+expect-parameter-cell limited 2 '^60$' visible
+expect-parameter-cell limited 3 '^60 \S+ 50 \S+max$' visible
+
+# 2. Edit Formula… with the expression as saved.
+mark
+click-parameter explicit 0
+wait-idle
+button '^Edit Formula'
+wait-log '^Formula editor opened for parameter explicit with: 10 mm$'
+focus-dialog '^Formula Editor$'
+button '^Cancel$'
+focus-dialog '^Parameters$'
+wait-log '^Formula editor for parameter explicit canceled$'
+wait-idle
+expect-model-parameter explicit 10
+
+# 3. The cell's editor with the expression as saved; Enter without a
+# change sets nothing.
+mark
+click-parameter explicit 2
+key F2
+wait-log '^Editing parameter explicit expression$'
+wait-log '^Expression editor of parameter explicit holds: 10 mm$'
+key Return
+wait-idle
+expect-no-log '^Parameter explicit expression: '
+expect-parameter-cell explicit 2 '^10$' visible
+expect-parameter-cell explicit 3 '^10$' visible
+expect-model-parameter explicit 10
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

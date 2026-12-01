@@ -10,6 +10,7 @@
 #include <QByteArray>
 #include <QFile>
 #include <QHash>
+#include <QImage>
 #include <QIconEngine>
 #include <QList>
 #include <QPaintDevice>
@@ -74,6 +75,7 @@ constexpr SourceColour kSourceColours[] = {
     {0x1f5fc0, IconRole::Sketch},
     {0xf2c14e, IconRole::Pencil},
     {0x9aa3ad, IconRole::Muted},
+    {0xa040d0, IconRole::SketchAccent},
     // Status: errors and removal (the error's red), done and adding (the
     // success's green), a warning (the warning's yellow): the role table's,
     // mitcad#1041; a projection's blue
@@ -166,6 +168,14 @@ Paint rolePaint(IconRole role, bool dark, bool stroke, QRgb source) {
     return {blue, stroke ? 1.0 : (dark ? 0.35 : 0.25)};
   case IconRole::Muted:
     return {outline, 0.5};
+  case IconRole::SketchAccent: {
+    // The sketches' own hue (mitcad#2785): a violet apart from the solids'
+    // and the action's blue, the construction amber, the status hues and the
+    // search's teal, at least 3:1 on the theme's surfaces; a sheet is a
+    // tint of it.
+    const QRgb violet = dark ? 0xd08cff : 0x922fc0;
+    return {violet, stroke ? 1.0 : (dark ? 0.24 : 0.14)};
+  }
   case IconRole::Status:
     break;
   }
@@ -276,6 +286,77 @@ private:
   std::array<QByteArray, 4> m_themed;
   IconBackdrop m_backdrop;
   double m_outlineWeight;
+  QHash<QString, QPixmap> m_cache;
+};
+
+// An icon of a mask (maskIcon, mitcad#2758: a font's sample): the mask's
+// coverage in the ink of maskIconInk, asked when the icon is drawn, so that
+// it follows the theme; the pixmaps are kept by their size and ink.
+class MaskIconEngine : public QIconEngine {
+public:
+  explicit MaskIconEngine(QImage mask) : m_mask(std::move(mask)) {
+    // Scaled by pixels: the mask's own device pixel ratio is the asker's.
+    m_mask.setDevicePixelRatio(1.0);
+  }
+
+  QIconEngine* clone() const override { return new MaskIconEngine(m_mask); }
+
+  QString key() const override { return QStringLiteral("mitcad-mask"); }
+
+  // Any size; listed so that the icon is not taken for empty.
+  QList<QSize> availableSizes(QIcon::Mode, QIcon::State) override {
+    return {QSize(16, 16), QSize(24, 24), QSize(32, 32), QSize(48, 48), QSize(64, 64)};
+  }
+
+  QSize actualSize(const QSize& size, QIcon::Mode, QIcon::State) override { return size; }
+
+  QPixmap pixmap(const QSize& size, QIcon::Mode mode, QIcon::State state) override {
+    return scaledPixmap(size, mode, state, 1.0);
+  }
+
+  QPixmap scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::State state, qreal scale) override {
+    Q_UNUSED(state);
+    const QSize device(qRound(size.width() * scale), qRound(size.height() * scale));
+    if (device.isEmpty() || m_mask.isNull()) {
+      return QPixmap();
+    }
+    const QColor ink = maskIconInk(mode);
+    const QString key = QStringLiteral("%1x%2:%3:%4")
+                            .arg(device.width())
+                            .arg(device.height())
+                            .arg(scale)
+                            .arg(ink.rgba(), 8, 16, QLatin1Char('0'));
+    const auto cached = m_cache.constFind(key);
+    if (cached != m_cache.cend()) {
+      return cached.value();
+    }
+    QImage image(device, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    {
+      const QImage fitted = m_mask.scaled(device, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+      QPainter painter(&image);
+      painter.drawImage(QPoint((device.width() - fitted.width()) / 2, (device.height() - fitted.height()) / 2),
+                        fitted);
+      // The ink where the mask covers, as much as it covers.
+      painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+      painter.fillRect(image.rect(), ink);
+    }
+    QPixmap pixmap = QPixmap::fromImage(image);
+    pixmap.setDevicePixelRatio(scale);
+    if (m_cache.size() > 32) {
+      m_cache.clear();
+    }
+    m_cache.insert(key, pixmap);
+    return pixmap;
+  }
+
+  void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
+    const qreal ratio = painter->device() != nullptr ? painter->device()->devicePixelRatioF() : 1.0;
+    painter->drawPixmap(rect, scaledPixmap(rect.size(), mode, state, ratio));
+  }
+
+private:
+  QImage m_mask;
   QHash<QString, QPixmap> m_cache;
 };
 
@@ -454,6 +535,23 @@ QIcon withOutlineWeight(const QIcon& icon, double outlineWeight) {
     return icon;
   }
   return themeIcon(origin->name, origin->backdrop, outlineWeight);
+}
+
+QColor maskIconInk(QIcon::Mode mode, const QPalette& palette) {
+  switch (mode) {
+  case QIcon::Disabled:
+    return palette.color(QPalette::Disabled, QPalette::Text);
+  case QIcon::Selected:
+    return themeColor(ColorRole::AccentText, palette);
+  case QIcon::Normal:
+  case QIcon::Active:
+    break;
+  }
+  return palette.color(QPalette::Active, QPalette::Text);
+}
+
+QIcon maskIcon(const QImage& mask) {
+  return mask.isNull() ? QIcon() : QIcon(new MaskIconEngine(mask));
 }
 
 QIcon swatchIcon(const QColor& color) {

@@ -232,17 +232,23 @@ const char* const kUsage = R"(usage:
 )"
                           // MSVC takes at most 16 KiB in one literal (C2026).
                           R"(  mitcad-cli import-iam <file.iam> [--save <out.mitcad>] [--report <report.json>] [--json]
-                        [--search <folder>]... [--history [--no-verify] [--no-fallback]
+                        [--search <folder>]... [--file <saved>=<file>]... [--list-files]
+                        [--locate <saved>=<file>]... [--history [--no-verify] [--no-fallback]
                         [--no-compare] [--time-limit S]]
       Imports an .iam assembly: its occurrences as components and
       occurrences placed as in the file, sub-assemblies as nested
       components, each part file once with the .ipt import: its stored
       bodies, or with --history its design replayed (much slower, much
-      more memory; the options after it apply to each part). Referenced files are found where
+      more memory; the options after it apply to each part). Referenced
+      files are taken from a --file chosen for them (by the saved path or
+      its file name; the file may have another name), else found where
       the assembly saved them, else relative to the assembly, else by the
-      saved path's tail, else by name in the assembly's folder tree and
-      each --search folder (and below); a file not found is an empty
-      component. Prints the import report: occurrences (placed, suppressed,
+      saved path's tail, else by name in the assembly's folder tree, then
+      in each --search folder (and below) in order; a file not found is an
+      empty component. --list-files only lists the referenced files and
+      how each is found. --locate fills, after the import, the empty
+      component of a missing file from a file (Locate Missing File).
+      Prints the import report: occurrences (placed, suppressed,
       hidden), files (found how, imported, missing, failed), and the checks
       against the file: each placement against the transform the file
       displays the occurrence with (where it keeps one), each placed part's

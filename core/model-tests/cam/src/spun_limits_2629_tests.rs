@@ -7,8 +7,9 @@
 //! turned profile and the stock keep the corners, and the roughing stays
 //! outside them, while a live tool's hole is drilled from the block as it
 //! is; without it the profile is the section's, as before. A finish
-//! limited to a stretch along Z cuts only there; limits the wrong way
-//! round are refused in words.
+//! limited to a stretch along Z cuts only there (with Plunge Free: the
+//! tool has no insert, mitcad#2760); limits the wrong way round are
+//! refused in words.
 
 use serde_json::{Value, json};
 
@@ -182,6 +183,25 @@ fn a_limited_finish_cuts_only_its_stretch() {
             "turning": {"limit_from": -3, "limit_to": -7}}}),
     );
     let id = finish["operation"].clone();
+    // The turning tool has no insert and holder: with Don't plunge nothing
+    // says how steeply it can go down at Z -3, so it is not sent straight
+    // down but refused in words (mitcad#2760, turn_entry_2760_tests.rs).
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let refused = &generated["setups"][0]["operations"][2];
+    assert_eq!(refused["state"], json!("failed"), "{refused}");
+    assert!(
+        refused["error"]
+            .as_str()
+            .unwrap()
+            .starts_with("The tool cannot go down into the stock at the limit towards the face"),
+        "{refused}"
+    );
+    // Plunge Free: straight down, as asked.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": {
+            "kind": {"type": "turn_finish", "side": "outside", "plunge": "free"}}}),
+    );
     let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
     let ops = generated["setups"][0]["operations"].as_array().unwrap();
     assert_eq!(ops[2]["state"], json!("up_to_date"), "{}", ops[2]);

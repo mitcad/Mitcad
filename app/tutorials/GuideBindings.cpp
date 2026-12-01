@@ -16,6 +16,7 @@ const char* inputName(NavigationInput input) {
   case NavigationInput::MiddleButton: return "middle";
   case NavigationInput::RightButton: return "right";
   case NavigationInput::TrackpadScroll: return "scroll";
+  case NavigationInput::PointerMove: return "move"; // every button up (mitcad#2784)
   }
   return "left";
 }
@@ -81,16 +82,22 @@ QJsonArray tableGestures(const QVector<NavigationBinding>& rows) {
 
 // The mouse's gestures (mitcad#2439): its buttons' drags as the table has
 // them, then the wheel, which zooms in every scheme whatever keys are held
-// (OcctViewer::wheelEvent: only a trackpad's scroll follows the table).
+// (OcctViewer::wheelEvent: only a trackpad's scroll follows the table),
+// then its moves with every button up (mitcad#2784).
 QJsonArray mouseGestures(const QVector<NavigationBinding>& rows, NavigationAction action) {
   QJsonArray result;
   for (const NavigationBinding& binding : rows) {
-    if (binding.input != NavigationInput::TrackpadScroll) {
+    if (binding.input != NavigationInput::TrackpadScroll && binding.input != NavigationInput::PointerMove) {
       result.append(deviceGesture("mouse", inputName(binding.input), binding.modifiers, binding.f4));
     }
   }
   if (action == NavigationAction::Zoom) {
     result.append(deviceGesture("mouse", "wheel", Qt::NoModifier));
+  }
+  for (const NavigationBinding& binding : rows) {
+    if (binding.input == NavigationInput::PointerMove) {
+      result.append(deviceGesture("mouse", "move", binding.modifiers));
+    }
   }
   return result;
 }
@@ -114,6 +121,12 @@ QJsonArray trackpadGestures(const QVector<NavigationBinding>& rows, NavigationAc
   for (const NavigationBinding& binding : rows) {
     if (binding.input == NavigationInput::LeftButton) {
       result.append(deviceGesture("trackpad", "drag", binding.modifiers, binding.f4, 1));
+    }
+  }
+  // One finger moved without pressing the pad (mitcad#2784).
+  for (const NavigationBinding& binding : rows) {
+    if (binding.input == NavigationInput::PointerMove) {
+      result.append(deviceGesture("trackpad", "move", binding.modifiers, false, 1));
     }
   }
   return result;

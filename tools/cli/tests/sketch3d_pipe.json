@@ -52,5 +52,26 @@
   {"expect": {"feature": "Sweep1", "status": "ok", "body": "F4.b0", "volume": 5437.341296, "tolerance": 1e-3}},
   {"expect": {"feature": "Pipe2", "status": "ok", "body": "F5.b0", "volume": 5437.341296, "tolerance": 1e-3}},
   {"expect": {"query": {"query": "feature", "uid": "F5"}, "result": {
-    "def": {"path": {"spatial_sketch": "F1", "curves": ["c9"], "reversed": true, "chain": true}}}}}
+    "def": {"path": {"spatial_sketch": "F1", "curves": ["c9"], "reversed": true, "chain": true}}}}},
+
+  {"comment": "Pipe3 (F7) around a closed spatial fit-point spline (mitcad#2718): eight equal chords alternate between two heights. The periodic cubic through them has length 161.71803977 mm, so a 3 mm section sweeps pi times 1.5 squared times that length. Preview and commit produce a single additional body with no end caps."},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_spline", "sketch": "F6", "closed": true, "points": [
+    [20, 0, 0], [14, 14, 12], [0, 20, 0], [-14, 14, 12],
+    [-20, 0, 0], [-14, -14, 12], [0, -20, 0], [14, -14, 12]]},
+  {"expect": {"query": {"query": "sketch3d", "uid": "F6", "path": {"curves": ["c9"], "chain": true}},
+    "result": {"route": {"curves": ["c9"], "closed": true}}}},
+  {"preview": {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "size": 3, "operation": "new_body"}}},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "size": 3, "operation": "new_body"}},
+  {"expect": {"feature": "Pipe3", "status": "ok", "bodies": 4, "body": "F7.b0", "volume": 1143.11746,
+    "tolerance": 2e-3, "has_face": "F7:side0", "no_face": "F7:start"}},
+  {"expect": {"body": "F7.b0", "no_face": "F7:end"}},
+
+  {"comment": "A 12 mm section reaches past the spline's tight bends; the overlapping pipe is refused and adds no body. The script compares the error's text for agents (its detail), which says why the pieces could not be built; a person reads 'the pipe passes through itself along its path and could not be built in pieces there'."},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"spatial_sketch": "F6", "curves": ["c9"], "chain": true},
+    "size": 12, "operation": "new_body"}},
+  {"expect": {"feature": "F8", "status": "error", "error_contains": "the pipe passes through itself; in pieces: ", "bodies": 4}},
+  {"expect": {"feature": "F8", "error_contains": "the pipe needs at least 6 mm"}}
 ]

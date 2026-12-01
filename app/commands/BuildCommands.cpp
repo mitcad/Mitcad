@@ -78,8 +78,23 @@
 #include "../library/PartPicker.hpp"
 #include "../library/UsedParts.hpp"
 #include "BuildEndCapCommand.hpp"
+#include "BuildGearDriveCommand.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
+
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kBuildCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Straight"),
+    QT_TRANSLATE_NOOP("Choice", "Auto: by the click"),
+    QT_TRANSLATE_NOOP("Choice", "Auto: from the members"),
+    QT_TRANSLATE_NOOP("Choice", "Housing: a pocket in the member it meets"),
+    QT_TRANSLATE_NOOP("Choice", "Half-lap: both cut over their overlap"),
+    QT_TRANSLATE_NOOP("Choice", "Notch: a cut the other's size"),
+    QT_TRANSLATE_NOOP("Choice", "As it is"),
+    QT_TRANSLATE_NOOP("Choice", "A bore"),
+    QT_TRANSLATE_NOOP("Choice", "None"),
+};
 
 namespace mitcad {
 namespace {
@@ -851,7 +866,7 @@ QString noPartsText(const Shared& shared, const QString& role) {
   const QString problem = shared.catalog.problem(role);
   QString text = QObject::tr("No %1 components: add MitCad's component library in Tools › Libraries and fetch it "
                              "(or Update in Insert from Library).")
-                     .arg(role);
+                     .arg(titleOf(role));
   if (!problem.isEmpty()) {
     text += QLatin1Char(' ') + problem;
   }
@@ -1293,7 +1308,7 @@ Choices directionChoices(const CommandState& state) {
   }
   Choices choices{{kAuto, clicked.isEmpty() ? QObject::tr("Auto: by the click")
                                             : QObject::tr("Auto: by the click (%1)").arg(clicked)},
-                  {kStraight, QObject::tr("Straight")}};
+                  {kStraight, QStringLiteral("Straight")}};
   for (int i = 0; i < turns.size() && i < 4; ++i) {
     choices.append({kTurn + QString::number(i), turnName(turns, i)});
   }
@@ -1572,7 +1587,7 @@ Placement placement(const Shared& shared, const QString& role, const CommandStat
         fields.insert(QStringLiteral("length"), state.expression(QStringLiteral("length")));
         result.lengthNote = QObject::tr("typed: nothing in the way for an auto length");
       } else {
-        result.lengthNote = QObject::tr("bound, %1").arg(cmd::label(kLengthModes, mode).toLower());
+        result.lengthNote = QObject::tr("bound, %1").arg(cmd::shownLabel(kLengthModes, mode).toLower());
       }
     }
   }
@@ -2474,7 +2489,7 @@ QVector<InputDef> placementInputs(const SharedPtr& shared, const QString& role, 
       // (its inner half straight on, the band along an edge turned towards
       // that edge), or as chosen.
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"),
-                  Choices{{kAuto, QObject::tr("Auto: by the click")}}, kAuto)
+                  Choices{{kAuto, QStringLiteral("Auto: by the click")}}, kAuto)
           .withChoices([](const CommandState& state) { return directionChoices(state); })
           .withVisible(onEnd)
           .withTooltip(QObject::tr("On an end: by the click, straight on, or turned to a side of the component it meets")),
@@ -3441,7 +3456,7 @@ Inspection inspectTimber(const SharedPtr& shared, const CommandState& state, con
     const QString lie = state.choice(kLie).isEmpty() ? QStringLiteral("flat") : state.choice(kLie);
     lines << (std::isfinite(length) ? QObject::tr("Length %1 mm (by two points)").arg(length, 0, 'f', 1)
                                     : QObject::tr("Length"));
-    lines << QObject::tr("%1 (Tab: flat or on edge)").arg(cmd::label(kLies, lie));
+    lines << QObject::tr("%1 (Tab: flat or on edge)").arg(cmd::shownLabel(kLies, lie));
     // What each point is on, as the model found it, its end cut back to
     // the member it is in, and the plane it lies on or none (mitcad#509).
     const QJsonObject between = preview.answer.value(QStringLiteral("points")).toObject();
@@ -3628,7 +3643,7 @@ Inspection inspectAlong(const SharedPtr& shared, const CommandState& state, cons
   const QString lie = state.choice(kLie).isEmpty() ? QStringLiteral("flat") : state.choice(kLie);
   lines << (std::isfinite(length) ? QObject::tr("Length %1 mm (along the edge)").arg(length, 0, 'f', 1)
                                   : QObject::tr("Length"));
-  lines << QObject::tr("%1 (Tab: flat or on edge)").arg(cmd::label(kLies, lie));
+  lines << QObject::tr("%1 (Tab: flat or on edge)").arg(cmd::shownLabel(kLies, lie));
   lines << QObject::tr("On the face, its side flush with the edge; it follows the part when the part changes");
   const gp_Pnt endA = frame.origin;
   result.log = QStringLiteral("along an edge, length %1 mm, %2; end A at %3, %4, %5; inset %6, start %7, end %8, "
@@ -4203,7 +4218,7 @@ QStringList woodRows(const Shared& shared, const QString& key) {
 }
 
 Choices woodSizeChoices(const Shared& shared, const QString& key) {
-  Choices sizes{{kWoodAuto, QObject::tr("Auto: from the members")}};
+  Choices sizes{{kWoodAuto, QStringLiteral("Auto: from the members")}};
   for (const QString& row : woodRows(shared, key)) {
     sizes.append({row, row});
   }
@@ -4625,7 +4640,7 @@ FramePlacement framePlacement(const Shared& shared, const CommandState& state, c
     if (roof == QStringLiteral("gable") || !state.checked(kFramePitchAuto)) {
       fields.insert(QStringLiteral("pitch"), expressionOr(state, kFramePitch, QStringLiteral("30 deg")));
     }
-    result.what = QObject::tr("%1 roof").arg(cmd::label(kFrameRoofs, roof).toLower());
+    result.what = QObject::tr("%1 roof").arg(cmd::shownLabel(kFrameRoofs, roof).toLower());
     result.fields = fields;
     return result;
   }
@@ -6574,11 +6589,11 @@ Choices jointChoices(const QJsonObject& junction) {
   }
   const bool end = str(junction.value(QStringLiteral("a")).toObject(), "at").startsWith(QStringLiteral("end_"));
   if (end) {
-    joints.append({kJointPrefix + QStringLiteral("housing"), QObject::tr("Housing: a pocket in the member it meets")});
+    joints.append({kJointPrefix + QStringLiteral("housing"), QStringLiteral("Housing: a pocket in the member it meets")});
   } else {
-    joints.append({kJointPrefix + QStringLiteral("half_lap"), QObject::tr("Half-lap: both cut over their overlap")});
+    joints.append({kJointPrefix + QStringLiteral("half_lap"), QStringLiteral("Half-lap: both cut over their overlap")});
   }
-  joints.append({kJointPrefix + QStringLiteral("notch"), QObject::tr("Notch: a cut the other's size")});
+  joints.append({kJointPrefix + QStringLiteral("notch"), QStringLiteral("Notch: a cut the other's size")});
   return joints;
 }
 
@@ -6763,7 +6778,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
           .withChoiceTile([shared](const CommandState& state) {
             if (isJoint(state.choice(kPart))) {
               const Choices joints = jointChoices(shared->junction(state.choice(kJunction)));
-              return ChoiceTile{QImage(), cmd::label(joints, state.choice(kPart)),
+              return ChoiceTile{QImage(), cmd::shownLabel(joints, state.choice(kPart)),
                                 QObject::tr("Joinery: cut in the members")};
             }
             return partTile(*shared, state);
@@ -6803,7 +6818,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
           .withTooltip(QObject::tr("How many screws or nails, in a row along the contact")),
       choiceInput(QStringLiteral("size"), QObject::tr("Size"), {{kAuto, QStringLiteral("Auto: from the members")}}, kAuto)
           .withChoices([shared](const CommandState& state) {
-            Choices sizes{{kAuto, QObject::tr("Auto: from the members")}};
+            Choices sizes{{kAuto, QStringLiteral("Auto: from the members")}};
             for (const QString& row : shared->catalog.rowsOf(state.choice(kPart))) {
               sizes.append({row, row});
             }
@@ -6914,8 +6929,8 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
       };
       lines << QObject::tr("Timber: %1 and %2").arg(section("a"), section("b"));
       for (const auto& joint : joints) {
-        lines << (joint.first == state.choice(kPart) ? QStringLiteral("<b>%1</b>").arg(joint.second.toHtmlEscaped())
-                                                     : joint.second.toHtmlEscaped());
+        const QString shown = cmd::shownLabel(joints, joint.first).toHtmlEscaped();
+        lines << (joint.first == state.choice(kPart) ? QStringLiteral("<b>%1</b>").arg(shown) : shown);
       }
     }
     if (isJoint(state.choice(kPart))) {
@@ -8013,9 +8028,9 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
   def.tooltip = QObject::tr("A component's end cut: a miter's angle and the axis it turns about");
   def.keywords = {QStringLiteral("mitre"), QStringLiteral("miter"), QStringLiteral("angle"), QStringLiteral("cut"),
                   QStringLiteral("bore"), QStringLiteral("tap"), QStringLiteral("machining"), QStringLiteral("build")};
-  const Choices kMachining = {{QStringLiteral("keep"), QObject::tr("As it is")},
-                              {QStringLiteral("bore"), QObject::tr("A bore")},
-                              {QStringLiteral("none"), QObject::tr("None")}};
+  const Choices kMachining = {{QStringLiteral("keep"), QStringLiteral("As it is")},
+                              {QStringLiteral("bore"), QStringLiteral("A bore")},
+                              {QStringLiteral("none"), QStringLiteral("None")}};
   const auto bore = [](const CommandState& state) { return state.choice(QStringLiteral("machining")) == QStringLiteral("bore"); };
   // The shared miter's angle and tilt are the corner's (mitcad#1940); a
   // joint's condition makes its own cuts (mitcad#2200).
@@ -8631,8 +8646,7 @@ CommandDef placementCommand(DocumentHost& host, const CommandContext& context) {
       return result;
     }
     // The choice's label in the interface language, as the panel shows it.
-    const QString from = QCoreApplication::translate(
-        "Choice", cmd::label(kSideFroms, state.choice(kPlacementFrom)).toUtf8().constData());
+    const QString from = cmd::shownLabel(kSideFroms, state.choice(kPlacementFrom));
     const bool keeps = placementKeepsPlace(state);
     const QString line = keeps ? QObject::tr("Measured from %1, where it is now").arg(from)
                                : QObject::tr("%1 from %2").arg(state.text(kPlacementOffset), from);
@@ -8768,6 +8782,25 @@ CommandDef listCommand(const CommandContext& context, QWidget* window, std::func
   return def;
 }
 
+// The Welds list (mitcad#2644): the design's welds with their lengths and
+// masses, the lists' window on its Welds tab.
+CommandDef weldsListCommand(const CommandContext& context, QWidget* window, std::function<QString()> design) {
+  CommandDef def;
+  def.id = QStringLiteral("build.welds");
+  def.name = QObject::tr("Welds");
+  def.icon = QStringLiteral("welds-list");
+  def.tooltip = QObject::tr("The design's welds with their lengths and masses, as CSV or PDF");
+  def.keywords = {QStringLiteral("weld"), QStringLiteral("weldment"), QStringLiteral("mass"), QStringLiteral("csv"),
+                  QStringLiteral("pdf"), QStringLiteral("build")};
+  def.kind = CommandDef::Kind::Action;
+  def.run = [&context, window, design] {
+    build::BuildListsDialog dialog(context, design(), build::BuildListsDialog::Page::Welds, window);
+    prepareModal(&dialog);
+    execDialog(&dialog);
+  };
+  return def;
+}
+
 } // namespace
 
 void registerBuildCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,
@@ -8802,6 +8835,12 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   registry.add(listCommand(context, window, designName, false));
   // CONNECT: Wood Joint, a woodworking joint between two parts (mitcad#2604).
   registry.add(cmd::woodJointCommand(context));
+  // CONNECT: Weld, and OUTPUT: the Welds list (mitcad#2644).
+  registry.add(cmd::weldCommand(context));
+  registry.add(weldsListCommand(context, window, designName));
+  // PROFILE: Gear Drive, gears placed as components on joints with motion
+  // links (mitcad#2608).
+  registry.add(buildGearDriveCommand(host, context));
 }
 
 } // namespace mitcad

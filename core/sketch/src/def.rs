@@ -622,6 +622,8 @@ pub struct SketchOutput {
     /// The linked projections that did not follow their sources all the
     /// way at this evaluation (mitcad#232).
     pub follow: Arc<Vec<crate::project::ProjectionFollow>>,
+    /// Linked projection ends that share a live source point, for Offset.
+    pub offset_point_aliases: Arc<crate::OffsetPointAliases>,
     /// The regions of the sketch's own curves alone, for a sketch whose
     /// supporting face's edges bound its profiles (mitcad#1182).
     pub own: Arc<OwnRegions>,
@@ -1843,8 +1845,16 @@ impl<P> SketchDef<P> {
                 EntityKind::FittedSpline {
                     points,
                     closed: true,
+                    ..
                 } if points.len() < 3 => {
                     return Err(format!("{what}: a closed spline needs three fit points"));
+                }
+                // The fit points' own tangents (mitcad#2627).
+                EntityKind::FittedSpline {
+                    points, tangents, ..
+                } if !tangents.is_empty() => {
+                    crate::spline_tangents::check(points, tangents)
+                        .map_err(|e| format!("{what}: {e}"))?;
                 }
                 _ => {}
             }

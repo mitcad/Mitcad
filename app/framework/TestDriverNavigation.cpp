@@ -21,6 +21,7 @@
 #include <QPointingDevice>
 #include <QPushButton>
 #include <QSlider>
+#include <QTabWidget>
 #include <QWheelEvent>
 
 namespace mitcad {
@@ -435,7 +436,7 @@ void TestDriver::testNavigationRelease() {
 // view-navigation <scheme>: the view's navigation in this test process only
 // (Preferences keep theirs), without camera animations.
 void TestDriver::setViewNavigation(const QString& scheme) {
-  static const std::array<std::pair<const char*, NavigationScheme>, 7> schemes = {{
+  static const std::array<std::pair<const char*, NavigationScheme>, 8> schemes = {{
       {"middle-pan", NavigationScheme::MiddlePan},
       {"alt-buttons", NavigationScheme::AltButtons},
       {"middle-pan-f4", NavigationScheme::MiddlePanF4},
@@ -443,6 +444,7 @@ void TestDriver::setViewNavigation(const QString& scheme) {
       {"right-orbit", NavigationScheme::RightOrbit},
       {"trackpad", NavigationScheme::Trackpad},
       {"trackpad-shift", NavigationScheme::TrackpadShift},
+      {"pointer-move", NavigationScheme::PointerMove}, // mitcad#2784
   }};
   auto* window = qobject_cast<MainWindow*>(m_main.data());
   const auto found = std::find_if(schemes.cbegin(), schemes.cend(), [&scheme](const auto& entry) {
@@ -450,7 +452,7 @@ void TestDriver::setViewNavigation(const QString& scheme) {
   });
   if (!window || found == schemes.cend()) {
     fail(m_line, QStringLiteral("view-navigation middle-pan|alt-buttons|middle-pan-f4|middle-orbit|right-orbit|"
-                                "trackpad|trackpad-shift requires a document window"));
+                                "trackpad|trackpad-shift|pointer-move requires a document window"));
     return;
   }
   const QPointer<MainWindow> target = window;
@@ -808,7 +810,8 @@ void TestDriver::testDragZoom() {
                                                                     : navigationBindings(original.scheme);
   const auto zoom = std::find_if(bindings.cbegin(), bindings.cend(), [](const NavigationBinding& binding) {
     return binding.action == NavigationAction::Zoom && !binding.f4 &&
-           binding.input != NavigationInput::TrackpadScroll && navigationBindingAllowed(binding);
+           binding.input != NavigationInput::TrackpadScroll && binding.input != NavigationInput::PointerMove &&
+           navigationBindingAllowed(binding);
   });
   if (zoom == bindings.cend()) {
     fail(m_line, QStringLiteral("drag zoom: the view's navigation binds no drag to Zoom"));
@@ -1066,6 +1069,274 @@ void TestDriver::testDeviceScroll() {
   });
 }
 
+// The pointer move gesture (mitcad#2784, GitHub mitcad/Mitcad#737) through
+// application events, a frame after each step, on the demo block: in the
+// Move without a click scheme Shift + a move pans, Alt orbits, Ctrl + Shift
+// zooms (up closer, down away, sideways not at all), each from where it
+// began, without a jump as it starts or ends; a key released, other keys, a
+// press (Shift + click is still a click) and a scroll end it; plain moves
+// and the other schemes leave the camera; an Alt drag and a two-finger
+// scroll still navigate in the scheme. Physical input is the checklist's.
+void TestDriver::testPointerMoveNavigation() {
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (!window || window->modelBusy()) {
+    fail(m_line, QStringLiteral("pointer move navigation requires an idle document"));
+    return;
+  }
+  struct State {
+    QPointer<OcctViewer> view;
+    QPointer<QWidget> host; // the view's window, made the active one
+    NavigationSettings original;
+    CameraState camera;
+    CameraState before;
+    QPointF at;
+    int clicks = 0; // picks the view reported as clicks
+    QMetaObject::Connection picked;
+  };
+  auto state = std::make_shared<State>();
+  state->view = &window->viewer();
+  state->host = GlassCard::hostWindow(state->view);
+  state->view->settleCamera();
+  state->original = state->view->navigation();
+  state->camera = state->view->camera();
+  const std::weak_ptr<State> weak = state;
+  state->picked = QObject::connect(state->view.data(), &OcctViewer::picked, state->view.data(),
+                                   [weak](const Selection&, Qt::KeyboardModifiers, bool windowPick) {
+    const auto alive = weak.lock();
+    if (alive && !windowPick) {
+      ++alive->clicks;
+    }
+  });
+  const auto use = [state](NavigationScheme scheme) {
+    auto settings = state->original;
+    settings.scheme = scheme;
+    settings.animate = false;
+    state->view->setNavigation(settings);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    // The gesture needs the view's window active and the keyboard out of
+    // a text field (OcctViewer::pointerMoveAllowed): Qt's own activation,
+    // where the session activates nothing.
+    QT_WARNING_PUSH
+    QT_WARNING_DISABLE_DEPRECATED
+    QApplication::setActiveWindow(state->host.data());
+    QT_WARNING_POP
+    state->view->setFocus(Qt::OtherFocusReason);
+    state->at = QPointF(state->view->width() * 0.48, state->view->height() * 0.50);
+    state->before = state->view->camera();
+    state->clicks = 0;
+  };
+  const auto mouse = [state](QEvent::Type type, QPointF offset, Qt::MouseButtons buttons,
+                             Qt::KeyboardModifiers modifiers) {
+    const QPointF point = state->at + offset;
+    QMouseEvent event(type, point, QPointF(state->view->mapToGlobal(point.toPoint())),
+                      type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, modifiers);
+    QCoreApplication::sendEvent(state->view, &event);
+  };
+  const auto moveTo = [mouse](QPointF offset, Qt::KeyboardModifiers modifiers) {
+    mouse(QEvent::MouseMove, offset, Qt::NoButton, modifiers);
+  };
+  const auto key = [state](QEvent::Type type, int code, Qt::KeyboardModifiers modifiers) {
+    QKeyEvent event(type, code, modifiers);
+    QCoreApplication::sendEvent(state->view, &event);
+  };
+  const auto frame = [state] { state->view->grabFramebuffer(); };
+  const auto sameCamera = [](const CameraState& a, const CameraState& b) {
+    return a.eye.Distance(b.eye) < 1e-6 && a.target.Distance(b.target) < 1e-6 &&
+           a.up.Angle(b.up) < 1e-9 && std::abs(a.height - b.height) < 1e-6;
+  };
+  const auto turned = [](const CameraState& a, const CameraState& b) {
+    return gp_Vec(a.eye, a.target).Angle(gp_Vec(b.eye, b.target)) > 1e-4;
+  };
+  const auto held = [state](Aspect_VKeyMouse buttons) { return state->view->PressedMouseButtons() == buttons; };
+  const auto gesture = [state] { return state->view->pointerMoveAction(); };
+  const auto check = [this](bool ok, const QString& why) {
+    if (!ok) fail(m_line, why);
+    return ok;
+  };
+  const Qt::KeyboardModifiers zoomKeys = Qt::ControlModifier | Qt::ShiftModifier; // Command + Shift on macOS
+
+  // The other schemes bind no pointer move: every move is the hover.
+  for (const auto scheme : {NavigationScheme::MiddlePan, NavigationScheme::Trackpad}) {
+    queue([state, use, moveTo, frame, sameCamera, held, gesture, check, zoomKeys, scheme] {
+      use(scheme);
+      for (const Qt::KeyboardModifiers keys : {Qt::KeyboardModifiers(Qt::ShiftModifier),
+                                               Qt::KeyboardModifiers(Qt::AltModifier), zoomKeys}) {
+        moveTo({}, keys);
+        moveTo({40, 20}, keys);
+        moveTo({40, -20}, keys);
+      }
+      frame();
+      check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE) &&
+                gesture() == NavigationAction::None,
+            QStringLiteral("a pointer move with keys moved the view in a scheme without pointer moves (scheme %1)")
+                .arg(static_cast<int>(scheme)));
+    });
+  }
+  // Plain moves hover; Shift + move pans from where it began.
+  queue([state, use, moveTo, key, frame, sameCamera, turned, held, gesture, check] {
+    use(NavigationScheme::PointerMove);
+    moveTo({}, Qt::NoModifier);
+    moveTo({40, 20}, Qt::NoModifier);
+    frame();
+    if (!check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE) &&
+                   gesture() == NavigationAction::None,
+               QStringLiteral("a pointer move without keys moved the view"))) {
+      return;
+    }
+    key(QEvent::KeyPress, Qt::Key_Shift, Qt::ShiftModifier);
+    moveTo({40, 20}, Qt::ShiftModifier);
+    frame();
+    if (!check(gesture() == NavigationAction::Pan && held(Aspect_VKeyMouse_LeftButton) &&
+                   sameCamera(state->before, state->view->camera()),
+               QStringLiteral("Shift + pointer move did not start a pan where the pointer was: gesture %1, "
+                              "buttons %2").arg(static_cast<int>(gesture()))
+                   .arg(static_cast<int>(state->view->PressedMouseButtons())))) {
+      return;
+    }
+    moveTo({80, 40}, Qt::ShiftModifier);
+    frame();
+    const CameraState panned = state->view->camera();
+    if (!check(!sameCamera(state->before, panned) && !turned(state->before, panned) &&
+                   std::abs(panned.height - state->before.height) < 1e-6 * state->before.height,
+               QStringLiteral("Shift + pointer move did not pan the view"))) {
+      return;
+    }
+    state->before = panned;
+    key(QEvent::KeyRelease, Qt::Key_Shift, Qt::NoModifier);
+    frame();
+    if (!check(gesture() == NavigationAction::None && held(Aspect_VKeyMouse_NONE) &&
+                   sameCamera(state->before, state->view->camera()),
+               QStringLiteral("releasing Shift did not end the pan where it was"))) {
+      return;
+    }
+    moveTo({120, 60}, Qt::NoModifier);
+    frame();
+    check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE) &&
+              gesture() == NavigationAction::None,
+          QStringLiteral("a pointer move without keys after the pan moved the view"));
+  });
+  // Alt + move orbits; other keys end it where it got to and begin their
+  // own gesture there: Ctrl + Shift zooms, up closer, sideways not at all,
+  // down away.
+  queue([state, use, moveTo, key, frame, sameCamera, turned, held, gesture, check, zoomKeys] {
+    use(NavigationScheme::PointerMove);
+    key(QEvent::KeyPress, Qt::Key_Alt, Qt::AltModifier);
+    moveTo({}, Qt::AltModifier);
+    frame();
+    if (!check(gesture() == NavigationAction::Orbit && sameCamera(state->before, state->view->camera()),
+               QStringLiteral("Alt + pointer move did not start an orbit where the pointer was"))) {
+      return;
+    }
+    moveTo({30, 15}, Qt::AltModifier);
+    moveTo({60, 30}, Qt::AltModifier);
+    frame();
+    if (!check(turned(state->before, state->view->camera()), QStringLiteral("Alt + pointer move did not orbit"))) {
+      return;
+    }
+    state->before = state->view->camera();
+    key(QEvent::KeyRelease, Qt::Key_Alt, Qt::NoModifier);
+    moveTo({60, 30}, zoomKeys);
+    frame();
+    if (!check(gesture() == NavigationAction::Zoom && held(Aspect_VKeyMouse_LeftButton) &&
+                   sameCamera(state->before, state->view->camera()),
+               QStringLiteral("Ctrl + Shift after the orbit did not start a zoom where the orbit ended: gesture %1")
+                   .arg(static_cast<int>(gesture())))) {
+      return;
+    }
+    moveTo({60, 0}, zoomKeys);
+    frame();
+    const CameraState closer = state->view->camera();
+    if (!check(closer.height < state->before.height * 0.999,
+               QStringLiteral("Ctrl + Shift + pointer move up did not zoom in: height %1 to %2")
+                   .arg(state->before.height).arg(closer.height))) {
+      return;
+    }
+    moveTo({100, 0}, zoomKeys);
+    frame();
+    const CameraState sideways = state->view->camera();
+    if (!check(std::abs(sideways.height - closer.height) < 1e-6 * closer.height,
+               QStringLiteral("Ctrl + Shift + pointer move sideways changed the zoom: height %1 to %2")
+                   .arg(closer.height).arg(sideways.height))) {
+      return;
+    }
+    moveTo({100, 30}, zoomKeys);
+    frame();
+    const CameraState farther = state->view->camera();
+    if (!check(farther.height > sideways.height * 1.001,
+               QStringLiteral("Ctrl + Shift + pointer move down did not zoom out: height %1 to %2")
+                   .arg(sideways.height).arg(farther.height))) {
+      return;
+    }
+    moveTo({100, 30}, Qt::NoModifier);
+    frame();
+    check(gesture() == NavigationAction::None && held(Aspect_VKeyMouse_NONE) &&
+              sameCamera(farther, state->view->camera()),
+          QStringLiteral("a move without keys did not end the zoom where it was"));
+  });
+  // A press ends the gesture: Shift + click is still a click, an Alt drag
+  // still orbits and picks nothing.
+  queue([state, use, mouse, moveTo, key, frame, sameCamera, turned, held, gesture, check] {
+    use(NavigationScheme::PointerMove);
+    key(QEvent::KeyPress, Qt::Key_Shift, Qt::ShiftModifier);
+    moveTo({}, Qt::ShiftModifier);
+    frame();
+    mouse(QEvent::MouseButtonPress, {}, Qt::LeftButton, Qt::ShiftModifier);
+    if (!check(gesture() == NavigationAction::None, QStringLiteral("a press did not end the Shift pan"))) {
+      return;
+    }
+    mouse(QEvent::MouseButtonRelease, {}, Qt::NoButton, Qt::ShiftModifier);
+    key(QEvent::KeyRelease, Qt::Key_Shift, Qt::NoModifier);
+    frame();
+    if (!check(state->clicks == 1 && held(Aspect_VKeyMouse_NONE) && sameCamera(state->before, state->view->camera()),
+               QStringLiteral("Shift + click after a Shift pan was not a click: %1 clicks, buttons %2")
+                   .arg(state->clicks).arg(static_cast<int>(state->view->PressedMouseButtons())))) {
+      return;
+    }
+    key(QEvent::KeyPress, Qt::Key_Alt, Qt::AltModifier);
+    moveTo({}, Qt::AltModifier);
+    mouse(QEvent::MouseButtonPress, {}, Qt::LeftButton, Qt::AltModifier);
+    mouse(QEvent::MouseMove, {30, 15}, Qt::LeftButton, Qt::AltModifier);
+    frame();
+    const bool orbited = turned(state->before, state->view->camera());
+    mouse(QEvent::MouseButtonRelease, {30, 15}, Qt::NoButton, Qt::AltModifier);
+    key(QEvent::KeyRelease, Qt::Key_Alt, Qt::NoModifier);
+    frame();
+    check(orbited && state->clicks == 1 && held(Aspect_VKeyMouse_NONE) && gesture() == NavigationAction::None,
+          QStringLiteral("an Alt drag after an Alt pointer move did not orbit without a pick: %1 clicks")
+              .arg(state->clicks));
+  });
+  // A two-finger scroll ends the gesture and pans, as in the Trackpad scheme.
+  queue([state, use, moveTo, key, frame, sameCamera, held, gesture, check] {
+    use(NavigationScheme::PointerMove);
+    key(QEvent::KeyPress, Qt::Key_Alt, Qt::AltModifier);
+    moveTo({}, Qt::AltModifier);
+    const bool orbiting = gesture() == NavigationAction::Orbit;
+    const auto scroll = [state](Qt::ScrollPhase phase, QPoint delta) {
+      QWheelEvent event(state->at, QPointF(state->view->mapToGlobal(state->at.toPoint())), delta, {}, Qt::NoButton,
+                        Qt::NoModifier, phase, false);
+      QCoreApplication::sendEvent(state->view, &event);
+    };
+    scroll(Qt::ScrollBegin, {});
+    scroll(Qt::ScrollUpdate, {18, 9});
+    frame();
+    const bool scrolling = orbiting && gesture() == NavigationAction::None && held(Aspect_VKeyMouse_LeftButton);
+    scroll(Qt::ScrollEnd, {});
+    key(QEvent::KeyRelease, Qt::Key_Alt, Qt::NoModifier);
+    frame();
+    check(scrolling && held(Aspect_VKeyMouse_NONE) && !sameCamera(state->before, state->view->camera()),
+          QStringLiteral("a two-finger scroll after an Alt pointer move did not pan"));
+  });
+  queue([state] {
+    QObject::disconnect(state->picked);
+    state->view->setNavigation(state->original);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    qInfo() << "Pointer move navigation: Shift panned, Alt orbited, Ctrl + Shift zoomed up and down, without a jump; "
+               "keys, a press and a scroll ended it, plain moves and other schemes left the camera";
+  });
+}
+
 // This file's steps (mitcad#2173): their specs and their chain.
 namespace {
 
@@ -1075,8 +1346,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-navigation-gesture-state", 0, 0, TestDriver::kIdle},
     {"expect-drag-zoom", 0, 0, TestDriver::kIdle},
     {"expect-device-scroll", 0, 0, TestDriver::kIdle},
+    {"expect-pointer-move-navigation", 0, 0, TestDriver::kIdle}, // mitcad#2784
     {"view-navigation", 1, 1, TestDriver::kIdle},
     {"expect-navigation-controls", 1, 1, TestDriver::kIdle},
+    // The visible Navigation page's tab by its title (mitcad#2678).
+    {"navigation-tab", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -1095,10 +1369,36 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
     testDeviceScroll();
   } else if (name == QLatin1String("expect-navigation-gesture-state")) {
     testNavigationGestureState();
+  } else if (name == QLatin1String("expect-pointer-move-navigation")) {
+    testPointerMoveNavigation();
   } else if (name == QLatin1String("view-navigation")) {
     setViewNavigation(a.at(0));
   } else if (name == QLatin1String("expect-navigation-controls")) {
     testNavigationControls(a.at(0));
+  } else if (name == QLatin1String("navigation-tab")) {
+    // navigation-tab '3D Mouse': the visible Navigation page shows that
+    // tab, as a click on it does (mitcad#2678); logs "Navigation tab
+    // shown: 3D Mouse" (not a "TestDriver: " line, which the driver keeps
+    // out of what wait-log reads).
+    const QString title = a.at(0);
+    whenReady(
+        [title] {
+          for (QWidget* top : QApplication::topLevelWidgets()) {
+            if (!top->isVisible()) continue;
+            for (auto* tabs : top->findChildren<QTabWidget*>(QStringLiteral("navigationTabs"))) {
+              if (!tabs->isVisible()) continue;
+              for (int index = 0; index < tabs->count(); ++index) {
+                if (tabs->tabText(index) == title) {
+                  tabs->setCurrentIndex(index);
+                  qInfo().noquote() << QStringLiteral("Navigation tab shown: %1").arg(title);
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        },
+        6, QStringLiteral("no visible Navigation page with the tab '%1'").arg(title));
   }
 }
 

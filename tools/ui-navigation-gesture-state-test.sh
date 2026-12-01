@@ -12,6 +12,8 @@
 # gesture and its click, a trackpad scroll while a button is held leaves
 # the press a click, a scroll's end lets its button up at once, and the
 # window deactivated during a drag ends it, as does F4 released elsewhere.
+# With every button up, the Move without a click scheme's keys pan, orbit
+# and zoom by pointer moves without a jump (mitcad#2784).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-navigation-gesture-state-test.sh
@@ -36,6 +38,8 @@ for chrome in floating docked; do
   ui_expect_log 'Navigation gesture state: a scroll with a button held' "$chrome: scrolls during a press"
   ui_expect_log 'Navigation gesture state: a deactivated window ended F4, Option and scroll drags' \
     "$chrome: the window deactivated during a drag"
+  ui_expect_log 'Pointer move navigation: Shift panned, Alt orbited' \
+    "$chrome: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
   ui_expect_log 'TestDriver: done' "$chrome: Ctrl released before a moved click, and F4 released elsewhere"
 done
 ui_finish 'UI navigation gesture state'

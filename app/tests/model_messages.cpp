@@ -422,15 +422,25 @@ int modelMessageTests() {
   }
 
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
-  // Every template of core/ has its Finnish translation and its
-  // pseudo-language text in the catalogues the build made: no model
-  // message is left English.
+  // Every model template has Finnish, Italian, Simplified Chinese,
+  // Brazilian Portuguese (mitcad#2652), Spanish (mitcad#2654), German
+  // (mitcad#2653), French (mitcad#2651) and pseudo-language text in the
+  // catalogues the build made: no model message is left English.
   const QDir folder(QStringLiteral(MITCAD_TEST_TRANSLATIONS_DIR));
   const ModelMessageCatalogue all(mitcad::kModelMessageTemplates, mitcad::kModelMessageTemplateCount);
   const struct {
     const char* file;
     bool marked;
-  } languages[] = {{"mitcad_fi.qm", false}, {"mitcad_xx.qm", true}};
+    // Italian, Brazilian Portuguese and Spanish share ordinary words, such
+    // as "a", "file", "do", "no", "Spline" and "error", with English;
+    // German shares "an", "Spline", "Name"; French "a", "face", "point",
+    // "distance", "direction".
+    bool noEnglishWords;
+  } languages[] = {{"mitcad_fi.qm", false, true}, {"mitcad_it.qm", false, false},
+                   {"mitcad_ja.qm", false, true}, {"mitcad_zh_CN.qm", false, true},
+                   {"mitcad_uk.qm", false, true}, {"mitcad_pt_BR.qm", false, false},
+                   {"mitcad_es.qm", false, false}, {"mitcad_de.qm", false, false},
+                   {"mitcad_fr.qm", false, false}, {"mitcad_xx.qm", true, false}};
   for (const auto& language : languages) {
     QTranslator translator;
     const QString file = folder.filePath(QString::fromLatin1(language.file));
@@ -484,7 +494,7 @@ int modelMessageTests() {
         QStringLiteral("the driven dimension (d3) measures nothing, so the dimensions that use it have no value"));
     const QString plane = translated(QStringLiteral("plane a face: the face is on several bodies; name the body"));
     CHECK(driven.contains(QStringLiteral("(d3)")));
-    if (!language.marked) {
+    if (language.noEnglishWords) {
       wholeMessagesHaveNoEnglishWord(all, translator);
       const QStringList englishWords{QStringLiteral("a"),         QStringLiteral("an"),       QStringLiteral("the"),
                                      QStringLiteral("driven"),    QStringLiteral("dimension"), QStringLiteral("face"),
@@ -510,7 +520,7 @@ int modelMessageTests() {
         translated(QStringLiteral("a loft section is one region; of the pieces of a region the first is used"));
     const QString projection =
         translated(QStringLiteral("the projection of an edge follows its source: nothing to project again"));
-    if (!language.marked) {
+    if (language.noEnglishWords) {
       const QStringList englishWords{
           QStringLiteral("a"),      QStringLiteral("an"),      QStringLiteral("the"),     QStringLiteral("of"),
           QStringLiteral("loft"),   QStringLiteral("section"), QStringLiteral("is"),      QStringLiteral("one"),
@@ -545,7 +555,7 @@ int modelMessageTests() {
         "ModelMessage",
         "the projection of %1 cannot be projected again: its source is gone (Clean Up Stale Projections unlinks it)");
     CHECK(!stale.isEmpty());
-    if (!language.marked) {
+    if (language.noEnglishWords) {
       const QStringList englishWords{
           QStringLiteral("a"),         QStringLiteral("an"),       QStringLiteral("the"),      QStringLiteral("of"),
           QStringLiteral("projection"), QStringLiteral("face"),    QStringLiteral("edge"),     QStringLiteral("does"),

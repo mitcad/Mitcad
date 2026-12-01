@@ -3,6 +3,7 @@
 # check-all sources: app/files app/WindowManager.cpp app/MainWindow.cpp app/MainWindowContextMenu.cpp app/browser/BrowserController.cpp app/framework/MessageBand.cpp app/framework/MessageLog.cpp
 # check-all sources: core/model/src/document/link_updates.rs core/model/src/document/components.rs core/model-api/src/components.rs tools/cli
 # check-all sources: tools/ui-scripts/linked-design.mitcad-ui tools/ui-scripts/linked-design-part.json tools/ui-scripts/linked-design-holder.json
+# check-all sources: tools/ui-scripts/linked-design-save-as.mitcad-ui
 # Linked designs while the holder is open (mitcad#1416): the notice with
 # Open Linked Design on an edit of a linked component (not on selecting it),
 # the linked design opened in a tab of its own from the notice and from the
@@ -31,4 +32,21 @@ done
 kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail 'linked design driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'TestDriver: quit' 'linked design notice, Open Linked Design, the changed-file notice and Update Link'
+UI_RUNNER=""
+# A project-format folder without version history uses the file dialog.
+# The matching name in the target folder must not replace the linked part.
+project=$work/project
+mkdir -p "$project/.mitcad" "$project/old" "$project/new"
+printf '%s\n' '{"format":"mitcad-project","version":1}' > "$project/.mitcad/project.json"
+cp "$work/holder.mitcad" "$work/part.mitcad" "$project/old/" || exit 1
+"$cli" run "$here/ui-scripts/linked-design-part.json" --save "$project/new/part.mitcad" || exit 1
+MITCAD_TEST_INPUT=$here/ui-scripts/linked-design-save-as.mitcad-ui \
+  ui_start_app --ui=qt --no-mcp --no-recovery --no-native-dialogs --open "$project/old/holder.mitcad"
+for _ in $(seq 1 600); do
+  kill -0 "$UI_RUNNER" 2>/dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2>/dev/null && { ui_fail 'Save As linked design driver timed out'; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+ui_expect_log 'TestDriver: quit' 'Save As kept the original linked file available in the browser'
 ui_finish 'UI linked designs'

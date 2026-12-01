@@ -391,6 +391,7 @@ vcpkg_from_github(
         2623-shapeupgrade-unifysamedomain-trim-on-the-periodic-bspline-made.patch
         2582-chfi3d-whole-rims-rounded-closing-a-cap-to-a-pole-or-taking-every-face-away.patch
         2539-hlr-polygonal-hiding-by-faces-seen-edge-on.patch
+        2631-brepoffset-intersection-piece-nearest-to-its-edge-kept.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

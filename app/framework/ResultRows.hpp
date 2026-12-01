@@ -63,6 +63,10 @@ public:
   // Called with a row's key ("Minimum distance", "1 Radius") as the
   // pointer comes over a row that has places and leaves it.
   void setRowHovered(std::function<void(const QString&, bool)> hovered) { m_rowHovered = std::move(hovered); }
+  // Called with a row's link (Inspection::Value::link, mitcad#2638) when a
+  // row that has one is clicked with the left button; logged "Panel
+  // <command> result <name> clicked: <link>".
+  void setRowClicked(std::function<void(const QString&)> clicked) { m_rowClicked = std::move(clicked); }
 
 private:
   struct Row {
@@ -86,6 +90,7 @@ private:
   std::vector<bool> m_folded; // by group, kept across answers
   QWidget* m_content = nullptr; // made again for each answer
   std::function<void(const QString&, bool)> m_rowHovered;
+  std::function<void(const QString&)> m_rowClicked;
 };
 
 } // namespace mitcad

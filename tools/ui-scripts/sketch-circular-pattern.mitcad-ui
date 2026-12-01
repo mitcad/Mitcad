@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# The sketch Circular Pattern's Flip, Symmetric and radial rows
+# (mitcad#2693, GitHub mitcad/Mitcad#766) on sketch-circular-pattern.json's
+# Sketch1 (two framing points at (-40, -30) and (40, 30), a circle of
+# radius 2 about (20, 0)), patterned about the origin:
+#   1. The circle selected, Circular Pattern opens with Quantity 3 over a
+#      full turn: copies at 120 and 240 degrees. Total Angle 90 deg puts
+#      them at 45 and 90 degrees; Flip at -45 and -90; Symmetric (Flip
+#      off) at -45 and 45, the original in the middle.
+#   2. Radial Quantity 3, Radial Spacing 5: nine instances with the
+#      original, at radii 20, 25 and 30 of each turn; OK adds them.
+#   3. Edit Pattern on the original loads Radial Quantity 3; Radial
+#      Quantity 1 leaves the two turned copies, Symmetric off turns them to
+#      45 and 90 degrees again; OK keeps that.
+# The clicks pick the original by the top of its rim, (20, 2), away from
+# the copies'. The wrapper replaces ENTER_SKETCH with the frontend's
+# ordinary timeline activation. Run by
+# tools/ui-sketch-circular-pattern-test.sh (Linux).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# 1. The circle selected, the pattern from its defaults, then the angle,
+# Flip and Symmetric.
+mark
+sketch-click 20 2
+expect-selection 1 0
+mark
+command sketch.circular_pattern
+wait-log '^Command Circular Pattern started'
+wait-log '^Preview Circular Pattern: ok'
+wait-log '^Preview Circular Pattern copies: '
+expect-input-text quantity '^3$'
+expect-input-text radial_quantity '^1$'
+expect-log '^Preview Circular Pattern copies: p[0-9]+ \([^)]*\), p[0-9]+ \([^)]*\)$'
+expect-log '^Preview Circular Pattern copies: .*\(-10\.000, 17\.321\)'
+expect-log '^Preview Circular Pattern copies: .*\(-10\.000, -17\.321\)'
+wait-idle
+mark
+type-in '^Panel Circular Pattern input angle at ' '90 deg'
+wait-log '^Preview Circular Pattern copies: .*\(14\.142, 14\.142\)'
+expect-log '^Preview Circular Pattern copies: .*\(0\.000, 20\.000\)'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input flip at '
+wait-log '^Preview Circular Pattern copies: .*\(14\.142, -14\.142\)'
+expect-log '^Preview Circular Pattern copies: .*\(0\.000, -20\.000\)'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input flip at '
+wait-log '^Preview Circular Pattern copies: .*\(0\.000, 20\.000\)'
+wait-idle
+mark
+click-logged '^Panel Circular Pattern input symmetric at '
+wait-log '^Preview Circular Pattern copies: .*\(14\.142, -14\.142\)'
+expect-log '^Preview Circular Pattern copies: .*\(14\.142, 14\.142\)'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-circular-pattern-symmetric.png'
+
+# 2. Three radial rows 5 mm apart.
+mark
+type-in '^Panel Circular Pattern input radial_spacing at ' '5'
+wait-idle
+mark
+type-in '^Panel Circular Pattern input radial_quantity at ' '3'
+wait-log '^Preview Circular Pattern copies: p[0-9]+ \([^)]*\)(, p[0-9]+ \([^)]*\)){7}$'
+expect-log '^Preview Circular Pattern copies: .*\(25\.000, 0\.000\)'
+expect-log '^Preview Circular Pattern copies: .*\(30\.000, 0\.000\)'
+expect-log '^Preview Circular Pattern copies: .*\(17\.678, 17\.678\)'
+expect-log '^Preview Circular Pattern copies: .*\(21\.213, -21\.213\)'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-circular-pattern-rows.png'
+mark
+button '^OK$'
+wait-log '^Circular pattern of 1 object\(s\), 9 in all, symmetric$'
+wait-idle
+
+# 3. Edit Pattern: one row again, then Symmetric off.
+mark
+sketch-click 20 2
+expect-selection 1 0
+mark
+command sketch.edit_pattern
+wait-log '^Command Edit Pattern started'
+wait-log '^Preview Edit Pattern copies: .*\(30\.000, 0\.000\)'
+expect-input-text radial_quantity '^3$'
+wait-idle
+mark
+type-in '^Panel Edit Pattern input radial_quantity at ' '1'
+wait-log '^Preview Edit Pattern copies: p[0-9]+ \([^)]*\), p[0-9]+ \([^)]*\)$'
+expect-log '^Preview Edit Pattern copies: .*\(14\.142, -14\.142\)'
+wait-idle
+mark
+click-logged '^Panel Edit Pattern input symmetric at '
+wait-log '^Preview Edit Pattern copies: .*\(0\.000, 20\.000\)'
+expect-log '^Preview Edit Pattern copies: .*\(14\.142, 14\.142\)'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited pattern k[0-9]+: 3 in all$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -23,7 +23,11 @@
 //
 // With no tool (mitcad#1526) it shows the editing: the plane or axis a
 // drag moves on, the relations and dimensions the selection takes (each
-// button disabled with the reason when it takes none), Attach, the
+// button disabled with the reason when it takes none), Attach, Align
+// lines along X, Y or Z of the sketch's axes and, where the sketch plane
+// is tilted or turned, of the design's axes, each row naming its frame,
+// the pointer over a button drawing its direction in the view, right
+// above what is selected (mitcad#2662), the
 // notice (a refusal, a pick's prompt, a drag's state, what a Delete takes
 // with it and Delete with Dependents), every relation and dimension with
 // its driving value or measurement (Enter sets it), Driven and Remove,
@@ -171,6 +175,11 @@ private:
   QWidget* m_editBox = nullptr;
   QLabel* m_notice = nullptr;
   QMap<QString, QToolButton*> m_editControls; // by the name the logs give
+  // The axis rows' frames (mitcad#2662): the design's row only where its
+  // axes are not the sketch's.
+  QLabel* m_sketchAxesCaption = nullptr;
+  QLabel* m_designAxesCaption = nullptr;
+  QWidget* m_designAxesRow = nullptr;
   QWidget* m_itemsBox = nullptr;
   QGridLayout* m_itemsGrid = nullptr;
   QString m_itemsShown;

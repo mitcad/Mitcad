@@ -291,6 +291,8 @@ void reservedHueTests() {
       ColorRole::ZebraDark, ColorRole::ZebraLight, ColorRole::CurvatureConcave, ColorRole::CurvatureFlat,
       ColorRole::CurvatureConvex, ColorRole::Isocurve, ColorRole::EnvironmentSky, ColorRole::EnvironmentFloor,
       ColorRole::EnvironmentLight,
+      // mitcad#2639
+      ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh, ColorRole::ThicknessOver,
   };
   for (const ColorRole role : domain) {
     for (const bool dark : {false, true}) {
@@ -366,6 +368,22 @@ void reservedHueTests() {
   CHECK(hueDistance(themeColor(ColorRole::CurvatureConcave, false), themeColor(ColorRole::CurvatureConvex, false)) >=
         60.0);
   CHECK(themeColor(ColorRole::CurvatureFlat, false).hsvSaturationF() < 0.2);
+  // Thickness Analysis (mitcad#2639): the same on either background; its
+  // scale darkens from the thin end to the thick one, and the walls over
+  // the maximum stand apart in hue from the scale and from the walls under
+  // the minimum.
+  for (const ColorRole role :
+       {ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh, ColorRole::ThicknessOver}) {
+    CHECK_ROLE(viewColor(role, true) == viewColor(role, false), role);
+  }
+  CHECK(themeColor(ColorRole::ThicknessLow, false).lightnessF() >
+        themeColor(ColorRole::ThicknessMiddle, false).lightnessF());
+  CHECK(themeColor(ColorRole::ThicknessMiddle, false).lightnessF() >
+        themeColor(ColorRole::ThicknessHigh, false).lightnessF());
+  for (const ColorRole role : {ColorRole::ThicknessLow, ColorRole::ThicknessMiddle, ColorRole::ThicknessHigh,
+                               ColorRole::PrintThin}) {
+    CHECK_ROLE(hueDistance(themeColor(ColorRole::ThicknessOver, false), themeColor(role, false)) >= 60.0, role);
+  }
 }
 
 // The uncut stock's outline (mitcad#2569): at least 3:1 on every view

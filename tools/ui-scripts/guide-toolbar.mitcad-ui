@@ -28,7 +28,7 @@
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle
-expect-ever '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, SHEET PARTS, BUILD, MANAGE[)]$' 30
+expect-ever '^Ribbon workspace: DESIGN [(]tabs SOLID, SURFACE, SHEET PARTS, ASSEMBLY, BUILD, MANAGE[)]$' 30
 expect-ever '^Ribbon workspace at ' 30
 expect-ever '^Ribbon tab SURFACE at ' 30
 wait-idle

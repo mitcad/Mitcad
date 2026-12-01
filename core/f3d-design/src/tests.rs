@@ -1986,10 +1986,10 @@ fn context_level(occurrence: &str, component: &str, context: &str) -> Vec<u8> {
 /// between two occurrences, side one a frame built on a face, side two a
 /// frame without a stored matrix, with its alignment parameters, a revolute
 /// motion with rotation limits, the occurrence of each side by its path,
-/// and a ground item; dumped. The state's occurrence list has a null
-/// reference first from class version 6 on, and one into another document
-/// in the older form of the context in class version 4 (mitcad#2530).
-fn joint_design(joint: u32, state: u32) -> Value {
+/// and a ground item. The state's occurrence list has a null reference
+/// first from class version 6 on, and one into another document in the
+/// older form of the context in class version 4 (mitcad#2530).
+fn joint_writer(joint: u32, state: u32) -> Doc {
     const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
     const ROOT_GUID: &str = "22222222-0000-0000-0000-000000000002";
     const PIN_GUID: &str = "55555555-0000-0000-0000-000000000005";
@@ -2213,8 +2213,12 @@ fn joint_design(joint: u32, state: u32) -> Value {
         ]),
     );
     d.obj(401, HEALTH, vec![0, 0]);
+    d
+}
 
-    let (m, b) = d.streams();
+/// A [`joint_writer`] design, dumped.
+fn joint_design(joint: u32, state: u32) -> Value {
+    let (m, b) = joint_writer(joint, state).streams();
     serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap()
 }
 
@@ -2273,6 +2277,7 @@ fn joints_and_ground_items() {
     let ground = &items[3];
     assert_eq!(ground["objectType"], "GroundOccurrence");
     assert_eq!(ground["detail"]["occurrence"]["_f3d"]["path"], json!([83]));
+    assert_eq!(ground["detail"]["isGrounded"], true);
     let grounded: Vec<(u64, bool)> = v["occurrences"]
         .as_array()
         .unwrap()
@@ -2288,6 +2293,91 @@ fn joints_and_ground_items() {
     // A motion whose free motions do not fit its type is left out.
     assert!(super::build::tests_support::kind_fits(1, 1));
     assert!(!super::build::tests_support::kind_fits(0, 1));
+}
+
+/// Unground items (mitcad#2706): a ground item whose byte after its root
+/// part is 0 frees its occurrence again, as the reported assembly
+/// package's planetary gear assembly grounds and frees its gears in turn.
+/// The joint design's ground item grounds occurrence 83, a second item
+/// frees it and a third grounds 80: 80 ends grounded, 83 does not.
+#[test]
+fn unground_items_free_their_occurrence_again() {
+    let mut d = joint_writer(4, 5);
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[
+            &[0, 0],
+            &r(1),
+            &u32b(6),
+            &r(10),
+            &r(20),
+            &r(300),
+            &r(400),
+            &r(420),
+            &r(440),
+        ]),
+    );
+    // (item, its placement, its health, the occurrence's path, the byte,
+    // its name and number)
+    for (item, placement, health, path, flag, name, number) in [
+        (420, 430, 421, 336, 0u8, "Pin2", 2),
+        (440, 450, 441, 331, 1u8, "Pin3", 3),
+    ] {
+        d.obj(
+            placement,
+            PLACEMENT,
+            cat(&[&[0, 0], &[1], &r(item), &r(path)]),
+        );
+        d.obj(
+            item,
+            GROUND_OCCURRENCE,
+            cat(&[
+                &[0, 0],
+                &[flag],
+                &r(placement),
+                &tail(-1, "", number, name, [0, 0, 0], health),
+            ]),
+        );
+        d.obj(health, HEALTH, vec![0, 0]);
+    }
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let items = v["timeline"]["items"].as_array().unwrap();
+    let grounds: Vec<(Value, Value)> = items[3..6]
+        .iter()
+        .map(|i| {
+            assert_eq!(i["objectType"], "GroundOccurrence", "{i}");
+            (
+                i["detail"]["occurrence"]["_f3d"]["path"].clone(),
+                i["detail"]["isGrounded"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        grounds,
+        vec![
+            (json!([83]), json!(true)),
+            (json!([83]), json!(false)),
+            (json!([80]), json!(true)),
+        ]
+    );
+    let grounded: Vec<(u64, bool)> = v["occurrences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            (
+                n["_f3d"]["object_id"].as_u64().unwrap(),
+                n["isGrounded"] == true,
+            )
+        })
+        .collect();
+    assert!(
+        grounded.contains(&(80, true)) && grounded.contains(&(83, false)),
+        "{grounded:?}"
+    );
 }
 
 /// Joints of the other class versions (mitcad#2530) read as the version-4

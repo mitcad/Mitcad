@@ -40,6 +40,7 @@ Entry points:
 | `reference_folder.rs` | Where the files of the documents a design refers to are: the reference folder next to it, folders and files given, an `.f3z` package's designs (by its `DesignDescription.json`, mitcad#229), the GUIDs the files' manifests list (mitcad#196). |
 | `appearances.rs` | The file's appearances and physical materials on the replayed bodies and faces ([*Appearances and materials*](f3d-appearances.md#appearances-and-materials) below, mitcad#228). |
 | `scaffold.rs` | What the imports share (mitcad#583): the rewriting of the `$k` placeholders in a candidate's definitions (a placeholder is a whole `$k`, or `$k` followed by `:` or `.`; `$12` is the thirteenth feature, never the second followed by a 2), the core of a candidate (its definitions; the `.f3d` and FreeCAD candidates add their own fields) and the end of an import (notes on the timeline, one undo step; used by the FreeCAD and `.solidcraft` imports). |
+| `unchanged.rs` | Extrusions that changed nothing in the file and the earlier extrusion whose tool holds theirs, for a later mirror of them (mitcad#2711, [*Items that failed in the file*](f3d-history.md) in the history). |
 
 ## Crashes
 

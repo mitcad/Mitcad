@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::plunge::{depth_under, reach};
 use super::profile::{
-    PV, Piece, chain_moves, chain_of, envelope, first_reach, piece_at, pieces, tool_path,
+    PV, Piece, along_x, chain_moves, chain_of, envelope, first_reach, piece_at, pieces, tool_path,
 };
 use super::tool::{TurningTool, TurningToolKind};
 use super::{PXZ, TurnCycle, TurnMove, TurnPart, TurnPath};
@@ -57,7 +57,27 @@ pub struct FaceOp {
 }
 
 pub fn face(part: &TurnPart, op: &FaceOp, tool: &TurningTool) -> Result<TurnPath, CamError> {
+    face_within(part, op, tool, &TurnLimits::default())
+}
+
+/// [`face`] within `limits` (GitHub mitcad/Mitcad#834): their X limit (a
+/// radius) is where the passes stop, short of the centre (a centre drill,
+/// a bore or a tailstock centre follows), the material inside it left
+/// whole. At the limit the nose leaves a ridge round it, so each pass
+/// first goes out along the face, clear of the ridge, before it comes
+/// away from the face; it never comes back through what it left. A limit
+/// at or inside where the facing ends anyway (the centre, or the stock's
+/// bore) changes nothing; one at or outside the stock's diameter leaves
+/// nothing to face and is refused. The limits along Z are a contour's
+/// (roughing and finishing) and do not apply.
+pub fn face_within(
+    part: &TurnPart,
+    op: &FaceOp,
+    tool: &TurningTool,
+    limits: &TurnLimits,
+) -> Result<TurnPath, CamError> {
     part.validate().map_err(err)?;
+    limits.check()?;
     if tool.kind != TurningToolKind::Turning {
         return Err(err("Facing needs a turning tool."));
     }
@@ -77,6 +97,22 @@ pub fn face(part: &TurnPart, op: &FaceOp, tool: &TurningTool) -> Result<TurnPath
         // The nose's centre over the axis: the face is cut to its centre.
         -r
     };
+    // The X limit: the tip stops on it, short of the centre; at or inside
+    // where the facing ends anyway it changes nothing.
+    let stop = match limits.x {
+        Some(x) if x >= part.stock_radius - 1e-9 => {
+            return Err(err(
+                "The X limit is at or outside the stock's diameter: facing has nothing to cut.",
+            ));
+        }
+        Some(x) if x > part.stock_inner_radius.max(0.0) + 1e-9 && x > x_end => Some(x),
+        _ => None,
+    };
+    let x_end = stop.unwrap_or(x_end);
+    // Where a pass stopped at the limit comes away from the face: out
+    // along it, clear of the ridge the nose leaves (the nose's width, at
+    // least the clearance).
+    let x_back = stop.map_or(x_end, |x| (x + op.clearance.max(2.0 * r)).min(x_start));
     let z_start = part.stock_face + op.clearance;
     let mut moves = vec![TurnMove::Rapid {
         to: [x_start, z_start],
@@ -88,12 +124,21 @@ pub fn face(part: &TurnPart, op: &FaceOp, tool: &TurningTool) -> Result<TurnPath
             to: [x_end, z],
             feed: op.feed,
         });
+        if stop.is_some() {
+            // Along the face just cut, at the feed: it touches it.
+            moves.push(TurnMove::Line {
+                to: [x_back, z],
+                feed: op.feed,
+            });
+        }
         moves.push(TurnMove::Rapid {
-            to: [x_end, z + op.clearance],
+            to: [x_back, z + op.clearance],
         });
-        moves.push(TurnMove::Rapid {
-            to: [x_start, z + op.clearance],
-        });
+        if x_back < x_start {
+            moves.push(TurnMove::Rapid {
+                to: [x_start, z + op.clearance],
+            });
+        }
     }
     moves.push(TurnMove::Rapid {
         to: [x_start, z_start],
@@ -168,6 +213,13 @@ fn cycle_start(part: &TurnPart, side: TurnSide, clearance: f64) -> Result<PXZ, C
 /// that line, at `to` it stops at a shoulder and goes straight out, the
 /// nose never past either limit. Without limits the operation covers the
 /// whole side, as before.
+///
+/// `x` (GitHub mitcad/Mitcad#834) is a radius the operation does not cut
+/// past into the part: on the outside not below it, in a bore not above
+/// it. Where the part goes past it the contour runs along it instead, so
+/// that diameter is left whole for another tool or operation; facing
+/// stops at it, short of the centre ([`face_within`]). It only clips the
+/// side's profile where the tool cuts; the part is not changed.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TurnLimits {
     #[serde(default)]
@@ -176,6 +228,8 @@ pub struct TurnLimits {
     pub to: Option<f64>,
     #[serde(default = "ninety")]
     pub entry: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
 }
 
 fn ninety() -> f64 {
@@ -188,6 +242,7 @@ impl Default for TurnLimits {
             from: None,
             to: None,
             entry: 90.0,
+            x: None,
         }
     }
 }
@@ -196,8 +251,11 @@ impl TurnLimits {
     /// What is wrong with them, in words.
     fn check(&self) -> Result<(), CamError> {
         let finite = |v: Option<f64>| v.is_none_or(f64::is_finite);
-        if !(finite(self.from) && finite(self.to)) {
+        if !(finite(self.from) && finite(self.to) && finite(self.x)) {
             return Err(err("The operation's limits must be numbers."));
+        }
+        if self.x.is_some_and(|x| x < 0.0) {
+            return Err(err("The X limit must not be negative."));
         }
         if let (Some(from), Some(to)) = (self.from, self.to)
             && from <= to + 1e-6
@@ -294,6 +352,57 @@ fn window(part: &TurnPart, side: TurnSide, limits: &TurnLimits) -> Result<Window
 
 const EPS: f64 = 1e-9;
 
+/// [`window`], its profile also not past the X limit into the part
+/// (GitHub mitcad/Mitcad#834): along the limit where the part goes past
+/// it. Before the envelope, the plunge contour ([`reach`]) and the nose
+/// compensation, so that all of them, and the G71's profile, keep to it.
+fn clipped_window(
+    part: &TurnPart,
+    side: TurnSide,
+    limits: &TurnLimits,
+) -> Result<Window, CamError> {
+    let mut w = window(part, side, limits)?;
+    if let Some(x) = limits.x {
+        w.profile = along_x(&w.profile, side.inside(), x);
+        if w.profile.len() < 2 {
+            return Err(err(NO_STRETCH));
+        }
+    }
+    Ok(w)
+}
+
+/// With an X limit (GitHub mitcad/Mitcad#834), refuses an operation that
+/// has nothing to cut within its limits: the side's profile there, clipped
+/// to the X limit, nowhere inside the stock, with `refusal`.
+fn x_limit_cuts(
+    part: &TurnPart,
+    side: TurnSide,
+    limits: &TurnLimits,
+    refusal: &str,
+) -> Result<(), CamError> {
+    if limits.x.is_none() {
+        return Ok(());
+    }
+    let w = clipped_window(part, side, limits)?;
+    let s = side.sign();
+    let surface = surface(part, side);
+    // Pieces are monotone: their ends hold their extremes.
+    let inside_stock = pieces(&w.profile)
+        .iter()
+        .flat_map(|p| [p.a[0], p.b[0]])
+        .any(|x| s * (x - surface) < -1e-6);
+    if inside_stock {
+        Ok(())
+    } else {
+        Err(err(refusal))
+    }
+}
+
+const NOTHING_TO_ROUGH: &str =
+    "Nothing to rough within the X limit: it leaves no stock to cut there.";
+const NOTHING_TO_FINISH: &str =
+    "Nothing to finish within the X limit: it leaves no stock to cut there.";
+
 /// The stock's surface on a side: its radius outside, its bore inside.
 fn surface(part: &TurnPart, side: TurnSide) -> f64 {
     match side {
@@ -316,7 +425,7 @@ fn side_contour(
     plunge: f64,
     limits: &TurnLimits,
 ) -> Result<(Vec<PV>, Window), CamError> {
-    let w = window(part, side, limits)?;
+    let w = clipped_window(part, side, limits)?;
     let mut chain = if plunge > 0.0 {
         reach(&w.profile, side.inside(), plunge)
     } else {
@@ -509,6 +618,7 @@ pub fn rough_within(
     }
     let s = op.side.sign();
     let start = cycle_start(part, op.side, op.clearance)?;
+    x_limit_cuts(part, op.side, limits, NOTHING_TO_ROUGH)?;
     if op.plunge > 0.0 || enters(part, op.side, limits)? {
         return rough_pockets(part, op, tool, start, limits);
     }
@@ -626,6 +736,7 @@ pub fn finish_within(
         return Err(err("The plunge angle must be from 0 to 90 degrees."));
     }
     let start = cycle_start(part, op.side, op.clearance)?;
+    x_limit_cuts(part, op.side, limits, NOTHING_TO_FINISH)?;
     // Into an undercut the finish takes it all in one pass (roughing
     // without a plunge bridges it): no deeper than the insert cuts, unless
     // the roughings before it leave no more than that (mitcad#2549).

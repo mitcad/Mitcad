@@ -27,7 +27,7 @@
 //!
 //! **Along the center line** the section is swept along lines (a prism) and
 //! turned about arcs' centres (a revolution). A round end is the half
-//! section turned half a turn about the end; a corner between two lines is
+//! section turned half a turn about the end; a corner between two pieces (lines or arcs) is
 //! the half section turned on the corner's outer side by the angle the line
 //! turns; on its inner side the two legs overlap. A run-out end ends on a
 //! straight ramp: along the center line the face rises from the face's
@@ -129,7 +129,10 @@ pub struct BeadChain {
 /// A bead as the sheet keeps it ([`super::SheetOverlayKind::Bead`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SheetBead {
-    /// The flat panel it is pressed into.
+    /// The flat panel it is pressed into. Its center lines are in this
+    /// panel's chart; one that reaches a bend of the panel runs across it
+    /// (mitcad#2748): beyond the panel the chart goes on through the bend
+    /// and the faces beyond as the sheet lies unfolded.
     pub panel: PanelId,
     /// The panel's surface its center lines lie on (its face).
     pub side: SheetReferenceSide,
@@ -933,6 +936,193 @@ fn line_meet(a: [f64; 2], u: [f64; 2], b: [f64; 2], v: [f64; 2]) -> Option<(f64,
     Some((cross2(w, v) / det, cross2(w, u) / det))
 }
 
+/// Where two center line pieces taken whole (a line both ways, an arc as
+/// its circle) cross (mitcad#2682).
+pub(crate) fn crossings(a: &BeadElement, b: &BeadElement) -> Vec<[f64; 2]> {
+    match (*a, *b) {
+        (BeadElement::Line { start: s1, end: e1 }, BeadElement::Line { start: s2, end: e2 }) => {
+            let (u, v) = (unit2(sub2(e1, s1)), unit2(sub2(e2, s2)));
+            line_meet(s1, u, s2, v)
+                .map(|(k, _)| vec![add2(s1, scale2(u, k))])
+                .unwrap_or_default()
+        }
+        (BeadElement::Line { start, end }, BeadElement::Arc { center, radius, .. })
+        | (BeadElement::Arc { center, radius, .. }, BeadElement::Line { start, end }) => {
+            let u = unit2(sub2(end, start));
+            let w = sub2(start, center);
+            let b = dot2(w, u);
+            let disc = b * b - (dot2(w, w) - radius * radius);
+            if disc < 0.0 {
+                return Vec::new();
+            }
+            let s = disc.sqrt();
+            vec![
+                add2(start, scale2(u, -b - s)),
+                add2(start, scale2(u, -b + s)),
+            ]
+        }
+        (
+            BeadElement::Arc {
+                center: c1,
+                radius: r1,
+                ..
+            },
+            BeadElement::Arc {
+                center: c2,
+                radius: r2,
+                ..
+            },
+        ) => {
+            let d = len2(sub2(c2, c1));
+            if d < 1e-12 || d > r1 + r2 || d < (r1 - r2).abs() {
+                return Vec::new();
+            }
+            let a = (r1 * r1 - r2 * r2 + d * d) / (2.0 * d);
+            let h = (r1 * r1 - a * a).max(0.0).sqrt();
+            let u = unit2(sub2(c2, c1));
+            let m = add2(c1, scale2(u, a));
+            let n = scale2(left2(u), h);
+            vec![add2(m, n), sub2(m, n)]
+        }
+    }
+}
+
+impl BeadElement {
+    /// How far along it a point on its line or circle lies: 0 at its start,
+    /// 1 at its end (an arc's angle, from its start in its running sense).
+    pub(crate) fn along(&self, p: [f64; 2]) -> f64 {
+        match *self {
+            BeadElement::Line { start, end } => {
+                let d = sub2(end, start);
+                let l = dot2(d, d);
+                if l > 0.0 {
+                    dot2(sub2(p, start), d) / l
+                } else {
+                    0.0
+                }
+            }
+            BeadElement::Arc {
+                center,
+                start,
+                sweep,
+                ..
+            } => {
+                if sweep == 0.0 {
+                    return 0.0;
+                }
+                let angle = (p[1] - center[1]).atan2(p[0] - center[0]);
+                let mut delta = (sweep.signum() * (angle - start)).rem_euclid(TAU);
+                // Just before the start reads as a little below 0.
+                if delta > TAU - 1e-9 {
+                    delta -= TAU;
+                }
+                delta / sweep.abs()
+            }
+        }
+    }
+
+    /// The part of it from `from` to `to` (fractions along it, see
+    /// [`BeadElement::along`]).
+    pub(crate) fn part(&self, from: f64, to: f64) -> BeadElement {
+        match *self {
+            BeadElement::Line { start, end } => {
+                let d = sub2(end, start);
+                BeadElement::Line {
+                    start: add2(start, scale2(d, from)),
+                    end: add2(start, scale2(d, to)),
+                }
+            }
+            BeadElement::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => BeadElement::Arc {
+                center,
+                radius,
+                start: start + from * sweep,
+                sweep: (to - from) * sweep,
+            },
+        }
+    }
+
+    /// A drawn line, arc or circle as a piece of a center line (None for
+    /// other curves).
+    pub(crate) fn of_geometry(g: &SegmentGeometry) -> Option<BeadElement> {
+        match *g {
+            SegmentGeometry::Line { start, end } => Some(BeadElement::Line { start, end }),
+            SegmentGeometry::Arc {
+                center,
+                radius,
+                start_angle,
+                end_angle,
+            } => {
+                let mut sweep = end_angle - start_angle;
+                if sweep <= 0.0 {
+                    sweep = sweep.rem_euclid(TAU);
+                }
+                Some(BeadElement::Arc {
+                    center,
+                    radius,
+                    start: start_angle,
+                    sweep,
+                })
+            }
+            SegmentGeometry::Circle {
+                center,
+                radius,
+                start,
+            } => Some(BeadElement::Arc {
+                center,
+                radius,
+                start,
+                sweep: TAU,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// The lines and arcs of a drawing kept where they lie in a region
+/// (mitcad#2682: a bead that runs off its face's edge or across a hole is
+/// drawn only on the face's material): each piece is split where it
+/// crosses a piece of the region's `boundary`, and a part is kept when its
+/// middle is `inside`. Other curves are kept whole.
+pub(crate) fn kept_inside(
+    drawing: &[SegmentGeometry],
+    boundary: &[BeadElement],
+    inside: &dyn Fn([f64; 2]) -> bool,
+) -> Vec<SegmentGeometry> {
+    const ON: f64 = 1e-9;
+    let mut out = Vec::new();
+    for g in drawing {
+        let Some(piece) = BeadElement::of_geometry(g) else {
+            out.push(g.clone());
+            continue;
+        };
+        let mut cuts = vec![0.0, 1.0];
+        for edge in boundary {
+            for p in crossings(&piece, edge) {
+                let (k, on_edge) = (piece.along(p), edge.along(p));
+                if k > ON && k < 1.0 - ON && on_edge > -ON && on_edge < 1.0 + ON {
+                    cuts.push(k);
+                }
+            }
+        }
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup_by(|a, b| (*a - *b).abs() <= ON);
+        let whole = cuts.len() == 2;
+        for pair in cuts.windows(2) {
+            let part = piece.part(pair[0], pair[1]);
+            let middle = piece.part(0.0, (pair[0] + pair[1]) / 2.0).end();
+            if inside(middle) {
+                out.push(if whole { g.clone() } else { part.geometry() });
+            }
+        }
+    }
+    out
+}
+
 fn chain_outline(
     chain: &BeadChain,
     section: &Section,
@@ -955,32 +1145,28 @@ fn chain_outline(
             }
             let corner = chain.elements[a].end();
             if bend.signum() == side {
-                // The inner side: the two offsets cut back to where they meet.
-                let (
-                    BeadElement::Line { start: s1, end: e1 },
-                    BeadElement::Line { start: s2, end: e2 },
-                ) = (sides[a], sides[b])
-                else {
-                    return Err(CORNER_ARCS.into());
+                // The inner side: the two offsets (lines or arcs,
+                // mitcad#2682) cut back to where they cross nearest the
+                // corner, within both.
+                let within = |e: &BeadElement, p: [f64; 2]| {
+                    let k = e.along(p);
+                    k > -1e-9 && k < 1.0 + 1e-9
                 };
-                let (u, v) = (unit2(sub2(e1, s1)), unit2(sub2(e2, s2)));
-                let (k1, k2) = line_meet(s1, u, s2, v).ok_or(CORNER_ARCS)?;
-                if k1 < -1e-9
-                    || k1 > len2(sub2(e1, s1)) + 1e-9
-                    || k2 < -1e-9
-                    || k2 > len2(sub2(e2, s2)) + 1e-9
-                {
-                    return Err(SHORT_CORNER.into());
+                let meet = crossings(&sides[a], &sides[b])
+                    .into_iter()
+                    .filter(|p| within(&sides[a], *p) && within(&sides[b], *p))
+                    .min_by(|p, q| len2(sub2(*p, corner)).total_cmp(&len2(sub2(*q, corner))))
+                    .ok_or(SHORT_CORNER)?;
+                let (ka, kb) = (sides[a].along(meet), sides[b].along(meet));
+                sides[a] = sides[a].part(0.0, ka);
+                sides[b] = sides[b].part(kb, 1.0);
+                // Exactly the crossing, not a rounding off it.
+                if let BeadElement::Line { start, .. } = sides[a] {
+                    sides[a] = BeadElement::Line { start, end: meet };
                 }
-                let meet = add2(s1, scale2(u, k1));
-                sides[a] = BeadElement::Line {
-                    start: s1,
-                    end: meet,
-                };
-                sides[b] = BeadElement::Line {
-                    start: meet,
-                    end: e2,
-                };
+                if let BeadElement::Line { end, .. } = sides[b] {
+                    sides[b] = BeadElement::Line { start: meet, end };
+                }
             } else {
                 // The outer side: an arc about the corner.
                 let from = sides[a].end();
@@ -1106,10 +1292,8 @@ pub(crate) fn mapped_geometry(g: &SegmentGeometry, map: Isometry2) -> SegmentGeo
     }
 }
 
-pub(crate) const CORNER_ARCS: &str = "a bead's center line turns at a corner only where two lines \
-                                      meet: join an arc to its neighbours without a corner";
 pub(crate) const SHORT_CORNER: &str =
-    "the lines at a corner of the bead's center line are too short for its width";
+    "the lines or arcs at a corner of the bead's center line are too short for its width";
 
 #[cfg(test)]
 #[path = "bead_tests.rs"]

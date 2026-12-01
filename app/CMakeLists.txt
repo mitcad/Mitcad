@@ -838,6 +838,8 @@ if(BUILD_TESTING)
   # The render device's choice and the CPU's fallback (mitcad#50): plain
   # C++.
   target_sources(test_app PRIVATE render/RenderDevices.cpp render/RenderDevices.hpp)
+  # A renderer thread's escaping exception in words (mitcad#2686): plain C++.
+  target_sources(test_app PRIVATE render/RenderThreadGuard.cpp render/RenderThreadGuard.hpp)
   # Which render worker starts: the picked one, the shipped one, the
   # override (mitcad#1332): plain Qt Core.
   target_sources(test_app PRIVATE render/RenderWorkerChoice.cpp render/RenderWorkerChoice.hpp)
@@ -1166,6 +1168,14 @@ if(BUILD_TESTING)
   set_tests_properties(app.render_worker_device_failure PROPERTIES
     ENVIRONMENT "MITCAD_RENDER_TEST_DEVICE_FAILURE=simulated device failure"
     PASS_REGULAR_EXPRESSION "render-fallback Rendering on the CPU: .* failed \\(simulated device failure\\).*render-bench 64x48 samples 2.*render-device CPU")
+  # An exception that escapes Cycles' session thread (mitcad#2686: a GPU's
+  # working memory that cannot be allocated, std::bad_alloc) ends the
+  # worker with words and its own exit status, not abort() and a crash.
+  add_test(NAME app.render_worker_thread_exception COMMAND mitcad-render --bench 64x48 --samples 2)
+  set_tests_properties(app.render_worker_thread_exception PROPERTIES
+    ENVIRONMENT "MITCAD_RENDER_TEST_THREAD_EXCEPTION=bad_alloc"
+    PASS_REGULAR_EXPRESSION "render-thread-failed there was not enough memory to render"
+    FAIL_REGULAR_EXPRESSION "Crash report|abort")
   # Open Image Denoise's own view of the GPUs (mitcad#202): its devices,
   # then a line per GPU (none without one).
   add_test(NAME app.render_worker_probe_denoiser COMMAND mitcad-render --probe-denoiser)
@@ -1197,13 +1207,14 @@ if(BUILD_TESTING)
   # not at ctest's default of 25.
   set_tests_properties(app.render_worker app.render_updates app.render_worker_environment
                        app.render_worker_fallback app.render_worker_device_failure app.render_worker_gpu
-                       app.render_worker_probe_denoiser
+                       app.render_worker_probe_denoiser app.render_worker_thread_exception
     PROPERTIES TIMEOUT 120)
   # On Windows the worker finds Qt's DLLs through PATH, as app.unit does.
   if(WIN32)
     set_tests_properties(app.render_worker app.render_updates app.render_worker_environment
                          app.render_worker_fallback app.render_worker_device_failure app.render_worker_gpu
-                         app.render_worker_probe_denoiser app.render_required_metal_contract
+                         app.render_worker_probe_denoiser app.render_worker_thread_exception
+                         app.render_required_metal_contract
       PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
   endif()
   # The maps of a texture set (mitcad#314): generated normal, roughness,
@@ -2713,6 +2724,24 @@ target_sources(mitcad PRIVATE commands/SheetProcessCommands.cpp commands/SheetPr
 # Frame and the line breaks of its Text box.
 target_sources(mitcad PRIVATE sketch/TextCommands.cpp sketch/TextCommands.hpp)
 
+# The dedicated graphics card on Windows computers with two (mitcad#2743,
+# GitHub mitcad/Mitcad#818): mitcad.exe exports NvOptimusEnablement and
+# AmdPowerXpressRequestHighPerformance, which the NVIDIA and AMD drivers
+# read to start it on the high-performance GPU; Windows' per-app Graphics
+# settings still decide over them. The ctest reads the built executable's
+# export table and checks both, with the value 1.
+if(WIN32)
+  target_sources(mitcad PRIVATE platform/windows/HighPerformanceGpu.cpp)
+  if(BUILD_TESTING)
+    add_executable(test_gpu_preference_exports tests/gpu_preference_exports.cpp)
+    target_link_libraries(test_gpu_preference_exports PRIVATE mitcad_warnings)
+    add_test(NAME app.windows-gpu-preference-exports COMMAND test_gpu_preference_exports $<TARGET_FILE:mitcad>)
+    set_tests_properties(app.windows-gpu-preference-exports PROPERTIES
+      PASS_REGULAR_EXPRESSION "ok: NvOptimusEnablement = 1.*ok: AmdPowerXpressRequestHighPerformance = 1"
+      FAIL_REGULAR_EXPRESSION "FAIL:")
+  endif()
+endif()
+
 # app.unit's test files (mitcad#1925): each tests/<file>.cpp registers its
 # entry point (tests/UnitTests.hpp) and its sources in tests/unit/<file>.cmake,
 # included here, after every variable they may use, in sorted order: a new
@@ -3080,7 +3109,66 @@ target_sources(mitcad PRIVATE framework/GraphicsEnvironment.cpp framework/Graphi
 # between two parts by its Type (wood_joint features; Mortise and Tenon and
 # Dogbone through their own commands' inputs).
 target_sources(mitcad PRIVATE commands/WoodJointCommands.cpp)
+
+# Inspect › Accessibility Analysis (mitcad#2638, app/COMMANDS.md
+# "Accessibility Analysis"): the definition, the accessibility_analysis query
+# and its answer as rows, words and the faces the view draws by class.
+target_sources(mitcad PRIVATE commands/AccessibilityAnalysis.cpp commands/AccessibilityAnalysis.hpp)
+
+# Midsurface in the Surface tab's Create group (mitcad#2643): the mid-surface
+# of a thin-walled solid as a surface body (midsurface features).
+target_sources(mitcad PRIVATE commands/MidsurfaceCommands.cpp)
+
+# Weld in the Build tab's Connect group (mitcad#2644): a fillet, groove, spot or
+# stake weld between two parts in the 3D model (weld features); the Welds list
+# is a tab of BUILD's lists (build/BuildLists.cpp).
+target_sources(mitcad PRIVATE commands/WeldCommands.cpp)
 # Invert Selection in the Edit menu and the view's context menu (mitcad#2647,
 # app/COMMANDS.md "Invert Selection"): the selection's kinds shown and not
 # selected, in a command the active input's picks.
 target_sources(mitcad PRIVATE MainWindowInvertSelection.cpp)
+
+# The Projects panel's folded folders and Collapse All (mitcad#2619, GitHub
+# mitcad/Mitcad#691): the folders closed by hand or by Collapse All, kept on
+# this computer by project and folder (read by the unit test project_folds).
+target_sources(mitcad PRIVATE projects/ProjectFolds.cpp projects/ProjectFolds.hpp)
+
+# Shaft Spline in Solid › Create › Machine Elements (mitcad#2646): ISO 4156,
+# DIN 5480 and ISO 14 splines on shafts and in bores (shaft_spline features).
+target_sources(mitcad PRIVATE commands/ShaftSplineCommands.cpp)
+
+# The hidden-edge styles' dashes laid on the edges themselves (mitcad#2661,
+# GitHub mitcad/Mitcad#752): a pan or an orbit carries them with the body.
+target_sources(mitcad PRIVATE view/AnchoredDashes.cpp view/AnchoredDashes.hpp view/HiddenEdgeLines.cpp
+               view/HiddenEdgeLines.hpp)
+
+# Thickness Analysis (mitcad#2639, app/COMMANDS.md "Thickness Analysis"): the
+# definition, the thickness_analysis query and its answer in words, and the
+# faces colored by their walls, the markers and the legend the view draws.
+target_sources(mitcad PRIVATE commands/ThicknessAnalysis.cpp commands/ThicknessAnalysis.hpp)
+
+# Missing files of an .iam import (mitcad#2658, app/COMMANDS.md "Missing
+# files of an assembly"): the Missing Files dialog before the import, the
+# folders it searched (remembered, read by the unit test
+# iam_missing_files), and Locate Missing File… of an empty component.
+target_sources(mitcad PRIVATE files/IamMissingFiles.cpp files/IamMissingFiles.hpp files/MissingFilesDialog.cpp
+               files/MissingFilesDialog.hpp files/MainWindowMissingFiles.cpp)
+
+# Measure over a modeling command (mitcad#2769, GitHub mitcad/Mitcad#823,
+# app/COMMANDS.md "Measure during a command"): the command set aside with its
+# inputs and preview until Measure closes.
+target_sources(mitcad PRIVATE MainWindowOverCommand.cpp)
+
+# Gear Drive in the Build tab's Profile group (mitcad#2608, app/COMMANDS.md
+# "Gear Drive"): a planetary set, a gear train, a rack and pinion or a bevel
+# pair placed as components on joints with motion links (add_gear_drive),
+# and opened again on a drive whose member is selected (edit_gear_drive).
+target_sources(mitcad PRIVATE commands/BuildGearDriveCommand.cpp commands/BuildGearDriveCommand.hpp)
+# The part grid's look (mitcad#2727): a selected tile as the accent's inset band
+# under its name in the text colour, and the search field and the filters on
+# rows of their own (read by the unit test part_grid_look).
+target_sources(mitcad PRIVATE library/PartGridLook.cpp library/PartGridLook.hpp)
+# An angle dimension's value placed out of the view while its arc crosses
+# the view (mitcad#2809, GitHub mitcad/Mitcad#872): drawn and picked on the
+# arc's part in the view, its placed value kept.
+target_sources(mitcad PRIVATE sketch/DimensionReach.cpp sketch/DimensionReach.hpp)

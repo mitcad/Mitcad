@@ -93,6 +93,17 @@ void paintRowBand(QPainter* painter, const QRectF& band, bool active = true);
 void paintPanelRowBand(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index);
 QStyleOptionViewItem panelRowOption(const QStyleOptionViewItem& option);
 
+// A selected row of a table drawn by a QTreeView (mitcad#2727, Edit
+// Parameters): for the view's drawRow, the band behind `index`'s row across
+// the viewport when any of its cells is selected, and the option to draw
+// the row with (QTreeView::drawRow): the style's highlight and accent
+// transparent and the highlighted text the text colour, so that every
+// column's delegate paints its text as on an unselected row and nothing
+// paints a square band. The table's own palette is left as it is (its
+// editors keep the selection colours of their text).
+QStyleOptionViewItem paintTableRowBand(QPainter* painter, const QTreeView* tree, const QStyleOptionViewItem& option,
+                                       const QModelIndex& index);
+
 // A tree in a panel: no frame, the panel's surface behind its rows (its base
 // transparent), no selection marks of the style's beside the rows' bands
 // (its Highlight and Accent transparent; no style sheet, so that the rest of

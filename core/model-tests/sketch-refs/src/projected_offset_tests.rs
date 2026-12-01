@@ -357,6 +357,65 @@ fn ends_a_model_meets_within_its_tolerance_share_a_point() {
 }
 
 #[test]
+fn separately_projected_body_edges_need_a_shared_vertex_to_offset_together() {
+    for shared_vertex in [true, false] {
+        let mut doc = block();
+        let (straight, rounded) = (edge("c1"), edge("c2"));
+        let start = [0.0, 0.0, 20.0];
+        let join = [50.0, 0.0, 20.0];
+        let end = [60.0, 10.0, 20.0];
+        doc.kernel().named_curves.borrow_mut().extend([
+            (straight.clone(), Curve3::Line { start, end: join }),
+            (
+                rounded.clone(),
+                Curve3::Conic {
+                    center: [50.0, 10.0, 20.0],
+                    normal: [0.0, 0.0, 1.0],
+                    x_axis: [1.0, 0.0, 0.0],
+                    major: 10.0,
+                    minor: 10.0,
+                    start: -std::f64::consts::FRAC_PI_2,
+                    end: 0.0,
+                    closed: false,
+                },
+            ),
+        ]);
+        let arc_start = if shared_vertex { 2 } else { 4 };
+        doc.kernel().named_edge_vertices.borrow_mut().extend([
+            (straight.clone(), [(1, start), (2, join)]),
+            // The kernel may give the arc's vertices in reversed order.
+            (rounded.clone(), [(3, end), (arc_start, join)]),
+        ]);
+        project(&mut doc, &straight, true);
+        project(&mut doc, &rounded, true);
+        let projected = sketch(&doc);
+        assert_eq!(projected["projections"].as_array().unwrap().len(), 2);
+        let lines = of_type(&projected, "line");
+        let arcs = of_type(&projected, "arc");
+        assert_eq!((lines.len(), arcs.len()), (1, 1), "{projected}");
+        let line = entity(&projected, &lines[0]);
+        let arc = entity(&projected, &arcs[0]);
+        assert_ne!(line["end"], arc["start"], "{projected}");
+
+        if shared_vertex {
+            let made = offset(&mut doc, &[&lines[0], &arcs[0]], 5.0);
+            assert_eq!(made["warnings"], Value::Null, "{made}");
+            let (sources, results, joined) = last_offset(&doc);
+            assert_eq!(sources.len(), 2);
+            assert_eq!(results.len(), 2);
+            assert!(joined, "the resulting line and arc share an endpoint");
+        } else {
+            let error = rejected(
+                &mut doc,
+                json!({"cmd": "sketch.offset", "sketch": "F3",
+                       "curves": [lines[0], arcs[0]], "distance": 5}),
+            );
+            assert!(error.contains("not one connected chain"), "{error}");
+        }
+    }
+}
+
+#[test]
 fn an_outline_with_arcs_and_a_spline_and_its_arc_projected_again_offsets() {
     // A rounded corner (a quarter circle from (50, 0) to (60, 10)) and a
     // curved top edge (a B-spline from (60, 40) to (0, 40)).

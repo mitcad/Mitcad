@@ -444,6 +444,69 @@ fn an_arm_is_written_as_a_ros_package() {
 }
 
 #[test]
+fn urdf_checks_all_package_outputs_before_writing() {
+    let mut m = arm();
+    let dir = temp_dir();
+    let path = dir.join("arm.urdf");
+    let package = dir.join("arm");
+    let manifest = package.join("package.xml");
+    let cmake = package.join("CMakeLists.txt");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(&manifest, b"existing manifest").unwrap();
+    std::fs::write(&cmake, b"existing build file").unwrap();
+
+    let mut request = json!({"cmd": "export", "path": path, "check_existing": true});
+    let blocked = command(&mut m.doc, request.clone());
+    assert_eq!(blocked["existing_files"], json!([manifest, cmake]));
+    assert_eq!(std::fs::read(&manifest).unwrap(), b"existing manifest");
+    assert_eq!(std::fs::read(&cmake).unwrap(), b"existing build file");
+    assert!(!package.join("urdf").exists());
+    assert!(!package.join("meshes").exists());
+
+    request.as_object_mut().unwrap().remove("check_existing");
+    let written = command(&mut m.doc, request);
+    assert!(written.get("existing_files").is_none());
+    assert!(package.join("urdf/arm.urdf").is_file());
+}
+
+#[test]
+fn urdf_mesh_names_are_unique_on_case_insensitive_volumes() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().physical.set(true);
+    let first = block_in(&mut doc);
+    let second = block_in(&mut doc);
+    doc.rename_body(first, "Arm").unwrap();
+    doc.rename_body(second, "arm").unwrap();
+
+    let dir = temp_dir();
+    let result = command(
+        &mut doc,
+        json!({"cmd": "export", "path": dir.join("robot.urdf")}),
+    );
+    let root = dir.join("robot");
+    let text = std::fs::read_to_string(root.join("urdf/robot.urdf")).unwrap();
+    let xml = roxmltree::Document::parse(&text).unwrap();
+    let paths: Vec<_> = xml
+        .descendants()
+        .filter(|node| node.has_tag_name("mesh"))
+        .map(|node| node.attribute("filename").unwrap())
+        .collect();
+    let names: Vec<_> = result["meshes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0].to_ascii_lowercase(), names[1].to_ascii_lowercase());
+    for name in names {
+        let reference = format!("package://robot/meshes/{name}");
+        assert_eq!(paths.iter().filter(|path| **path == reference).count(), 2);
+        assert!(root.join("meshes").join(name).is_file());
+    }
+}
+
+#[test]
 fn urdf_options_are_checked() {
     let mut m = arm();
     let dir = temp_dir();

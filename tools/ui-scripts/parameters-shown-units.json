@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameters-shown-units.mitcad-ui (mitcad#2672): the user parameters bare = 10 (saved without a unit) and explicit = 10 mm, imperial = 1 in, formula = explicit * 2 + 1 mm, all in millimetres, and limited = 60 mm with a maximum of 50 mm, in this creation order."},
+  {"cmd": "add_parameter", "name": "bare", "unit": "mm", "expression": "10"},
+  {"cmd": "add_parameter", "name": "explicit", "unit": "mm", "expression": "10 mm"},
+  {"cmd": "add_parameter", "name": "imperial", "unit": "mm", "expression": "1 in"},
+  {"cmd": "add_parameter", "name": "formula", "unit": "mm", "expression": "explicit * 2 + 1 mm"},
+  {"cmd": "add_parameter", "name": "limited", "unit": "mm", "expression": "60 mm", "max": "50 mm"}
+]

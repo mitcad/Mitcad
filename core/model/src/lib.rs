@@ -525,9 +525,22 @@ pub use document::{
 // Curvature combs of sketch curves and edges, with their inflections
 // (mitcad#2520).
 pub mod curvature_comb;
+// Accessibility Analysis: the faces a tool reaches from a direction or a
+// plane, the rest of the design in the way, on triangle meshes, and the
+// analysis kept in the document (mitcad#2638).
+pub mod accessibility;
+#[cfg(test)]
+mod accessibility_tests;
+pub use document::{
+    AccessMethod, AccessibilityAnalysis, approach_json, check_obstacle_pick, check_tool_radius,
+};
 // Replace Component (mitcad#2640).
 pub use document::{
     ReplaceMatch, ReplaceOptions, ReplaceWith, ReplacedComponent, ReplacedReference,
 };
 // Interference checks kept in the document (mitcad#2664).
-pub use document::InterferenceAnalysis;
+pub use document::{InterferenceAnalysis, InterferenceBody};
+// Thickness Analysis kept in the document (mitcad#2639).
+pub use document::{
+    LimitSource, ThicknessAnalysis, ThicknessLimits, ThicknessScale, check_thickness_limits,
+};

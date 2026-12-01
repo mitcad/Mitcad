@@ -268,16 +268,18 @@ if [ -e "$(dirname "$0")/../third_party/fonts/iso-lettering/lettering.ttf" ]; th
   done
 fi
 # The interface languages (mitcad#1460): the catalogue of each language of
-# app/translations/languages.txt, Qt's own for Finnish (Qt has one for
-# most languages; the build copies it where it has), and never the tests'
-# pseudo-language.
+# app/translations/languages.txt, with Qt's catalogue for Finnish, Italian,
+# Japanese, Simplified Chinese, Ukrainian, Brazilian Portuguese, Spanish,
+# German and French. The pseudo-language is only for tests.
 while read -r code _; do
   case $code in '' | '#'*) continue ;; esac
   [ -s "$DIR/usr/share/mitcad/translations/mitcad_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/mitcad_$code.qm"
 done < "$ROOT/app/translations/languages.txt"
-[ -s "$DIR/usr/share/mitcad/translations/qtbase_fi.qm" ] ||
-  ui_fail "the AppImage has no usr/share/mitcad/translations/qtbase_fi.qm"
+for code in fi it ja zh_CN uk pt_BR es de fr; do
+  [ -s "$DIR/usr/share/mitcad/translations/qtbase_$code.qm" ] ||
+    ui_fail "the AppImage has no usr/share/mitcad/translations/qtbase_$code.qm"
+done
 [ ! -e "$DIR/usr/share/mitcad/translations/mitcad_xx.qm" ] || ui_fail "the AppImage has the tests' pseudo-language"
 echo "ok   the interface languages' catalogues, without the pseudo-language"
 # The built-in woods' and panels' textures (mitcad#2186), once, as files

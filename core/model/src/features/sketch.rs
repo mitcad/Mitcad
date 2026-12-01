@@ -19,14 +19,17 @@ use super::construction::datum_kind;
 use super::geom_ref::GeomRef;
 use super::{CheckContext, Evaluate, FeatureInfo, FeatureOutput, References};
 use crate::datum::{DatumKind, DatumPlane};
-use crate::ids::{BodyUid, FeatureUid};
+use crate::ids::{BodyUid, EntityUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{Curve3, Kernel, KernelError};
 use crate::links::OccurrenceLink;
 use crate::parameters::{ParamId, Parameters};
 use crate::profile::SketchFrame;
 use crate::sketch::driven::DrivenUses;
 use crate::sketch::solve::{SolveError, Solved};
-use crate::sketch::{ConstraintUid, Projection, ProjectionSource, SketchEntityRef, project};
+use crate::sketch::{
+    ConstraintUid, EntityIndex, OffsetPointAliases, Projection, ProjectionSource, Ref,
+    SketchEntityRef, project,
+};
 use crate::topo::{CurveId, FaceName, TopoName};
 use crate::transform::Transform;
 
@@ -307,6 +310,7 @@ fn solve_using_driven<K: Kernel>(
 fn retrim<K: Kernel>(
     def: &SketchDef,
     solved: Option<&Solved>,
+    point_aliases: &Arc<OffsetPointAliases>,
     ctx: &mut super::EvalContext<'_, K>,
 ) -> Option<(SketchDef, Solved)> {
     if def.offsets.is_empty() {
@@ -319,7 +323,13 @@ fn retrim<K: Kernel>(
         }
     }
     let params = ctx.env.params;
-    let made = crate::sketch::offset::retrim_for_evaluation(def, params, ctx.uid, solved)?;
+    let made = crate::sketch::offset::retrim_for_evaluation(
+        def,
+        params,
+        ctx.uid,
+        solved,
+        point_aliases.clone(),
+    )?;
     for warning in made.warnings {
         ctx.warn(warning);
     }
@@ -407,7 +417,7 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
             None => base,
         };
         let crate::sketch::project::Followed {
-            def: followed,
+            def: mut followed,
             reports: follow,
         } = crate::sketch::project::follow_links_with(self, &frame, &mut |projection| {
             let mut curves = source_curves(projection, &frame, ctx)?;
@@ -450,6 +460,17 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 ctx.inform(info);
             }
         }
+        let offset_point_aliases = Arc::new(if development.is_none() {
+            linked_offset_joins(followed.as_ref().unwrap_or(self), &follow, &frame, ctx)
+        } else {
+            OffsetPointAliases::new()
+        });
+        if !offset_point_aliases.is_empty() && !self.offsets.is_empty() {
+            let current = followed.get_or_insert_with(|| self.clone());
+            for offset in &mut current.offsets {
+                offset.point_aliases = offset_point_aliases.clone();
+            }
+        }
         let def = followed.as_ref().unwrap_or(self);
         // Every parameter's own name for the errors (mitcad#1314: a driven
         // dimension's reference and an offset's distance too, not only the
@@ -476,10 +497,11 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
         // Offsets whose curves that vanish at their distances changed with
         // a parameter set outside the sketch or a projection that followed
         // its source are made again for this evaluation (mitcad#1234).
-        let (retrimmed, solved) = match retrim(def, solving.as_ref().ok(), ctx) {
-            Some((retrimmed, solved)) => (Some(retrimmed), solved),
-            None => (None, solving?),
-        };
+        let (retrimmed, solved) =
+            match retrim(def, solving.as_ref().ok(), &offset_point_aliases, ctx) {
+                Some((retrimmed, solved)) => (Some(retrimmed), solved),
+                None => (None, solving?),
+            };
         // A line or round curve the constraints collapsed leaves no region
         // (mitcad#365).
         if let Some(warning) = solved.status.degenerate_warning() {
@@ -592,6 +614,7 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 texts: Arc::new(texts),
                 moved: Arc::new(moved),
                 follow: Arc::new(follow),
+                offset_point_aliases,
                 own: Arc::new(own),
                 retrimmed,
                 developed: development.map(Arc::new),
@@ -599,6 +622,178 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
             ..FeatureOutput::default()
         })
     }
+}
+
+/// A join in one source sketch, or one vertex of a source body.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum OffsetJoinSource {
+    Sketch(FeatureUid, EntityUid),
+    Body(BodyUid, Option<FeatureUid>, usize),
+}
+
+type OffsetSourceEnd = (OffsetJoinSource, [f64; 3]);
+
+/// Compare the positions of a proven source point and its projected end.
+fn offset_ends_match<const N: usize>(a: [f64; N], b: [f64; N]) -> bool {
+    let scale = a.iter().chain(&b).map(|x| x.abs()).fold(0.0, f64::max);
+    let tolerance = 1e-6 + 16.0 * f64::EPSILON * scale;
+    a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f64>() <= tolerance.powi(2)
+}
+
+fn sketch_offset_source_ends<K: Kernel>(
+    sketch: FeatureUid,
+    curve: EntityUid,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> Option<[OffsetSourceEnd; 2]> {
+    let entry = ctx.feature_entry(sketch).ok()?;
+    let super::FeatureDef::Sketch(stored) = &entry.def else {
+        return None;
+    };
+    let output = ctx.sketch(sketch).ok()?;
+    let source = output.retrimmed.as_ref().map_or(stored, |r| &r.def);
+    let (start, end) = source.entity(curve)?.kind.ends()?;
+    let resolve = |point| {
+        let Curve3::Point(position) = sketch_entity_curve(&output, Ref::Point(point))? else {
+            return None;
+        };
+        let point = output
+            .offset_point_aliases
+            .get(&point)
+            .copied()
+            .unwrap_or(point);
+        Some((OffsetJoinSource::Sketch(sketch, point), position))
+    };
+    Some([resolve(start)?, resolve(end)?])
+}
+
+/// Keep the actual vertices of the edge, keyed by their identities
+/// within the source body even when separate vertices coincide.
+fn body_offset_source_ends<K: Kernel>(
+    projection: &Projection,
+    edge: &crate::topo::EdgeName,
+    component: crate::ids::ComponentUid,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> Option<[OffsetSourceEnd; 2]> {
+    if !projection.chain.is_empty() {
+        return None;
+    }
+    let after = projection.after;
+    let (body, shape) = match (projection.body, after) {
+        (Some(body), Some(after)) => (body, ctx.body_after(after, body)?),
+        (Some(body), None) => (body, ctx.body_in(component, body).ok()?),
+        (None, _) => {
+            let mut matches = ctx
+                .bodies_in(component)
+                .into_iter()
+                .filter(|(_, shape)| ctx.kernel.count_edges(shape, edge) != 0);
+            let found = matches.next()?;
+            if matches.next().is_some() {
+                return None;
+            }
+            found
+        }
+    };
+    let vertices = ctx.kernel.edge_vertices(&shape, edge).ok()?;
+    Some(vertices.map(|(index, at)| (OffsetJoinSource::Body(body, after, index), at)))
+}
+
+/// Match projection ends to the actual endpoints of their source curves.
+fn linked_offset_joins<K: Kernel>(
+    def: &SketchDef,
+    reports: &[project::ProjectionFollow],
+    frame: &SketchFrame,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> OffsetPointAliases {
+    type SourcePoint = (OffsetJoinSource, Vec<OccurrenceUid>, Vec<OccurrenceUid>);
+    let mut groups: BTreeMap<SourcePoint, BTreeSet<EntityUid>> = BTreeMap::new();
+    let index = EntityIndex::new(&def.entities);
+    let incomplete: BTreeSet<_> = reports.iter().map(|r| r.projection).collect();
+    for (i, projection) in def.projections.iter().enumerate() {
+        if projection.section || incomplete.contains(&i) {
+            continue;
+        }
+        let mut curves = projection.entities.iter().filter_map(|r| match *r {
+            Ref::Curve(id) => Some(id),
+            _ => None,
+        });
+        let Some(curve) = curves.next() else { continue };
+        if curves.next().is_some() {
+            continue;
+        }
+        let Some((a, b)) = index.get(curve).and_then(|e| e.kind.ends()) else {
+            continue;
+        };
+        let Some((pa, pb)) = index.point(a).zip(index.point(b)) else {
+            continue;
+        };
+        let (component, transform) = match projection.link.as_ref() {
+            Some(link) => match ctx.linked(link) {
+                Ok(found) => found,
+                Err(_) => continue,
+            },
+            None => (ctx.component(), Transform::IDENTITY),
+        };
+        let source_ends = match &projection.source {
+            ProjectionSource::Sketch(SketchEntityRef {
+                sketch,
+                entity: Ref::Curve(curve),
+            }) => sketch_offset_source_ends(*sketch, *curve, ctx),
+            ProjectionSource::Topo(TopoName::Edge(edge)) => {
+                body_offset_source_ends(projection, edge, component, ctx)
+            }
+            _ => None,
+        };
+        let Some([(s, ps), (t, pt)]) = source_ends else {
+            continue;
+        };
+        if s == t {
+            continue;
+        }
+        let project = |p| {
+            let delta = mitcad_vec3::sub(transform.apply_point(p), frame.origin);
+            [
+                mitcad_vec3::dot(delta, frame.x_axis),
+                mitcad_vec3::dot(delta, frame.y_axis),
+            ]
+        };
+        let (ps, pt) = (project(ps), project(pt));
+        // A projection can reverse its direction with respect to its
+        // source. A collapsed or ambiguous pair gives no proven join.
+        let ends = match (
+            offset_ends_match(pa, ps) && offset_ends_match(pb, pt),
+            offset_ends_match(pa, pt) && offset_ends_match(pb, ps),
+        ) {
+            (true, false) => [(a, s), (b, t)],
+            (false, true) => [(a, t), (b, s)],
+            _ => continue,
+        };
+        let (source, target) = projection.link.as_ref().map_or_else(
+            || (Vec::new(), Vec::new()),
+            |link| (link.source.0.clone(), link.target.0.clone()),
+        );
+        for (point, original) in ends {
+            groups
+                .entry((original, source.clone(), target.clone()))
+                .or_default()
+                .insert(point);
+        }
+    }
+    // Older projections may already share a point between curves from
+    // different sources. Do not extend those ambiguous joins by alias.
+    let mut occurrences = BTreeMap::new();
+    for points in groups.values() {
+        for point in points {
+            *occurrences.entry(*point).or_insert(0) += 1;
+        }
+    }
+    let mut aliases = OffsetPointAliases::new();
+    for points in groups.values() {
+        let mut unambiguous = points.iter().filter(|p| occurrences[*p] == 1);
+        if let Some(first) = unambiguous.next() {
+            aliases.extend(unambiguous.map(|p| (*p, *first)));
+        }
+    }
+    aliases
 }
 
 /// The place of a letter's outline in the sketch (`low` and `high` its

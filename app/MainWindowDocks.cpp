@@ -14,6 +14,7 @@
 #include <QSignalBlocker>
 #include <QtLogging>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,8 @@ QStringList MainWindow::dockArrangementLeftOut() const {
   }
   // So does a tutorial's pane, while its tutorial is open (mitcad#2012).
   names << QStringLiteral("tutorialDock");
+  // And the Drawings dock, while a drawing is open (mitcad#2620).
+  names << QStringLiteral("drawingsDock");
   return names;
 }
 
@@ -227,6 +230,10 @@ void MainWindow::restoreDefaultDocks() {
           dock->hide();
         }
       }
+      // Its Drawings dock stays (mitcad#2620).
+      if (m_drawingsDock != nullptr) {
+        m_drawingsDock->show();
+      }
     }
   }
   for (const auto& [toggle, was] : blocked) {
@@ -261,7 +268,41 @@ QStringList MainWindow::drawingHiddenDockNames() {
 void MainWindow::updateDrawingDocks(bool open) {
   // The Floating layout shows the Drawings card alone (showOnlyCards);
   // another drawing opened over one keeps the docks as they are.
-  if (m_nativeUi || m_floating != nullptr || open == m_drawingDocksHidden) {
+  if (m_nativeUi || m_floating != nullptr) {
+    return;
+  }
+  // The Drawings dock (mitcad#2620): the drawings, their sheets and the
+  // sheets' contents while a drawing is open.
+  if (m_drawingsDock != nullptr && m_drawingsDock->isHidden() == open) {
+    auto* browser = findChild<QDockWidget*>(QStringLiteral("browserDock"), Qt::FindDirectChildrenOnly);
+    const bool beside = open && browser != nullptr && !browser->isHidden() && !m_drawingsDock->isFloating() &&
+                        dockWidgetArea(m_drawingsDock) == dockWidgetArea(browser);
+    // The column keeps the Browser's width: its list's own width would widen
+    // it, and the sheet beside it, fitted to the view, would be drawn at
+    // another scale than with the Browser alone.
+    if (beside) {
+      m_drawingsDock->setMaximumWidth(std::max(browser->width(), m_drawingsDock->minimumSizeHint().width()));
+    }
+    m_drawingsDock->setVisible(open);
+    // Two thirds of the column under the Browser, once laid out: the
+    // sheets' rows in sight, the Browser's drawings still reachable; then
+    // the dock as wide as the user drags it.
+    if (beside) {
+      TestSync::singleShot(0, this, [this, browser] {
+        if (m_drawingsDock == nullptr) {
+          return;
+        }
+        m_drawingsDock->setMaximumWidth(QWIDGETSIZE_MAX);
+        if (m_drawingsDock->isHidden() || browser->isHidden() || m_drawingsDock->isFloating() ||
+            dockWidgetArea(m_drawingsDock) != dockWidgetArea(browser)) {
+          return;
+        }
+        const int room = browser->height() + m_drawingsDock->height();
+        resizeDocks({browser, m_drawingsDock}, {room / 3, room - room / 3}, Qt::Vertical);
+      });
+    }
+  }
+  if (open == m_drawingDocksHidden) {
     return;
   }
   m_drawingDocksHidden = open;

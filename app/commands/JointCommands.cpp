@@ -36,6 +36,16 @@
 #include "CommandSupport.hpp"
 #include "ConstraintTypeChoice.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kJointCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Fixed"),
+    QT_TRANSLATE_NOOP("Choice", "Turns"),
+    QT_TRANSLATE_NOOP("Choice", "Turns and slides"),
+    QT_TRANSLATE_NOOP("Choice", "Slides"),
+    QT_TRANSLATE_NOOP("Choice", "Free on the face"),
+};
+
 namespace mitcad {
 namespace cmd {
 namespace {
@@ -1302,17 +1312,17 @@ const Choices kMountKinds ={{QStringLiteral("face"), QStringLiteral("On a face")
 // How a part placed by a frame of a kind may move (the joint it gets).
 Choices mountJoints(const QString& kind) {
   if (kind == QStringLiteral("grid") || kind == QStringLiteral("foot")) {
-    return {{QStringLiteral("rigid"), QObject::tr("Fixed")}};
+    return {{QStringLiteral("rigid"), QStringLiteral("Fixed")}};
   }
   if (kind == QStringLiteral("hole") || kind == QStringLiteral("shaft")) {
-    return {{QStringLiteral("rigid"), QObject::tr("Fixed")},
-            {QStringLiteral("revolute"), QObject::tr("Turns")},
-            {QStringLiteral("cylindrical"), QObject::tr("Turns and slides")},
-            {QStringLiteral("slider"), QObject::tr("Slides")}};
+    return {{QStringLiteral("rigid"), QStringLiteral("Fixed")},
+            {QStringLiteral("revolute"), QStringLiteral("Turns")},
+            {QStringLiteral("cylindrical"), QStringLiteral("Turns and slides")},
+            {QStringLiteral("slider"), QStringLiteral("Slides")}};
   }
-  return {{QStringLiteral("rigid"), QObject::tr("Fixed")},
-          {QStringLiteral("planar"), QObject::tr("Free on the face")},
-          {QStringLiteral("revolute"), QObject::tr("Turns")}};
+  return {{QStringLiteral("rigid"), QStringLiteral("Fixed")},
+          {QStringLiteral("planar"), QStringLiteral("Free on the face")},
+          {QStringLiteral("revolute"), QStringLiteral("Turns")}};
 }
 
 bool mountOn(const CommandState& state) { return state.checked(QStringLiteral("mount")); }
@@ -2372,12 +2382,20 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Faces facing each other or the same way; a tangent outside or inside"))
           .withChoices([&context](const CommandState& state) {
             // Disambiguated: "Inside" alone is a measurement's elsewhere.
+            // Translated here in the context the panel looks labels up in
+            // (mitcad#2737), with the disambiguation it cannot give.
             if (rowType(state, context) == QStringLiteral("tangent")) {
-              return Choices{{kFacing, QObject::tr("Outside", "Constraint orientation: a tangent touching outside")},
-                             {kSameWay, QObject::tr("Inside", "Constraint orientation: a tangent touching inside")}};
+              return Choices{
+                  {kFacing, QCoreApplication::translate("Choice", "Outside",
+                                                        "Constraint orientation: a tangent touching outside")},
+                  {kSameWay, QCoreApplication::translate("Choice", "Inside",
+                                                         "Constraint orientation: a tangent touching inside")}};
             }
-            return Choices{{kFacing, QObject::tr("Facing", "Constraint orientation: the faces face each other")},
-                           {kSameWay, QObject::tr("Same Way", "Constraint orientation: the faces point the same way")}};
+            return Choices{
+                {kFacing, QCoreApplication::translate("Choice", "Facing",
+                                                      "Constraint orientation: the faces face each other")},
+                {kSameWay, QCoreApplication::translate("Choice", "Same Way",
+                                                       "Constraint orientation: the faces point the same way")}};
           })
           .withVisible(typeIn(context, kFlippable)),
       checkInput(QStringLiteral("lock_rotation"), QObject::tr("Lock Rotation"), false)

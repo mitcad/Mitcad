@@ -324,6 +324,117 @@ public:
     return out;
   }
 
+  // A saved dimension's label (mitcad#2662): its text, the place it
+  // measures on the screen and its box beside it.
+  struct Label {
+    QString id;
+    QString text;
+    QPointF anchor;
+    QRectF box;
+    bool driven = false;
+  };
+  // Each saved dimension's label, projected again at each paint so that
+  // it stays beside its geometry while the view turns: above the place it
+  // measures, else below, right or left of it, clear of the labels and
+  // `In plane` badges placed before it, inside the part of the view no
+  // panel covers.
+  std::vector<Label> labels() const {
+    std::vector<Label> out;
+    const Sketch3dModel& model = m_c.model();
+    if (!model.hasFrame) {
+      return out;
+    }
+    std::vector<QRectF> taken;
+    for (const Badge& badge : badges()) {
+      taken.push_back(badge.box);
+    }
+    const QFontMetricsF metrics(font());
+    constexpr double kGap = 8.0;
+    for (const DimensionLabel& label : dimensionLabels(model, m_c.unit(), m_c.millimetres())) {
+      const QPointF at = onScreen(label.at);
+      const QSizeF size = metrics.boundingRect(label.text).adjusted(-4.0, -2.0, 4.0, 2.0).size();
+      const QRectF area = badgeArea(size);
+      const QRectF candidates[] = {
+          QRectF(QPointF(at.x() - size.width() / 2.0, at.y() - kGap - size.height()), size),
+          QRectF(QPointF(at.x() - size.width() / 2.0, at.y() + kGap), size),
+          QRectF(QPointF(at.x() + kGap, at.y() - size.height() / 2.0), size),
+          QRectF(QPointF(at.x() - kGap - size.width(), at.y() - size.height() / 2.0), size)};
+      const auto clear = [&taken](const QRectF& box) {
+        return std::none_of(taken.begin(), taken.end(), [&box](const QRectF& placed) {
+          return placed.adjusted(-2.0, -2.0, 2.0, 2.0).intersects(box);
+        });
+      };
+      QRectF chosen;
+      for (const QRectF& candidate : candidates) {
+        const QRectF box = keptInside(candidate, area);
+        if (clear(box)) {
+          chosen = box;
+          break;
+        }
+      }
+      // Every side taken: further above or below, past the labels in the
+      // way.
+      const double step = size.height() + 2.0;
+      for (int n = 1; n <= 40 && chosen.isNull(); ++n) {
+        const QRectF further[] = {candidates[0].translated(0.0, -n * step), candidates[1].translated(0.0, n * step)};
+        for (const QRectF& candidate : further) {
+          const QRectF box = keptInside(candidate, area);
+          if (clear(box)) {
+            chosen = box;
+            break;
+          }
+        }
+      }
+      if (chosen.isNull()) {
+        chosen = keptInside(candidates[0], area);
+      }
+      taken.push_back(chosen);
+      out.push_back({label.id, label.text, at, chosen, label.driven});
+    }
+    return out;
+  }
+
+  // The guide of the axis button under the pointer (mitcad#2662): through
+  // each selected line's middle along the candidate direction, as long on
+  // the screen whatever the zoom; a dot where the view looks along it.
+  struct Guide {
+    QString curve;
+    QString name; // "Sketch X", "Design Z"
+    int axis = 0;
+    QPointF through;
+    QPointF from;
+    QPointF to;
+    bool endOn = false;
+  };
+  std::vector<Guide> guides() const {
+    std::vector<Guide> out;
+    const std::optional<Relation3> relation = m_c.axisGuide();
+    if (!relation || !m_c.model().hasFrame) {
+      return out;
+    }
+    constexpr double kGuidePixels = 90.0;
+    const int axis = relationAxis(*relation);
+    const QString letter = axis == 0 ? QStringLiteral("X") : axis == 1 ? QStringLiteral("Y") : QStringLiteral("Z");
+    const QString name = isDesignAxis(*relation)
+                             ? QCoreApplication::translate("Sketch3d", "Design %1").arg(letter)
+                             : QCoreApplication::translate("Sketch3d", "Sketch %1").arg(letter);
+    for (const AxisGuide& guide : axisGuides(m_c.model(), *relation, m_c.editSelection())) {
+      Guide drawn;
+      drawn.curve = guide.curve;
+      drawn.name = name;
+      drawn.axis = axis;
+      drawn.through = onScreen(guide.through);
+      const QPointF along = onScreen(add(guide.through, scaled(guide.along, 10.0))) - drawn.through;
+      const double pixels = length(along);
+      drawn.endOn = pixels < 1e-3;
+      const QPointF reach = drawn.endOn ? QPointF() : along * (kGuidePixels / pixels);
+      drawn.from = drawn.through - reach;
+      drawn.to = drawn.through + reach;
+      out.push_back(drawn);
+    }
+    return out;
+  }
+
 protected:
   void paintEvent(QPaintEvent* /*event*/) override {
     if (!m_c.isActive()) {
@@ -378,6 +489,37 @@ protected:
       painter.setBrush(QColor(halo.red(), halo.green(), halo.blue(), 220));
       painter.drawRoundedRect(badge.box, 4.0, 4.0);
       painter.drawText(badge.box, Qt::AlignCenter, inPlane);
+    }
+    // The saved dimensions' labels (mitcad#2662), a driven one in the
+    // driven grey; not over a drag's preview, which moves what they
+    // measure.
+    if (!m_c.dragging()) {
+      const QColor driven = viewColor(ColorRole::SketchDriven, dark);
+      for (const Label& label : labels()) {
+        const QColor colour = label.driven ? driven : ink;
+        painter.setPen(QPen(QColor(colour.red(), colour.green(), colour.blue(), 110), 1.0, Qt::DotLine));
+        painter.drawLine(label.anchor, label.box.center());
+        painter.setPen(QPen(colour, 1.0));
+        painter.setBrush(QColor(halo.red(), halo.green(), halo.blue(), 220));
+        painter.drawRoundedRect(label.box, 4.0, 4.0);
+        painter.drawText(label.box, Qt::AlignCenter, label.text);
+      }
+      painter.setBrush(Qt::NoBrush);
+    }
+    // The guide of the axis button under the pointer (mitcad#2662), in
+    // its axis' color, named at its end.
+    for (const Guide& guide : guides()) {
+      const QColor colour = axisColor(guide.axis, dark);
+      painter.setPen(QPen(colour, 1.5, Qt::DashLine));
+      if (guide.endOn) {
+        painter.setBrush(colour);
+        painter.drawEllipse(guide.through, 4.0, 4.0);
+        painter.setBrush(Qt::NoBrush);
+      } else {
+        painter.drawLine(guide.from, guide.to);
+      }
+      painter.setPen(QPen(colour, 1.0));
+      painter.drawText(guide.to + QPointF(6.0, -4.0), guide.name);
     }
     // A drawing tool's preview (mitcad#1525).
     if (m_c.toolActive()) {
@@ -640,6 +782,7 @@ void Sketch3dController::leave() {
   m_editNotice.clear();
   setPaletteHover(QString()); // what a row painted goes with the sketch
   paintSnap(SnapTarget());    // and a snap's source (mitcad#1653)
+  m_axisGuide.reset();        // and an axis button's guide (mitcad#2662)
   m_overlay->hide();
   m_uid.clear();
   m_model = Sketch3dModel();
@@ -663,6 +806,16 @@ void Sketch3dController::reload() {
   // Where the view shows its component (mitcad#505): applied once, to the
   // frame; the sketch's own coordinates stay.
   m_placement = m_host.sketchPlacement(m_uid);
+  // The design's axes in the sketch's coordinates with that placement
+  // undone too (mitcad#2662: Align Design X, Y, Z and their guides).
+  if (m_model.hasFrame) {
+    for (std::size_t i = 0; i < 3; ++i) {
+      const gp_Vec design(i == 0 ? 1.0 : 0.0, i == 1 ? 1.0 : 0.0, i == 2 ? 1.0 : 0.0);
+      if (const std::optional<Xyz> local = localDirection(design)) {
+        m_model.designAxes[i] = *local;
+      }
+    }
+  }
   const QString status = statusLog(m_model);
   if (status != m_loggedStatus) {
     m_loggedStatus = status;
@@ -802,6 +955,22 @@ void Sketch3dController::setPaletteHover(const QString& id) {
   }
 }
 
+void Sketch3dController::setAxisGuide(std::optional<Relation3> relation) {
+  if (relation && !isAxisRelation(*relation)) {
+    relation.reset();
+  }
+  if (!isActive()) {
+    relation.reset();
+  }
+  if (relation == m_axisGuide) {
+    return;
+  }
+  m_axisGuide = relation;
+  qDebug().noquote() << QStringLiteral("3D sketch axis guide: %1")
+                            .arg(relation ? relationKey(*relation) : QStringLiteral("none"));
+  refreshView();
+}
+
 void Sketch3dController::paintSnap(const SnapTarget& snap) {
   const QJsonArray places = isActive() ? snapPlaces(snap) : QJsonArray();
   if (places == m_snapPlaces) {
@@ -919,6 +1088,23 @@ void Sketch3dController::logPlaces() {
   for (const Sketch3dOverlay::Handle& handle : m_overlay->handles()) {
     lines << QStringLiteral("3D sketch tangent handle %1/%2 at %3")
                  .arg(handle.spline, handle.point, windowPlace(handle.to, window));
+  }
+  // The saved dimensions' labels and an axis button's guide (mitcad#2662):
+  // where they are, for checks that a label stays beside what it
+  // measures while the view turns and that the guide runs along the axis
+  // the palette names.
+  if (!m_drag.active) {
+    for (const Sketch3dOverlay::Label& label : m_overlay->labels()) {
+      lines << QStringLiteral("3D sketch dimension label %1 \"%2\" at %3; measures at %4")
+                   .arg(label.id, label.text, windowBox(label.box, window), windowPlace(label.anchor, window));
+    }
+  }
+  for (const Sketch3dOverlay::Guide& guide : m_overlay->guides()) {
+    lines << QStringLiteral("3D sketch axis guide %1 on %2 %3")
+                 .arg(guide.name, guide.curve,
+                      guide.endOn ? QStringLiteral("end on at %1").arg(windowPlace(guide.through, window))
+                                  : QStringLiteral("from %1 to %2")
+                                        .arg(windowPlace(guide.from, window), windowPlace(guide.to, window)));
   }
   const QString logged = lines.join(QLatin1Char('\n'));
   if (logged != m_loggedPlaces) {

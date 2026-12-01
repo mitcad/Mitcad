@@ -66,7 +66,7 @@ fn without_instances(mut name: &str) -> &str {
         let Some(open) = rest.find('(') else {
             return name;
         };
-        if !numbered(feature, "F") || !numbered(&rest[..open], "inst") {
+        if !numbered(feature, "F") || !crate::transform::is_copy_role(&rest[..open]) {
             return name;
         }
         let Some(inner) = rest[open + 1..].strip_suffix(')') else {

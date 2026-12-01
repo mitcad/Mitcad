@@ -51,18 +51,22 @@ bool guideShortcutAnswer(const CommandRegistry& registry, const QString& id, QJs
 //
 // "orbit", "pan" and "zoom" are the first form (mitcad#2366), kept for the
 // pages that read it: each gesture {"input": "left" | "middle" | "right" |
-// "scroll", "modifiers": [...]} and, for one with a key held down, "key"
-// ("F4"); "scroll" is the wheel or a two-finger scroll as the scheme's table
-// has it. In the order left, middle, right button, scroll, then F4.
+// "scroll" | "move", "modifiers": [...]} and, for one with a key held down,
+// "key" ("F4"); "scroll" is the wheel or a two-finger scroll as the scheme's
+// table has it, "move" the pointer moved with every button up and the keys
+// held (mitcad#2784). In the order left, middle, right button, scroll, move,
+// then F4.
 //
 // "mouse" and "trackpad" (mitcad#2439) are {"orbit": [...], "pan": [...],
 // "zoom": [...]} of one device, each gesture {"device": "mouse" |
 // "trackpad", "input": ..., "modifiers": [...]} (and "key": "F4"):
 // - the mouse's "left", "middle" and "right" drags, then the "wheel" (it
-//   zooms in every scheme, whatever keys are held);
+//   zooms in every scheme, whatever keys are held), then its "move" with
+//   every button up (mitcad#2784);
 // - the trackpad's "slide" (two fingers, "fingers": 2), "pinch" (two
-//   fingers; it zooms in every scheme, whatever keys are held) and "drag"
+//   fingers; it zooms in every scheme, whatever keys are held), "drag"
 //   (the pad pressed, or its button, and moved: the left button;
+//   "fingers": 1) and "move" (one finger moved without pressing the pad;
 //   "fingers": 1), in that order.
 // In every list a gesture that needs more keys than another of the same
 // input for the same action is left out (any Shift + scroll zooms when the

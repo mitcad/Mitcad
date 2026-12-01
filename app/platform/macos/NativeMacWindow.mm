@@ -570,6 +570,9 @@ struct NativeMacWindowState {
   NSArray<NSButton*>* __strong browserIssueButtons = nil;
   NSLayoutConstraint* __strong browserTreeTop = nil;
   bool updatingSelection = false;
+  // The row whose name field beginTreeRename filled with the stored name
+  // (mitcad#2692): its end compares with that name, not the title.
+  QString storedNameEdit;
   bool closing = false;
   bool frameInitialized = false;
   bool layingOut = false;
@@ -3344,9 +3347,26 @@ struct NativeMacWindowState {
     [tree scrollRowToVisible:row];
     NSTableCellView* cell = [tree viewAtColumn:0 row:row makeIfNecessary:YES];
     NSTextField* field = [cell isKindOfClass:NSTableCellView.class] ? cell.textField : nil;
-    if (field == nil || !field.editable || ![tree.window makeFirstResponder:field]) return false;
+    if (field == nil || !field.editable) return false;
+    // An occurrence row starts with its component's stored name, not the
+    // title with the occurrence number (mitcad#2692).
+    MITCADTreeNode* node = [tree itemAtRow:row];
+    const auto* item = node ? treeItem(node.key) : nullptr;
+    const bool stored = item != nullptr && !item->editTitle.isEmpty();
+    if (stored) field.stringValue = ns(item->editTitle);
+    if (![tree.window makeFirstResponder:field]) {
+      if (stored) field.stringValue = ns(item->title);
+      return false;
+    }
+    storedNameEdit = stored ? item->id : QString();
     [field selectText:nil];
     return field.currentEditor != nil;
+  }
+
+  // The name a row's edit started with and is compared with at its end:
+  // the stored name when beginTreeRename put it there, else the title.
+  QString editedFrom(const NativeMacTreeItem& item) const {
+    return storedNameEdit == item.id && !item.editTitle.isEmpty() ? item.editTitle : item.title;
   }
 
   void installInspector(NSView* content, NSView* footer = nil) {
@@ -5900,12 +5920,19 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
   if (!state || notification.object == state->searchField || !state->callbacks.rename) return;
   NSTextField* field = notification.object;
   const auto* item = state->treeItem(field.identifier);
-  if (item && item->editable && qt(field.stringValue) != item->title) {
-    const QString key = item->id;
-    const QString text = qt(field.stringValue).trimmed();
-    if (!text.isEmpty()) state->callbacks.rename(key, text);
-    else field.stringValue = ns(item->title);
-  }
+  if (!item) return;
+  const QString from = state->editedFrom(*item);
+  const bool stored = from != item->title;
+  state->storedNameEdit.clear();
+  const QString key = item->id;
+  const QString title = item->title;
+  const QString text = qt(field.stringValue).trimmed();
+  const bool changed = item->editable && qt(field.stringValue) != from;
+  // An edit begun with the stored name (mitcad#2692) shows the title again
+  // at once, the model's answer relabels the rows; its same name is no
+  // rename.
+  if (stored || (changed && text.isEmpty())) field.stringValue = ns(title);
+  if (changed && !text.isEmpty() && (!stored || text != from)) state->callbacks.rename(key, text);
 }
 - (BOOL)control:(NSControl*)control textView:(NSTextView*)textView doCommandBySelector:(SEL)selector {
   (void)textView;
@@ -5914,6 +5941,8 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
     if (selector == @selector(cancelOperation:) && [control isKindOfClass:NSTextField.class]) {
       const auto* item = state->treeItem(control.identifier);
       if (item) {
+        // Cancelled: the title back, and the edit's end compares with it.
+        state->storedNameEdit.clear();
         ((NSTextField*)control).stringValue = ns(item->title);
         [control.window makeFirstResponder:state->tree];
         return YES;

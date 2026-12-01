@@ -261,7 +261,14 @@ impl Archive {
         let size = usize::try_from(entry.size)
             .map_err(|_| ZipError::Unsupported(format!("entry {} is too large", entry.name)))?;
         let raw = self.raw(entry)?;
+        let size_mismatch = |actual| {
+            ZipError::Decompress(format!(
+                "{}: expected {size} bytes, got {actual}",
+                entry.name
+            ))
+        };
         let data = match entry.method {
+            Method::Stored if raw.len() != size => return Err(size_mismatch(raw.len())),
             Method::Stored => raw.to_vec(),
             Method::Deflate => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, size)
                 .map_err(|e| {
@@ -276,13 +283,8 @@ impl Archive {
                 )));
             }
         };
-        if data.len() as u64 != entry.size {
-            return Err(ZipError::Decompress(format!(
-                "{}: expected {} bytes, got {}",
-                entry.name,
-                entry.size,
-                data.len()
-            )));
+        if data.len() != size {
+            return Err(size_mismatch(data.len()));
         }
         if crc32(&data) != entry.crc32 {
             return Err(ZipError::Crc {

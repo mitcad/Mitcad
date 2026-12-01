@@ -33,6 +33,10 @@ pub(crate) struct ConfigureQuery {
     /// design's parameters, or a number}).
     #[serde(default)]
     pub parameters: BTreeMap<String, mitcad_model::features::ValueInput>,
+    /// With `component`: a row of its source to try instead of its own
+    /// (mitcad#2695).
+    #[serde(default)]
+    pub config: Option<String>,
 }
 
 /// The `check_rules` query.
@@ -221,7 +225,19 @@ impl<K: Kernel> ConfigurationsOps<K> for Document<K> {
                     "configure: a component's values to try are its parameters".to_owned(),
                 ));
             }
-            return super::component_options::configure_json(self, component, &query.parameters);
+            return super::component_options::configure_json(
+                self,
+                component,
+                &query.parameters,
+                query.config.as_deref(),
+            );
+        }
+        if query.config.is_some() {
+            return Err(ApiError(
+                "configure: a row to try goes with `component`; the design's own rows are \
+                 applied with apply_configuration"
+                    .to_owned(),
+            ));
         }
         let values = self.option_values(&query.values)?;
         let report = self.configure_report(&values)?;

@@ -13,7 +13,7 @@ use gix::ObjectId;
 use gix::bstr::{BStr, ByteSlice};
 use gix::objs::tree::EntryKind;
 use mitcad_model::Sha256;
-use mitcad_model::file::brep_path;
+use mitcad_model::file::{PROJECT_MARKER, brep_path};
 use serde::Serialize;
 
 use crate::tree::brep_sha256;
@@ -513,7 +513,7 @@ impl ProjectRepo {
             return Vec::new();
         }
         let inspected = (|| -> Result<BTreeSet<Sha256>, VcsError> {
-            let (files, error) = scan_design_files(&self.root);
+            let (files, error) = scan_design_files(&self.root, true);
             if let Some(error) = error {
                 return Err(error);
             }
@@ -569,12 +569,13 @@ impl ProjectRepo {
 /// The design files under `root`, leaving out folders whose names start
 /// with a dot (`.git`, `.mitcad`) and links.
 pub(crate) fn design_files_in(root: &Path) -> Vec<PathBuf> {
-    scan_design_files(root).0
+    scan_design_files(root, false).0
 }
 
-/// Discovery may use a partial list, but deleting geometry requires a
-/// complete one. Keep the first inspection failure for that caller.
-fn scan_design_files(root: &Path) -> (Vec<PathBuf>, Option<VcsError>) {
+/// Discovery hides dot folders and may use a partial list. Geometry
+/// cleanup includes hidden backups and requires a complete inspection
+/// within this project, not within its metadata or nested projects.
+fn scan_design_files(root: &Path, for_cleanup: bool) -> (Vec<PathBuf>, Option<VcsError>) {
     let mut out = Vec::new();
     let mut error = None;
     let mut folders = vec![root.to_path_buf()];
@@ -605,7 +606,27 @@ fn scan_design_files(root: &Path) -> (Vec<PathBuf>, Option<VcsError>) {
                 continue;
             };
             match entry.file_type() {
-                Ok(kind) if kind.is_dir() && !name.starts_with('.') => folders.push(entry.path()),
+                Ok(kind) if kind.is_dir() => {
+                    if !for_cleanup {
+                        if !name.starts_with('.') {
+                            folders.push(entry.path());
+                        }
+                        continue;
+                    }
+                    if name == ".git" || name == ".mitcad" {
+                        continue;
+                    }
+                    let path = entry.path();
+                    let marker = path.join(PROJECT_MARKER);
+                    match fs::metadata(&marker) {
+                        Ok(metadata) if metadata.is_file() => {}
+                        Ok(_) => folders.push(path),
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => folders.push(path),
+                        Err(e) => {
+                            error.get_or_insert_with(|| io_error("inspect", &marker, e));
+                        }
+                    }
+                }
                 Ok(kind) if kind.is_file() && is_design_file(name) => out.push(entry.path()),
                 Err(e) => {
                     error.get_or_insert_with(|| io_error("inspect", &entry.path(), e));

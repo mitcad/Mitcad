@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Gear Drive (mitcad#2608), Planetary, on build-gear-drive.json: a shaft
+# (F1.b0) 8 mm across standing on XY, 30 high.
+#   1. Gear Drive, Place On the shaft's top edge: a planetary set of the
+#      panel's defaults (module 2, sun 18, three planets of 30, the ring
+#      fixed); the note shows the ring's 78 teeth, the center distance
+#      (48 mm) and the ratio 5.333 : 1 from the sun to the carrier.
+#   2. Five planets are refused in words (18 + 78 teeth do not divide by
+#      five); three again preview.
+#   3. OK makes the drive in one undo step; the model's drive has the
+#      ring's 78 teeth.
+#   4. The sun clicked, Gear Drive opens on its drive (no placement); 24
+#      sun teeth: OK makes the drive again in one undo step, the ring's
+#      teeth 84, the ratio 4.5.
+# Run by tools/ui-build-gear-drive-test.sh (Linux),
+# tools/ui-windows-build-gear-drive-test.ps1 (Windows) and
+# tools/ui-macos-build-gear-drive-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+
+# 1. On the shaft's axis.
+mark
+command build.gear_drive
+wait-log '^Command Gear Drive started' 30
+wait-idle
+mark
+click-logged '^Panel Gear Drive input at at '
+wait-log '^Pick places:' 20
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] at'
+wait-log '^Place Gear Drive: axis edge E[{]F1:side0[|]F1:top[}] of F1[.]b0' 30
+wait-log '^Preview Gear Drive: ok' 120
+wait-log '^Panel Gear Drive note: Ring of 78 teeth, center distance 48 mm' 30
+# The note's later lines are in the same log record as its first: not
+# anchored.
+expect-log 'Ratio 5[.]333 : 1, the sun driving the carrier; the ring fixed'
+wait-idle
+
+# 2. A set that cannot be assembled, in words.
+mark
+type-in '^Panel Gear Drive input planets at ' '5'
+wait-log '^Preview Gear Drive: not built: The planets cannot be spaced evenly' 30
+wait-idle
+mark
+type-in '^Panel Gear Drive input planets at ' '3'
+wait-log '^Preview Gear Drive: ok' 120
+wait-idle
+
+# 3. OK: one undo step.
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Added gear drive [(]planetary[)], ratio 5[.]333$' 120
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number ring '{"query": "gear_drive", "component": "Planetary Drive"}' values.ring_teeth
+expect-near ${ring} 78
+
+# 4. Opened again on the drive of a selected member: the sun.
+command view.fit
+wait-idle
+mark
+click-view-point 0,0,40
+wait-idle
+mark
+command build.gear_drive
+wait-log '^Gear Drive opened on Planetary Drive [(]planetary[)]$' 30
+wait-log '^Preview Gear Drive: ok' 120
+wait-idle
+mark
+type-in '^Panel Gear Drive input sun_teeth at ' '24'
+wait-log '^Preview Gear Drive: ok' 120
+wait-log '^Panel Gear Drive note: Planetary Drive: OK makes its components again' 30
+wait-idle
+capture-undo-depth start
+mark
+button '^OK$'
+wait-log '^Edited gear drive Planetary Drive [(]planetary[)], ratio 4[.]5$' 120
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number ring '{"query": "gear_drive", "component": "Planetary Drive"}' values.ring_teeth
+expect-near ${ring} 84
+expect-never 'TestDriver: FAIL'

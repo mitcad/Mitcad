@@ -4,6 +4,7 @@
 # Sketch text in a font file (mitcad#473) through the real UI:
 #   - Preferences, Fonts: a folder of fonts added; the settings keep it.
 #   - Edit Text: the folder's font in the font chooser, with previews;
+#     the closed field shows the family's name (mitcad#2758);
 #     chosen, the text takes the file's outlines. Then File... chooses a
 #     copy of the font in another folder.
 #   - The design saved keeps the file's path, its licence note and the
@@ -87,11 +88,16 @@ read -r shown all <<< "$pictures"
 [ -n "$shown" ] && [ "$shown" -gt 1 ] && [ "$shown" = "$all" ] ||
   ui_fail "the fonts have no previews ($pictures)"
 echo "ok   every font has a preview ($shown)"
+# The closed field shows the family's name beside its sample at the panel's
+# width, not one letter (mitcad#2758, GitHub mitcad/Mitcad#821).
+ui_expect_log "Panel Edit Text input font closed field: Droid Sans" "the closed field shows the font's name"
 ui_mark
 ui_step "open the font chooser"            ui_click_logged "Panel Edit Text input font"
 ui_sync
 ui_step "the last font (End, Return)"      ui_key End Return
 ui_expect_new "Edit Text: Font = $LABEL" "the folder's font chosen"
+# A longer label cut at its end at most: the family whole.
+ui_expect_new "Panel Edit Text input font closed field: Liberation Sans" "the closed field shows the chosen family"
 ui_expect_log "Preview Edit Text: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Edited text t1: \"MIT $WORD\", $LABEL, left" "the text is in the font file's font"

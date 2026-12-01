@@ -78,6 +78,10 @@ struct Sketch3dModel {
   Xyz xAxis{1.0, 0.0, 0.0};
   Xyz yAxis{0.0, 1.0, 0.0};
   Xyz normal{0.0, 0.0, 1.0};
+  // The design's X, Y and Z directions in the sketch's local coordinates
+  // (mitcad#2662: Align along a design axis): read() takes them from the
+  // frame, the 3D sketch editor undoes its component's placement too.
+  std::array<Xyz, 3> designAxes{{{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
   std::vector<Sketch3dPoint> points;
   std::vector<Sketch3dCurve> curves;
   std::vector<Sketch3dItem> items; // relations, then dimensions
@@ -120,6 +124,10 @@ struct Sketch3dModel {
   QStringList inPlaneItems() const;
   int onSketchPlanePoints() const;
   QStringList failedReferences() const;
+  // Whether the design's axes are not the sketch's own X, Y and Z (each
+  // within 1e-9): a tilted or turned sketch plane, or a component placed
+  // turned (mitcad#2662).
+  bool designAxesDiffer() const;
 };
 
 // What names the features and components a source is in (mitcad#1652): a

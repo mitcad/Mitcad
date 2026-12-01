@@ -12,15 +12,18 @@
 // Usage: test_browser_component_flow <mitcad-release>
 
 #include <cstdint>
+#include <exception>
 #include <cstdio>
 #include <optional>
 
+#include <QBuffer>
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -32,6 +35,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include "framework/Json.hpp"
+#include "mitcad_bridge/lib.h"
 #include "webbrowser/BrowserComponent.hpp"
 #include "webbrowser/BrowserComponentInstall.hpp"
 #include "webbrowser/ComponentBrowserHost.hpp"
@@ -153,6 +158,67 @@ QByteArray readFile(const QString& path) {
   return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
+void checkSelectedWebModels(const QDir& work) {
+  const QByteArray gltf(R"({
+    "asset":{"version":"2.0"},
+    "buffers":[{"uri":"./mesh/vertices%20data.bin","byteLength":60}],
+    "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":24}],
+    "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",
+                  "min":[0,0,0],"max":[1,1,0]},
+                 {"bufferView":1,"componentType":5126,"count":3,"type":"VEC2"}],
+    "images":[{"uri":"textures/tile.png"}],
+    "textures":[{"source":0}],
+    "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],
+    "meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"material":0}]}],
+    "nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0
+  })");
+  // Triangle positions and corresponding texture coordinates.
+  const QByteArray vertices = QByteArray::fromHex(
+      "0000000000000000000000000000803f0000000000000000000000000000803f00000000"
+      "00000000000000000000803f00000000000000000000803f");
+  QImage image(1, 1, QImage::Format_ARGB32);
+  image.fill(Qt::blue);
+  QByteArray texture;
+  QBuffer textureFile(&texture);
+  CHECK(textureFile.open(QIODevice::WriteOnly));
+  CHECK(image.save(&textureFile, "PNG"));
+  const QString model = QStringLiteral("selection/part.gltf");
+  const QString mesh = QStringLiteral("selection/mesh/vertices data.bin");
+  const QString color = QStringLiteral("selection/textures/tile.png");
+  const QString skipped = QStringLiteral("other/part.gltf");
+  const QString archive = work.filePath(QStringLiteral("models.zip"));
+  CHECK(writeFile(archive, zipOf({{model, gltf}, {mesh, vertices}, {color, texture},
+                                 {skipped, gltf}, {QStringLiteral("readme.txt"), QByteArray("Parts")}})));
+  const QDir root(work.filePath(QStringLiteral("selected")));
+  const QByteArray archivePath = archive.toUtf8();
+  const QByteArray selection = QJsonDocument(QJsonArray{model}).toJson(QJsonDocument::Compact);
+  const QByteArray rootPath = root.path().toUtf8();
+  try {
+    const QJsonArray listing = mitcad::parseJson(mitcad::zip_list(mitcad::rustStr(archivePath))).array();
+    CHECK(listing.size() == 5);
+    CHECK(!root.exists());
+    mitcad::zip_web_extract(mitcad::rustStr(archivePath), mitcad::rustStr(selection), mitcad::rustStr(rootPath));
+    CHECK(readFile(root.filePath(model)) == gltf);
+    CHECK(readFile(root.filePath(mesh)) == vertices);
+    CHECK(readFile(root.filePath(color)) == texture);
+    CHECK(!QFileInfo::exists(root.filePath(skipped)));
+    CHECK(!QFileInfo::exists(root.filePath(QStringLiteral("readme.txt"))));
+
+    const QDir waiting(work.filePath(QStringLiteral("waiting")));
+    CHECK(QDir().mkdir(waiting.path()));
+    const QString kept = waiting.filePath(QStringLiteral("part.gltf"));
+    CHECK(QFile::copy(root.filePath(model), kept));
+    const QByteArray source = root.filePath(model).toUtf8();
+    const QByteArray target = kept.toUtf8();
+    mitcad::copy_web_gltf_resources(mitcad::rustStr(source), mitcad::rustStr(target));
+    CHECK(readFile(waiting.filePath(QStringLiteral("mesh/vertices data.bin"))) == vertices);
+    CHECK(readFile(waiting.filePath(QStringLiteral("textures/tile.png"))) == texture);
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "selected web models test failed: %s\n", error.what());
+    ++failures;
+  }
+}
+
 // mitcad-release with the key `key` in its environment: its output, or
 // empty when it failed.
 QByteArray release(const QString& tool, const QString& key, const QStringList& arguments) {
@@ -199,6 +265,7 @@ MITCAD_BUNDLED_TEST_ARGS(browser_component_flow) {
   QTemporaryDir directory;
   CHECK(directory.isValid());
   const QDir work(directory.path());
+  checkSelectedWebModels(work);
   const int abi = mitcad::kComponentBrowserAbi;
   const QString keys = QString::fromLatin1(release(tool, kKey, {QStringLiteral("public-key")})).trimmed();
   CHECK(keys.size() == 64);

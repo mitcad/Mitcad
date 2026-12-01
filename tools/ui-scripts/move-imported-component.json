@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design with one body away from the imported component (mitcad#2724)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-40, -30],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"expect": {"bodies": 1, "total_volume": 1000}}
+]

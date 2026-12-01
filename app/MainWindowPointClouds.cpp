@@ -31,6 +31,16 @@
 #include "framework/Json.hpp"
 #include "view/PointClouds.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kMainWindowPointCloudsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Millimeters"),
+    QT_TRANSLATE_NOOP("Choice", "Centimeters"),
+    QT_TRANSLATE_NOOP("Choice", "Meters"),
+    QT_TRANSLATE_NOOP("Choice", "Inches"),
+    QT_TRANSLATE_NOOP("Choice", "Feet"),
+};
+
 namespace mitcad {
 namespace {
 
@@ -39,11 +49,11 @@ const QString kMoveCloudId = QStringLiteral("insert.move_point_cloud");
 
 // The length units a point cloud file may be in.
 QVector<QPair<QString, QString>> unitChoices() {
-  return {{QStringLiteral("mm"), QObject::tr("Millimeters")},
-          {QStringLiteral("cm"), QObject::tr("Centimeters")},
-          {QStringLiteral("m"), QObject::tr("Meters")},
-          {QStringLiteral("in"), QObject::tr("Inches")},
-          {QStringLiteral("ft"), QObject::tr("Feet")}};
+  return {{QStringLiteral("mm"), QStringLiteral("Millimeters")},
+          {QStringLiteral("cm"), QStringLiteral("Centimeters")},
+          {QStringLiteral("m"), QStringLiteral("Meters")},
+          {QStringLiteral("in"), QStringLiteral("Inches")},
+          {QStringLiteral("ft"), QStringLiteral("Feet")}};
 }
 
 // The design's point clouds' names, for a panel's Point Cloud choice.

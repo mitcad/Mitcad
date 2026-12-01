@@ -97,7 +97,8 @@ fn lettered() -> (Document<MockKernel>, String) {
         &mut doc,
         json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
             "kind": {"type": "contour", "side": "outside"}, "tool": 1,
-            "inputs": [{"kind": "region", "sketch": "F1", "region": R}]}}),
+            "inputs": [{"kind": "region", "sketch": "F1", "region": R}],
+            "depths": {"bottom": -11}}}),
     );
     (doc, text)
 }
@@ -200,7 +201,8 @@ fn a_contour_follows_the_curves_explode_text_makes() {
         &mut doc,
         json!({"cmd": "cam_operation_add", "setup": 1, "operation": {
             "kind": {"type": "contour", "side": "outside"}, "tool": 1,
-            "inputs": [{"kind": "curves", "sketch": "F3", "curves": outline}]}}),
+            "inputs": [{"kind": "curves", "sketch": "F3", "curves": outline}],
+            "depths": {"bottom": -11}}}),
     );
     let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
     let letter = &generated["setups"][0]["operations"][1];

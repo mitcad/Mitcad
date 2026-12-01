@@ -911,7 +911,11 @@ mod tests {
             let started = std::time::Instant::now();
             let error = read_point_cloud(&bytes, "scan.ply", 1.0, 100).unwrap_err();
             assert!(error.contains("no properties"), "{format}: {error}");
-            assert!(started.elapsed().as_secs() < 5, "{format}");
+            mitcad_test_time::assert_within(
+                &format!("reading the {format} file"),
+                started.elapsed(),
+                std::time::Duration::from_secs(5),
+            );
             // Two elements with properties whose counts sum past usize.
             let mut bytes = format!(
                 "ply\nformat {format} 1.0\nelement a 18446744073709551615\nproperty uchar v\nelement b 18446744073709551615\nproperty uchar v\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n"

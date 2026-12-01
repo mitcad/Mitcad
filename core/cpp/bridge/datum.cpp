@@ -10,6 +10,9 @@
 #include <utility>
 #include <vector>
 
+#include <BRep_Tool.hxx>
+#include <TopExp.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp.hxx>
 #include <gp_Vec.hxx>
 
@@ -70,6 +73,26 @@ DatumVec datum_vertex_point(const geometry::Shape& shape, rust::Str vertex) {
   DatumVec result;
   result.xyz = xyz(geometry::vertex_point(shape, std::string(vertex)));
   return result;
+}
+
+EdgeVertices datum_edge_vertices(const geometry::Shape& shape, rust::Str edge) {
+  const std::vector<int> found = shape.find_edges(std::string(edge));
+  if (found.size() != 1) {
+    throw std::invalid_argument("edge vertices need one edge");
+  }
+  TopoDS_Vertex first, last;
+  TopExp::Vertices(shape.edge(found.front()), first, last);
+  if (first.IsNull() || last.IsNull() || first.IsSame(last)) {
+    throw std::invalid_argument("edge vertices need an open edge");
+  }
+  const auto vertex = [&shape](const TopoDS_Vertex& v) {
+    const int index = shape.vertex_index(v);
+    if (index < 0) {
+      throw std::runtime_error("an edge vertex is missing from its body");
+    }
+    return EdgeVertex{static_cast<std::size_t>(index), xyz(BRep_Tool::Pnt(v))};
+  };
+  return {vertex(first), vertex(last)};
 }
 
 DatumPointing datum_path_point(const geometry::Shape& shape, rust::Slice<const rust::String> edges,
@@ -179,6 +202,19 @@ rust::Vec<DatumCurve> datum_recognised_edge_geometries(const geometry::Shape& sh
   rust::Vec<DatumCurve> result;
   for (const geometry::CurveDescription& found : geometry::recognised_edge_geometries(shape, item_indices(edges))) {
     result.push_back(curve(found));
+  }
+  return result;
+}
+
+rust::Vec<DatumVertexEntry> datum_vertex_points(const geometry::Shape& shape) {
+  rust::Vec<DatumVertexEntry> result;
+  const int count = shape.vertex_count();
+  result.reserve(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    DatumVertexEntry entry;
+    entry.name = rust::String(shape.vertex_name(i));
+    entry.point = xyz(BRep_Tool::Pnt(shape.vertex(i)));
+    result.push_back(std::move(entry));
   }
   return result;
 }

@@ -32,8 +32,14 @@ discovery and chat folders:
             Codex chosen starts a new conversation in it and is kept as the
             last used one; through Codex's app server a message adds two
             boxes as one undo step, the model Codex lists is chosen and the
-            thread resumed with it, Save As asks, Stop interrupts the turn
-  codex-again  the next start: Codex and its model are still chosen
+            thread resumed with it and a cube added in it without a card,
+            Save As asks, under Ask every time a cube waits for the card
+            and Deny leaves the design unchanged, Stop interrupts the turn;
+            both threads give the bridge default_tools_approval_mode
+            "approve" (mitcad#2757: the stand-in declines a destructive
+            call without it, as Codex does under approval policy never)
+  codex-again  the next start: Codex and its model are still chosen; the
+            oldest supported Codex (0.80.0) starts the chat and adds a cube
   agents    every agent found (mitcad#1289): two Claude Codes (the clients
             folder's, signed in as an account, and the test home's
             .local/bin one, signed out) and a local model, each with its
@@ -623,6 +629,13 @@ def main():
             "wait-log 'Chat: Codex started its session thr_[0-9a-f]+, model test-codex-large' 30",
             "wait-log 'Chat: turn ended \\(completed\\)' 60",
             "expect-widget-property chatModel text test-codex-large",
+            # The resumed thread's model edit reaches MitCad too (mitcad#2757):
+            # Model edits allowed runs it without a card.
+            *send("a 10 mm cube from codex"),
+            "wait-log 'Chat: tool model_command done' 60",
+            "wait-log 'Chat: turn ended \\(completed\\)' 60",
+            "expect-no-log 'Chat panel: approval card'",
+            "expect-model-bodies 1 1000",
             # Save As asks through the same gate; Allow once saves.
             *send("save the design"),
             "wait-log 'Chat: approval asked for document_save ' 60",
@@ -630,6 +643,18 @@ def main():
             "wait-log 'MCP: an agent saved' 60",
             "wait-log 'Chat: turn ended \\(completed\\)' 60",
             "expect-file '" + str(work / "designs" / "chat design.mitcad") + "'",
+            # Ask every time: the same edit waits for MitCad's card; Deny
+            # leaves the design as it was.
+            "set-setting chat/approvals ask",
+            *send("another 10 mm cube from codex"),
+            "wait-log 'Chat: approval asked for edit' 60",
+            "wait-log 'Chat panel: approval card' 30",
+            "button '^Deny$' chatDeny",
+            "wait-log 'Chat: Deny for edit' 30",
+            "wait-log 'Chat: tool model_command failed' 60",
+            "wait-log 'Chat: turn ended \\(completed\\)' 60",
+            "expect-model-bodies 1 1000",
+            "set-setting chat/approvals model",
             # Stop: turn/interrupt ends the running turn.
             *send("wait for me"),
             "wait-log 'Chat panel: working' 30",
@@ -656,6 +681,18 @@ def main():
         servers = threads[0]["params"]["config"]["mcp_servers"]
         if list(servers) != ["mitcad"] or "--chat-session" not in servers["mitcad"]["args"]:
             raise RuntimeError("Codex was not given MitCad's bridge alone")
+        # mitcad#2757: the new and the resumed thread pass the bridge's calls
+        # to MitCad, which asks by the chat's approvals; Codex declined none.
+        for start in threads:
+            bridge = start["params"]["config"]["mcp_servers"]["mitcad"]
+            if bridge.get("default_tools_approval_mode") != "approve" or \
+                    start["params"].get("approvalPolicy") != "never" or \
+                    start["params"]["config"].get("sandbox_mode") != "read-only":
+                raise RuntimeError(start["method"] + " did not pass the bridge's calls to MitCad "
+                                   "with Codex's own approvals and sandbox kept: " + repr(start["params"]))
+        if (work / "codex-declined.jsonl").exists():
+            raise RuntimeError("Codex declined MitCad's tool calls itself: "
+                               + (work / "codex-declined.jsonl").read_text(encoding="utf-8"))
         messages = lines(work / "chat-messages.jsonl")
         large = [m for m in messages if m["text"] == "hello with the large model"]
         if not large or large[0]["model"] != "test-codex-large":
@@ -670,8 +707,18 @@ def main():
             "wait-log 'Chat panel: ready' 60",
             "expect-widget-property chatAgentChoice currentText Codex",
             "expect-widget-property chatModelChoice currentText 'Test large'",
+            # The oldest Codex the chat starts (mitcad#2757): it gets the
+            # same thread settings, and its model edit reaches MitCad.
+            "wait-log 'Chat: Codex 0\\.80\\.0 found, signed in' 60",
+            *send("a 10 mm cube from the oldest codex"),
+            "wait-log 'Chat: Codex started' 30",
+            "wait-log 'Chat: tool model_command done' 60",
+            "wait-log 'Chat: turn ended \\(completed\\)' 60",
         ]
-        run(app, "codex-again", work, out, "floating", again)
+        run(app, "codex-again", work, out, "floating", again,
+            extra_env={"MITCAD_TEST_CODEX_VERSION": "0.80.0"})
+        if (work / "codex-declined.jsonl").exists():
+            raise RuntimeError("the oldest Codex declined MitCad's tool calls itself")
 
     # Every agent found, each with its sign-in (mitcad#1289): two Claude
     # Codes (the clients folder's, signed in as an account, and the home's

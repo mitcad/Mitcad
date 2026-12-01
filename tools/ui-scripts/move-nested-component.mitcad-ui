@@ -41,7 +41,7 @@ wait-idle
 mark
 click-logged '^Browser Root/Head:1/Common:1/Led:1 at '
 wait-log '^Move/Copy Objects: 1 component \[component C[0-9]+ in O1/O2/O3\]$'
-wait-log '^Move/Copy: moving in C2 \(at O1/O2\), the parent of O1/O2/O3, which the active component C0 holds deeper$'
+wait-log '^Move/Copy: moving in C2 \(at O1/O2\), the parent of O1/O2/O3 \(active component C0\)$'
 wait-idle
 type-in '^Panel Move/Copy input tx at ' '40 mm'
 wait-log '^Preview Move/Copy: ok'
@@ -98,7 +98,7 @@ wait-log '^Move/Copy: Move Object = Components$'
 wait-idle
 mark
 click-logged '^Browser Root/Head:1/Common:1/Led:1 at '
-wait-log '^Move/Copy: moving in C2 \(at O1/O2\), the parent of O1/O2/O3, which the active component C0 holds deeper$'
+wait-log '^Move/Copy: moving in C2 \(at O1/O2\), the parent of O1/O2/O3 \(active component C0\)$'
 wait-idle
 type-in '^Panel Move/Copy input tx at ' '40 mm'
 wait-log '^Preview Move/Copy: ok'

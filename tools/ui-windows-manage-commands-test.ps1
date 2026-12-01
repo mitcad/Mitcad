@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowFiles.cpp app/browser/BrowserController.cpp app/commands/PlasticCommands.cpp app/resources/layout/default.json tools/cli
+# check-all sources: app/files/MainWindowLibraries.cpp app/files/LibraryDialogs.cpp
 # The Manage tab's Recompute All, Units and Plastic Rules (mitcad#1982)
-# in the build VM, as tools/ui-manage-commands-test.sh on Linux: the
+# and its Libraries group's two dialogs (mitcad#2774) in the build VM, as tools/ui-manage-commands-test.sh on Linux: the
 # shared steps tools/ui-scripts/manage-commands.mitcad-ui on two boxes
 # that mitcad-cli makes (tools/ui-scripts/manage-commands.json), each
 # command run from its group's menu on the MANAGE tab.
@@ -32,6 +33,8 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Recompute All: 2 features, no undo step' 'Recompute All from Manage > Design'
 Ui-ExpectLog 'Units dialog opened: mm' 'Units from Manage > Design'
 Ui-ExpectLog 'Added plastic feature (Plastic Rule)' 'Plastic Rules from Manage > Rules'
-Ui-ExpectLog 'TestDriver: done' 'the Manage tab runs Recompute All, Units and Plastic Rules'
+Ui-ExpectLog "TestDriver: dialog 'Components in This Design'" 'Components in This Design from Manage > Libraries'
+Ui-ExpectLog "TestDriver: dialog 'Publish to Library'" 'Publish to Library from Manage > Libraries'
+Ui-ExpectLog 'TestDriver: done' 'the Manage tab runs Recompute All, Units, Plastic Rules and the library dialogs'
 Ui-StopApp
 Write-Host 'PASS: the Manage tab commands'

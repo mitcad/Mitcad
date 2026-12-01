@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.76.0
+  VERSION 0.78.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -398,3 +398,9 @@ endif()
 # that it sees every target.
 include(cmake/RustLinkPool.cmake)
 mitcad_pool_rust_links()
+
+# The time scale of a slower machine (mitcad#2683): every ctest's timeout
+# times MITCAD_TEST_TIME_SCALE. Last, after every test registration, so
+# that it sees every test.
+include(cmake/TestTimeScale.cmake)
+mitcad_scale_test_timeouts()

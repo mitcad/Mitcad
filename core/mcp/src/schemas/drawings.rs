@@ -412,7 +412,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "model_annotations": json!({"type": "boolean", "description": "The model's annotations it sees square on"}),
                 "rotation": number("How far it is turned on the sheet, degrees counter-clockwise"),
                 "explode": text("A base view's explode view by name; \"\" shows the design assembled"),
-                "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"})
+                "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"}),
+                "hidden": json!({"type": "boolean", "description": "Hidden on the sheet (kept with its annotations and links, not drawn, exported or printed), or shown again"})
             },
             "required": ["drawing", "view"],
             "examples": [
@@ -488,7 +489,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width"),
                 "pattern": choice(PEN_PATTERNS, "A line's or an arc's pattern"),
-                "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"})
+                "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"}),
+                "hidden": json!({"type": "boolean", "description": "An annotation on a view hidden on the sheet (kept, not drawn, exported or printed), or shown again"})
             },
             "required": ["drawing", "annotation"],
             "examples": [
@@ -612,12 +614,14 @@ fn drawings(name: &str) -> Option<Value> {
                 "view": view(),
                 "members": ids("The members (BUILD parts) by their components; every joint the view shows when left out"),
                 "picks": {"type": "array", "items": {"type": "object"}, "description": "Instead of members or with them: picks on the view (as an annotation's), each the member its body is of"},
-                "weld": described("The weld each new proposal gets (sizes, tail); a fillet on the arrow side when left out", "Weld symbols on drawing views")
+                "weld": described("The weld each new proposal gets (sizes, tail); a fillet on the arrow side when left out", "Weld symbols on drawing views"),
+                "from_model": {"type": "boolean", "description": "The symbols of the model's Weld features instead of BUILD's joints (mitcad#2644): each built weld whose first part the view shows, as its definition gives it; picks limit them to the welds of the parts picked; members and weld are refused"}
             },
             "required": ["drawing", "view"],
             "examples": [{"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1},
                          {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "members": ["C2", "C3"],
-                          "weld": {"arrow_side": {"symbol": "fillet", "size": 4}, "tail": "135"}}]
+                          "weld": {"arrow_side": {"symbol": "fillet", "size": 4}, "tail": "135"}},
+                         {"cmd": "propose_drawing_welds", "drawing": "D1", "view": 1, "from_model": true}]
         }),
         _ => return None,
     };

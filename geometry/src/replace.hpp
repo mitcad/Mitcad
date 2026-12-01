@@ -30,9 +30,15 @@ namespace mitcad::geometry::detail {
 // get no names of their own: where the region's face merges with the
 // neighbour it continues, the merged face has the neighbour's names, and
 // one that faces the other way (the underside of an overhang) stays
-// unnamed for the caller to name (mitcad#2548).
+// unnamed for the caller to name (mitcad#2548). With `trim_behind`, a
+// region removed from the body ends at the faces the feature the faces end
+// stands on (mitcad#2742): those that share edges with the neighbours on two
+// or more of their surfaces, filled over the feature's foot, such as the
+// curved wall a rib runs into. Of the region split by them only the pieces
+// that hold a piece of the faces are removed; the material past them stays,
+// and the region's faces on them take their names.
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
-                         const std::string& name, bool name_walls = true);
+                         const std::string& name, bool name_walls = true, bool trim_behind = false);
 
 // Planar faces moved along their normal across the body's other faces
 // (mitcad#2548): a raised block's end moved flush with the side of the
@@ -43,7 +49,12 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
 // place, closed by the neighbouring faces continued along their surfaces
 // (replace_by_slab's cells), is added to the body (a move out of the
 // material) or removed from it (into it), and the faces around are
-// trimmed where they meet or cross.
+// trimmed where they meet or cross. Moved into the material past the faces
+// the feature they end stands on (a rib's end moved into the curved wall
+// the rib joins, mitcad#2742), the feature ends at those faces: the region
+// removed stops there (replace_by_slab's `trim_behind`), the faces behind
+// stay whole, and what is left of the moved faces is where they were moved
+// to (nothing where all of them pass behind those faces).
 
 // How near two parallel planes must lie to be one level (mm): a face moved
 // within this of the level of another planar face of the body lands on it
@@ -95,6 +106,39 @@ public:
 };
 ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, const gp_Trsf& motion,
                             const std::string& feature);
+
+// move_feature_faces in its two steps, for a feature whose faces do not all
+// move rigidly (move_faces.cpp: a single curved face of a boss moved past
+// the edge of the plate it stands on, mitcad#2667, the boss stretched and
+// not slid).
+//
+// The feature the faces bound, split off the body: `base` the body
+// without it (the faces around extended over where the faces were, named
+// as the body's), `added` the region of the body outside those extended
+// faces (a boss; null where there is none) and `removed` the region
+// inside them the body leaves empty (a pocket's hollow; null where there
+// is none). Of these two only the faces' own faces carry names; their
+// faces on the extended faces have none. `none` is the volume below which
+// a region counts as none. Throws NotAFeature as move_feature_faces does.
+struct FeatureRegion {
+  ShapePtr base;
+  ShapePtr added;
+  ShapePtr removed;
+  double none = 0.0;
+};
+FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces);
+
+// The region's base with `added` joined to it and `removed` cut from it
+// (the region's parts as moved; either may be null): the faces around
+// trimmed where they meet them. A face that is no face of the body (the
+// underside of the part of a boss that overhangs) is
+// "<feature>:step(<face>)" after the face `first_face`. Throws a reason in
+// words where the moved parts would no longer meet the rest of the body,
+// one of `faces` would end up inside it, or the result is not one valid
+// solid.
+ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const ShapePtr& added,
+                        const ShapePtr& removed, const std::vector<int>& faces, int first_face,
+                        const std::string& feature);
 
 // The result of `a`, or where `a` fails, of `b`: the faces' own rebuild and
 // move_planar_faces, in the order that suits the motion. Where both fail,

@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub mitcad/Mitcad#769 (mitcad#2667), the reporter's design, opened by cli.move_face_reported (move-face-reported-test.cmake): the plate x -26.475684..60.515849 with the boss 10 high on it whose end is an arc at an angle to its sides (Extrude2 F13; move_face_reported769_angled.json describes it), its tip at x = 40.461742: 11 faces. A move of the arc alone along x adds the distance times the boss's section, 10 x 10."},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 74248.814684645, "tolerance": 1e-7, "faces": 11}},
+
+  {"comment": "The report's second case: the arc alone moved past the edge of the plate's top it stands on. 21 mm along +x (MoveFace1 F14) takes the tip to 61.461742, past the plate's side at 60.515849, the arc's ends (59.360026) still on the plate. The plate's top cannot follow (it would have to lose its boundary there) and the arc alone bounds no feature that moves whole (refused before: the moved faces would run past the boundary of a neighbouring face); the boss is stretched instead and overhangs the side. Previewed, then committed: one body grown by 2100, the arc found by its name, the overhang's underside a step face of its own named after the arc (12 faces), the plate's top and side still there, the body's box to the tip."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 21, "y": 0, "z": 0}}}},
+  {"cmd": "add_feature", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 21, "y": 0, "z": 0}}},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 76348.814684645, "tolerance": 1e-7, "faces": 12, "has_face": "F13:side(c17[c9,c11])"}},
+  {"expect": {"body": "Body1", "has_face": "F14:step(F13:side(c17[c9,c11]))"}},
+  {"expect": {"body": "Body1", "has_face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})"}},
+  {"expect": {"body": "Body1", "has_face": "F2:side(c2[c1,c3])"}},
+  {"expect": {"body": "Body1", "bbox": {"min": [-26.475683887659404, -31.370348135798103, 0], "max": [61.46174178136688, 50.50403565124944, 20]}, "tolerance": 1e-6}},
+
+  {"comment": "Edited to 25 mm: the tip at 65.461742 and the arc's ends (63.360026) past the plate's side too, the whole arc over the edge. Previewed, committed and recomputed: one body grown by 2500, 12 faces, the step face and the arc by their names, the box to the tip."},
+  {"preview": {"cmd": "edit_feature", "uid": "F14", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 25, "y": 0, "z": 0}}}},
+  {"cmd": "edit_feature", "uid": "F14", "def": {"type": "move_face", "body": "F2.b0", "faces": ["F13:side(c17[c9,c11])"],
+    "transform": {"type": "translate_xyz", "x": 25, "y": 0, "z": 0}}},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 76748.814684645, "tolerance": 1e-7, "faces": 12, "has_face": "F13:side(c17[c9,c11])"}},
+  {"expect": {"body": "Body1", "has_face": "F14:step(F13:side(c17[c9,c11]))"}},
+  {"expect": {"body": "Body1", "bbox": {"min": [-26.475683887659404, -31.370348135798103, 0], "max": [65.46174178136688, 50.50403565124944, 20]}, "tolerance": 1e-6}},
+  {"cmd": "recompute"},
+  {"expect": {"feature": "MoveFace1", "status": "ok"}},
+  {"expect": {"bodies": 1, "body": "Body1", "volume": 76748.814684645, "tolerance": 1e-7, "faces": 12, "has_face": "F14:step(F13:side(c17[c9,c11]))"}},
+  {"expect": {"body": "Body1", "bbox": {"min": [-26.475683887659404, -31.370348135798103, 0], "max": [65.46174178136688, 50.50403565124944, 20]}, "tolerance": 1e-6}}
+]

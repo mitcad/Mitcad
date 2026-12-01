@@ -56,6 +56,9 @@ mitcad-serp = { path = "../serp" }
 [dev-dependencies]
 # The mock kernel of the model's own unit tests (mitcad#777).
 mitcad-model-testkit = { path = "../model-testkit" }
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }
 
 [features]
 # The mock geometry kernel (`mitcad_model::testing`, the crate

@@ -30,6 +30,10 @@ pub const JOB_QUERIES: &[&str] = &[
     "draft_analysis",
     "point_cloud_deviation",
     "min_radius_analysis",
+    // Accessibility Analysis' rays and balls through the design (mitcad#2638).
+    "accessibility_analysis",
+    // Thickness Analysis: every wall's ray (mitcad#2639).
+    "thickness_analysis",
 ];
 
 /// The name of a query that runs as a model job, None for one read inline

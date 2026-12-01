@@ -701,3 +701,36 @@ fn a_new_conversation_resumes_only_its_own_sessions() {
     let read = request(&json!({"op": "history_read", "content": content})).unwrap();
     assert_eq!(read["sessions"], json!({"codex": "thr_1"}));
 }
+
+#[test]
+fn codex_passes_the_bridges_calls_to_mitcad_in_a_new_and_a_resumed_thread() {
+    // mitcad#2757: without the bridge's `approve` mode Codex asks itself
+    // before a call of a tool marked destructive (`model_command`) and,
+    // under approval policy `never`, declines it before MitCad sees it.
+    // With it every call reaches MitCad's listener, which applies the
+    // chat's approvals; Codex's own approvals and sandbox stay as they are.
+    for (extra, method) in [
+        (json!({}), "thread/start"),
+        (
+            json!({"resume": true, "session": "019a0b1c-thread"}),
+            "thread/resume",
+        ),
+    ] {
+        let mut stream = CodexStream::default();
+        start(&mut stream, extra);
+        let sent = written(&feed(&mut stream, initialized()));
+        assert_eq!(sent[1]["method"], method);
+        let params = &sent[1]["params"];
+        let config = &params["config"];
+        let server = &config["mcp_servers"]["mitcad"];
+        assert_eq!(server["default_tools_approval_mode"], "approve", "{method}");
+        // No per-tool modes: the server's mode covers every tool.
+        assert!(server.get("tools").is_none(), "{method}");
+        assert_eq!(params["approvalPolicy"], "never", "{method}");
+        assert_eq!(config["approval_policy"], "never", "{method}");
+        assert_eq!(config["sandbox_mode"], "read-only", "{method}");
+        assert_eq!(config["features.shell_tool"], false, "{method}");
+        // The approval mode is the bridge's alone: no other server.
+        assert_eq!(config["mcp_servers"].as_object().unwrap().len(), 1);
+    }
+}

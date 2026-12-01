@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Axis alignment and dimension labels of a 3D sketch (mitcad#2662,
+# app/COMMANDS.md "Axis alignment and dimension labels"), on
+# sketch3d-axes.json (3DSketch1 F2 on a plane turned 30 degrees about X:
+# a line c3 with a driving Length of 30, a line c6 with a driven Delta X
+# of 4):
+#   1. Opened: the palette's axis rows name the sketch's and the design's
+#      axes (they differ on the tilted plane); the SKETCH tab's
+#      Horizontal/Vertical is refused naming Align lines along; each saved
+#      dimension has a label in the view with the list's name and value
+#      (the driven one in brackets).
+#   2. c3 selected, the view from the right: the pointer over the sketch's
+#      Y draws its guide (Sketch Y), over the design's Z its guide (Design
+#      Z), which stays with it when the view turns to the front.
+#   3. Align Design Z on c3: one edit, listed as along the design's Z axis;
+#      the sketch solves. Its Length typed 40 in the list: the label says
+#      40.00 mm, the sketch still solves.
+#   4. The view turned: the labels are logged again beside what they
+#      measure. Remove of the driven Delta X takes its label away.
+#   5. Finished and opened again: the alignment holds and the labels are
+#      as they were.
+# Run by tools/ui-sketch3d-axes-test.sh (Linux), which also checks the
+# guides' directions on the screen and that each label stays beside its
+# geometry.
+expect-ever 'View area'
+wait-idle
+
+# 1. Opened.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
+wait-log '^3D sketch: [0-9]+ 2D sketch commands disabled; .*sketch[.]constraint[.]horizontal_vertical: in a 3D sketch, Align lines along'
+wait-log '^3D sketch entity F2/c3 at '
+wait-log '^3D sketch entity F2/c6 at '
+# The design's row is there; above the selection's description it may be
+# out of the card's sight until a selection scrolls the card.
+wait-log '^3D sketch edit control align_design_z (at |out of sight)'
+wait-log '^3D sketch axis rows: Sketch axes; Design axes$'
+wait-log '^3D sketch dimension label k[0-9]+ "Length 1: 30[.]00 mm" at '
+wait-log '^3D sketch dimension label k[0-9]+ "Offset 1, Delta X: [(]4[.]00 mm[)]" at '
+capture LENGTH '^3D sketch dimension label (k[0-9]+) "Length 1: '
+capture DELTA '^3D sketch dimension label (k[0-9]+) "Offset 1, '
+wait-log '^3D sketch item ${LENGTH} Length c3: 30[.]00 mm [|] shown: Length 1 on Line 1: 30[.]00 mm$'
+wait-log '^3D sketch item ${DELTA} Delta X p4 to p5: 4[.]00 mm; driven [|] shown: Offset 1, Delta X from Point 3 to Point 4: 4[.]00 mm; driven$'
+wait-idle
+
+# 2. c3 selected; the guides while the pointer is over an axis button.
+mark
+command view.fit
+wait-idle
+click-logged '^3D sketch entity F2/c3 at '
+wait-log '\[sketch curve c3 of F2\]'
+wait-idle
+mark
+command view.right
+wait-idle
+command view.fit
+wait-idle
+# The button in the card's sight, its place logged again where the card
+# scrolled (a selection scrolls the card to its description).
+reveal-widget 'sketch3dEdit align_y'
+wait-idle
+sleep 400
+expect-ever '^3D sketch edit control align_y at '
+hover-logged '^3D sketch edit control align_y at '
+wait-log '^3D sketch axis guide: align_y$'
+wait-log '^3D sketch axis guide Sketch Y on c3 from '
+leave-widget 'sketch3dEdit align_y'
+wait-log '^3D sketch axis guide: none$'
+mark
+reveal-widget 'sketch3dEdit align_design_z'
+wait-idle
+sleep 400
+hover-logged '^3D sketch edit control align_design_z at '
+wait-log '^3D sketch axis guide: align_design_z$'
+wait-log '^3D sketch axis guide Design Z on c3 from '
+wait-idle
+mark
+command view.front
+wait-idle
+command view.fit
+wait-idle
+wait-log '^3D sketch axis guide Design Z on c3 from '
+wait-idle
+
+# 3. Align Design Z, then the length typed.
+mark
+button '^Z$' 'sketch3dEdit align_design_z'
+wait-log '^3D sketch edit align_design_z: done, made k[0-9]+'
+wait-log '^3D sketch item k[0-9]+ Direction alignment c3 [|] shown: Direction alignment 1 on Line 1, along the design.s Z axis$'
+wait-log '^3D sketch F2 [(]3DSketch1[)]: .*failure none'
+wait-idle
+mark
+leave-widget 'sketch3dEdit align_design_z'
+wait-log '^3D sketch axis guide: none$'
+wait-idle
+reveal-widget 'sketch3dItem ${LENGTH}'
+wait-idle
+expect-ever '^3D sketch item ${LENGTH} field at '
+mark
+click-logged '^3D sketch item ${LENGTH} field at '
+expect-widget-property 'sketch3dItem ${LENGTH}' focus true
+key ctrl+a
+type 40
+key Return
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-log '^3D sketch item ${LENGTH} Length c3: 40[.]00 mm [|] shown: Length 1 on Line 1: 40[.]00 mm$'
+wait-idle
+expect-no-log '^3D sketch F2 [(]3DSketch1[)]: .*failure (?!none)'
+
+# 4. The view turned: the labels follow; Remove takes the driven one's away.
+mark
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-idle
+reveal-widget 'sketch3dRow ${DELTA}'
+expect-ever '^3D sketch item ${DELTA} remove at '
+wait-idle
+mark
+click-logged '^3D sketch item ${DELTA} remove at '
+wait-log '^3D sketch edit remove ${DELTA}: done'
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-idle
+expect-no-log '^3D sketch dimension label ${DELTA} '
+
+# 5. Finished and opened again.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed'
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
+wait-log '^3D sketch F2 [(]3DSketch1[)]: .*failure none'
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-idle
+expect-no-log '^3D sketch dimension label ${DELTA} '
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed'
+expect-no-log '[|] shown: .*([pck][0-9]+([^0-9]|$)|[EV][{]|F[0-9]+[.:]|[0-9][.][0-9]+, -?[0-9])'

@@ -14,6 +14,16 @@
 //!   any edge shorter than its pen is wide (the round caps of the lines it
 //!   joins cover the gap it leaves). `compose::render` draws what is left,
 //!   at the view's scale.
+//! - **Coincident lines once** ([`simplified`], mitcad#2772): lines of a
+//!   dashed pen (hidden lines, and the chain and phantom lines the drawing
+//!   adds) that lie on one another within [`COINCIDENT`] on the sheet are
+//!   drawn as one, so that their dash patterns, each from its own start,
+//!   do not fill each other's gaps: overlapping or meeting straight ones
+//!   as one line, arcs of one circle as one arc. Polylines and splines
+//!   count as lines or arcs where they are straight or round, and other
+//!   ones lying on one another within [`PATH_COINCIDENT`] are drawn once
+//!   (mitcad#2780). By ISO 128's order for coinciding lines, a hidden
+//!   line is left out where it lies on a visible one (mitcad#2780).
 //! - **Threads by ISO 6410** ([`with_threads`]): a thread (one the
 //!   `threads` query lists: modelled, or cosmetic, a hole or a shaft with a
 //!   thread's designation and no flanks) is drawn by convention instead of
@@ -295,8 +305,13 @@ impl EdgeGrid {
     }
 
     fn insert(&mut self, edge: usize, curve: &ViewCurve) {
+        self.insert_points(edge, &dense_points(curve, self.cell / 2.0, 100_000));
+    }
+
+    /// An edge by points along it, no further apart than half a cell.
+    fn insert_points(&mut self, edge: usize, points: &[P2]) {
         let mut last = None;
-        for p in dense_points(curve, self.cell / 2.0, 100_000) {
+        for &p in points {
             let k = self.key(p);
             if last != Some(k) {
                 let list = self.cells.entry(k).or_default();
@@ -361,6 +376,14 @@ pub fn simplified(edges: &[ViewEdge], scale: f64) -> Vec<ViewEdge> {
     let mut protected = vec![false; work.len()];
     sharp_corners(&mut work, &mut protected, detail);
     close_tangent_edges(&mut work, &protected, detail);
+    // Coincident lines of a dashed pen drawn once (mitcad#2772), hidden
+    // ones left out under visible ones (mitcad#2780).
+    coincident_lines(
+        &mut work,
+        &mut protected,
+        COINCIDENT / scale,
+        PATH_COINCIDENT / scale,
+    );
     // Edges shorter than their pen is wide.
     for (edge, keep) in work.iter_mut().zip(&protected) {
         let short = edge.as_ref().is_some_and(|e| {
@@ -683,6 +706,843 @@ fn close_tangent_edges(work: &mut [Option<ViewEdge>], protected: &[bool], detail
     }
     for i in gone {
         work[i] = None;
+    }
+}
+
+// --- Coincident lines drawn once (mitcad#2772) ---------------------------
+
+/// How far apart on the sheet (mm) two lines of a dashed pen may lie and
+/// still be drawn as one: far below the narrow pen's width, so that they
+/// would print as one line anyway.
+pub const COINCIDENT: f64 = 0.01;
+
+/// How far apart on the sheet (mm) two polylines (or the polylines of two
+/// splines) may lie and still count as on one another (mitcad#2780): each
+/// lies within 0.02 mm of its curve on the sheet (the quick path's
+/// `SHEET_DEVIATION`; the exact path's splines are finer), so two of one
+/// curve within twice that, still far below the narrow pen's width.
+pub const PATH_COINCIDENT: f64 = 0.04;
+
+/// The angular cells (radians) straight lines are sorted into to find the
+/// ones on a common line.
+const DIRECTION_CELL: f64 = 1e-5;
+
+/// What a line of a view is, for finding the ones on one another
+/// (mitcad#2780): straight (a line, or a polyline or a spline whose points
+/// all lie on the line between its ends) with its start, its unit
+/// direction and its length, or round (an arc, or a polyline or a spline
+/// whose points all lie on one circle and go round it one way) with its
+/// circle, where it starts and how far it turns counter-clockwise.
+#[derive(Debug, Clone, Copy)]
+enum Shape {
+    Straight {
+        a: P2,
+        d: P2,
+        length: f64,
+    },
+    Round {
+        center: P2,
+        radius: f64,
+        start: f64,
+        sweep: f64,
+    },
+}
+
+/// A line's [`Shape`] within `tol`; none for a curve that is neither
+/// straight nor round (a polyline or a spline along a free-form curve), or
+/// one too small to tell.
+fn shape_of(curve: &ViewCurve, tol: f64) -> Option<Shape> {
+    match curve {
+        ViewCurve::Line(a, b) => {
+            let length = vec2::distance(*a, *b);
+            let d = vec2::unit(sub2(*b, *a))?;
+            (length > tol).then_some(Shape::Straight { a: *a, d, length })
+        }
+        ViewCurve::Arc {
+            center,
+            radius,
+            start,
+            end,
+        } => (*radius > tol && end > start).then_some(Shape::Round {
+            center: *center,
+            radius: *radius,
+            start: *start,
+            sweep: (end - start).min(TAU),
+        }),
+        ViewCurve::Polyline(points) | ViewCurve::Spline(ViewSpline { points, .. }) => {
+            path_shape(points, tol)
+        }
+    }
+}
+
+/// The [`Shape`] of the points of a polyline or a spline, if they make one
+/// within `tol`.
+fn path_shape(points: &[P2], tol: f64) -> Option<Shape> {
+    let (&first, &last) = (points.first()?, points.last()?);
+    if points.len() < 2 {
+        return None;
+    }
+    // Straight: every point on the line between its ends.
+    let length = vec2::distance(first, last);
+    if let Some(d) = vec2::unit(sub2(last, first))
+        && length > tol
+        && points.iter().all(|p| {
+            let q = sub2(*p, first);
+            let t = dot2(q, d);
+            cross2(d, q).abs() <= tol && (-tol..=length + tol).contains(&t)
+        })
+    {
+        return Some(Shape::Straight {
+            a: first,
+            d,
+            length,
+        });
+    }
+    // Round: every point on one circle, going round it one way.
+    let (center, radius, _) = fitted_circle(points, tol)?;
+    if radius <= tol {
+        return None;
+    }
+    let steps: Vec<f64> = points
+        .windows(2)
+        .map(|w| {
+            let (a, b) = (sub2(w[0], center), sub2(w[1], center));
+            cross2(a, b).atan2(dot2(a, b))
+        })
+        .collect();
+    let turn: f64 = steps.iter().sum();
+    let travel: f64 = steps.iter().map(|s| s.abs()).sum();
+    if travel - turn.abs() > 1e-9 || turn.abs() * radius <= tol {
+        return None;
+    }
+    let from = if turn > 0.0 { first } else { last };
+    let start = (from[1] - center[1])
+        .atan2(from[0] - center[0])
+        .rem_euclid(TAU);
+    Some(Shape::Round {
+        center,
+        radius,
+        start,
+        sweep: turn.abs().min(TAU),
+    })
+}
+
+/// Whether two straight lines lie on one line within `tol` (the ends of the
+/// shorter on the longer's line), wherever along it they are.
+fn on_one_line(p: (P2, P2, f64), q: (P2, P2, f64), tol: f64) -> bool {
+    let ((la, ld, _), (sa, sd, sl)) = if p.2 >= q.2 { (p, q) } else { (q, p) };
+    let off = |x: P2| cross2(ld, sub2(x, la)).abs();
+    off(sa) <= tol && off(add2(sa, mul2(sd, sl))) <= tol
+}
+
+/// The pen of a line whose pen only its visibility and kind decide, when
+/// that pen is dashed: a hidden line, or a visible one the drawing adds
+/// (`compose::LinePens::pen` gives other pens only to visible edges of a
+/// known shape). None for a continuous pen.
+fn dashed_pen(e: &ViewEdge) -> Option<Pen> {
+    if e.visible && e.source.is_some() {
+        return None;
+    }
+    let pen = edge_pen(e.visible, e.kind);
+    (!pen.dashes().is_empty()).then_some(pen)
+}
+
+/// The set of a union-find forest `i` belongs to.
+fn set_of(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
+fn join(parent: &mut [usize], a: usize, b: usize) {
+    let (a, b) = (set_of(parent, a), set_of(parent, b));
+    if a != b {
+        parent[a.max(b)] = a.min(b);
+    }
+}
+
+/// The sets of a union-find forest with more than one member, each in the
+/// order of its members.
+fn sets_of(parent: &mut [usize]) -> Vec<Vec<usize>> {
+    let mut sets: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..parent.len() {
+        let s = set_of(parent, i);
+        sets.entry(s).or_default().push(i);
+    }
+    let mut out: Vec<Vec<usize>> = sets.into_values().filter(|s| s.len() > 1).collect();
+    out.sort_by_key(|s| s[0]);
+    out
+}
+
+/// A straight line of a dashed pen: its slot among the view's lines, its
+/// pen, its start, its unit direction and its length.
+struct Straight {
+    slot: usize,
+    pen: Pen,
+    a: P2,
+    d: P2,
+    length: f64,
+}
+
+impl Straight {
+    fn b(&self) -> P2 {
+        add2(self.a, mul2(self.d, self.length))
+    }
+
+    /// Its direction turned into `[0, pi)` and its signed distance from the
+    /// origin along that direction's normal.
+    fn line_key(&self) -> (f64, f64) {
+        let mut d = self.d;
+        let mut angle = d[1].atan2(d[0]);
+        if angle < 0.0 {
+            angle += PI;
+            d = mul2(d, -1.0);
+        }
+        if angle >= PI {
+            angle -= PI;
+            d = mul2(d, -1.0);
+        }
+        (angle, cross2(d, self.a))
+    }
+}
+
+/// Whether two straight lines of a pen lie on one line within `tol` and
+/// overlap or meet along it.
+fn one_run(p: &Straight, q: &Straight, tol: f64) -> bool {
+    let (long, short) = if p.length >= q.length { (p, q) } else { (q, p) };
+    let off = |x: P2| cross2(long.d, sub2(x, long.a)).abs();
+    let (a, b) = (short.a, short.b());
+    if off(a) > tol || off(b) > tol {
+        return false;
+    }
+    let t0 = dot2(sub2(a, long.a), long.d);
+    let t1 = dot2(sub2(b, long.a), long.d);
+    t0.max(t1) >= -tol && t0.min(t1) <= long.length + tol
+}
+
+/// An arc (or a whole circle) of a dashed pen: its slot among the view's
+/// lines, its pen, its circle, and where it starts and how far it turns
+/// counter-clockwise (radians).
+struct Bow {
+    slot: usize,
+    pen: Pen,
+    center: P2,
+    radius: f64,
+    start: f64,
+    sweep: f64,
+}
+
+/// Whether two arcs of a pen lie on one circle within `tol` and overlap or
+/// meet along it.
+fn one_bow(p: &Bow, q: &Bow, tol: f64) -> bool {
+    if vec2::distance(p.center, q.center) > tol || (p.radius - q.radius).abs() > tol {
+        return false;
+    }
+    let gap = tol / p.radius.min(q.radius);
+    let qs = q.start - p.start;
+    (-1..=1).any(|k| {
+        let s = qs + f64::from(k) * TAU;
+        s <= p.sweep + gap && s + q.sweep >= -gap
+    })
+}
+
+/// The lines a set of coincident ones is drawn as: the reference's
+/// visibility and kind (their pen is the set's), the members' shape when
+/// they share one.
+fn drawn_as(
+    work: &[Option<ViewEdge>],
+    members: &[usize],
+    reference: usize,
+    curve: ViewCurve,
+) -> ViewEdge {
+    let first = work[members[0]].as_ref().and_then(|e| e.source);
+    let shared = members
+        .iter()
+        .all(|&m| work[m].as_ref().and_then(|e| e.source) == first);
+    let r = work[reference].as_ref();
+    ViewEdge {
+        visible: r.is_some_and(|e| e.visible),
+        kind: r.map_or(ViewEdgeKind::Sharp, |e| e.kind),
+        curve,
+        source: if shared { first } else { None },
+    }
+}
+
+/// Puts the runs a set of coincident lines makes into the set's slots (the
+/// first ones; the rest are left out); each slot kept from the later steps
+/// when one of the set was.
+fn replace_set(
+    work: &mut [Option<ViewEdge>],
+    protected: &mut [bool],
+    slots: &[usize],
+    drawn: Vec<ViewEdge>,
+) {
+    let keep = slots
+        .iter()
+        .any(|&s| protected.get(s).copied().unwrap_or(false));
+    let mut drawn = drawn.into_iter();
+    for &slot in slots {
+        work[slot] = drawn.next();
+        if work[slot].is_some()
+            && let Some(p) = protected.get_mut(slot)
+        {
+            *p = keep;
+        }
+    }
+}
+
+/// Lines of a dashed pen that lie on one another (within `tol`, view
+/// millimetres) drawn as one: ISO 128 draws coinciding lines of a type
+/// once, and two dashed lines over one another, each with its pattern from
+/// its own start, fill each other's gaps and read as a continuous line
+/// (mitcad#2772: a hollow part's inner edges at its front and its back, one
+/// over the other in a front view). Straight ones that overlap or meet
+/// along a line become one line from end to end, arcs on one circle one
+/// arc (or the whole circle); polylines and splines that are straight or
+/// round count as lines or arcs (mitcad#2780: a spline edge of a shelled or
+/// filleted body that runs straight in the view, a triangulated arc), and
+/// the other ones lying on one another (within `path_tol`) are drawn once
+/// ([`coincident_paths`]). Then hidden lines are left out where they lie
+/// on a visible one ([`hidden_under_visible`]). Lines of continuous pens
+/// are left as they are.
+fn coincident_lines(
+    work: &mut Vec<Option<ViewEdge>>,
+    protected: &mut Vec<bool>,
+    tol: f64,
+    path_tol: f64,
+) {
+    if !(tol > 0.0 && tol.is_finite() && path_tol >= tol && path_tol.is_finite()) {
+        return;
+    }
+    let mut straights = Vec::new();
+    let mut bows = Vec::new();
+    for (slot, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        let Some(pen) = dashed_pen(e) else { continue };
+        match shape_of(&e.curve, tol) {
+            Some(Shape::Straight { a, d, length }) => straights.push(Straight {
+                slot,
+                pen,
+                a,
+                d,
+                length,
+            }),
+            Some(Shape::Round {
+                center,
+                radius,
+                start,
+                sweep,
+            }) => bows.push(Bow {
+                slot,
+                pen,
+                center,
+                radius,
+                start,
+                sweep,
+            }),
+            None => {}
+        }
+    }
+    coincident_straights(work, protected, &straights, tol);
+    coincident_bows(work, protected, &bows, tol);
+    coincident_paths(work, protected, tol, path_tol);
+    hidden_under_visible(work, protected, tol, path_tol);
+}
+
+/// Puts the pieces left of a line into its slot (the first) and after the
+/// view's lines (the others, kept from the later steps when it was); none
+/// left: the line is left out.
+fn replace_with_pieces(
+    work: &mut Vec<Option<ViewEdge>>,
+    protected: &mut Vec<bool>,
+    slot: usize,
+    pieces: Vec<ViewEdge>,
+) {
+    let keep = protected.get(slot).copied().unwrap_or(false);
+    let mut pieces = pieces.into_iter();
+    work[slot] = pieces.next();
+    for piece in pieces {
+        work.push(Some(piece));
+        protected.push(keep);
+    }
+}
+
+/// An edge like `e` along `curve`.
+fn piece_of(e: &ViewEdge, curve: ViewCurve) -> ViewEdge {
+    ViewEdge {
+        visible: e.visible,
+        kind: e.kind,
+        curve,
+        source: e.source,
+    }
+}
+
+/// The stretches of a polyline's points left when the segments `gone`
+/// marks are taken out, each of at least one segment.
+fn kept_stretches(points: &[P2], gone: &[bool]) -> Vec<Vec<P2>> {
+    let mut out: Vec<Vec<P2>> = Vec::new();
+    let mut open = false;
+    for (i, w) in points.windows(2).enumerate() {
+        if gone[i] {
+            open = false;
+            continue;
+        }
+        if !open {
+            out.push(vec![w[0]]);
+            open = true;
+        }
+        if let Some(stretch) = out.last_mut() {
+            stretch.push(w[1]);
+        }
+    }
+    out
+}
+
+/// Which segments of a polyline lie on `curve` within `tol` (their ends
+/// and their middle).
+fn segments_on(points: &[P2], curve: &ViewCurve, tol: f64) -> Vec<bool> {
+    let on: Vec<bool> = points
+        .iter()
+        .map(|p| curve_distance(*p, curve) <= tol)
+        .collect();
+    points
+        .windows(2)
+        .zip(on.windows(2))
+        .map(|(w, o)| o[0] && o[1] && curve_distance(vec2::lerp(w[0], w[1], 0.5), curve) <= tol)
+        .collect()
+}
+
+/// Points along a curve no further apart than `step` (at most `limit`
+/// pieces), on an arc on the arc itself (so that its chords stay within an
+/// eighth of `step` of it where the radius is at least `step`).
+fn fine_points(curve: &ViewCurve, step: f64, limit: usize) -> Vec<P2> {
+    match curve {
+        ViewCurve::Arc {
+            center,
+            radius,
+            start,
+            end,
+        } => {
+            let sweep = (end - start).clamp(0.0, TAU);
+            let n = (radius * sweep / step).ceil().clamp(1.0, limit as f64) as usize;
+            (0..=n)
+                .map(|k| arc_point(*center, *radius, start + sweep * k as f64 / n as f64))
+                .collect()
+        }
+        _ => dense_points(curve, step, limit),
+    }
+}
+
+/// An [`EdgeGrid`] of some of a view's lines, its cells at least `least`.
+fn grid_of(work: &[Option<ViewEdge>], slots: &[usize], least: f64) -> EdgeGrid {
+    let mut grid = EdgeGrid::new(grid_cell(work, least));
+    for &slot in slots {
+        if let Some(e) = &work[slot] {
+            let points = fine_points(&e.curve, grid.cell / 2.0, 100_000);
+            grid.insert_points(slot, &points);
+        }
+    }
+    grid
+}
+
+/// The lines whose points come near a curve's, by an [`EdgeGrid`] of
+/// them, but `slot` itself.
+fn near_curve(grid: &EdgeGrid, curve: &ViewCurve, slot: usize) -> Vec<usize> {
+    let mut near = HashSet::new();
+    for p in fine_points(curve, grid.cell / 2.0, 100_000) {
+        near.extend(grid.near(p));
+    }
+    near.remove(&slot);
+    let mut near: Vec<usize> = near.into_iter().collect();
+    near.sort_unstable();
+    near
+}
+
+/// Polylines and splines of a dashed pen that are neither straight nor
+/// round ([`shape_of`]) drawn once where they lie on another line of
+/// their pen within `path_tol` (mitcad#2780: the front and back edges of
+/// a free-form or triangulated face, one over the other): their segments
+/// on it are left out, so that one of two such lines is left out whole and
+/// of two that overlap in part the one keeps its stretch beyond the other.
+fn coincident_paths(
+    work: &mut Vec<Option<ViewEdge>>,
+    protected: &mut Vec<bool>,
+    tol: f64,
+    path_tol: f64,
+) {
+    let mut paths = Vec::new();
+    let mut dashed = Vec::new();
+    for (slot, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        let Some(pen) = dashed_pen(e) else { continue };
+        dashed.push(slot);
+        if matches!(e.curve, ViewCurve::Polyline(_) | ViewCurve::Spline(_))
+            && shape_of(&e.curve, tol).is_none()
+        {
+            paths.push((slot, pen));
+        }
+    }
+    if paths.is_empty() || dashed.len() < 2 {
+        return;
+    }
+    let grid = grid_of(work, &dashed, 4.0 * path_tol);
+    for (slot, pen) in paths {
+        let Some(e) = work[slot].clone() else {
+            continue;
+        };
+        let (ViewCurve::Polyline(points) | ViewCurve::Spline(ViewSpline { points, .. })) = &e.curve
+        else {
+            continue;
+        };
+        if points.len() < 2 {
+            continue;
+        }
+        let mut gone = vec![false; points.len() - 1];
+        for other in near_curve(&grid, &e.curve, slot) {
+            let Some(o) = &work[other] else { continue };
+            if dashed_pen(o) != Some(pen) {
+                continue;
+            }
+            for (g, on) in gone.iter_mut().zip(segments_on(points, &o.curve, path_tol)) {
+                *g |= on;
+            }
+        }
+        if !gone.iter().any(|g| *g) {
+            continue;
+        }
+        let pieces = kept_stretches(points, &gone)
+            .into_iter()
+            .map(|p| piece_of(&e, ViewCurve::Polyline(p)))
+            .collect();
+        replace_with_pieces(work, protected, slot, pieces);
+    }
+}
+
+/// Hidden lines left out where they lie on a visible line (mitcad#2780):
+/// ISO 128 draws coinciding lines once, a visible outline before a hidden
+/// one, and a hidden line's dashes over a visible line make it read as
+/// neither. A straight hidden line loses the stretches visible straight
+/// lines on its line cover, a round one those of visible arcs on its
+/// circle, a polyline or a spline its segments on a visible line, all
+/// within `path_tol` (a visible line is far wider; a triangulated view's
+/// lines lie up to half that from their edges); `tol` tells what is
+/// straight or round.
+fn hidden_under_visible(
+    work: &mut Vec<Option<ViewEdge>>,
+    protected: &mut Vec<bool>,
+    tol: f64,
+    path_tol: f64,
+) {
+    let mut hidden = Vec::new();
+    let mut seen = Vec::new();
+    for (slot, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        let pen = edge_pen(e.visible, e.kind);
+        if !e.visible && pen == Pen::Hidden {
+            hidden.push(slot);
+        } else if e.visible && pen.dashes().is_empty() {
+            seen.push(slot);
+        }
+    }
+    if hidden.is_empty() || seen.is_empty() {
+        return;
+    }
+    let grid = grid_of(work, &seen, 4.0 * path_tol);
+    for slot in hidden {
+        let Some(e) = work[slot].clone() else {
+            continue;
+        };
+        let covers: Vec<ViewCurve> = near_curve(&grid, &e.curve, slot)
+            .into_iter()
+            .filter_map(|o| work[o].as_ref().map(|v| v.curve.clone()))
+            .collect();
+        if covers.is_empty() {
+            continue;
+        }
+        let pieces = match shape_of(&e.curve, tol) {
+            Some(Shape::Straight { a, d, length }) => {
+                let spans: Vec<[f64; 2]> = covers
+                    .iter()
+                    .filter_map(|c| match shape_of(c, tol)? {
+                        Shape::Straight {
+                            a: ca,
+                            d: cd,
+                            length: cl,
+                        } if on_one_line((a, d, length), (ca, cd, cl), path_tol) => {
+                            let t0 = dot2(sub2(ca, a), d);
+                            let t1 = dot2(sub2(add2(ca, mul2(cd, cl)), a), d);
+                            let span = [t0.min(t1).max(0.0), t0.max(t1).min(length)];
+                            (span[1] > span[0]).then_some(span)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if spans.is_empty() {
+                    continue;
+                }
+                let at = |t: f64| add2(a, mul2(d, t));
+                without(&[[0.0, length]], &merged(spans, tol))
+                    .into_iter()
+                    .filter(|s| s[1] - s[0] > tol)
+                    .map(|s| piece_of(&e, ViewCurve::Line(at(s[0]), at(s[1]))))
+                    .collect()
+            }
+            Some(Shape::Round {
+                center,
+                radius,
+                start,
+                sweep,
+            }) => {
+                let gap = tol / radius;
+                let mut spans = Vec::new();
+                for c in &covers {
+                    let Some(Shape::Round {
+                        center: cc,
+                        radius: cr,
+                        start: cs,
+                        sweep: cw,
+                    }) = shape_of(c, tol)
+                    else {
+                        continue;
+                    };
+                    if vec2::distance(center, cc) > path_tol || (radius - cr).abs() > path_tol {
+                        continue;
+                    }
+                    let s = (cs - start).rem_euclid(TAU);
+                    for from in [s - TAU, s] {
+                        let span = [from.max(0.0), (from + cw).min(sweep)];
+                        if span[1] > span[0] {
+                            spans.push(span);
+                        }
+                    }
+                }
+                if spans.is_empty() {
+                    continue;
+                }
+                let mut left = without(&[[0.0, sweep]], &merged(spans, gap));
+                // A whole circle's pieces either side of its start as one.
+                if sweep + gap >= TAU && left.len() >= 2 {
+                    let (first, last) = (left[0], left[left.len() - 1]);
+                    if first[0] <= gap && last[1] + gap >= sweep {
+                        left[0] = [last[0] - TAU, first[1]];
+                        left.pop();
+                    }
+                }
+                left.into_iter()
+                    .filter(|s| (s[1] - s[0]) * radius > tol)
+                    .map(|s| {
+                        piece_of(
+                            &e,
+                            ViewCurve::Arc {
+                                center,
+                                radius,
+                                start: start + s[0],
+                                end: start + s[1],
+                            },
+                        )
+                    })
+                    .collect()
+            }
+            None => {
+                let (ViewCurve::Polyline(points) | ViewCurve::Spline(ViewSpline { points, .. })) =
+                    &e.curve
+                else {
+                    continue;
+                };
+                if points.len() < 2 {
+                    continue;
+                }
+                let mut gone = vec![false; points.len() - 1];
+                for c in &covers {
+                    for (g, on) in gone.iter_mut().zip(segments_on(points, c, path_tol)) {
+                        *g |= on;
+                    }
+                }
+                if !gone.iter().any(|g| *g) {
+                    continue;
+                }
+                kept_stretches(points, &gone)
+                    .into_iter()
+                    .map(|p| piece_of(&e, ViewCurve::Polyline(p)))
+                    .collect()
+            }
+        };
+        replace_with_pieces(work, protected, slot, pieces);
+    }
+}
+
+fn coincident_straights(
+    work: &mut [Option<ViewEdge>],
+    protected: &mut [bool],
+    straights: &[Straight],
+    tol: f64,
+) {
+    if straights.len() < 2 {
+        return;
+    }
+    // By pen, direction and distance from the origin; a line's neighbours
+    // in the cells about it, across the turn from pi back to 0 with the
+    // distance's sign turned.
+    let cell = 4.0 * tol;
+    let turns = (PI / DIRECTION_CELL).ceil() as i64;
+    let mut cells: HashMap<(&'static str, i64, i64), Vec<usize>> = HashMap::new();
+    let keys: Vec<(f64, f64)> = straights.iter().map(Straight::line_key).collect();
+    for (i, (s, (angle, offset))) in straights.iter().zip(&keys).enumerate() {
+        let k = (angle / DIRECTION_CELL).floor() as i64;
+        cells
+            .entry((
+                s.pen.name(),
+                k.clamp(0, turns - 1),
+                (offset / cell).floor() as i64,
+            ))
+            .or_default()
+            .push(i);
+    }
+    let mut parent: Vec<usize> = (0..straights.len()).collect();
+    for (i, (s, (angle, offset))) in straights.iter().zip(&keys).enumerate() {
+        let k = ((angle / DIRECTION_CELL).floor() as i64).clamp(0, turns - 1);
+        for dk in -1..=1 {
+            let mut turn = k + dk;
+            let mut offset = *offset;
+            if !(0..turns).contains(&turn) {
+                turn = turn.rem_euclid(turns);
+                offset = -offset;
+            }
+            let ko = (offset / cell).floor() as i64;
+            for dko in -1..=1 {
+                let Some(list) = cells.get(&(s.pen.name(), turn, ko + dko)) else {
+                    continue;
+                };
+                for &j in list {
+                    if j > i && one_run(s, &straights[j], tol) {
+                        join(&mut parent, i, j);
+                    }
+                }
+            }
+        }
+    }
+    for set in sets_of(&mut parent) {
+        // Along the longest of them.
+        let Some(&r) = set
+            .iter()
+            .max_by(|&&p, &&q| straights[p].length.total_cmp(&straights[q].length))
+        else {
+            continue;
+        };
+        let reference = &straights[r];
+        let along = |p: P2| dot2(sub2(p, reference.a), reference.d);
+        let spans: Vec<[f64; 2]> = set
+            .iter()
+            .map(|&m| {
+                let (t0, t1) = (along(straights[m].a), along(straights[m].b()));
+                [t0.min(t1), t0.max(t1)]
+            })
+            .collect();
+        let runs = merged(spans, tol);
+        if runs.len() >= set.len() {
+            continue;
+        }
+        let slots: Vec<usize> = set.iter().map(|&m| straights[m].slot).collect();
+        let at = |t: f64| add2(reference.a, mul2(reference.d, t));
+        let view: &[Option<ViewEdge>] = work;
+        let drawn = runs
+            .iter()
+            .map(|run| {
+                drawn_as(
+                    view,
+                    &slots,
+                    reference.slot,
+                    ViewCurve::Line(at(run[0]), at(run[1])),
+                )
+            })
+            .collect();
+        replace_set(work, protected, &slots, drawn);
+    }
+}
+
+fn coincident_bows(work: &mut [Option<ViewEdge>], protected: &mut [bool], bows: &[Bow], tol: f64) {
+    if bows.len() < 2 {
+        return;
+    }
+    let cell = 4.0 * tol;
+    let key = |p: P2| ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64);
+    let mut cells: HashMap<(&'static str, i64, i64), Vec<usize>> = HashMap::new();
+    for (i, b) in bows.iter().enumerate() {
+        let (kx, ky) = key(b.center);
+        cells.entry((b.pen.name(), kx, ky)).or_default().push(i);
+    }
+    let mut parent: Vec<usize> = (0..bows.len()).collect();
+    for (i, b) in bows.iter().enumerate() {
+        let (kx, ky) = key(b.center);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                let Some(list) = cells.get(&(b.pen.name(), kx + dx, ky + dy)) else {
+                    continue;
+                };
+                for &j in list {
+                    if j > i && one_bow(b, &bows[j], tol) {
+                        join(&mut parent, i, j);
+                    }
+                }
+            }
+        }
+    }
+    for set in sets_of(&mut parent) {
+        // From the start of the one that turns farthest.
+        let Some(&r) = set
+            .iter()
+            .max_by(|&&p, &&q| bows[p].sweep.total_cmp(&bows[q].sweep))
+        else {
+            continue;
+        };
+        let reference = &bows[r];
+        let gap = tol / reference.radius;
+        let spans: Vec<[f64; 2]> = set
+            .iter()
+            .map(|&m| {
+                let s = (bows[m].start - reference.start).rem_euclid(TAU);
+                [s, s + bows[m].sweep]
+            })
+            .collect();
+        let mut runs = merged(spans, gap);
+        // The last run reaching round to the first: one from before the
+        // reference's start.
+        if runs.len() >= 2 {
+            let (first, last) = (runs[0], runs[runs.len() - 1]);
+            if last[1] + gap >= first[0] + TAU {
+                runs[0] = [last[0] - TAU, first[1]];
+                runs.pop();
+            }
+        }
+        if runs.len() >= set.len() {
+            continue;
+        }
+        let slots: Vec<usize> = set.iter().map(|&m| bows[m].slot).collect();
+        let view: &[Option<ViewEdge>] = work;
+        let drawn = runs
+            .iter()
+            .map(|run| {
+                let (start, end) = if run[1] - run[0] + gap >= TAU {
+                    (0.0, TAU)
+                } else {
+                    (reference.start + run[0], reference.start + run[1])
+                };
+                drawn_as(
+                    view,
+                    &slots,
+                    reference.slot,
+                    ViewCurve::Arc {
+                        center: reference.center,
+                        radius: reference.radius,
+                        start,
+                        end,
+                    },
+                )
+            })
+            .collect();
+        replace_set(work, protected, &slots, drawn);
     }
 }
 

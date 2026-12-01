@@ -292,3 +292,119 @@ fn editing_the_depth_recomputes_both_parts() {
     let bounds = doc.body_shape(body("F1.b0")).unwrap().bounds.unwrap();
     assert!((bounds.max[0] - 10.0).abs() < 1e-9, "{bounds:?}");
 }
+
+// The shaped kinds (second round): what changes, and the refusals.
+
+/// How many extrusions reached the kernel.
+fn extrusion_count(doc: &Document<MockKernel>) -> usize {
+    doc.kernel().specs.borrow().len()
+}
+
+#[test]
+fn shaped_joints_grow_or_cut_their_parts() {
+    // Kind and fields, extrusions, the rail's and the post's first
+    // operation, the bodies after.
+    let cases = [
+        (
+            "dovetail_half_blind",
+            json!({"depth": 12, "count": 2, "width": 10}),
+            4,
+            "join(",
+            vec!["F1.b0", "F2.b0"],
+        ),
+        (
+            "dovetail_sliding",
+            json!({"depth": 10, "thickness": 8}),
+            2,
+            "join(",
+            vec!["F1.b0", "F2.b0"],
+        ),
+        (
+            "scarf",
+            json!({"depth": 30}),
+            2,
+            "join(",
+            vec!["F1.b0", "F2.b0"],
+        ),
+        (
+            "biscuit",
+            json!({"depth": 8}),
+            3,
+            "cut(",
+            vec!["F1.b0", "F2.b0", "F3.b0"],
+        ),
+        (
+            "pocket_hole",
+            json!({"depth": 25}),
+            3,
+            "cut(",
+            vec!["F1.b0", "F2.b0"],
+        ),
+        (
+            "miter_spline",
+            json!({"depth": 10, "thickness": 4}),
+            2,
+            "cut(",
+            vec!["F1.b0", "F2.b0", "F3.b0"],
+        ),
+    ];
+    for (kind, more, count, rail, bodies) in cases {
+        let mut doc = boards();
+        let uid = add(&mut doc, joint(kind, more)).unwrap();
+        assert_eq!(status(&doc, uid), FeatureStatus::Ok, "{kind}");
+        assert_eq!(extrusion_count(&doc), count, "{kind}");
+        assert!(history(&doc, "F1.b0").starts_with(rail), "{kind}");
+        assert!(history(&doc, "F2.b0").starts_with("cut("), "{kind}");
+        assert_eq!(body_uids(&doc), bodies, "{kind}");
+    }
+}
+
+#[test]
+fn shaped_joints_refuse_what_does_not_fit() {
+    let mut doc = boards();
+    let refused = |doc: &mut Document<MockKernel>, kind: &str, more: Value| -> String {
+        add(doc, joint(kind, more)).unwrap_err().to_string()
+    };
+    let thickness = refused(&mut doc, "dovetail_sliding", json!({"depth": 10}));
+    assert!(
+        thickness.contains("the joint needs a thickness"),
+        "{thickness}"
+    );
+    let flip = refused(&mut doc, "biscuit", json!({"depth": 8, "flip": true}));
+    assert!(
+        flip.contains("this kind of joint does not use the field flip"),
+        "{flip}"
+    );
+    let angle = refused(
+        &mut doc,
+        "dovetail_half_blind",
+        json!({"depth": 12, "angle": 1.0}),
+    );
+    assert!(
+        angle.contains("the dovetail's angle must be between 0 and 30 degrees"),
+        "{angle}"
+    );
+    let pilot = refused(
+        &mut doc,
+        "pocket_hole",
+        json!({"depth": 25, "pilot_diameter": 0}),
+    );
+    assert!(
+        pilot.contains("the pocket hole's pilot diameter must be greater than zero"),
+        "{pilot}"
+    );
+    // Too wide tails, found when the joint is built.
+    let uid = add(
+        &mut doc,
+        joint(
+            "dovetail_half_blind",
+            json!({"depth": 12, "count": 2, "width": 27}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        error(&doc, uid),
+        "the dovetails' wide ends (30.2 mm with the clearance) leave no pins between them \
+         (30 mm apart)"
+    );
+}

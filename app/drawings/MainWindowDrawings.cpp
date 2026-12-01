@@ -20,6 +20,7 @@
 #include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -236,8 +237,14 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           }
           return false;
         });
-    // The Drawings card marks the sheet shown (mitcad#1990).
+    // The Drawings card marks the sheet shown (mitcad#1990), and the view
+    // or the annotation selected on it (mitcad#2620).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { refreshDrawingsCard(); });
+    connect(m_drawingWorkspace, &drawings::DrawingWorkspace::selectionShown, this, [this](int view, int annotation) {
+      if (m_drawingsPanel != nullptr) {
+        m_drawingsPanel->showSelection(view, annotation);
+      }
+    });
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::closed, this, [this] {
       m_drawingDesign.clear();
       m_viewer->setFocus(Qt::OtherFocusReason);
@@ -319,8 +326,11 @@ void MainWindow::updateDrawingChrome() {
   m_ribbon->setDrawingMode(open, open && m_drawingWorkspace->isCutSheet());
   // The Docked layout's model docks out of the sheet's way while it is
   // open, back as they were after (mitcad#2082); the Browser and the Chat
-  // panel stay.
+  // panel stay, with the Drawings dock under the Browser (mitcad#2620).
   updateDrawingDocks(open);
+  if (open && m_drawingsDock != nullptr) {
+    refreshDrawingsCard();
+  }
   // The sheet takes the whole view: of the cards over it only the Drawings
   // card stays (mitcad#1008), the design's drawings and their sheets in
   // place of the whole model's Browser, from which another drawing or sheet
@@ -724,7 +734,9 @@ QStringList MainWindow::drawingCards() const {
 }
 
 void MainWindow::addDrawingsCard() {
-  if (m_floating == nullptr || m_drawingsCard != nullptr || m_controller == nullptr) {
+  // Floating: a card; Docked: a dock (mitcad#2620); the AppKit frontend has
+  // neither.
+  if (m_drawingsPanel != nullptr || m_controller == nullptr || (m_floating == nullptr && m_nativeUi)) {
     return;
   }
   drawings::DrawingsPanel::Hooks hooks;
@@ -741,7 +753,40 @@ void MainWindow::addDrawingsCard() {
     m_controller->drawingMenu(drawing, component, name, at, startRename);
   };
   hooks.rename = [this](const QString& drawing, const QString& name) { m_controller->renameDrawing(drawing, name); };
+  // A sheet's views and annotations, its frame and title block
+  // (mitcad#2620): selected on the sheet, edited, hidden or shown.
+  hooks.select = [this](int sheet, int view, int annotation) {
+    if (drawingOpen()) {
+      m_drawingWorkspace->selectItem(sheet, view, annotation);
+    }
+  };
+  hooks.editTitleBlock = [this](int sheet) {
+    if (drawingOpen()) {
+      m_drawingWorkspace->editTitleBlock(sheet);
+    }
+  };
+  hooks.hide = [this](const QString& drawing, int view, int annotation, bool hidden) {
+    if (m_drawingWorkspace != nullptr) {
+      m_drawingWorkspace->setItemHidden(drawing, view, annotation, hidden);
+    }
+  };
   m_drawingsPanel = new drawings::DrawingsPanel(std::move(hooks));
+  if (m_floating == nullptr) {
+    // Docked (mitcad#2620): the same list as a dock under the Browser,
+    // shown only while a drawing is open (updateDrawingDocks), not in the
+    // window's menu of its panels nor in the kept arrangement of the docks.
+    m_drawingsDock = new QDockWidget(tr("Drawings"), this);
+    m_drawingsDock->setObjectName(QStringLiteral("drawingsDock"));
+    m_drawingsDock->setWidget(m_drawingsPanel);
+    m_drawingsDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+    addDockWidget(Qt::LeftDockWidgetArea, m_drawingsDock);
+    if (auto* browser = findChild<QDockWidget*>(QStringLiteral("browserDock"), Qt::FindDirectChildrenOnly)) {
+      splitDockWidget(browser, m_drawingsDock, Qt::Vertical);
+    }
+    m_drawingsDock->hide();
+    m_drawingsDock->toggleViewAction()->setVisible(false);
+    return;
+  }
   m_drawingsCard = new GlassCard;
   m_drawingsCard->setObjectName(QStringLiteral("drawingsDock"));
   m_drawingsCard->setTitle(tr("Drawings"));

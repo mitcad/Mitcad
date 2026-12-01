@@ -528,8 +528,9 @@ int import_ipt(const std::vector<std::string>& args) {
 int import_iam(const std::vector<std::string>& args) {
   Arguments a;
   std::string problem;
-  if (!parse_arguments(args, {"--save", "--report", "--search", "--time-limit"},
-                       {"--json", "--history", "--no-verify", "--no-fallback", "--no-compare"}, a, problem)) {
+  if (!parse_arguments(args, {"--save", "--report", "--search", "--time-limit", "--file", "--locate"},
+                       {"--json", "--history", "--no-verify", "--no-fallback", "--no-compare", "--list-files"}, a,
+                       problem)) {
     return usage(problem);
   }
   if (a.positional.size() != 1) {
@@ -537,6 +538,31 @@ int import_iam(const std::vector<std::string>& args) {
   }
   const bool json = a.flag("--json");
   std::string options = std::string(R"({"text": )") + (json ? "false" : "true");
+  // Files chosen for referenced files, and those located after the
+  // import (mitcad#2658): <saved path or name>=<file>.
+  std::string files;
+  std::vector<std::pair<std::string, std::string>> locate;
+  for (const auto& [key, value] : a.options) {
+    if (key != "--file" && key != "--locate") {
+      continue;
+    }
+    const std::size_t at = value.find('=');
+    if (at == std::string::npos || at == 0 || at + 1 == value.size()) {
+      return usage(key + " needs <saved>=<file>");
+    }
+    if (key == "--file") {
+      files += (files.empty() ? "" : ", ") + json_string(value.substr(0, at)) + ": " +
+               json_string(value.substr(at + 1));
+    } else {
+      locate.emplace_back(value.substr(0, at), value.substr(at + 1));
+    }
+  }
+  if (!files.empty()) {
+    options += R"(, "files": {)" + files + "}";
+  }
+  if (a.flag("--list-files")) {
+    options += R"(, "list_files": true)";
+  }
   for (const auto& [flag, key] : {std::pair<const char*, const char*>{"--history", "history"},
                                   {"--no-verify", "no_verify"},
                                   {"--no-fallback", "no_fallback"},
@@ -561,19 +587,50 @@ int import_iam(const std::vector<std::string>& args) {
     }
   }
   if (!search.empty()) {
-    options += R"(, "search": [)" + search + "]";
+    options += R"(, "search_paths": [)" + search + "]";
   }
   options += "}";
   rust::Box<mitcad::Document> document = mitcad::new_document();
   const std::string report(document->import_iam(a.positional[0], options));
+  if (a.flag("--list-files")) {
+    std::cout << report;
+    return 0;
+  }
+  // Locate Missing File for each --locate (mitcad#2658): the empty
+  // component of that missing file filled from the file, one undo step.
+  std::string located;
+  std::string locatedJson;
+  for (const auto& [saved, file] : locate) {
+    const std::string command = R"({"cmd": "locate_missing_file", "saved": )" + json_string(saved) +
+                                R"(, "path": )" + json_string(file) + "}";
+    const std::string answer(document->command(command));
+    locatedJson += (locatedJson.empty() ? "" : ", ") + answer;
+    const QJsonObject result = QJsonDocument::fromJson(QByteArray::fromStdString(answer)).object();
+    const QJsonObject part = result.value(QStringLiteral("part")).toObject();
+    const QString kind = result.value(QStringLiteral("kind")).toString();
+    QString detail = kind == QStringLiteral("part")
+                         ? QStringLiteral("%1 bodies").arg(part.value(QStringLiteral("bodies")).toInt())
+                         : QStringLiteral("%1 occurrences placed")
+                               .arg(result.value(QStringLiteral("occurrences"))
+                                        .toObject()
+                                        .value(QStringLiteral("placed"))
+                                        .toInt());
+    if (result.value(QStringLiteral("renamed")).toBool()) {
+      detail += QStringLiteral(", the file has another name");
+    }
+    located += QStringLiteral("Located missing file %1: %2 %3 into %4: %5\n")
+                   .arg(QString::fromStdString(saved), kind, QString::fromStdString(file),
+                        result.value(QStringLiteral("name")).toString(), detail)
+                   .toStdString();
+  }
   if (const std::string* save = a.option("--save")) {
     save_document(*document, *save);
   }
   if (json) {
-    std::cout << R"({"import": )" << report << R"(, "document": )"
+    std::cout << R"({"import": )" << report << R"(, "located": [)" << locatedJson << R"(], "document": )"
               << std::string(document->query(R"({"query": "report"})")) << "}\n";
   } else {
-    std::cout << report;
+    std::cout << report << located;
   }
   // A placement that disagrees with the file, or an occurrence not placed.
   const bool differs = report.find("check failed") != std::string::npos ||

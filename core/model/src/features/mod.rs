@@ -178,6 +178,8 @@ pub mod sheet_relief;
 pub use sheet_relief::SheetCornerReliefDef;
 // The faces a pattern's optimized compute option copies.
 mod face_copy;
+// Patterns of identical copies built once and combined at once (mitcad#2694).
+mod copy_once;
 // Faces, edges and vertices found again after a sketch change (mitcad#272).
 pub(crate) mod renamed;
 // Body ids of a split's pieces kept by matching remembered pieces (mitcad#408).
@@ -383,6 +385,17 @@ pub use wood_joint::{WoodJointDef, WoodJointKind};
 // Bead: ribs pressed into a sheet along sketch lines (mitcad#2645).
 pub mod sheet_bead;
 pub use sheet_bead::SheetBeadDef;
+// Shaft Spline: ISO 4156, DIN 5480 and ISO 14 splines on shafts and in
+// bores (mitcad#2646).
+pub mod shaft_spline;
+pub use shaft_spline::{ShaftSplineDef, SplineFit, SplineRoot, SplineStandard};
+// Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
+pub mod midsurface;
+pub use midsurface::{FacePair, MidsurfaceDef};
+// Weld: fillet, groove, spot and stake welds between two parts, their
+// beads solid bodies or cosmetic curves (mitcad#2644).
+pub mod weld;
+pub use weld::{WeldBead, WeldDef, WeldPiece, WeldRuns, WeldSides, WeldType};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -597,6 +610,12 @@ feature_types! {
     WoodJoint(WoodJointDef),
     // Bead (mitcad#2645).
     SheetBead(SheetBeadDef),
+    // Shaft Spline (mitcad#2646).
+    ShaftSpline(ShaftSplineDef),
+    // Midsurface (mitcad#2643).
+    Midsurface(MidsurfaceDef),
+    // Weld: welds between parts in the 3D model (mitcad#2644).
+    Weld(WeldDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -695,7 +714,13 @@ impl FeatureDef {
             FeatureDef::IntersectionCurve(_)
                 | FeatureDef::HelixCurve(_)
                 | FeatureDef::IsoparametricCurve(_)
-        )
+        ) || self.cosmetic_weld()
+    }
+
+    /// Whether it is a weld whose bead is cosmetic: its runs drawn as
+    /// curves (mitcad#2644).
+    pub fn cosmetic_weld(&self) -> bool {
+        matches!(self, FeatureDef::Weld(w) if w.bead == WeldBead::Cosmetic)
     }
 }
 
@@ -1022,6 +1047,10 @@ impl CheckContext<'_> {
     }
 }
 
+/// The error of a pick of a body a replaced component had and its
+/// replacement does not ([`BodyUid::is_missing`], mitcad#2707), in words.
+const MISSING_BODY: &str = "it uses a body of a replaced component that the replacement does not have; give it another body";
+
 /// What evaluation reads besides the kernel.
 pub(crate) struct Env<'a, S> {
     pub sheets: &'a crate::sheet::SheetStates,
@@ -1179,6 +1208,9 @@ pub struct EvalContext<'a, K: Kernel> {
     /// its panel's dots: kept with its result also when it failed (no
     /// piece left to keep).
     pub(crate) piece_choices: Vec<split_body::PieceChoice>,
+    /// A Midsurface's patches with their walls' thicknesses (mitcad#2643):
+    /// the `midsurface_patches` query.
+    pub(crate) midsurface: Vec<crate::kernel::MidsurfacePatch>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1209,6 +1241,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             next_body: 0,
             unpack_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),
+            midsurface: Vec::new(),
         }
     }
 
@@ -1500,6 +1533,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             self.warn_changed_piece(uid);
             return Ok(shape);
         }
+        if uid.is_missing() {
+            return Err(MISSING_BODY.to_owned());
+        }
         let creator = self.feature_name(uid.feature);
         Err(match self.env.owners.get(&uid) {
             Some(owner) => format!(
@@ -1638,6 +1674,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
                 .clone()
         })
         .ok_or_else(|| {
+            if uid.is_missing() {
+                return MISSING_BODY.to_owned();
+            }
             format!(
                 "body {uid} (from {}) is not in {} at this point of the timeline",
                 self.feature_name(uid.feature),

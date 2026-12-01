@@ -32,6 +32,7 @@
 #include <QPolygonF>
 #include <QPushButton>
 #include <QRectF>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStringList>
@@ -686,6 +687,12 @@ CamMachinesDialog::CamMachinesDialog(Host host, QWidget* parent) : QDialog(paren
   connect(project, &QAction::triggered, this, [this] { saveMachine(QStringLiteral("project")); });
   m_saveMachine->setMenu(saveMenu);
   left->addWidget(m_saveMachine);
+  // The machine New Setup starts with in every design (mitcad#2805).
+  m_default = new QCheckBox(tr("Default for new setups"));
+  m_default->setObjectName(QStringLiteral("camDefaultMachine"));
+  m_default->setToolTip(tr("New setups start with this machine, saved to your library and copied into each design"));
+  connect(m_default, &QCheckBox::toggled, this, [this](bool on) { setDefault(on); });
+  left->addWidget(m_default);
   layout->addLayout(left, 1);
 
   auto* right = new QVBoxLayout;
@@ -807,6 +814,16 @@ void CamMachinesDialog::showMachine() {
   m_editMachine->setEnabled(any);
   m_deleteMachine->setEnabled(any);
   m_saveMachine->setEnabled(any);
+  {
+    // Ticked for the design's copy of the default machine: its origin is
+    // that entry of your library (mitcad#2805).
+    const QJsonObject origin = machine.value(QStringLiteral("origin")).toObject();
+    const QString wanted = defaultMachine();
+    const QSignalBlocker blocker(m_default);
+    m_default->setEnabled(any);
+    m_default->setChecked(any && !wanted.isEmpty() && text(origin, "library") == QStringLiteral("user") &&
+                          text(origin, "id") == wanted);
+  }
   m_addTool->setEnabled(any);
   m_tools->clear();
   if (!any) {
@@ -831,6 +848,10 @@ void CamMachinesDialog::showMachine() {
                                              latheJson.value(QStringLiteral("station_bodies"))}});
       qInfo().noquote() << QStringLiteral("CAM machine mill-turn codes: %1: %2")
                                .arg(text(machine, "id"), QString::fromUtf8(codes.toJson(QJsonDocument::Compact)));
+    }
+    // The tool change position by the controller's G30 (mitcad#2765).
+    if (latheJson.value(QStringLiteral("change_g30")).toBool()) {
+      qInfo().noquote() << QStringLiteral("CAM machine tool change by G30: %1").arg(text(machine, "id"));
     }
   }
   const QJsonObject travel = body.value(QStringLiteral("travel")).toObject();
@@ -1375,9 +1396,17 @@ void CamMachinesDialog::editMachine() {
                                  tr("How far the jaws reach out along the spindle from the face they grip at"));
   form->addRow(tr("Chuck Diameter"), chuckDiameter);
   form->addRow(tr("Chuck Length"), chuckLength);
+  // The tool change position by the controller's own G30 in place of a
+  // rapid to the setup's change position (mitcad#2765), kept with the lathe.
+  auto* changeG30 = new QCheckBox(tr("Tool change position by G30"));
+  changeG30->setObjectName(QStringLiteral("camMachineChangeG30"));
+  changeG30->setChecked(latheJson.value(QStringLiteral("change_g30")).toBool());
+  changeG30->setToolTip(tr("The program goes to the controller's G30 position to change tools and at the end"));
+  form->addRow(QString(), changeG30);
   form->setRowVisible(turret, lathe);
   form->setRowVisible(chuckDiameter, lathe);
   form->setRowVisible(chuckLength, lathe);
+  form->setRowVisible(changeG30, lathe);
   // A lathe's C axis and live tools (mitcad#2067): the live spindle's speed
   // and the builder's codes, each one block (the C axis's on and off
   // blocks separated by ";"), {rpm} in the live spindle's.
@@ -1856,6 +1885,12 @@ void CamMachinesDialog::editMachine() {
       latheJson.insert(QStringLiteral("turret_stations"), turret->value());
       latheJson.insert(QStringLiteral("chuck_diameter"), chuck[0]);
       latheJson.insert(QStringLiteral("chuck_length"), chuck[1]);
+      // Written only when set (mitcad#2765).
+      if (changeG30->isChecked()) {
+        latheJson.insert(QStringLiteral("change_g30"), true);
+      } else {
+        latheJson.remove(QStringLiteral("change_g30"));
+      }
       // The C axis and the live tools, with their codes (mitcad#2067).
       QJsonObject axes = latheJson.value(QStringLiteral("axes")).toObject();
       axes.insert(QStringLiteral("c"), mills);
@@ -2070,6 +2105,55 @@ void CamMachinesDialog::saveMachine(const QString& libraryName) {
                               libraryName == QStringLiteral("project") ? tr("this project's library") : tr("your library"))
                          .arg(result.value(QStringLiteral("version")).toInt()));
   }
+}
+
+QString CamMachinesDialog::defaultMachine() {
+  return QSettings().value(QStringLiteral("cam/defaultMachine")).toString();
+}
+
+void CamMachinesDialog::setDefaultMachine(const QString& id) {
+  QSettings settings;
+  if (id.isEmpty()) {
+    settings.remove(QStringLiteral("cam/defaultMachine"));
+  } else {
+    settings.setValue(QStringLiteral("cam/defaultMachine"), id);
+  }
+}
+
+void CamMachinesDialog::setDefault(bool on) {
+  const QString id = currentMachine();
+  if (id.isEmpty()) {
+    return;
+  }
+  if (!on) {
+    setDefaultMachine(QString());
+    qInfo().noquote() << QStringLiteral("CAM default machine: none");
+    showMachine();
+    return;
+  }
+  // Saved as it is now, so that the default is what the window shows: as
+  // the library entry it came from when that is one of your library, else
+  // under its own id (an undo step, the design's copy then names it as its
+  // origin).
+  const QJsonObject origin = machineJson(id).value(QStringLiteral("origin")).toObject();
+  const QString library =
+      text(origin, "library") == QStringLiteral("user") && !text(origin, "id").isEmpty() ? text(origin, "id") : id;
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("cam_machine_to_library")},
+                      {QStringLiteral("machine"), id},
+                      {QStringLiteral("library"), QStringLiteral("user")}};
+  if (library != id) {
+    command.insert(QStringLiteral("as_id"), library);
+  }
+  QJsonObject result;
+  if (!run(command, tr("Could not save the machine to your library"), QStringLiteral("default"), &result)) {
+    showMachine();
+    return;
+  }
+  setDefaultMachine(library);
+  qInfo().noquote() << QStringLiteral("CAM default machine: %1 in your library, version %2")
+                           .arg(library)
+                           .arg(result.value(QStringLiteral("version")).toInt());
+  showMachine();
 }
 
 void CamMachinesDialog::addTool() {

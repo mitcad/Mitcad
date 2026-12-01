@@ -461,6 +461,152 @@ fn a_whole_sketch_gives_all_its_curves() {
     assert!(!sources.contains(&json!({"sketch": "F1", "point": s.point})));
 }
 
+/// A tangent line and arc with either one shared source point or two
+/// independent points at the same position. Each linked curve imports its
+/// own projection record into Sketch2.
+fn projected_offset_fixture(shared: bool, whole_sketch: bool) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    let mut entities = vec![
+        json!({"id": "p1", "type": "point", "at": [0, 0]}),
+        json!({"id": "p2", "type": "point", "at": [20, 0]}),
+        json!({"id": "c3", "type": "line", "start": "p1", "end": "p2"}),
+        json!({"id": "p4", "type": "point", "at": [20, 10]}),
+        json!({"id": "p5", "type": "point", "at": [30, 10]}),
+    ];
+    if !shared {
+        entities.push(json!({"id": "p7", "type": "point", "at": [20, 0]}));
+    }
+    let arc_start = if shared { "p2" } else { "p7" };
+    entities
+        .push(json!({"id": "c6", "type": "arc", "start": arc_start, "end": "p5", "center": "p4"}));
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+               "entities": entities}}),
+    );
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    if whole_sketch {
+        command(
+            &mut doc,
+            json!({"cmd": "sketch.project", "sketch": "F2", "source": {"sketch": "F1"},
+                   "linked": true}),
+        );
+    } else {
+        for curve in ["c3", "c6"] {
+            command(
+                &mut doc,
+                json!({"cmd": "sketch.project", "sketch": "F2",
+                       "source": {"sketch": "F1", "curve": curve}, "linked": true}),
+            );
+        }
+    }
+    doc
+}
+
+fn offset_endpoint<'a>(sketch: &'a Value, point: &'a str) -> &'a str {
+    sketch["offset_point_aliases"][point]
+        .as_str()
+        .unwrap_or(point)
+}
+
+fn assert_projected_offset(doc: &Document<MockKernel>, shift: [f64; 2]) {
+    let projected = sketch(doc, "F2");
+    assert_eq!(projected["solved"], true, "{projected}");
+    assert_eq!(projected["projections"].as_array().unwrap().len(), 2);
+    let offsets = projected["offsets"].as_array().unwrap();
+    assert_eq!(offsets.len(), 1, "{projected}");
+    let results = offsets[0]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 2, "{projected}");
+    let entities = projected["entities"].as_array().unwrap();
+    let [line, arc] = ["line", "arc"].map(|kind| {
+        entities
+            .iter()
+            .find(|e| e["type"] == kind && results.contains(&e["id"]))
+            .unwrap_or_else(|| panic!("no offset {kind} in {projected}"))
+    });
+    assert!(
+        ["start", "end"].iter().any(|&line_end| ["start", "end"]
+            .iter()
+            .any(|&arc_end| line[line_end] == arc[arc_end])),
+        "the offset results share a point: {projected}"
+    );
+    let source_arc = entities
+        .iter()
+        .find(|e| e["type"] == "arc" && !results.contains(&e["id"]))
+        .unwrap();
+    let center = [20.0 + shift[0], 10.0 + shift[1]];
+    assert!(near(xy(&source_arc["geometry"]["center"]), center));
+    assert!(near(xy(&arc["geometry"]["center"]), center));
+    assert!(close(
+        source_arc["geometry"]["radius"].as_f64().unwrap(),
+        10.0
+    ));
+    assert!(close(arc["geometry"]["radius"].as_f64().unwrap(), 15.0));
+}
+
+#[test]
+fn separately_linked_line_and_arc_offset_and_follow_their_shared_source_point() {
+    for whole_sketch in [false, true] {
+        let original = projected_offset_fixture(true, whole_sketch);
+        // Reopen the two existing projection records before offsetting them.
+        let mut doc = Document::from_json(&original.to_json(), MockKernel::default()).unwrap();
+        doc.recompute();
+        let projected = sketch(&doc, "F2");
+        let line = curve(&projected, "line");
+        let arc = curve(&projected, "arc");
+        let line_end = line["end"].as_str().unwrap();
+        let arc_start = arc["start"].as_str().unwrap();
+        assert_ne!(line_end, arc_start, "each projection keeps its own point");
+        assert_eq!(
+            offset_endpoint(&projected, line_end),
+            offset_endpoint(&projected, arc_start),
+            "{projected}"
+        );
+        let offset = json!({"cmd": "sketch.offset", "sketch": "F2",
+                            "curves": [line["id"], arc["id"]], "distance": 5,
+                            "corners": "sharp"});
+        // The sketch preview applies the edit and undoes it when canceled.
+        command(&mut doc, offset.clone());
+        assert_projected_offset(&doc, [0.0, 0.0]);
+        command(&mut doc, json!({"cmd": "undo"}));
+        assert_eq!(sketch(&doc, "F2")["offsets"], json!([]));
+        command(&mut doc, offset);
+        assert_projected_offset(&doc, [0.0, 0.0]);
+
+        command(
+            &mut doc,
+            json!({"cmd": "sketch.move", "sketch": "F1", "entities": ["c3", "c6"], "by": [6, 4]}),
+        );
+        command(&mut doc, json!({"cmd": "recompute"}));
+        assert_projected_offset(&doc, [6.0, 4.0]);
+        let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+        reopened.recompute();
+        assert_projected_offset(&reopened, [6.0, 4.0]);
+    }
+}
+
+#[test]
+fn unrelated_linked_endpoints_at_the_same_position_stay_disconnected() {
+    let mut doc = projected_offset_fixture(false, false);
+    let projected = sketch(&doc, "F2");
+    let line = curve(&projected, "line");
+    let arc = curve(&projected, "arc");
+    assert!(near(
+        xy(&line["geometry"]["end"]),
+        xy(&arc["geometry"]["start"])
+    ));
+    assert_ne!(
+        offset_endpoint(&projected, line["end"].as_str().unwrap()),
+        offset_endpoint(&projected, arc["start"].as_str().unwrap())
+    );
+    let error = rejected(
+        &mut doc,
+        json!({"cmd": "sketch.offset", "sketch": "F2", "curves": [line["id"], arc["id"]],
+               "distance": 5, "corners": "sharp"}),
+    );
+    assert!(error.contains("not one connected chain"), "{error}");
+}
+
 #[test]
 fn a_section_of_another_sketchs_curves_gives_where_its_plane_crosses_them() {
     // mitcad#998: Sketch1's circle round (0, 40) of radius 10 crosses the

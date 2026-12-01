@@ -30,6 +30,12 @@
 #include "Commands.hpp"
 #include "PlaceInputs.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737).
+[[maybe_unused]] static const char* const kBearingCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Custom"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -121,7 +127,7 @@ const Choices& sizeChoices(const CommandContext& context, const std::shared_ptr<
     if (cache->isEmpty()) {
       cache->append({QStringLiteral("608"), QStringLiteral("608 (8 × 22 × 7)")});
     }
-    cache->append({kCustom, QObject::tr("Custom")});
+    cache->append({kCustom, QStringLiteral("Custom")});
   }
   return *cache;
 }

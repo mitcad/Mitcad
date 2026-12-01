@@ -722,4 +722,39 @@ QString autoConstraintReason(const QString& error) {
   return match.hasMatch() ? match.captured(1).trimmed() : error.trimmed();
 }
 
+std::optional<Snap> alignedLineSnap(const SketchModel& model, const Snap& snap, const V2& from, const V2& toward,
+                                    double tolerance) {
+  if (snap.kind != Snap::Kind::OnCurve || !snap.axis.isEmpty() || snap.onExtension()) {
+    return std::nullopt;
+  }
+  const CurveData* target = curveOf(model, snap.curve);
+  if (target == nullptr || !target->isLine() || !target->axis.isEmpty()) {
+    return std::nullopt;
+  }
+  const V2 d = toward - from;
+  const V2 a = target->curve.a;
+  const V2 e = target->curve.b - a;
+  const double denominator = cross(d, e);
+  // Parallel (or nearly: sin of the angle between them below 1e-9), or
+  // either of them without length: they cross nowhere.
+  if (std::abs(denominator) <= 1e-9 * norm(d) * norm(e) || norm(d) <= 0.0) {
+    return std::nullopt;
+  }
+  const V2 w = a - from;
+  const double t = cross(w, e) / denominator; // along the direction
+  const double u = cross(w, d) / denominator; // along the segment
+  if (t <= 0.0 || u < 0.0 || u > 1.0) {
+    return std::nullopt;
+  }
+  // On the direction itself: a level or plumb `d` keeps `from`'s y or x
+  // exactly, so the inferred constraint needs no motion.
+  const V2 crossing = from + d * t;
+  if (dist(crossing, snap.at) > tolerance) {
+    return std::nullopt;
+  }
+  Snap moved = snap;
+  moved.at = crossing;
+  return moved;
+}
+
 } // namespace mitcad::sketch

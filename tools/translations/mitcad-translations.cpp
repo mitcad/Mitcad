@@ -907,7 +907,9 @@ void scanRust(const std::string& s, std::set<std::string>& found) {
   static const std::set<std::string> excluded = {
       "panic!", "unreachable!", "unimplemented!", "todo!", "assert!", "assert_eq!", "assert_ne!",
       "debug_assert!", "debug_assert_eq!", "debug_assert_ne!", "expect", "expect_err", "debug!", "trace!",
-      "info!", "warn!", "error!", "eprintln!", "println!", "eprint!", "print!", "log!", "dbg!"};
+      "info!", "warn!", "error!", "eprintln!", "println!", "eprint!", "print!", "log!", "dbg!",
+      // A log line on standard error written at once (core/model's recompute, mitcad#2673).
+      "stderr_line!"};
   const std::size_t n = s.size();
   const auto at = [&s, n](std::size_t i) { return i < n ? s[i] : '\0'; };
   const auto before = [&s](std::size_t i, std::size_t back) { return i >= back ? s[i - back] : '\0'; };

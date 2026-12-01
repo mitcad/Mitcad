@@ -182,6 +182,13 @@ struct Rewritten {
     /// Minimum Distance analyses (mitcad#2519) whose picks' occurrence
     /// paths follow it: the analysis and its definition with the new paths.
     minimum_distances: Vec<(usize, MinimumDistanceAnalysis)>,
+    /// Accessibility Analyses (mitcad#2638) whose reference's or
+    /// obstacles' occurrence paths follow it: the analysis and its
+    /// definition with the new paths.
+    accessibility: Vec<(usize, crate::document::AccessibilityAnalysis)>,
+    /// Interference checks (mitcad#2685) whose bodies' occurrence paths
+    /// follow it: the analysis and its definition with the new paths.
+    interferences: Vec<(usize, crate::document::InterferenceAnalysis)>,
     /// New features of the new parent, each right after the feature at
     /// the index it was split from.
     inserted: Vec<(usize, FeatureEntry)>,
@@ -363,6 +370,13 @@ impl Rewrite<'_> {
             // (mitcad#2554).
             FeatureDef::IsoparametricCurve(i) => {
                 for link in i.links.values_mut() {
+                    changed |= self.link(link)?;
+                }
+            }
+            // A Shaft Spline mating another component's spline
+            // (mitcad#2708).
+            FeatureDef::ShaftSpline(s) => {
+                if let Some(link) = s.mate_link.as_mut() {
                     changed |= self.link(link)?;
                 }
             }
@@ -648,8 +662,41 @@ fn rewrite_references(
             // Bodies and faces by uid and name (mitcad#2517): no
             // occurrence path.
             AnalysisDef::Curvature(_) | AnalysisDef::Isocurve(_) | AnalysisDef::Environment(_) => {}
-            // Bodies by uid (mitcad#2664): no occurrence path.
-            AnalysisDef::Interference(_) => {}
+            // The direction's or plane's path and each obstacle's
+            // (mitcad#2638), rewritten whole.
+            AnalysisDef::Accessibility(access) => {
+                let mut moved = access.clone();
+                let mut changed = false;
+                if let Some(path) = &mut moved.occurrence {
+                    changed |= absolute_all(rewrites, &mut path.0);
+                }
+                for pick in moved.obstacles.iter_mut().flatten() {
+                    if let Some(path) = &mut pick.occurrence {
+                        changed |= absolute_all(rewrites, &mut path.0);
+                    }
+                }
+                if changed {
+                    out.accessibility.push((i, moved));
+                    updates.push(analysis.name.clone());
+                }
+            }
+            // Bodies by uid (mitcad#2664), a picked one with the
+            // occurrence path that places it (mitcad#2685).
+            AnalysisDef::Interference(interference) => {
+                let mut moved = interference.clone();
+                let mut changed = false;
+                for checked in &mut moved.bodies {
+                    if let Some(path) = &mut checked.occurrence {
+                        changed |= absolute_all(rewrites, &mut path.0);
+                    }
+                }
+                if changed {
+                    out.interferences.push((i, moved));
+                    updates.push(analysis.name.clone());
+                }
+            }
+            // Bodies by uid (mitcad#2639): no occurrence path.
+            AnalysisDef::Thickness(_) => {}
         }
     }
     for (i, item) in state.display.isolated.iter().enumerate() {
@@ -1431,12 +1478,26 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
             AnalysisDef::MinimumDistance(_) => {}
             AnalysisDef::Zebra(zebra) => zebra.occurrence = Some(path.clone()),
             AnalysisDef::Curvature(_) | AnalysisDef::Isocurve(_) | AnalysisDef::Environment(_) => {}
-            AnalysisDef::Interference(_) => {} // mitcad#2664
+            // Rewritten whole below (mitcad#2638).
+            AnalysisDef::Accessibility(_) => {}
+            // Rewritten whole below (mitcad#2685).
+            AnalysisDef::Interference(_) => {}
+            AnalysisDef::Thickness(_) => {}
         }
     }
     for (i, moved) in &changes.minimum_distances {
         if let AnalysisDef::MinimumDistance(distance) = &mut state.analyses[*i].def {
             distance.clone_from(moved);
+        }
+    }
+    for (i, moved) in &changes.accessibility {
+        if let AnalysisDef::Accessibility(access) = &mut state.analyses[*i].def {
+            access.clone_from(moved);
+        }
+    }
+    for (i, moved) in &changes.interferences {
+        if let AnalysisDef::Interference(interference) = &mut state.analyses[*i].def {
+            interference.clone_from(moved);
         }
     }
     for (i, text) in &changes.isolated {

@@ -392,8 +392,9 @@ public:
   enum class SelectedConstruction { NoCurves, None, All, Mixed };
   SelectedConstruction selectedConstruction() const;
   void toggleCenterline();
-  // Convert to Sketch Geometry (mitcad#257): the selected projected curves
-  // and points into ordinary free sketch geometry; whether the selection
+  // Convert to Unlinked Sketch Geometry (mitcad#257, #2689): the selected
+  // projected curves and points into ordinary free sketch geometry that no
+  // longer follows its source; whether the selection
   // holds any (the command is enabled only then).
   void convertProjected();
   bool selectionHasProjected() const;
@@ -558,6 +559,23 @@ public:
   const CurvatureCombDrawing& curvatureComb() const { return m_comb; }
   // Filled regions are rebuilt after a geometry drag, while curves stay live.
   bool draggingGeometry() const { return m_dragging && m_dragDimension.isEmpty(); }
+  // A tip of a fit point spline's tangent handle (mitcad#2627): the
+  // spline, its fit point, whether the tip is after the point (else before
+  // it), where the tip and the point are, whether the point has a tangent
+  // of its own, and whether a drag changes only the tangent's length (a
+  // tangency holds its direction).
+  struct HandleTip {
+    QString curve;
+    QString point;
+    bool after = true;
+    V2 tip;
+    V2 at;
+    bool own = false;
+    bool lengthOnly = false;
+  };
+  // The handle tips of the selected fit point splines of this sketch,
+  // shown and dragged when no tool runs; a smooth join's end has none.
+  std::vector<HandleTip> splineHandleTips() const;
   bool showProfiles() const { return m_showProfiles; }
   void setShowProfiles(bool on);
   // The bodies shown cut at the sketch plane, without what is in front of
@@ -916,6 +934,9 @@ signals:
   void changed();
   // The option toggles changed.
   void optionsChanged();
+  // The Construction (X) mode for new geometry changed (after
+  // optionsChanged): a running Project previews again (mitcad#2786).
+  void constructionModeChanged();
   void toolChanged(const QString& name);
   void geometryDragStarted();
   // The auto constraint session changed: a new tool, a choice, an entity.
@@ -1187,6 +1208,10 @@ private:
   // when only m_dragEntity is dragged.
   QStringList m_dragSelection;
   QString m_dragDimension; // a dimension's text
+  // A fit point spline's tangent handle dragged (mitcad#2627): its fit
+  // point and side; m_dragEntity is the spline.
+  QString m_dragHandlePoint;
+  bool m_dragHandleAfter = true;
   // A left press on an axis a command's input takes, or on an axis or the
   // origin a click selects (axisPickEvent()): its pick id, until the
   // release picks it or a drag hands the press on to the view.

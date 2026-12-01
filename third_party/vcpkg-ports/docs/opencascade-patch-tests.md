@@ -615,10 +615,16 @@ and with this one (shown 2026-11-20 by tools/occt-port-proof.py
 
 Test: geometry/tests/test_fillet_overflow.cpp (ctest
 geometry.suite.fillet_overflow),
-test_rounding_over_a_slot_is_cut_by_its_faces: Its failure without the
-patch is still to be shown: the patch does not revert at the port's tip
-without the more than 40 later patches that change the same lines (tried
-2026-11-20 by tools/occt-port-proof.py).
+test_rounding_over_a_slot_is_cut_by_its_faces: the rounding built, cut by
+the slot's sides and top. The test needs the later patch 0073 too: its
+face count, the pieces over the slot one face, is 0073's (at 0071's place
+the rounding is built and its volume right with 0071, but it is in more
+faces; without 0071 it is not built at all, mitcad#2696), so in the chain
+the patch is shown with 0073 carried, or together with it where it builds
+on its lines. Its failure without the patch is still to be shown: the
+patch does not revert at the port's tip without the more than 40 later
+patches that change the same lines (tried 2026-11-20 by
+tools/occt-port-proof.py).
 
 ## 0072
 
@@ -628,9 +634,14 @@ Test: geometry/tests/test_fillet_overflow.cpp (ctest
 geometry.suite.fillet_overflow),
 test_chamfer_round_a_ring_past_the_side_is_cut_by_it;
 geometry/tests/test_dressup.cpp (ctest geometry.suite.dressup),
-test_dressups_of_circles_built_as_rings. Its failure without the patch is
-still to be shown: the patch does not revert at the port's tip without the
-more than 40 later patches that change the same lines (tried 2026-11-20 by
+test_dressups_of_circles_built_as_rings. The test needs the later patches
+0073 and 0146 too: the ring chamfer's face count, its pieces one cone
+across the closed spine's start, is theirs (at 0072's place the chamfer
+is built, valid and its volume right with 0072, but it is in more faces;
+without 0072 it is not built, mitcad#2696), so in the chain the patch is
+shown with 0073 and 0146 carried. Its failure without the patch is still
+to be shown: the patch does not revert at the port's tip without the more
+than 40 later patches that change the same lines (tried 2026-11-20 by
 tools/occt-port-proof.py).
 
 ## 0073
@@ -1056,11 +1067,23 @@ stays behind the contact, as stock.
 
 Test: geometry/tests/test_fillet_rolling_ball.cpp (ctest
 geometry.suite.fillet_rolling_ball),
-test_rounding_rolling_on_a_skew_edge_is_a_rolling_ball,
-test_rounding_rolling_on_a_rim_past_its_face_is_a_rolling_ball: Its
-failure without the patch is still to be shown: the patch does not revert
-at the port's tip without the more than 40 later patches that change the
-same lines (tried 2026-11-20 by tools/occt-port-proof.py).
+test_rounding_rolling_on_a_skew_edge_is_a_rolling_ball: the ball touching
+the near side and rolling on the far top edge, skew to the rounded edge.
+The test needs the later patch 0171 too: the ball's turn about the far
+edge's end is 0171's (at 0170's place the rounding misses the ball by
+0.0088 there with 0170 too, and at 0171's place the test passes, mitcad#2696),
+so in the chain the patch is shown with 0171 carried, or together with it
+where it builds on its lines. Its failure without the patch is still to be
+shown: the patch does not revert at the port's tip without the more than
+40 later patches that change the same lines (tried 2026-11-20 by
+tools/occt-port-proof.py).
+
+The rim case of the same file,
+test_rounding_rolling_on_a_rim_past_its_face_is_a_rolling_ball, rolls the
+ball on a rim with 0170 as well, but its rounding is valid only once 0172
+cuts it at the lens's tips (at 0170's and 0171's places it is invalid and
+misses the ball by 0.012, mitcad#2696); 0172's own test is
+geometry.port.0172, so the rim case is not named for 0170.
 
 ## 0171
 
@@ -1068,12 +1091,18 @@ same lines (tried 2026-11-20 by tools/occt-port-proof.py).
 
 Test: geometry/tests/test_fillet_rolling_ball.cpp (ctest
 geometry.suite.fillet_rolling_ball),
-test_rounding_rolling_on_a_skew_edge_is_a_rolling_ball,
-test_rounding_rolling_on_an_edge_into_a_concave_turn: the ball's turn
+test_rounding_rolling_on_a_skew_edge_is_a_rolling_ball: the ball's turn
 about the edge's end. Its failure without the patch is still to be shown:
 the patch does not revert at the port's tip without the more than 40 later
 patches that change the same lines (tried 2026-11-20 by
 tools/occt-port-proof.py).
+
+The concave turn case of the same file,
+test_rounding_rolling_on_an_edge_into_a_concave_turn, ends in the same
+turn, but before it the ball meets the next edge ahead of the vertex,
+which is 0390's (at 0171's place the rounding misses the ball by 0.0026
+there, mitcad#2696): it is 0390's test, shown at 0390's place, and not
+named for 0171.
 
 ## 0172
 
@@ -1107,14 +1136,17 @@ gaps of 5e-5 and 1e-4, built with the rolling equations alone.
 Test: geometry/tests/test_fillet_chains.cpp (ctest
 geometry.suite.fillet_chains), test_contour_stops_at_a_drafted_crease,
 test_selected_edges_past_a_turn_stay_one_contour,
-test_mitcad_fillet_stops_at_a_drafted_crease;
-geometry/tests/test_fillet_chain_loops.cpp (ctest
-geometry.fillet_chain_loops),
-test_contour_round_a_closed_chain_stops_where_it_turns. They use the
-option the patch adds and do not build without it. Its failure without the
-patch is still to be shown: the patch does not revert at the port's tip
-without the more than 40 later patches that change the same lines (tried
-2026-11-20 by tools/occt-port-proof.py).
+test_mitcad_fillet_stops_at_a_drafted_crease. They use the option the
+patch adds and do not build without it. Its failure without the patch is
+still to be shown: the patch does not revert at the port's tip without the
+more than 40 later patches that change the same lines (tried 2026-11-20 by
+tools/occt-port-proof.py).
+
+The closed chain case, test_contour_round_a_closed_chain_stops_where_it_turns
+in geometry/tests/test_fillet_chain_loops.cpp, uses the option too, but
+its contour ends only with 0840 (at 0180's place it does not end within
+the test's 30 s, mitcad#2696): it is 0840's test, shown at 0840's place,
+and not named for 0180.
 
 ## 0190
 
@@ -5369,7 +5401,11 @@ suite. Not yet shown failing without the patch by
 `tools/occt-port-proof.py 2539` (the lab cases above show it).
 Reported design: tools/cli/drawing-shaft-outlines-reported-test.py
 (cli.drawing_shaft_outlines_reported), GitHub #765's drawing at 1:1, 1:2,
-1:5 and 1:10 with and without hidden edges.
+1:5 and 1:10 with and without hidden edges, and (mitcad#2676, GitHub #729)
+the drawing made from the Browser of that design as a component: its front
+Base View and Projected Views to the right and below placed at the four
+scales, and placed at 1:1 then rescaled to 1:2 and 1:5, every long line
+drawn seen at 1:1 drawn without a gap at the other scales.
 
 ## 2542
 
@@ -5469,4 +5505,56 @@ note), tools/cli/fillet-whole-rims-reported-test.cmake
 (cli.fillet_whole_rims_reported: the reporter's designs by their content
 ids under MITCAD_MITCAD_REPORTED, skipped without them), and
 tools/cli/tests/p9_warnings.json (cli.p9_warnings: the dome on a boss
-built at its size; the sliver warning on the capped boss).
+built at its size; the capped boss too since mitcad#2666; the sliver
+warning on a frustum under the cap).
+
+mitcad#2666 (the same patch: a whole rim between a cylinder of the ball's
+radius and a sphere about its axis, the ball's sphere touching the sphere
+at its point on the axis): test_capped_boss_rim_closed_to_the_pole (a
+boss 5 x 12 under a cap of radius 10 through its rim at 10, the rim
+rounded with 5: 25 pi (15 - sqrt 75) + 250 / 3 pi, the only spherical face
+the hemisphere about (0, 0, 15 - sqrt 75), area 50 pi; the same with the
+rim in two arcs and with the cap's sphere turned 60 degrees),
+test_capped_boss_both_rims (then the bottom rim: two hemispheres),
+test_dish_and_bore_bottom (a dish cut into a boss's top, a convex rim
+with the ball outside the sphere; a blind bore's spherical bottom, a
+concave rim) and, the boundary, test_capped_boss_near_unchanged (4.99,
+walked, a disc left). In the OCCT lab (case 2666-capped-rim-to-the-pole)
+the chain without the patch fails the capped boss, its rim in two arcs,
+the boss on a plate, the dish and the bore (StartSol at the sphere's pole)
+and gives the turned cap invalid (910.272119, the cap kept); with it each
+is exact and valid; 4.99 the same (760.168988). Shared set (64 cases):
+only 2582-whole-rims-at-their-radius and this case differ. OCCT's groups
+blend and chamfer: 670 same, 37 failing in both, 47 skipped, nothing
+fixed, broken, changed or random.
+
+## 2631
+
+[2631-brepoffset-intersection-piece-nearest-to-its-edge-kept.patch](../opencascade/2631-brepoffset-intersection-piece-nearest-to-its-edge-kept.patch)
+
+Test: geometry/tests/port/p2631-intersection-piece-nearest-to-its-edge-kept.cpp
+(ctest geometry.port.2631), OCCT's offset of the body alone (Skin, the
+intersection join, the boss's wall its own offset, every other face 0): a
+boss drafted 2 degrees (radius 3 at its foot, 10 high, its seam at +x) on a
+plate with one rib 0.9 thick and 7 high, its sides drafted 1 degree, at 0,
+90, 141 and 261 degrees (test_rib_beside_drafted_boss), and a shelled box
+with the boss on its floor, two ribs up to its walls, a short rib and a
+drafted hole, as GitHub #767's Boss1 (test_box_with_ribs); the wall moved
+0.6 out and 0.6 in, each checked against the same body built with the
+boss's cone grown or shrunk 0.6 along its normal (its radius by 0.6 /
+cos 2 degrees). In the OCCT lab (case 2631-drafted-boss-ribs-wall-out) the
+chain without the patch gives, out, no shape at 0 and 261 degrees, the boss
+and rib alone (267.20 mm3) at 90, an invalid shape at 141 and 21 degrees,
+and for the box a solid without its cavity (43814.00 mm3); with it 3582.43
+mm3 at every angle (upright sides 3584.96) and 13501.40 for the box, the
+volumes of the grown bodies; inward 3375.83 and 13307.90 with and without
+it. Of the lab's shared set (63 cases) only 2631-drafted-boss-ribs-wall-out
+differs. OCCT's offset group against the chain without the patch: 682 same,
+130 failing in both, nothing fixed or broken; offset/shape_type_a/A1
+changed within its tolerance (0.0709586 to 0.0709518), the run-to-run
+variation noted under 2542.
+Reported design: tools/cli/offset-face-boss-ribs-reported-test.cmake
+(cli.offset_face_boss_ribs_reported), GitHub #767's design at its end, the
+boss's wall 0.6 out (previewed and committed) and 0.6 in, each against the
+design with Boss1 made as wide as the moved wall
+(offset_face_boss_ribs_reported.json).

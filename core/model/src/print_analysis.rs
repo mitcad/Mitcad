@@ -39,6 +39,15 @@
 //!   mould's pull direction, in three classes: enough draft towards the
 //!   pull, too little either way, enough the other way. Draft Analysis
 //!   (`document/analyses.rs`) and `model_render`'s draft overlay use it.
+//! - **Thickness map** (mitcad#2639, [`thickness_map`]): the rays of the
+//!   thin walls kept for every triangle, not only the thinnest: each
+//!   triangle's wall (the shortest ray of its samples) and the surface in
+//!   pieces with the wall measured under each, for Thickness Analysis'
+//!   colour scale, its thickest spot and the walls over a maximum
+//!   ([`thick_walls`]). A triangle whose samples agree is one piece; one
+//!   whose samples differ (a large triangle under a boss and beside it)
+//!   is sampled as finely as a triangle thin in part, so the colours follow
+//!   the wall rather than the triangle.
 //!
 //! The functions take a [`TriangleMesh`] and the settings, so they are
 //! tested without a kernel (`print_analysis_tests.rs`); the queries that
@@ -107,6 +116,12 @@ const EDGE_SEARCH: f64 = 4.0 * EDGE_REACH;
 const EDGE_SINE: f64 = 0.017_452_406_437_283_51; // sin 1°
 /// The most triangles looked at on either side of an edge.
 const EDGE_TRIANGLES: usize = 4096;
+/// A triangle's samples agree when their walls lie within this (mm) or this
+/// share of the thinnest of them of each other (mitcad#2639): a curved
+/// wall's samples differ by the mesh's deviation, a colour scale shows
+/// neither. Samples that differ more are coloured each, more finely.
+const MAP_SPREAD: f64 = 0.05;
+const MAP_SPREAD_SHARE: f64 = 0.02;
 
 /// The mesh placed in the design: its vertices moved by `transform`, and a
 /// mirroring placement's triangles turned so that they stay
@@ -454,6 +469,11 @@ struct Piece {
 struct Wall {
     best: Option<Hit>,
     pieces: Vec<Piece>,
+    /// For a thickness map only (mitcad#2639): the triangle's pieces with
+    /// the ray of each one's sample (none where it met no other side): the
+    /// whole triangle when its samples agree, else the pieces of the finer
+    /// subdivision.
+    map: Vec<(Cell, Option<Hit>)>,
 }
 
 /// The walls of `mesh` (closed, counter-clockwise seen from outside), and
@@ -464,6 +484,188 @@ pub fn thickness(
     minimum: f64,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Thickness, Cancelled> {
+    let walls = measure(mesh, minimum, false, cancelled)?;
+    Ok(summary(mesh, &walls))
+}
+
+/// A ray from a sample on the surface to where it leaves the material
+/// (mitcad#2639): the wall there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WallRay {
+    /// The wall, mm.
+    pub distance: f64,
+    /// The sample point on the surface.
+    pub from: Vec3,
+    /// The point on the other side of the wall.
+    pub to: Vec3,
+    /// The triangle it left the material through.
+    pub exit: usize,
+}
+
+impl From<Hit> for WallRay {
+    fn from(hit: Hit) -> Self {
+        Self {
+            distance: hit.distance,
+            from: hit.from,
+            to: hit.to,
+            exit: hit.triangle,
+        }
+    }
+}
+
+/// A piece of the surface with the wall under it (mitcad#2639): a triangle
+/// whole, or a piece of its finer subdivision.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WallPiece {
+    /// Its corners, counter-clockwise seen from outside.
+    pub corners: [Vec3; 3],
+    /// The mesh's triangle it is of.
+    pub triangle: usize,
+    /// The ray of its sample (the triangle's shortest for a whole one);
+    /// none where no ray met the other side.
+    pub ray: Option<WallRay>,
+}
+
+/// A body's walls everywhere (mitcad#2639, Thickness Analysis): what
+/// [`thickness`] finds, and the walls of every triangle and piece.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ThicknessMap {
+    /// The thinnest wall and the walls under the minimum, as [`thickness`]
+    /// finds them.
+    pub thickness: Thickness,
+    /// Each triangle's wall: the shortest ray of its samples, mm (the one
+    /// [`Thickness::thinnest`] is the least of); none where no ray met the
+    /// other side.
+    pub walls: Vec<Option<f64>>,
+    /// The surface in pieces, each with the wall under it: they cover the
+    /// mesh once.
+    pub pieces: Vec<WallPiece>,
+    /// The thickest wall among the pieces' rays, where it is and where its
+    /// other side is.
+    pub thickest: Option<WallRay>,
+}
+
+impl ThicknessMap {
+    /// The surface's area, mm²: the pieces'.
+    pub fn area(&self) -> f64 {
+        self.pieces.iter().map(|p| triangle_area(&p.corners)).sum()
+    }
+}
+
+impl Thickness {
+    /// The area drawn thin (its pieces'), mm².
+    pub fn thin_area(&self) -> f64 {
+        self.pieces.iter().map(triangle_area).sum()
+    }
+}
+
+/// A triangle's area from its corners, mm².
+pub fn triangle_area(p: &[Vec3; 3]) -> f64 {
+    norm(area_normal(p)) / 2.0
+}
+
+/// The walls of `mesh` everywhere (mitcad#2639): [`thickness`] with the
+/// ray of every sample kept, each checked for crossing an edge as the
+/// thinnest one is, and a triangle whose samples differ by more than
+/// [`MAP_SPREAD`] sampled as finely as one thin in part. The same rays as
+/// [`thickness`] otherwise; stops with [`Cancelled`] as it does.
+pub fn thickness_map(
+    mesh: &TriangleMesh,
+    minimum: f64,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<ThicknessMap, Cancelled> {
+    let walls = measure(mesh, minimum, true, cancelled)?;
+    let mut map = ThicknessMap {
+        thickness: summary(mesh, &walls),
+        walls: walls.iter().map(|w| w.best.map(|h| h.distance)).collect(),
+        ..ThicknessMap::default()
+    };
+    for (t, wall) in walls.iter().enumerate() {
+        let p = corners(mesh, t);
+        for &(cell, hit) in &wall.map {
+            let ray = hit.map(WallRay::from);
+            if let Some(ray) = ray
+                && map
+                    .thickest
+                    .is_none_or(|thickest| ray.distance > thickest.distance)
+            {
+                map.thickest = Some(ray);
+            }
+            map.pieces.push(WallPiece {
+                corners: cell.corners(&p),
+                triangle: t,
+                ray,
+            });
+        }
+    }
+    Ok(map)
+}
+
+/// Where the walls are thicker than a maximum (mitcad#2639).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ThickWalls {
+    /// The pieces over it and their area, mm².
+    pub pieces: usize,
+    pub area: f64,
+    /// The triangles with pieces over it in connected groups: those that
+    /// share a corner, and the two sides of one wall.
+    pub regions: usize,
+}
+
+/// The walls of a map thicker than `maximum` (mm).
+pub fn thick_walls(mesh: &TriangleMesh, map: &ThicknessMap, maximum: f64) -> ThickWalls {
+    let limit = maximum + THIN_TOLERANCE;
+    let count = mesh.triangles.len();
+    let over = |piece: &WallPiece| piece.ray.filter(|ray| ray.distance > limit);
+    let mut thick = vec![false; count];
+    let mut found = ThickWalls::default();
+    for piece in &map.pieces {
+        if over(piece).is_some() && piece.triangle < count {
+            thick[piece.triangle] = true;
+            found.pieces += 1;
+            found.area += triangle_area(&piece.corners);
+        }
+    }
+    let mut groups = UnionFind::new(count);
+    let mut at_vertex: Vec<Option<usize>> = vec![None; mesh.vertices.len()];
+    for (t, vertices) in mesh.triangles.iter().enumerate() {
+        if !thick[t] {
+            continue;
+        }
+        for &v in vertices {
+            match at_vertex[v as usize] {
+                Some(other) => groups.join(t, other),
+                None => at_vertex[v as usize] = Some(t),
+            }
+        }
+    }
+    // The wall's other side, when it is over the maximum too.
+    for piece in &map.pieces {
+        if let Some(ray) = over(piece)
+            && piece.triangle < count
+            && thick.get(ray.exit).copied().unwrap_or(false)
+        {
+            groups.join(piece.triangle, ray.exit);
+        }
+    }
+    let mut roots: Vec<usize> = (0..count)
+        .filter(|&t| thick[t])
+        .map(|t| groups.find(t))
+        .collect();
+    roots.sort_unstable();
+    roots.dedup();
+    found.regions = roots.len();
+    found
+}
+
+/// Every triangle's walls, on all cores (with `map`, every sample's ray
+/// kept, [`Bvh::wall`]).
+fn measure(
+    mesh: &TriangleMesh,
+    minimum: f64,
+    map: bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Vec<Wall>, Cancelled> {
     let count = mesh.triangles.len();
     let bvh = Bvh::new(mesh);
     let threads = std::thread::available_parallelism()
@@ -496,7 +698,7 @@ pub fn thickness(
                     {
                         return;
                     }
-                    *slot = bvh.wall(first + i, limit, &stop);
+                    *slot = bvh.wall(first + i, limit, map, &stop);
                 }
             });
         }
@@ -504,6 +706,11 @@ pub fn thickness(
     if stopped.into_inner() {
         return Err(Cancelled);
     }
+    Ok(walls)
+}
+
+/// The thinnest wall, the thin pieces and their regions of the walls.
+fn summary(mesh: &TriangleMesh, walls: &[Wall]) -> Thickness {
     let mut result = Thickness::default();
     let mut thinnest: Option<Hit> = None;
     for (t, wall) in walls.iter().enumerate() {
@@ -524,8 +731,27 @@ pub fn thickness(
         result.at = Some(best.from);
         result.to = Some(best.to);
     }
-    result.regions = regions(mesh, &walls);
-    Ok(result)
+    result.regions = regions(mesh, walls);
+    result
+}
+
+/// Whether a triangle's samples agree on its wall ([`MAP_SPREAD`]): all
+/// within it of each other, or none meeting the other side.
+fn samples_agree(samples: &[(Cell, Option<Hit>)]) -> bool {
+    let (mut low, mut high, mut missing) = (f64::INFINITY, f64::NEG_INFINITY, 0);
+    for (_, hit) in samples {
+        match hit {
+            Some(hit) => {
+                low = low.min(hit.distance);
+                high = high.max(hit.distance);
+            }
+            None => missing += 1,
+        }
+    }
+    if missing > 0 {
+        return missing == samples.len();
+    }
+    high - low <= MAP_SPREAD.max(MAP_SPREAD_SHARE * low)
 }
 
 /// How many connected groups the thin pieces make (mitcad#767): pieces
@@ -838,14 +1064,30 @@ impl Bvh {
     /// [`REFINE`] times finer (mitcad#767). `stop` is asked every
     /// [`CANCEL_EVERY`] rays of the finer subdivision; once it says so, the
     /// triangle's pieces are left incomplete (the caller drops them all).
-    fn wall(&self, t: usize, limit: f64, stop: &dyn Fn() -> bool) -> Wall {
+    ///
+    /// With `map` (Thickness Analysis, mitcad#2639) every sample's ray is a
+    /// piece's wall, so each is checked for crossing an edge (not only those
+    /// shorter than the thinnest so far; the thinnest and the thin pieces
+    /// come out the same), and kept in [`Wall::map`]: the whole triangle
+    /// when its samples agree ([`samples_agree`]), else the pieces of the
+    /// finer subdivision, whose rays then also give the thin pieces.
+    fn wall(&self, t: usize, limit: f64, map: bool, stop: &dyn Fn() -> bool) -> Wall {
         let p = &self.triangles[t].0;
         let mut wall = Wall::default();
         let cells = Cell::all(subdivision(p));
         let mut thin = Vec::new();
+        let mut coarse = Vec::new();
         for &cell in &cells {
-            let below = wall.best.map_or(f64::INFINITY, |b| b.distance).max(limit);
-            let Some(hit) = self.sample(t, cell, below) else {
+            let below = if map {
+                f64::INFINITY
+            } else {
+                wall.best.map_or(f64::INFINITY, |b| b.distance).max(limit)
+            };
+            let found = self.sample(t, cell, below);
+            if map {
+                coarse.push((cell, found));
+            }
+            let Some(hit) = found else {
                 continue;
             };
             if wall.best.is_none_or(|b| hit.distance < b.distance) {
@@ -858,10 +1100,14 @@ impl Bvh {
                 });
             }
         }
-        if thin.is_empty() {
-            return wall;
+        // A map's triangle whose samples agree is one piece, its wall the
+        // shortest; one whose samples differ is mapped finely below.
+        let map_finely = map && !samples_agree(&coarse);
+        if map && !map_finely {
+            wall.map.push((Cell::WHOLE, wall.best));
         }
-        if thin.len() == cells.len() {
+        let thin_in_part = !thin.is_empty() && thin.len() < cells.len();
+        if !thin.is_empty() && !thin_in_part {
             // Thin all over: the whole triangle, its wall's other side where
             // it is thinnest.
             if let Some(best) = wall.best {
@@ -870,18 +1116,28 @@ impl Bvh {
                     exit: (best.triangle, best.to),
                 });
             }
+        }
+        if !thin_in_part && !map_finely {
             return wall;
         }
         // Thin in part: the thin pieces of the finer subdivision. Its
         // samples include the coarse ones ([`REFINE`]), so some are thin;
         // should none be (a ray rounded the other way), the coarse pieces.
+        // A map's triangle whose samples differ: each piece with its wall.
         let fine = Cell::all(cells[0].k * REFINE);
+        let below = if map_finely { f64::INFINITY } else { limit };
         let mut pieces = Vec::new();
+        let mut mapped = Vec::new();
         for (n, &cell) in fine.iter().enumerate() {
             if n % CANCEL_EVERY == CANCEL_EVERY - 1 && stop() {
                 return wall;
             }
-            if let Some(hit) = self.sample(t, cell, limit)
+            let found = self.sample(t, cell, below);
+            if map_finely {
+                mapped.push((cell, found));
+            }
+            if thin_in_part
+                && let Some(hit) = found
                 && hit.distance < limit
             {
                 pieces.push(Piece {
@@ -890,7 +1146,12 @@ impl Bvh {
                 });
             }
         }
-        wall.pieces = if pieces.is_empty() { thin } else { pieces };
+        if thin_in_part {
+            wall.pieces = if pieces.is_empty() { thin } else { pieces };
+        }
+        if map_finely {
+            wall.map = mapped;
+        }
         wall
     }
 
@@ -1391,6 +1652,8 @@ pub fn thickness_value(found: &Thickness) -> Value {
 /// Bounds of what the print cache keeps: meshes are large.
 const CACHED_MESHES: usize = 8;
 const CACHED_RESULTS: usize = 32;
+/// Thickness maps (mitcad#2639): a piece per triangle or more.
+const CACHED_MAPS: usize = 8;
 
 /// The meshes and results of print analyses (mitcad#620), by the
 /// fingerprint of what they depend on (the body's shape version, its
@@ -1407,6 +1670,7 @@ pub struct PrintCache {
 struct CacheEntries {
     meshes: VecDeque<(u128, Arc<TriangleMesh>)>,
     results: VecDeque<(u128, Arc<Value>)>,
+    maps: VecDeque<(u128, Arc<ThicknessMap>)>,
 }
 
 fn find<T>(entries: &VecDeque<(u128, Arc<T>)>, key: u128) -> Option<Arc<T>> {
@@ -1444,4 +1708,22 @@ impl PrintCache {
             keep(&mut c.results, key, result, CACHED_RESULTS);
         }
     }
+
+    /// A body's thickness map (mitcad#2639), by [`result_key`] with
+    /// [`THICKNESS_MAP_TAG`] and the minimum: the limits and the scale
+    /// change no ray.
+    pub fn map(&self, key: u128) -> Option<Arc<ThicknessMap>> {
+        self.inner.lock().ok().and_then(|c| find(&c.maps, key))
+    }
+
+    pub fn keep_map(&self, key: u128, map: Arc<ThicknessMap>) {
+        if let Ok(mut c) = self.inner.lock() {
+            keep(&mut c.maps, key, map, CACHED_MAPS);
+        }
+    }
 }
+
+/// What a body's thickness map is kept by ([`result_key`] with this tag and
+/// the settings `{"minimum": …}`), by `thickness_analysis` and
+/// `model_render`'s overlay alike (mitcad#2639).
+pub const THICKNESS_MAP_TAG: &str = "thickness-map-v1";

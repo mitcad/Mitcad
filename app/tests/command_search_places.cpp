@@ -169,18 +169,29 @@ void placeTests() {
   // On the toolbar and in a menu: the toolbar's place first.
   CHECK(search::placeLine(base, parameters, captions) ==
         QStringLiteral("MANAGE › PARAMETERS, Menu bar › Edit"));
-  // A repeat (mitcad#1975) never leads: New Component's home is Assemble,
-  // although its repeat in Create comes first in the layout.
-  CHECK(base.placesOf(QStringLiteral("solid.new_component")) ==
-        (QStringList{QStringLiteral("SOLID/ASSEMBLE"), QStringLiteral("SOLID/CREATE")}));
+  // A repeat (mitcad#1975) never leads: Thicken's home is Surface › Modify,
+  // although its repeat in Solid › Create comes first in the layout.
+  CHECK(base.placesOf(QStringLiteral("surface.thicken")) ==
+        (QStringList{QStringLiteral("SURFACE/MODIFY"), QStringLiteral("SOLID/CREATE")}));
+  CHECK(search::placeLine(base, QStringLiteral("surface.thicken"), captions) ==
+        QStringLiteral("SURFACE › MODIFY, SOLID › CREATE"));
+  // New Component and Joint on the Assembly tab (mitcad#2690), found there.
   CHECK(search::placeLine(base, QStringLiteral("solid.new_component"), captions) ==
-        QStringLiteral("SOLID › ASSEMBLE, SOLID › CREATE"));
+        QStringLiteral("ASSEMBLY › ASSEMBLE"));
+  CHECK(search::placeLine(base, QStringLiteral("assemble.joint"), captions) == QStringLiteral("ASSEMBLY › ASSEMBLE"));
   // Material: a tool at home in Solid › Modify, also on the Make
   // workspace's three tabs (the owner, 18.11.2026); Edit Materials… in
   // Manage (the owner, 17.11.2026).
   CHECK(search::placeLine(base, QStringLiteral("solid.material"), captions) ==
         QStringLiteral("SOLID › MODIFY, MAKE_PRINT › MATERIALS, MAKE_LASER › MATERIALS, MAKE_CNC › MATERIALS"));
   CHECK(search::placeLine(base, QStringLiteral("solid.materials"), captions) == QStringLiteral("MANAGE › MATERIALS"));
+  // The design's side of the libraries (mitcad#2774): Manage › Libraries
+  // first, still in Tools › Libraries; Library Sources… in Tools only.
+  CHECK(search::placeLine(base, QStringLiteral("tools.library_parts"), captions) ==
+        QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
+  CHECK(search::placeLine(base, QStringLiteral("tools.publish_library"), captions) ==
+        QStringLiteral("MANAGE › LIBRARIES, Menu bar › Tools"));
+  CHECK(search::placeLine(base, QStringLiteral("tools.libraries"), captions) == QStringLiteral("Menu bar › Tools"));
   // Create Sketch: Solid first, then its repeats on the new tabs.
   CHECK(base.placesOf(QStringLiteral("sketch.create")).front() == QStringLiteral("SOLID/CREATE"));
   CHECK(base.placesOf(QStringLiteral("sketch.create")).contains(QStringLiteral("SURFACE/CREATE")));

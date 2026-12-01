@@ -85,3 +85,46 @@ fn a_dashed_circle_starts_at_its_start_and_runs_counter_clockwise() {
         "{svg}"
     );
 }
+
+#[test]
+fn a_shaded_face_is_painted_by_its_gradient_and_closes_its_seams() {
+    // A face lit from dark red at (10, 20) to light red at (30, 20), and
+    // a blue one of one colour (mitcad#2660).
+    let red = crate::shade::Gradient {
+        from: [10.0, 20.0],
+        to: [30.0, 20.0],
+        colors: [[0.4, 0.05, 0.05], [0.8, 0.1, 0.1]],
+    };
+    let blue = crate::shade::Gradient::solid([0.0, 0.0, 1.0]);
+    let svg = write(&sheet(vec![
+        Item::Shade {
+            points: vec![[10.0, 10.0], [30.0, 10.0], [20.0, 30.0]],
+            paint: red,
+        },
+        Item::Shade {
+            points: vec![[40.0, 10.0], [60.0, 10.0], [50.0, 30.0]],
+            paint: blue,
+        },
+    ]));
+    // Its gradient in the sheet's coordinates, y down, with both colours.
+    assert!(
+        svg.contains(
+            r##"<linearGradient id="shade-1" gradientUnits="userSpaceOnUse" x1="10" y1="80" x2="30" y2="80"><stop offset="0" stop-color="#660d0d"/><stop offset="1" stop-color="#cc1a1a"/></linearGradient>"##
+        ),
+        "{svg}"
+    );
+    let polygons: Vec<&str> = svg.lines().filter(|l| l.starts_with("<polygon ")).collect();
+    assert_eq!(polygons.len(), 2, "{svg}");
+    assert!(
+        polygons[0].contains(r#"fill="url(#shade-1)" stroke="url(#shade-1)""#),
+        "{}",
+        polygons[0]
+    );
+    // One colour: no gradient of its own.
+    assert!(
+        polygons[1].contains(r##"fill="#0000ff" stroke="#0000ff""##),
+        "{}",
+        polygons[1]
+    );
+    assert_eq!(svg.matches("<linearGradient").count(), 1);
+}

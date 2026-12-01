@@ -911,7 +911,7 @@ arc's axis, the pieces joined (mitcad#390); a corner rounded in plan along
 a helix swept, mitred to its lines, and a free end on a sloped line cut
 plumb (mitcad#391); a rail's copies up a multistory stair moved up with
 it (mitcad#391). The design the import makes has the default geometric
-tolerance (0.01 mm) as its join tolerance (mitcad#397, [commands.md](../model-api/src/commands.md#combines-joins-within-the-join-tolerance-the-rvt-imports-tolerance)):
+tolerance (0.01 mm) as its join tolerance (mitcad#397, [commands.md](../model-api/src/commands-2.md#combines-joins-within-the-join-tolerance-the-rvt-imports-tolerance)):
 its joins, cuts and unions fuse within it where they fail exactly (a
 rail's sloped elliptical piece and the level arc after it meet in faces
 1.2 µm apart).

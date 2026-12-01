@@ -148,12 +148,38 @@ void switchTests() {
   }
 }
 
+void sketchEditTests() {
+  for (const double aspect : {1.6, 0.6}) {
+    const gp_Dir angled(1.0, 0.0, -1.0);
+    occ::handle<Graphic3d_Camera> camera = viewCamera(aspect, true, angled);
+    const double height = camera->ViewDimensions().Y();
+    const gp_Pnt target = camera->Center();
+
+    CHECK(mitcad::followFaceProjection(*camera, true));
+    CHECK(camera->IsOrthographic());
+    CHECK(nearly(camera->ViewDimensions().Y(), height));
+    CHECK(camera->Center().Distance(target) <= 1e-9 * camera->Distance());
+
+    for (const gp_Dir& direction : {gp_Dir(0.0, 0.0, -1.0), turned(angled, 15.0)}) {
+      camera->SetDirectionFromEye(direction);
+      CHECK(!mitcad::followFaceProjection(*camera, true));
+      CHECK(camera->IsOrthographic());
+      CHECK(nearly(camera->ViewDimensions().Y(), height));
+    }
+
+    CHECK(mitcad::followFaceProjection(*camera));
+    CHECK(!camera->IsOrthographic());
+    CHECK(nearly(camera->ViewDimensions().Y(), height));
+  }
+}
+
 // A stereo camera (Anaglyph 3D) stays as it is.
 void stereoTests() {
   occ::handle<Graphic3d_Camera> stereo = viewCamera(1.6, true, gp_Dir(0.0, 1.0, 0.0));
   stereo->SetProjectionType(Graphic3d_Camera::Projection_Stereo);
   const double height = stereo->ViewDimensions().Y();
   CHECK(!mitcad::followFaceProjection(*stereo));
+  CHECK(!mitcad::followFaceProjection(*stereo, true));
   CHECK(stereo->IsStereo());
   CHECK(nearly(stereo->ViewDimensions().Y(), height));
 }
@@ -163,6 +189,7 @@ void stereoTests() {
 int faceProjectionTests() {
   directionTests();
   switchTests();
+  sketchEditTests();
   stereoTests();
   return failures;
 }

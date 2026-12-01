@@ -792,6 +792,34 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "gear_drive",
         "Gives the gear drive a component belongs to: its definition, what it made and its values.",
     ),
+    (
+        "accessibility_analysis",
+        "Analyzes which faces of bodies a tool reaches from a direction or a plane, with the rest of the design in the way and an optional tool radius, and gives each face as accessible, partly accessible or not accessible with the areas.",
+    ),
+    (
+        "thickness_analysis",
+        "Gives the wall thickness behind every face of bodies, as colored pieces for the view, the thinnest and the thickest wall, and the walls under a minimum and over a maximum.",
+    ),
+    (
+        "midsurface_patches",
+        "Gives a Midsurface's patches: their faces, the wall's faces on either side and the wall's thickness (mean, least and greatest).",
+    ),
+    (
+        "welds",
+        "Lists the design's welds with their kind, parts, size, side and process, their joint edges and welds, and their total length, filler volume and mass, with the totals of the welds that are built.",
+    ),
+    (
+        "cam_setup_work",
+        "Gives the work zero, axes and stock a new or edited CAM setup would have with the fields given, or why those fields would be refused, without changing the design.",
+    ),
+    (
+        "cam_points_path",
+        "Gives the contour a lathe setup's points profile rows make, in work coordinates, or why the rows cannot make one, without changing the design.",
+    ),
+    (
+        "cam_auto_bottom",
+        "Gives the depth a milling contour or drilling operation cuts to with its Bottom left empty, and where that depth comes from, before the operation is added or changed.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

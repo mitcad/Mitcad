@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# Locate Missing File... (mitcad#2658), run 1 of the missing files test:
+# the application started with --open of the test project's top.iam
+# (test_exchange --write-iam), which asks nothing, so its missing part
+# missing.ipt comes in as an empty component; its Browser row's context
+# menu offers Locate Missing File..., which imports the part moved and
+# renamed out of the project (test_exchange --write-iam-moved:
+# moved/renamed/bracket.ipt) into the component, said to have another
+# name.
+# Run by tools/ui-iam-missing-files-test.sh (Linux),
+# tools/ui-windows-iam-missing-files-test.ps1 (Windows) and
+# tools/ui-macos-iam-missing-files-test.sh (macOS), with MITCAD_TEST_WORK
+# the folder of iam/ and moved/ (forward slashes). ASCII only.
+wait-log '^Import report verdict: top\.iam: error: 1 file could not be imported' 300
+expect-never '^Missing Files dialog opened'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+focus-main
+
+# The empty component's row: Locate Missing File... from its context menu.
+expect-ever '^Browser [^/]+/missing:1 at ' 60
+wait-idle
+mark
+context-menu-logged '^Browser [^/]+/missing:1 at ' 'Locate Missing File'
+wait-log '^Locate Missing File of missing: missing\.ipt$' 20
+focus-dialog '^Locate missing\.ipt$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/moved/renamed/bracket.ipt"
+sleep 300
+key Return
+wait-log '^Locate Missing File of missing: part bracket\.ipt imported, 1 bodies, 0 occurrences placed, another name; 0 of its files missing$' 120
+wait-idle 60
+expect-never 'TestDriver: FAIL'

@@ -51,6 +51,11 @@
 // and the panel's width follows a drag of its edge: the card's grip in the
 // Floating layout (GlassCard::setWidthAdjustable), the dock's edge in the
 // Docked one (dockWidthChosen); the window remembers it.
+//
+// Folders are open by default; one closed by hand stays closed after a read
+// and a restart (mitcad#2619, ProjectFolds). Collapse All on a project's
+// row opens it and folds every folder below it, on a folder's row folds
+// that folder and every folder below it; nothing else changes.
 
 #include <functional>
 
@@ -63,6 +68,7 @@
 #include <QWidget>
 
 #include "../files/ProjectIndicator.hpp"
+#include "ProjectFolds.hpp"
 #include "ProjectsTree.hpp"
 
 class QAction;
@@ -333,6 +339,17 @@ private:
   void renameCurrent();
   void deleteCurrent();
   void contextMenu(const QPoint& at);
+  // Collapse All (mitcad#2619) on the row of a project (opened, every
+  // folder below it folded) or of a folder (it and every folder below it
+  // folded, also those under closed folders); the folds are kept
+  // (ProjectFolds), and only the view changes.
+  void collapseAll(QTreeWidgetItem* item);
+  // A folder opened or closed by hand (or by a reveal): kept for the next
+  // read and start.
+  void keepFold(const QTreeWidgetItem* folder, bool folded);
+  // "Projects folders <project key>: <folder>/ open, <folder>/ folded, ..."
+  // per project with folders, when it changed (the rows' state as shown).
+  void logFolders();
   // A row dragged onto another: the folder it moves to, or none.
   bool dropTarget(const QTreeWidgetItem* dragged, const QTreeWidgetItem* over, QString* folder) const;
   void dropped(QTreeWidgetItem* dragged, QTreeWidgetItem* over);
@@ -358,7 +375,12 @@ private:
   bool m_rowsWaiting = false; // read while a name was typed: rebuilt after it
   QVector<ProjectRow> m_waitingRows;
   bool m_building = false;
-  QHash<QString, bool> m_expanded; // by row key, as the user left them
+  QHash<QString, bool> m_expanded; // the project rows', by row key, as the user left them
+  // The folders' (mitcad#2619): the folded ones, kept on this computer; a
+  // Collapse All under way (its folds kept at once, not one by one).
+  ProjectFolds m_folds;
+  bool m_folding = false;
+  QHash<QString, QString> m_loggedFolders; // "Projects folders" lines by project key
   QSet<QString> m_revealed;        // projects revealed (expanded by default)
   QString m_reveal;                // a project to select once read
   Pending m_pending;               // a new design or folder to name once read

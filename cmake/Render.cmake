@@ -198,7 +198,10 @@ endif()
 
 # Cycles' headers need C++20; Mitcad's other code stays C++17, and only this
 # file includes them.
+# RenderThreadGuard: the renderer's threads end with words, not abort()
+# (mitcad#2686).
 add_library(mitcad_cycles_renderer STATIC "${PROJECT_SOURCE_DIR}/app/render/CyclesRenderer.cpp"
+            "${PROJECT_SOURCE_DIR}/app/render/RenderThreadGuard.cpp" "${PROJECT_SOURCE_DIR}/app/render/RenderThreadGuard.hpp"
             "${PROJECT_SOURCE_DIR}/app/render/Renderer.hpp" "${PROJECT_SOURCE_DIR}/app/render/RenderCamera.hpp")
 set_target_properties(mitcad_cycles_renderer PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
                       CXX_EXTENSIONS OFF)

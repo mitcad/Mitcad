@@ -97,6 +97,7 @@ endforeach()
 # first language's file, accented, longer and in brackets.
 set(mitcad_translated_languages ${MITCAD_UI_LANGUAGES})
 list(REMOVE_ITEM mitcad_translated_languages en)
+set_property(GLOBAL PROPERTY MITCAD_TRANSLATED_LANGUAGES "${mitcad_translated_languages}")
 if(BUILD_TESTING AND mitcad_translated_languages)
   list(GET mitcad_translated_languages 0 mitcad_first_language)
   set(mitcad_pseudo_ts "${mitcad_ts_work}/mitcad_xx.source.ts")

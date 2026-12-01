@@ -19,6 +19,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
             settings.trackpadSpeed == 1.0);
   NAV_CHECK(settings.turnStep == 15.0); // the arrow keys' step (mitcad#1211)
   NAV_CHECK(settings.orbitCenter == OrbitCenter::Model); // the orbit's center (mitcad#1791)
+  NAV_CHECK(!settings.keepZoomOnFaces); // face turns fit by default (mitcad#2684)
   NAV_CHECK(orbitCenterFromId(QStringLiteral("cursor")) == OrbitCenter::Cursor &&
             orbitCenterFromId(QStringLiteral("model")) == OrbitCenter::Model &&
             orbitCenterFromId(QStringLiteral("other")) == OrbitCenter::Model);
@@ -49,11 +50,52 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
   settings.scheme = NavigationScheme::TrackpadShift;
   NAV_CHECK(navigationAction(settings, Input::TrackpadScroll, Qt::ShiftModifier) == Action::Orbit);
   NAV_CHECK(navigationAction(settings, Input::TrackpadScroll, Qt::AltModifier) == Action::Zoom);
+  // Pointer moves with every button up (mitcad#2784): only their own
+  // scheme binds them; a move without a key is the hover in every scheme.
+  for (const auto scheme : {NavigationScheme::MiddlePan, NavigationScheme::AltButtons, NavigationScheme::MiddlePanF4,
+                            NavigationScheme::MiddleOrbit, NavigationScheme::RightOrbit, NavigationScheme::Trackpad,
+                            NavigationScheme::TrackpadShift}) {
+    settings.scheme = scheme;
+    for (const NavigationBinding& binding : navigationBindings(scheme)) {
+      if (binding.input == Input::PointerMove) {
+        NAV_CHECK(binding.action == Action::None);
+      }
+    }
+    NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::ShiftModifier) == Action::None);
+  }
+  settings.scheme = NavigationScheme::PointerMove;
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::ShiftModifier) == Action::Pan);
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::AltModifier) == Action::Orbit);
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::ControlModifier | Qt::ShiftModifier) == Action::Zoom);
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::NoModifier) == Action::None);
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::ControlModifier) == Action::None);
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::AltModifier | Qt::ShiftModifier) == Action::None);
+  // A Meta or keypad flag beside the keys changes nothing (Control on macOS).
+  NAV_CHECK(navigationAction(settings, Input::PointerMove, Qt::ShiftModifier | Qt::KeypadModifier) == Action::Pan);
+  // The rest is the Alt-orbit Trackpad scheme's.
+  NavigationSettings trackpad;
+  trackpad.scheme = NavigationScheme::Trackpad;
+  for (const NavigationBinding& binding : navigationBindings(NavigationScheme::Trackpad)) {
+    if (binding.input != Input::PointerMove) {
+      NAV_CHECK(navigationAction(settings, binding.input, binding.modifiers, binding.f4) ==
+                navigationAction(trackpad, binding.input, binding.modifiers, binding.f4));
+    }
+  }
+  NAV_CHECK(navigationAction(settings, Input::TrackpadScroll, Qt::NoModifier) == Action::Pan);
+  NAV_CHECK(navigationAction(settings, Input::TrackpadScroll, Qt::AltModifier) == Action::Orbit);
+  NAV_CHECK(navigationAction(settings, Input::LeftButton, Qt::AltModifier) == Action::Orbit);
+  NAV_CHECK(navigationScrollFollowsTable(NavigationScheme::PointerMove) &&
+            navigationScrollFollowsTable(NavigationScheme::Trackpad) &&
+            navigationScrollFollowsTable(NavigationScheme::Custom) &&
+            !navigationScrollFollowsTable(NavigationScheme::MiddlePan));
+  NAV_CHECK(!navigationBindingAllowed({Input::PointerMove, Qt::NoModifier, false, Action::Pan}));
+  NAV_CHECK(!navigationBindingAllowed({Input::PointerMove, Qt::ShiftModifier, true, Action::Pan}));
+  NAV_CHECK(navigationBindingAllowed({Input::PointerMove, Qt::ControlModifier, false, Action::Orbit}));
 
   // The editable canonical table is unique and never exposes left selection
   // drags or the orientation cube's private synthetic flags as navigation.
   auto custom = navigationBindings(NavigationScheme::Trackpad);
-  NAV_CHECK(custom.size() == 33);
+  NAV_CHECK(custom.size() == 41); // five inputs with each set of keys, and F4 + left
   for (qsizetype i = 0; i < custom.size(); ++i) {
     for (qsizetype j = i + 1; j < custom.size(); ++j) {
       NAV_CHECK(custom[i].input != custom[j].input || custom[i].modifiers != custom[j].modifiers ||
@@ -137,6 +179,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     settings.orbitCenter = OrbitCenter::Cursor;
     settings.reversePanVertical = true; // mitcad#1873
     settings.reverseScrollOrbit = true;
+    settings.keepZoomOnFaces = true; // mitcad#2684
     saveNavigationDetails(store, settings);
     store.sync();
     NAV_CHECK(store.status() == QSettings::NoError);
@@ -160,6 +203,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     NAV_CHECK(store.value(QStringLiteral("view/reversePanVertical")).toBool() &&
               !store.value(QStringLiteral("view/reversePanHorizontal")).toBool());
     NAV_CHECK(scrollDragDelta(loaded, Action::Pan, QPointF(2.0, 4.0)) == QPointF(2.0, -4.0));
+    NAV_CHECK(loaded.keepZoomOnFaces && store.value(QStringLiteral("view/keepZoomOnFaces")).toBool());
     store.setValue(QStringLiteral("view/orbitCenter"), QStringLiteral("invalid"));
     store.setValue(QStringLiteral("view/orbitSpeed"), QStringLiteral("invalid"));
     store.setValue(QStringLiteral("view/panSpeed"), -100.0);

@@ -1025,6 +1025,113 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         out
     }
 
+    /// The patterns of features among `objects` (rectangular, circular
+    /// and path patterns, as [`Importer::seed_variants`] replaces), with
+    /// their originals and suppressed elements.
+    fn inner_patterns(&self, objects: &Value) -> Vec<(FeatureUid, Vec<FeatureUid>, Vec<u32>)> {
+        let mut out = Vec::new();
+        for f in objects["features"].as_array().into_iter().flatten() {
+            let Some(uid) = f.as_str().and_then(|s| s.parse::<FeatureUid>().ok()) else {
+                continue;
+            };
+            let Some(feature) = self.doc.feature(uid) else {
+                continue;
+            };
+            let (objects, suppressed) = match &feature.def {
+                mitcad_model::FeatureDef::RectangularPattern(d) => {
+                    (&d.objects, &d.suppressed_elements)
+                }
+                mitcad_model::FeatureDef::CircularPattern(d) => {
+                    (&d.objects, &d.suppressed_elements)
+                }
+                mitcad_model::FeatureDef::PathPattern(d) => (&d.objects, &d.suppressed_elements),
+                _ => continue,
+            };
+            if let mitcad_model::features::PatternObjects::Features { features } = objects
+                && !out.iter().any(|(u, _, _)| *u == uid)
+            {
+                out.push((uid, features.clone(), suppressed.clone()));
+            }
+        }
+        out
+    }
+
+    /// The elements of the patterns among a path pattern's objects whose
+    /// features its candidates copy once at each copy (mitcad#2710): 0,
+    /// the inner pattern's originals ([`Importer::seed_variants`]), and
+    /// every other element an inner pattern holds and does not suppress,
+    /// at most [`INNER_ELEMENTS`]. With `at`, the objects' centre the file
+    /// keeps (where the original it copies sits on the path), the element
+    /// nearest it first: the centre of the material the inner pattern's
+    /// first original added or removed in the file's history, moved by
+    /// each element. A design saved by an older build copies the features
+    /// of the inner pattern's element at the path's start, which need not
+    /// be its originals.
+    fn inner_element_order(
+        &mut self,
+        variants: &[(Value, bool, InputProvenance)],
+        at: Option<Vec3>,
+    ) -> Vec<u32> {
+        let mut patterns: Vec<(FeatureUid, Vec<FeatureUid>, Vec<u32>)> = Vec::new();
+        for (objects, _, _) in variants {
+            for p in self.inner_patterns(objects) {
+                if !patterns.iter().any(|(u, _, _)| *u == p.0) {
+                    patterns.push(p);
+                }
+            }
+        }
+        let stored = |uid: FeatureUid| -> Vec<mitcad_model::Transform> {
+            self.doc
+                .last_result()
+                .result(uid)
+                .and_then(|r| r.output.as_ref())
+                .map(|o| o.elements.clone())
+                .unwrap_or_default()
+        };
+        let elements: Vec<Vec<mitcad_model::Transform>> =
+            patterns.iter().map(|(uid, _, _)| stored(*uid)).collect();
+        let count = elements.iter().map(Vec::len).max().unwrap_or(0).max(1);
+        let mut order: Vec<u32> = (0..count as u32)
+            .filter(|k| {
+                *k == 0
+                    || patterns
+                        .iter()
+                        .zip(&elements)
+                        .any(|((_, _, suppressed), all)| {
+                            (*k as usize) < all.len() && !suppressed.contains(k)
+                        })
+            })
+            .collect();
+        // Nearest the objects' centre first, where one inner pattern's
+        // originals have a place in the history.
+        if let (Some(at), [(_, seeds, _)], [all]) = (at, patterns.as_slice(), elements.as_slice())
+            && let Some(centre) = seeds.first().and_then(|s| self.originals_centre(*s))
+        {
+            let off = |k: &u32| {
+                all.get(*k as usize)
+                    .map_or(f64::INFINITY, |t| geom::distance(t.apply_point(centre), at))
+            };
+            order.sort_by(|a, b| off(a).total_cmp(&off(b)));
+        }
+        order.truncate(INNER_ELEMENTS);
+        if !order.contains(&0) {
+            order.push(0);
+        }
+        order
+    }
+
+    /// The centre of the material the item that made `feature` added or
+    /// removed in the file's history ([`Importer::change_centre`]).
+    fn originals_centre(&mut self, feature: FeatureUid) -> Option<Vec3> {
+        let index = self
+            .features
+            .iter()
+            .filter(|(_, uid)| **uid == feature)
+            .map(|(index, _)| *index)
+            .min()?;
+        self.change_centre(index)
+    }
+
     /// A selection of faces (`objects`, of the face references among
     /// `inputs`, in their order) with the faces between selected faces
     /// whose recipes name each other as neighbours
@@ -1065,6 +1172,38 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// Fillets and chamfers among the features only `with_dressups` (each
     /// with the features made for it, which must all be fillets and
     /// chamfers), else left out (where there are others).
+    /// The features of a mirror's `inputs` where one of them failed in the
+    /// file, its operation having changed nothing (mitcad#2711,
+    /// `unchanged.rs`): in its place the earlier extrusion whose tool
+    /// holds its tool. None where no input failed so, where one did not
+    /// come in otherwise, or where an input is not a feature (fillets and
+    /// chamfers among them are left out).
+    fn held_objects(&self, inputs: &[Reference]) -> Option<Value> {
+        let mut features: Vec<String> = Vec::new();
+        let mut held = false;
+        for r in inputs.iter().filter(|r| !is_dressup(r)) {
+            let Reference::Feature(f) = r else {
+                return None;
+            };
+            if brings_bodies(f.object_type.as_deref()) {
+                return None;
+            }
+            let index = f.timeline_index.flatten()?;
+            let uid = match self.features.get(&index) {
+                Some(uid) => *uid,
+                None => {
+                    held = true;
+                    *self.unchanged.held_by.get(&index)?
+                }
+            };
+            let uid = uid.to_string();
+            if !features.contains(&uid) {
+                features.push(uid);
+            }
+        }
+        (held && !features.is_empty()).then(|| json!({"type": "features", "features": features}))
+    }
+
     fn objects(&self, inputs: &[Reference], with_dressups: bool) -> Result<Value, String> {
         let mut features = Vec::new();
         let mut bodies = Vec::new();
@@ -1770,7 +1909,42 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 self.guessed_copies(item, copies, None)
             }
             "MirrorFeature" => {
-                let variants = self.object_variants(&references(get("inputEntities")))?;
+                let inputs = references(get("inputEntities"));
+                let variants = match self.object_variants(&inputs) {
+                    // An object that failed in the file, its operation
+                    // having changed nothing (mitcad#2711): the file still
+                    // built its tool and mirrors it, which the earlier
+                    // extrusion whose tool holds it gives, mirrored as it
+                    // is (rebuilt at the mirrored place, its image ran up
+                    // to the same end through the body between them),
+                    // then with the compute option read.
+                    Err(e) if e == PATTERNED_NOT_IMPORTED => {
+                        let Some(objects) = self.held_objects(&inputs) else {
+                            return Err(e);
+                        };
+                        let plane = get("mirrorPlane")
+                            .and_then(reference)
+                            .and_then(|r| self.plane_ref(&r))
+                            .ok_or("the mirror plane was not decoded")?;
+                        let combine = flag(item, "isCombine").unwrap_or(false);
+                        let mut computes = vec!["identical"];
+                        if compute(item) != "identical" {
+                            computes.push(compute(item));
+                        }
+                        return Ok(computes
+                            .into_iter()
+                            .map(|c| Candidate {
+                                guess: true,
+                                first: true,
+                                note: Some(HELD_OBJECT.to_owned()),
+                                input_provenance: InputProvenance::Inferred,
+                                ..Candidate::new(json!({"type": "mirror", "objects": objects,
+                                    "plane": plane, "combine": combine, "compute": c}))
+                            })
+                            .collect());
+                    }
+                    variants => variants?,
+                };
                 let plane = get("mirrorPlane")
                     .and_then(reference)
                     .and_then(|r| self.plane_ref(&r))
@@ -2348,7 +2522,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// path (`start_point`, mitcad#673). Where a setting is not given, the
     /// default is tried first, then, where the history checks the item, each
     /// of flip, orientation along the path and symmetry as a guess.
-    fn path_pattern(&self, d: &Map<String, Value>) -> Result<Vec<Candidate>, String> {
+    fn path_pattern(&mut self, d: &Map<String, Value>) -> Result<Vec<Candidate>, String> {
         let get = |k: &str| d.get(k);
         let mut variants = self.object_variants(&references(get("inputEntities")))?;
         // A pattern of features that made no body (the stream decoder's
@@ -2438,13 +2612,39 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .iter()
             .map(|(objects, dressed, p)| candidate(&def, objects, *dressed, *p))
             .collect();
-        // A pattern among the objects: its features once at each copy
-        // (mitcad#2529), after the read objects.
-        out.extend(
-            self.seed_variants(&variants)
-                .iter()
-                .map(|(objects, dressed, p)| seeded(candidate(&def, objects, *dressed, *p))),
-        );
+        // A pattern among the objects: the features of one of its elements
+        // once at each copy, after the read objects. Element 0 is its
+        // originals (mitcad#2529); another element's features as it placed
+        // them (mitcad#2710: a design that copies the inner pattern's
+        // element at the path's start). The element nearest the objects'
+        // centre the file keeps first.
+        let seeds = self.seed_variants(&variants);
+        let at = def
+            .get("start_point")
+            .and_then(|p| serde_json::from_value::<[f64; 3]>(p.clone()).ok());
+        for element in self.inner_element_order(&variants, at) {
+            if element == 0 {
+                out.extend(
+                    seeds.iter().map(|(objects, dressed, p)| {
+                        seeded(candidate(&def, objects, *dressed, *p))
+                    }),
+                );
+                continue;
+            }
+            let mut one = def.clone();
+            one["inner_elements"] = json!([element]);
+            for (objects, dressed, _) in &variants {
+                if self.inner_patterns(objects).is_empty() {
+                    continue;
+                }
+                let mut c = candidate(&one, objects, *dressed, InputProvenance::Inferred);
+                c.input_provenance = InputProvenance::Inferred;
+                if !*dressed {
+                    c.note = Some(INNER_ELEMENT.to_owned());
+                }
+                out.push(c);
+            }
+        }
         // The settings not given, each the other way, as guesses the
         // history checks.
         for (key, given, what) in [
@@ -4612,10 +4812,25 @@ const DRESSED: &str = "its fillets and chamfers repeated on the copies";
 const SEEDS: &str =
     "the features of the pattern it copies, once at each copy (checked against the history)";
 
+/// The note of a path pattern that repeats the features of another
+/// element of a pattern among its objects, as that element placed them
+/// (mitcad#2710, [`Importer::inner_element_order`]).
+const INNER_ELEMENT: &str = "the features of one element of the pattern it copies, as that element placed them, once at each copy (checked against the history)";
+
+/// The elements of an inner pattern a path pattern's candidates copy one
+/// by one at most (mitcad#2710): each is evaluated and checked against the
+/// history.
+const INNER_ELEMENTS: usize = 8;
+
 /// The note of a mirror whose extrusions up to an object are moved, not
 /// rebuilt up to the same object (mitcad#2529).
 const MOVED_TO_OBJECT: &str =
     "its extrusions up to an object mirrored as they are (a guess the history checks)";
+
+/// The note of a mirror whose object changed nothing in the file
+/// (mitcad#2711, [`Importer::held_objects`]).
+pub const HELD_OBJECT: &str = "its object changed nothing in the file: mirrored as the earlier \
+                               extrusion whose tool holds its tool (a guess the history checks)";
 
 /// A candidate of [`Importer::seed_variants`]' objects, with its note.
 fn seeded(mut candidate: Candidate) -> Candidate {

@@ -258,6 +258,9 @@ const QString kEditorSource = QStringLiteral("sketch/editor");
 
 } // namespace
 
+// The handle tip under a screen position (mitcad#2627), defined below.
+static std::optional<SketchController::HandleTip> tipAt(const SketchController& c, const QPointF& screen);
+
 // ---------------------------------------------------------------------------
 // SketchOp
 
@@ -1801,7 +1804,7 @@ void SketchController::convertProjected() {
     }
   }
   if (entities.isEmpty() && profiles.isEmpty()) {
-    hint(tr("Convert to Sketch Geometry: select projected geometry or a curve an offset made first."));
+    hint(tr("Convert to Unlinked Sketch Geometry: select projected geometry or a curve an offset made first."));
     return;
   }
   SketchOp op(*this);
@@ -1814,7 +1817,7 @@ void SketchController::convertProjected() {
   if (!op.run(cmd, &result)) {
     const QString reason = op.error();
     op.rollback();
-    error(tr("Convert to Sketch Geometry: %1").arg(reason));
+    error(tr("Convert to Unlinked Sketch Geometry: %1").arg(reason));
     return;
   }
   op.commit();
@@ -1834,12 +1837,13 @@ void SketchController::convertProjected() {
   // In plain words (mitcad#1612).
   const QStringList warnings = shownTexts(result, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
   if (!warnings.isEmpty()) {
-    hint(tr("Convert to Sketch Geometry: %1").arg(warnings.join(QStringLiteral("; "))));
+    hint(tr("Convert to Unlinked Sketch Geometry: %1").arg(warnings.join(QStringLiteral("; "))));
   }
   // An offset freed from its source with its curves (mitcad#1755).
   const QStringList notes = shownTexts(result, QStringLiteral("notes"), QStringLiteral("note_messages"));
   if (!notes.isEmpty()) {
-    notice(tr("Convert to Sketch Geometry: %1").arg(notes.join(QStringLiteral("; "))), NoticeLevel::Information);
+    notice(tr("Convert to Unlinked Sketch Geometry: %1").arg(notes.join(QStringLiteral("; "))),
+           NoticeLevel::Information);
   }
   updateConvertAction();
 }
@@ -2359,6 +2363,7 @@ void SketchController::setConstruction(bool on) {
     qDebug().noquote() << QStringLiteral("Construction mode %1").arg(on ? QStringLiteral("on")
                                                                          : QStringLiteral("off"));
     emit optionsChanged();
+    emit constructionModeChanged();
     m_overlay->update();
   }
 }
@@ -4106,6 +4111,18 @@ bool SketchController::viewerEvent(QEvent* event) {
       }
       return true;
     }
+    // A press on a selected fit point spline's handle tip drags it
+    // (mitcad#2627); the selection stays.
+    if (const auto tip = tipAt(*this, e->position())) {
+      m_pressed = true;
+      m_dragEntity = tip->curve;
+      m_dragHandlePoint = tip->point;
+      m_dragHandleAfter = tip->after;
+      m_dragSelection.clear();
+      m_pressPosition = e->position();
+      m_pressModifiers = e->modifiers();
+      return true;
+    }
     // A click on an axis or the origin with no tool running selects it
     // like construction geometry (mitcad#899): the view does not show them.
     if (axisPickEvent(event, true)) {
@@ -4195,7 +4212,8 @@ bool SketchController::viewerEvent(QEvent* event) {
     }
     if (m_pressed) {
       m_pressed = false;
-      if (!m_dragEntity.isEmpty()) {
+      // A click on a handle's tip keeps the selection (mitcad#2627).
+      if (!m_dragEntity.isEmpty() && std::exchange(m_dragHandlePoint, QString()).isEmpty()) {
         forwardClick(e);
       }
       m_dragEntity.clear();
@@ -4218,6 +4236,27 @@ bool SketchController::viewerEvent(QEvent* event) {
         m_tool->doubleClick(m_snap);
       }
       m_overlay->update();
+      return true;
+    }
+    // A double-click on a handle's tip makes its fit point's tangent
+    // automatic again (mitcad#2627).
+    if (const auto tip = tipAt(*this, e->position())) {
+      m_pressed = false;
+      m_dragEntity.clear();
+      m_dragHandlePoint.clear();
+      if (tip->own) {
+        SketchOp op(*this);
+        QJsonObject cmd = op.command(QStringLiteral("sketch.set_spline_tangent"));
+        cmd.insert(QStringLiteral("curve"), tip->curve);
+        cmd.insert(QStringLiteral("point"), tip->point);
+        cmd.insert(QStringLiteral("automatic"), true);
+        if (op.run(cmd)) {
+          op.commit();
+          qDebug().noquote() << QStringLiteral("Tangent of %1 at %2 automatic again").arg(tip->curve, tip->point);
+        } else {
+          op.rollback();
+        }
+      }
       return true;
     }
     const SketchOverlay::Hit hit = m_overlay->hitTest(e->position());
@@ -4452,7 +4491,10 @@ void SketchController::startDrag() {
       }
     }
   }
-  if (m_dragText) {
+  if (!m_dragHandlePoint.isEmpty()) {
+    hint(tr("Drag: the handle sets the fit point's tangent, direction and length; the point stays "
+            "(double-click a handle: automatic again)."));
+  } else if (m_dragText) {
     hint(tr("Drag: the text's anchor snaps to points and curves (Shift or Alt: no snap)."));
   } else if (m_dragSnaps) {
     hint(tr("Drag: the point snaps to points and curves and is held where it is dropped "
@@ -4569,6 +4611,56 @@ QString SketchController::selectedTextAt(const QPointF& screen) const {
   return QString();
 }
 
+std::vector<SketchController::HandleTip> SketchController::splineHandleTips() const {
+  std::vector<HandleTip> tips;
+  if (!isActive() || m_tool) {
+    return tips;
+  }
+  QSet<QString> shown;
+  for (const SelectionItem& item : m_host.selection()) {
+    if (item.owner != m_uid || item.kind != SelectKind::SketchCurve || shown.contains(item.name)) {
+      continue;
+    }
+    const CurveData* c = m_model.curve(item.name);
+    // An equation curve's formulas shape it: no handles (mitcad#2741; the
+    // model lists none either), so its double-click opens Edit Equation
+    // Curve wherever it lands on the curve.
+    if (c == nullptr || c->type != QStringLiteral("fitted_spline") || c->reference ||
+        m_model.equationOf(c->id) != nullptr) {
+      continue;
+    }
+    shown.insert(c->id);
+    for (const SplineHandle& h : c->handles) {
+      if (h.drag == QStringLiteral("held")) {
+        continue;
+      }
+      const bool lengthOnly = h.drag == QStringLiteral("length");
+      if (h.before) {
+        tips.push_back({c->id, h.point, false, *h.before, h.at, h.own, lengthOnly});
+      }
+      if (h.after) {
+        tips.push_back({c->id, h.point, true, *h.after, h.at, h.own, lengthOnly});
+      }
+    }
+  }
+  return tips;
+}
+
+// The handle tip under the screen position `screen` (mitcad#2627), the
+// nearest within a point's pick distance.
+static std::optional<SketchController::HandleTip> tipAt(const SketchController& c, const QPointF& screen) {
+  std::optional<SketchController::HandleTip> best;
+  double nearest = kPointPixels;
+  for (const SketchController::HandleTip& tip : c.splineHandleTips()) {
+    const double d = screenDistance(c.toScreen(tip.tip), screen);
+    if (d <= nearest) {
+      nearest = d;
+      best = tip;
+    }
+  }
+  return best;
+}
+
 void SketchController::applyDrag() {
   if (!m_dragging || !m_dragPending) {
     return;
@@ -4587,7 +4679,16 @@ void SketchController::applyDrag() {
   }
   QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("sketch.drag")},
                   {QStringLiteral("sketch"), m_uid}};
-  if (m_dragText) {
+  if (!m_dragHandlePoint.isEmpty()) {
+    // A fit point spline's tangent handle (mitcad#2627): its tip to the
+    // cursor; the point stays.
+    cmd = QJsonObject{{QStringLiteral("cmd"), QStringLiteral("sketch.set_spline_tangent")},
+                      {QStringLiteral("sketch"), m_uid},
+                      {QStringLiteral("curve"), m_dragEntity},
+                      {QStringLiteral("point"), m_dragHandlePoint},
+                      {QStringLiteral("side"), m_dragHandleAfter ? QStringLiteral("after") : QStringLiteral("before")},
+                      {QStringLiteral("to"), xy(target)}};
+  } else if (m_dragText) {
     // A text (mitcad#1911): Move/Copy's model command, by the offset from
     // where the last step put its anchor to where the pointer takes it.
     if (dist(target, m_dragAnchorLast) == 0.0) {
@@ -4654,6 +4755,7 @@ void SketchController::interruptDrag() {
     m_dragEntity.clear();
     m_dragSelection.clear();
     m_dragDimension.clear();
+    m_dragHandlePoint.clear();
     return;
   }
   // The steps so far stay; the one waiting is dropped. The drag's last
@@ -4694,6 +4796,7 @@ void SketchController::endDrag() {
   }
   const QString entity = m_dragEntity;
   const QStringList together = m_dragSelection;
+  const QString handlePoint = std::exchange(m_dragHandlePoint, QString());
   // Where a single point was dropped (mitcad#1538): none when it was not
   // released (a dialog ended the drag), with Shift or Alt, or away from
   // the sketch's points and curves. A text's anchor is not held there
@@ -4720,10 +4823,26 @@ void SketchController::endDrag() {
       // Each step stays its own.
     }
   }
+  if (m_dragSteps == 0 && !handlePoint.isEmpty()) {
+    m_host.refreshScene();
+    hint(tr("The tangent did not change: a handle needs a length, and where a tangency holds the "
+            "direction it stays on the side the curve runs to."));
+    qDebug().noquote() << QStringLiteral("Tangent handle of %1 at %2 did not change").arg(entity, handlePoint);
+    return;
+  }
   if (m_dragSteps == 0) {
     m_host.refreshScene(); // restore profiles even when the solver refused every step
     hint(tr("Fully constrained or fixed geometry does not move."));
     qDebug().noquote() << QStringLiteral("Drag of %1 did not move it").arg(entity);
+    return;
+  }
+  if (!handlePoint.isEmpty()) {
+    // For UI tests (mitcad#2627).
+    qDebug().noquote() << QStringLiteral("Dragged the tangent handle of %1 at %2 to (%3, %4)")
+                              .arg(entity, handlePoint)
+                              .arg(m_dragLast.x, 0, 'f', 3)
+                              .arg(m_dragLast.y, 0, 'f', 3);
+    m_host.refreshScene();
     return;
   }
   // Where the dragged point is, the curve's point nearest the cursor, or

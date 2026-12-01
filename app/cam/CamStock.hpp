@@ -9,6 +9,7 @@
 // playback. Plain Qt Core and arithmetic: no view, no model.
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include <QJsonArray>
@@ -115,6 +116,21 @@ UncutStock uncutStock(const QJsonObject& work, int segments = 64);
 // The stock of every setup shown (`cam_setups`' entries whose `visible` is
 // not false), in their order.
 UncutStock uncutStockOfSetups(const QJsonArray& setups, int segments = 64);
+
+// A setup's work zero to mark in the view: its work frame, the setup's id
+// (0 for a new one, the setup panel's), and whether it is a lathe's (X and
+// Z drawn, not Y).
+struct WorkZero {
+  WorkFrame frame;
+  int setup = 0;
+  bool lathe = false;
+};
+// The work zero of a setup's `work` (`cam_setups`, `cam_setup_work`): none
+// for a setup in error.
+std::optional<WorkZero> workZeroOf(const QJsonObject& work, int setup);
+// "CAM work zeros: Setup 1 (lathe) at (0, 0, 10)" with each one (the
+// setup panel's new setup "new setup"), "CAM work zeros: none".
+QString workZerosLog(const std::vector<WorkZero>& zeros);
 
 // The snapshots' places along a playback of `points` places: at most
 // `count`, evenly apart, the last place always one; ascending, each once.

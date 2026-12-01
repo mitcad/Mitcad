@@ -24,6 +24,34 @@ pub const FAILED_COLOR: [u8; 3] = [0xd3, 0x2f, 0x2f];
 /// The smallest draft (degrees) a face needs when `angle` is left out.
 pub const DEFAULT_DRAFT_ANGLE: f64 = 1.0;
 
+/// Thickness Analysis' colours (mitcad#2639), the 3D view's: the scale
+/// from the thinnest wall to the thickest (light teal, blue, indigo) and
+/// the walls over the maximum (orange); those under the minimum take
+/// [`THIN_COLOR`].
+pub const THICKNESS_SCALE: [[u8; 3]; 3] =
+    [[0x74, 0xd3, 0xb0], [0x3f, 0x8f, 0xd2], [0x2e, 0x2a, 0x8c]];
+pub const THICK_COLOR: [u8; 3] = [0xe8, 0x74, 0x0c];
+/// How many bands of one colour the scale is drawn in.
+pub const THICKNESS_BANDS: usize = 8;
+
+/// The scale's colour at `share` (0 the thinnest end, 1 the thickest),
+/// between its three stops.
+pub fn thickness_color(share: f64) -> [u8; 3] {
+    let share = if share.is_nan() {
+        0.0
+    } else {
+        share.clamp(0.0, 1.0)
+    };
+    let (from, to, t) = if share <= 0.5 {
+        (THICKNESS_SCALE[0], THICKNESS_SCALE[1], share * 2.0)
+    } else {
+        (THICKNESS_SCALE[1], THICKNESS_SCALE[2], share * 2.0 - 1.0)
+    };
+    std::array::from_fn(|i| {
+        (f64::from(from[i]) + (f64::from(to[i]) - f64::from(from[i])) * t).round() as u8
+    })
+}
+
 /// What is overlaid, with its settings.
 #[derive(Debug, Clone, PartialEq)]
 pub enum OverlayKind {
@@ -41,6 +69,14 @@ pub enum OverlayKind {
     Draft { pull: Vec3, angle: f64 },
     /// The bodies failed features read, as the failures left them.
     Failed,
+    /// Every face coloured by the wall behind it (mitcad#2639): on the
+    /// scale from the thinnest wall to the thickest, walls under `minimum`
+    /// (Print Analysis' default when None) and over `maximum` (none when
+    /// None) in their own colours.
+    ThicknessAnalysis {
+        minimum: Option<f64>,
+        maximum: Option<f64>,
+    },
 }
 
 /// The `overlay` argument.
@@ -66,8 +102,10 @@ pub struct OverlayMesh {
 
 impl Overlay {
     /// The overlay a tool call asks for: a name (`"overhang"`,
-    /// `"thickness"`, `"draft"`, `"failed"`) or an object with `type` and
-    /// that type's settings, and `color` (`#rrggbb`) for any.
+    /// `"thickness"`, `"draft"`, `"failed"`, `"thickness_analysis"`) or an
+    /// object with `type` and that type's settings, and `color` (`#rrggbb`)
+    /// for any (a thickness analysis' is that of its walls under the
+    /// minimum; its scale keeps its colours).
     pub fn from_json(value: &Value) -> Result<Self, String> {
         let empty = Map::new();
         let (kind, fields) = match value {
@@ -76,15 +114,14 @@ impl Overlay {
                 fields
                     .get("type")
                     .and_then(Value::as_str)
-                    .ok_or("overlay.type must be overhang, thickness, draft or failed")?
+                    .ok_or(
+                        "overlay.type must be overhang, thickness, draft, failed or thickness_analysis",
+                    )?
                     .trim(),
                 fields,
             ),
             _ => {
-                return Err(
-                    "overlay must be overhang, thickness, draft or failed, or an object with its type"
-                        .to_owned(),
-                );
+                return Err("overlay must be overhang, thickness, draft, failed or thickness_analysis, or an object with its type".to_owned());
             }
         };
         let allowed: &[&str] = match kind {
@@ -92,9 +129,11 @@ impl Overlay {
             "thickness" => &["type", "color", "minimum"],
             "draft" => &["type", "color", "pull", "angle"],
             "failed" => &["type", "color"],
+            // mitcad#2639
+            "thickness_analysis" => &["type", "color", "minimum", "maximum"],
             other => {
                 return Err(format!(
-                    "overlay {other} is none of overhang, thickness, draft or failed"
+                    "overlay {other} is none of overhang, thickness, draft, failed or thickness_analysis"
                 ));
             }
         };
@@ -151,6 +190,13 @@ impl Overlay {
                     DRAFT_COLOR,
                 )
             }
+            "thickness_analysis" => (
+                OverlayKind::ThicknessAnalysis {
+                    minimum: number("minimum")?,
+                    maximum: number("maximum")?,
+                },
+                THIN_COLOR,
+            ),
             _ => (OverlayKind::Failed, FAILED_COLOR),
         };
         let color = match fields.get("color") {
@@ -170,6 +216,7 @@ impl Overlay {
             OverlayKind::Thickness { .. } => "thickness",
             OverlayKind::Draft { .. } => "draft",
             OverlayKind::Failed => "failed",
+            OverlayKind::ThicknessAnalysis { .. } => "thickness_analysis",
         }
     }
 }

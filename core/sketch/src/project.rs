@@ -496,6 +496,12 @@ pub fn joinable(
 /// and inner control points stay the curve's own. The tolerance is half of
 /// what following the projection allows ([`SAME`] of the size of its
 /// geometry), so that a joined point never tears it.
+///
+/// The outline's kind is that of the new curves (mitcad#2786): projected
+/// as construction geometry, they are left out only for a construction
+/// curve already there and count the construction curves at a point;
+/// projected as normal geometry, the normal ones. A curve already in the
+/// sketch keeps its construction flag either way.
 pub fn join_existing(
     def: &SketchDef,
     joinable: &BTreeSet<EntityUid>,
@@ -544,11 +550,13 @@ pub fn join_existing(
         .filter(|e| joinable.contains(&e.id))
         .flat_map(ends_of)
         .collect();
+    // The outline's kind: construction when the new curves are.
+    let construction = fresh.iter().any(|e| !e.is_point() && e.construction);
     // How many of the sketch's curves of the outline's kind end at a point.
     let old_degree = |p: EntityUid| {
         def.entities
             .iter()
-            .filter(|e| !e.is_point() && !e.construction && ends_of(e).contains(&p))
+            .filter(|e| !e.is_point() && e.construction == construction && ends_of(e).contains(&p))
             .count()
     };
     // Whether a new point may be the sketch's point `old`.
@@ -613,7 +621,7 @@ pub fn join_existing(
         let twin = def
             .entities
             .iter()
-            .filter(|x| !x.is_point() && !x.construction && joinable.contains(&x.id))
+            .filter(|x| !x.is_point() && x.construction == construction && joinable.contains(&x.id))
             .filter_map(|x| {
                 unlikeness(&e.kind, &fresh_at, &x.kind, &old_at).map(|(c, back)| (x, c, back))
             })
@@ -2482,8 +2490,12 @@ fn solve_in_steps(
     value: &mut dyn FnMut(ParamId) -> Result<f64, String>,
     name: &dyn Fn(ParamId) -> String,
 ) -> Option<Solved> {
-    // From the definition solved where it was.
+    // Start at the stored positions with the same source joins as the
+    // followed definition, and keep them through the intermediate solves.
     let mut current = def.clone();
+    for (offset, followed) in current.offsets.iter_mut().zip(&followed.offsets) {
+        offset.point_aliases = followed.point_aliases.clone();
+    }
     current
         .solve_with(value, name)
         .ok()?

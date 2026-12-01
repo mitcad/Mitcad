@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstring>
 #include <initializer_list>
+#include <optional>
 #include <utility>
 
 #include <QFont>
@@ -59,6 +60,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../commands/PrintAnalysis.hpp"
+#include "../commands/ThicknessAnalysis.hpp"
 
 namespace mitcad {
 namespace {
@@ -626,6 +628,15 @@ void OcctViewer::setPrintOverlay(const PrintOverlay& overlay) {
   }
   m_deviationPlaces = overlay.cloudPoints;
   m_deviationDistances = overlay.cloudDistances;
+  // Thickness Analysis' pieces and their walls (mitcad#2639), for the
+  // hover's words (thicknessToolTip).
+  if (overlay.thicknessValues.empty()) {
+    m_thicknessPieces.clear();
+    m_thicknessWalls.clear();
+  } else {
+    m_thicknessPieces = overlay.shaded;
+    m_thicknessWalls = overlay.thicknessValues;
+  }
   if (!overlay.cloudPoints.empty()) {
     m_deviationPoints = new DeviationPoints(overlay.cloudPoints, overlay.cloudColors);
     m_context->Display(m_deviationPoints, 0, -1, false);
@@ -697,7 +708,8 @@ void OcctViewer::setEnvironmentMap(const PrintOverlay& overlay) {
 PrintOverlayLabels::PrintOverlayLabels(OcctViewer* viewer, occ::handle<AIS_InteractiveContext> context,
                                        std::function<void()> changed)
     : QObject(viewer), m_viewer(viewer), m_context(std::move(context)), m_changed(std::move(changed)),
-      m_marker(new PrintCard()), m_gapMarker(new PrintCard()), m_legend(new PrintCard()) {
+      m_marker(new PrintCard()), m_gapMarker(new PrintCard()), m_legend(new PrintCard()),
+      m_thickMarker(new PrintCard()) {
   // A frame was drawn: the screen, the theme or the cards over the view
   // may have changed (the camera alone changes nothing here: the view
   // keeps the marker at its point).
@@ -722,6 +734,14 @@ void PrintOverlayLabels::setOverlay(const PrintOverlay& overlay) {
   }
   m_gapLabel = overlay.narrowestLabel;
   m_gapColor = overlay.gapColor;
+  // Thickness Analysis' thickest wall (mitcad#2639).
+  m_thickPoint.reset();
+  if (overlay.thickest) {
+    const std::array<double, 3>& t = *overlay.thickest;
+    m_thickPoint = gp_Pnt(t[0], t[1], t[2]);
+  }
+  m_thickLabel = overlay.thickestLabel;
+  m_thickColor = overlay.thickColor;
   m_draftColors = overlay.draftColors;
   m_deviationColors = overlay.deviationColors;
   m_unmeasuredColor = overlay.unmeasuredColor;
@@ -823,6 +843,14 @@ void PrintOverlayLabels::paintCards() {
                 m_ratio);
   }
   showCard(m_context, m_gapMarker, gapShown, Graphic3d_ZLayerId_Topmost);
+  // Thickness Analysis' thickest wall (mitcad#2639) likewise, in the
+  // scale's thick end.
+  const bool thickShown = m_shown && m_thickPoint.has_value();
+  if (thickShown) {
+    paintMarker(*static_cast<PrintCard*>(m_thickMarker.get()), *m_thickPoint, m_thickLabel, m_thickColor, font,
+                palette, m_ratio);
+  }
+  showCard(m_context, m_thickMarker, thickShown, Graphic3d_ZLayerId_Topmost);
 
   // The legend in the lower left corner, clear of the cards over the view
   // (placeLegend).
@@ -906,6 +934,29 @@ bool OcctViewer::deviationToolTip(const QPoint& at, const QPoint& global) {
   const QString tip = tr("Distance %1 mm (%2)").arg(QString::number(std::abs(d), 'f', 3), side);
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Deviation hover: %1").arg(tip);
+  QToolTip::showText(global, tip, this);
+  return true;
+}
+
+bool OcctViewer::thicknessToolTip(const QPoint& at, const QPoint& global) {
+  // The colored piece under the pointer, the nearest along its ray: the
+  // wall behind it in words (mitcad#2639).
+  if (m_thicknessWalls.empty()) {
+    return false;
+  }
+  const std::optional<std::pair<gp_Pnt, gp_Dir>> ray = pointerRay(QPointF(at));
+  if (!ray) {
+    return false;
+  }
+  const std::array<double, 3> origin{ray->first.X(), ray->first.Y(), ray->first.Z()};
+  const std::array<double, 3> direction{ray->second.X(), ray->second.Y(), ray->second.Z()};
+  const std::optional<double> wall = thicknessAt(m_thicknessPieces, m_thicknessWalls, origin, direction);
+  if (!wall) {
+    return false;
+  }
+  const QString tip = tr("Wall thickness %1 mm").arg(QString::number(*wall, 'f', 3));
+  // For UI tests: what the hover says.
+  qDebug().noquote() << QStringLiteral("Thickness hover: %1").arg(tip);
   QToolTip::showText(global, tip, this);
   return true;
 }

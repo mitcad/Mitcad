@@ -210,6 +210,11 @@ pub(super) fn add_fields(value: &mut Value, p: &Parameter, intrinsic: Option<&Ve
         value["limits"] = Value::Object(out);
         value["unclamped"] = json!(p.unclamped());
         value["unclamped_text"] = json!(format_value(p.unclamped(), p.unit(), DEFAULT_DECIMALS));
+        // Without the unit, as the parameters table shows it (mitcad#2672).
+        value["unclamped_number_text"] = json!(format_number(
+            p.unit().canonical_to_unit(p.unclamped()),
+            DEFAULT_DECIMALS
+        ));
         value["limited"] = json!(p.limited().map(Limited::as_str));
         value["limit_message"] = json!(message(p));
         value["limit_references"] = json!(p.limit_references());

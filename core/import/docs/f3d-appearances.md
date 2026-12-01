@@ -125,12 +125,19 @@ decoder), else a sketch's `detail.isVisible` (external dumps); otherwise
 the default decides. The decoder reads it for sketches of the current file
 format (sketch class version 18, most of 17), for sketch classes 15 to 17
 in the sketch's sub-chunk (mitcad#2449, below) and for construction
-planes; sketch classes 12 and older, construction axes and points stay
-unknown. Copies of a
+planes (both plane object layouts, mitcad#2704, below); sketch classes 12
+and older, construction axes and points stay unknown. The fixed planes
+the import makes itself to carry a sketch are hidden (mitcad#2704,
+below). Copies of a
 sketch imported into another component take its light bulb too
 (mitcad#1802; before they followed the default). The report
 counts sketches and construction features, those with unknown light bulb
-and those kept (`light_bulbs`).
+and those kept (`light_bulbs`), and of those whose light bulb the file
+tells, how many are shown after the import against how many the file
+shows, per kind, and how many differ from the file (`sketches_shown` /
+`sketches_shown_in_file`, `construction_shown` /
+`construction_shown_in_file`, `differ_from_file`; the line `light bulbs
+shown / in the file shown: …`, mitcad#2709).
 
 Occurrences: the file keeps one object (class `2BB3BB69`,
 `classes::HIDDEN_OCCURRENCE`) per occurrence path whose light bulb is off
@@ -197,7 +204,8 @@ filled), and each document of `references` carries its own import's
 and how long its import took (`seconds`): the design's own items do not
 list them. Tests: `core.model.assembly` (`copy_light_bulbs_tests.rs`),
 `core.import` (`the_copies_of_a_document_show_its_sketches_as_its_import_does`)
-and `cli.f3d_reported_package` on the reported package.
+and, on the reported package, the diagnosis script
+`tools/cli/f3d-reported-package-test.py` (run by hand, mitcad#2738).
 
 ### Light bulbs of sketch classes 15 to 17 (mitcad#2449)
 
@@ -227,6 +235,37 @@ the package's alone). In the package the byte is 0 or 1 for each of its
 219 sketch objects of that layout (3 shown). Class 12 (9 designs, all
 hidden) lays the sub-chunk out otherwise and stays unknown. Test:
 `core.f3d-decode` (`reads_the_light_bulb_of_older_sketch_classes`).
+
+### Planes the file hides, shown in a package (mitcad#2704)
+
+After the import of the same package the view was full of construction
+planes: 42 in the design, every one shown, where the file shows 5. Two
+causes, found in the saved design and the documents' reports:
+
+- **Planes of the older layout.** All 11 construction planes of the
+  package's documents had their light bulb unknown (`construction_bulbs_unknown`),
+  so all were shown (14 in the design: two documents are placed twice).
+  Their plane objects are of class version 0, which has no `u8 1` between
+  the reference back to the feature and the name: `u8 0 | str16 name |
+  u32 0 | u8 light bulb`. `plane_light_bulb` reads that layout for class 0
+  and the newer one for the others. Settled on the API reference dumps:
+  in every design with a dump, the newer layout gives all 150 planes of
+  class 1 as the dump has them and the older one both planes of class 0
+  (both hidden); in the package the byte is 0 or 1 for each of the 11
+  (5 shown, 6 hidden). Test: `core.f3d-design` (`a_planes_light_bulb_is_read_in_both_layouts`).
+- **Planes the import makes.** Where the import does not find the face or
+  plane a sketch lies on (here: a sketch imported again into another
+  component, moved there from its own component's origin plane), it
+  makes a fixed construction plane in the sketch's place
+  (`sketch_plane`). That plane is not in the file, and it was shown by
+  default: 28 of them in the package's gear components. It is now hidden
+  as it is made; the sketch keeps its own light bulb. The report counts
+  them (`light_bulbs.carrier_planes`, the text's `planes made to carry
+  sketches`). Test: `core.import` (`a_plane_made_to_carry_a_sketch_is_hidden`).
+
+`cli.f3d_reported_package` checks that no document has a construction
+feature with an unknown light bulb and that the saved design shows no more
+construction features than the file (5).
 
 ## Appearances and materials
 

@@ -3,8 +3,8 @@
 //! not split an area the sketch's own curves close (mitcad#2197), with the
 //! mock kernel: a circle across the face's edge is one disc, with and
 //! without the automatic outline; an outline the user projected still
-//! splits it; the outline's flag is saved, and Convert to Sketch Geometry
-//! drops it; a reference to a piece the old rule made keeps its area; a 3D
+//! splits it; the outline's flag is saved, and Convert to Unlinked Sketch
+//! Geometry drops it; a reference to a piece the old rule made keeps its area; a 3D
 //! sketch on the face follows the same rule.
 
 use std::f64::consts::PI;

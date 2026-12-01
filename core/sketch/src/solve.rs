@@ -390,7 +390,10 @@ impl Built {
                 EntityKind::FittedSpline {
                     points: fit,
                     closed,
+                    tangents,
                 } => {
+                    // The fit points' own tangents (mitcad#2627).
+                    let own = crate::spline_tangents::by_point(fit, tangents);
                     let fit = fit.iter().map(|u| p(*u)).collect::<Result<Vec<_>, _>>()?;
                     // A closed one is periodic (mitcad#783).
                     let end = if *closed {
@@ -398,7 +401,9 @@ impl Built {
                     } else {
                         SplineEnd::Natural
                     };
-                    system.add_fitted_spline(&fit, [end, end]).map_err(what)?
+                    system
+                        .add_fitted_spline_with_tangents(&fit, [end, end], &own)
+                        .map_err(what)?
                 }
                 // A conic (mitcad#2236): the rational quadratic Bezier of
                 // its ends and apex, Rho fixed in its middle weight.
@@ -1041,6 +1046,35 @@ pub(crate) fn planar_binding(ids: &dyn PlanarIds, kind: &BindingKind) -> Result<
             ellipse: c(curve)?,
             value,
         },
+        // Radial rows of circular patterns (mitcad#2693).
+        BindingKind::MovedOut {
+            center,
+            a,
+            b,
+            angle,
+            distance,
+            ref middle,
+        } => S::MovedOut {
+            center: p(center)?,
+            a: p(a)?,
+            b: p(b)?,
+            angle,
+            distance,
+            middle: middle.iter().map(|u| p(*u)).collect::<Result<_, _>>()?,
+        },
+        BindingKind::TurnedVector {
+            a0,
+            a,
+            b0,
+            b,
+            angle,
+        } => S::TurnedVector {
+            a0: p(a0)?,
+            a: p(a)?,
+            b0: p(b0)?,
+            b: p(b)?,
+            angle,
+        },
     })
 }
 
@@ -1064,6 +1098,21 @@ pub(crate) fn binding_refs(kind: &BindingKind) -> Vec<Ref> {
         BindingKind::Distance { a, b, .. } => vec![Point(a), Point(b)],
         BindingKind::Radius { curve, .. } | BindingKind::MinorRadius { curve, .. } => {
             vec![Curve(curve)]
+        }
+        // Radial rows of circular patterns (mitcad#2693).
+        BindingKind::MovedOut {
+            center,
+            a,
+            b,
+            ref middle,
+            ..
+        } => [center, a, b]
+            .into_iter()
+            .chain(middle.iter().copied())
+            .map(Point)
+            .collect(),
+        BindingKind::TurnedVector { a0, a, b0, b, .. } => {
+            vec![Point(a0), Point(a), Point(b0), Point(b)]
         }
     }
 }

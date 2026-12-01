@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! Convert to Sketch Geometry (mitcad#257): selected projected curves and
-//! points become ordinary sketch geometry, free (not fixed), not reference
+//! Convert to Unlinked Sketch Geometry (mitcad#257): selected projected
+//! curves and points become ordinary sketch geometry, free (not fixed), not reference
 //! geometry and no longer following their source.
 //!
 //! - A converted curve takes its points with it, except a point that a

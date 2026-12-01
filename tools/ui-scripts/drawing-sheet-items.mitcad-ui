@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# A sheet's contents in the Drawings card (mitcad#2620, GitHub #679) on
+# drawing-sheet-items.json: Drawing1 with Sheet1 (the front view 1, its
+# section 2 and the dimension 1 on view 1, its line at sheet y 100) and
+# Sheet2 (the top view 3). Run in the Docked layout (the Drawings dock)
+# and in the Floating one (the Drawings card).
+#   1. Opened: under Sheet1 its Frame, Title Block, Base View 1 with its
+#      Dimension 1 and Section View 2 under it.
+#   2. The section's row selects it on the sheet, with its panel.
+#   3. The dimension clicked on the sheet selects its row.
+#   4. Base View 1's eye hides it (one undo step): its row and its
+#      dimension's gray, the section stays; Undo shows it again.
+#   5. Hide on the dimension's row: hidden; its row selects it, its panel
+#      says so, and Show on Sheet draws it again.
+#   6. Sheet2's view chosen from Sheet1: Sheet2 shown with it selected;
+#      then the Title Block row of Sheet1 is Edit Title Block on Sheet1.
+# Run by tools/ui-drawing-sheet-items-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1\] [|] Section View 2 [(]A-A[)]$'
+wait-log '^Drawings card Drawing1/Sheet1 › Section View 2 [(]A-A[)] at '
+wait-log '^Drawings card Drawing1/Sheet1 › Dimension 1 at '
+wait-log '^Drawings card Drawing1/Sheet1 › Base View 1 eye at '
+wait-log '^Drawings card Drawing1/Sheet2 › Base View 3 at '
+wait-idle
+
+# 2. A row selects its view on the sheet.
+mark
+click-logged '^Drawings card Drawing1/Sheet1 › Section View 2 [(]A-A[)] at '
+wait-log '^Drawings card chose D1 sheet 1: Section View 2 [(]A-A[)]$'
+wait-log '^Drawing item chosen: sheet 1, view 2, annotation 0$'
+wait-log '^Drawing view 2 selected$'
+wait-log '^Drawings card selected Section View 2 [(]A-A[)]$'
+wait-idle
+
+# 3. The selection on the sheet selects its row.
+mark
+drawing-sheet-click 100 100
+wait-log '^Drawing annotation 1 selected$'
+wait-log '^Drawings card selected Dimension 1$'
+wait-idle
+
+# 4. The view's eye hides it with its dimension; Undo shows it again.
+mark
+click-logged '^Drawings card Drawing1/Sheet1 › Base View 1 eye at '
+wait-log '^Drawings card eye click Base View 1$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":1)(?=.*"hidden":true)'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 [(]hidden[)] \[Dimension 1\] [|] Section View 2 [(]A-A[)]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1\] [|] Section View 2 [(]A-A[)]$'
+wait-idle
+
+# 5. The dimension hidden from its row's menu, chosen, shown again.
+mark
+click-logged '^Drawings card Drawing1/Sheet1 › Section View 2 [(]A-A[)] at '
+wait-log '^Drawing view 2 selected$'
+wait-idle
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 › Dimension 1 at ' 'Hide'
+wait-log '^Drawings card menu: Hide$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1)(?=.*"hidden":true)'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1 [(]hidden[)]\] [|] Section View 2 [(]A-A[)]$'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1/Sheet1 › Dimension 1 at '
+wait-log '^Drawing item chosen: sheet 1, view 0, annotation 1$'
+wait-log '^Drawing annotation 1 selected$'
+wait-log '^Drawings card selected Dimension 1$'
+wait-log '^Drawing panel drawingItemShow at '
+wait-idle
+mark
+click-logged '^Drawing panel drawingItemShow at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1)(?=.*"hidden":false)'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \[Dimension 1\] [|] Section View 2 [(]A-A[)]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 6. Another sheet's view: its sheet shown, it selected; the title block's
+#    row edits it on its sheet.
+mark
+click-logged '^Drawings card Drawing1/Sheet2 › Base View 3 at '
+wait-log '^Drawing item chosen: sheet 2, view 3, annotation 0$'
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing view 3 selected$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 3$'
+wait-log '^Drawings card selected Base View 3$'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1/Sheet1 › Title Block at '
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Title block editor: on, sheet 1: '
+wait-idle
+key Escape
+expect-never 'TestDriver: FAIL'

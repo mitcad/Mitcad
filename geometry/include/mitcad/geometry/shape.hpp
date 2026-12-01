@@ -115,6 +115,11 @@ public:
   // name none.
   Shape(TopoDS_Shape shape, ShapeMap& faces, ShapeMap& edges, ShapeMap& vertices,
         std::vector<NameList> face_names, DerivedNames derived);
+  // The edge and vertex names this shape worked out (or was given), for a
+  // Shape of the same B-rep, or of a copy of it with the same structure
+  // (working_copy), with the same face names (mitcad#2719); without the
+  // open edge names, which are set apart.
+  DerivedNames derived_names() const;
   Shape(const Shape&) = default;
   Shape(Shape&&) = default;
   Shape& operator=(const Shape&) = default;

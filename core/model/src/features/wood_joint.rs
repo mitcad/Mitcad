@@ -71,6 +71,10 @@ use crate::parameters::ParamId;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
 use crate::topo::{FaceName, RegionKey, SegmentKey, TopoName};
 
+// The kinds built from profiles in other planes than the end face's, or
+// measured from the parts (mitcad#2604, second round).
+mod shapes;
+
 /// The default clearance per side, mm.
 pub const DEFAULT_CLEARANCE: f64 = 0.1;
 
@@ -82,6 +86,28 @@ pub const MAX_FINGERS: f64 = 1000.0;
 
 /// How far apart the curve ids of two pieces are.
 const CURVE_STRIDE: u32 = 20;
+
+/// A dovetail's default slope: 1 in 8.
+pub const DOVETAIL_SLOPE: f64 = 0.125;
+
+/// A dovetail's steepest slope, radians (30°).
+const MAX_DOVETAIL_ANGLE: f64 = std::f64::consts::FRAC_PI_6;
+
+/// A pocket hole's default angle to the part's side, radians (15°).
+pub const POCKET_ANGLE: f64 = std::f64::consts::PI / 12.0;
+
+/// A pocket hole's steepest angle, radians (60°).
+const MAX_POCKET_ANGLE: f64 = std::f64::consts::FRAC_PI_3;
+
+/// A pocket hole's default bore and pilot, and how far the pilot runs in
+/// the first part before the bore, mm.
+pub const POCKET_DIAMETER: f64 = 9.5;
+pub const POCKET_PILOT: f64 = 3.5;
+pub const POCKET_PILOT_LENGTH: f64 = 10.0;
+
+/// A biscuit's default thickness and the default blade's diameter, mm.
+pub const BISCUIT_THICKNESS: f64 = 4.0;
+pub const BISCUIT_BLADE: f64 = 100.0;
 
 /// How far a corner of the end face may lie off its rectangle, mm.
 const RECTANGLE_SLACK: f64 = 1e-4;
@@ -105,6 +131,27 @@ pub enum WoodJointKind {
     LooseTenon,
     /// Separate round pieces in holes of both parts.
     Dowel,
+    /// Tails through the other part, flaring towards its far face.
+    DovetailThrough,
+    /// Tails `depth` into the other part, hidden from its far face.
+    DovetailHalfBlind,
+    /// A dovetail tongue along the end face in a dovetail groove.
+    DovetailSliding,
+    /// Half of the end through the other part, which loses that half.
+    HalfLap,
+    /// Two crossing parts, each notched for the other to half the overlap.
+    CrossLap,
+    /// Separate lens-shaped plates in slots of both parts.
+    Biscuit,
+    /// A separate strip along a miter in grooves of both parts.
+    MiterSpline,
+    /// Separate keys across a miter's outer corner, in kerfs of both parts.
+    MiterKey,
+    /// Angled holes from a side of the first part out of its end, and the
+    /// screw's pilot holes into the other part.
+    PocketHole,
+    /// A sloped overlap of two members end to end.
+    Scarf,
 }
 
 /// A size field of the definition, as the kinds use them.
@@ -121,6 +168,8 @@ enum Field {
     StartOffset,
     EndOffset,
     Flip,
+    Angle,
+    PilotDiameter,
 }
 
 impl Field {
@@ -138,6 +187,8 @@ impl Field {
             Field::StartOffset => "start_offset",
             Field::EndOffset => "end_offset",
             Field::Flip => "flip",
+            Field::Angle => "angle",
+            Field::PilotDiameter => "pilot_diameter",
         }
     }
 
@@ -172,7 +223,65 @@ impl WoodJointKind {
             WoodJointKind::BoxJoint => (&[], &[Count, Flip]),
             WoodJointKind::LooseTenon => (&[Depth, Width, Thickness], SPACED),
             WoodJointKind::Dowel => (&[Depth, Diameter], SPACED),
+            WoodJointKind::DovetailThrough => (&[], &[Count, Width, Angle]),
+            WoodJointKind::DovetailHalfBlind => (&[Depth], &[Count, Width, Angle]),
+            WoodJointKind::DovetailSliding => (&[Depth, Thickness], &[OffsetThickness, Angle]),
+            WoodJointKind::HalfLap => (&[], &[Thickness, Flip]),
+            WoodJointKind::CrossLap => (&[], &[Flip]),
+            WoodJointKind::Biscuit => (
+                &[Depth],
+                &[
+                    Thickness,
+                    Diameter,
+                    OffsetWidth,
+                    OffsetThickness,
+                    Count,
+                    StartOffset,
+                    EndOffset,
+                ],
+            ),
+            WoodJointKind::MiterSpline => (
+                &[Depth, Thickness],
+                &[BodyDepth, Width, OffsetWidth, OffsetThickness],
+            ),
+            WoodJointKind::MiterKey => (
+                &[Depth, Thickness],
+                &[OffsetThickness, Count, StartOffset, EndOffset, Flip],
+            ),
+            WoodJointKind::PocketHole => (
+                &[Depth],
+                &[
+                    BodyDepth,
+                    Diameter,
+                    PilotDiameter,
+                    Angle,
+                    OffsetWidth,
+                    OffsetThickness,
+                    Count,
+                    StartOffset,
+                    EndOffset,
+                    Flip,
+                ],
+            ),
+            WoodJointKind::Scarf => (&[Depth], &[Flip]),
         }
+    }
+
+    /// Whether the kind is built by [`shapes`] (profiles in other planes
+    /// than the end face's, or measured from the parts) rather than by
+    /// [`Plan`].
+    fn shaped(self) -> bool {
+        matches!(
+            self,
+            WoodJointKind::DovetailThrough
+                | WoodJointKind::DovetailHalfBlind
+                | WoodJointKind::DovetailSliding
+                | WoodJointKind::CrossLap
+                | WoodJointKind::Biscuit
+                | WoodJointKind::MiterKey
+                | WoodJointKind::PocketHole
+                | WoodJointKind::Scarf
+        )
     }
 
     /// Whether the kind takes the end face's whole length (and so needs a
@@ -185,6 +294,11 @@ impl WoodJointKind {
                 | WoodJointKind::TongueAndGroove
                 | WoodJointKind::Bridle
                 | WoodJointKind::BoxJoint
+                | WoodJointKind::DovetailThrough
+                | WoodJointKind::DovetailHalfBlind
+                | WoodJointKind::DovetailSliding
+                | WoodJointKind::HalfLap
+                | WoodJointKind::Scarf
         )
     }
 }
@@ -238,6 +352,13 @@ pub struct WoodJointDef<P = ParamId> {
     /// Per side; default 0.1 mm.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub clearance: Option<P>,
+    /// A dovetail's slope (default 1 in 8) or a pocket hole's angle to the
+    /// part's side (default 15°), radians.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub angle: Option<P>,
+    /// A pocket hole's pilot (default 3.5 mm).
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub pilot_diameter: Option<P>,
 }
 
 impl<P> WoodJointDef<P> {
@@ -262,6 +383,8 @@ impl<P> WoodJointDef<P> {
             end_offset: option,
             flip: copy,
             clearance: option,
+            angle: option,
+            pilot_diameter: option,
         }
     }
 
@@ -279,6 +402,8 @@ impl<P> WoodJointDef<P> {
             Field::StartOffset => self.start_offset.is_some(),
             Field::EndOffset => self.end_offset.is_some(),
             Field::Flip => self.flip,
+            Field::Angle => self.angle.is_some(),
+            Field::PilotDiameter => self.pilot_diameter.is_some(),
         }
     }
 
@@ -288,7 +413,9 @@ impl<P> WoodJointDef<P> {
         if let Some(field) = needed.iter().find(|f| !self.has(**f)) {
             return Err(field.missing().to_owned());
         }
-        const ALL: [Field; 11] = [
+        const ALL: [Field; 13] = [
+            Field::Angle,
+            Field::PilotDiameter,
             Field::Depth,
             Field::BodyDepth,
             Field::Width,
@@ -329,6 +456,20 @@ struct Values {
     ends: [f64; 2],
     flip: bool,
     clearance: f64,
+    /// The optional sizes as given, for the kinds whose defaults depend on
+    /// the end face.
+    given: Given,
+}
+
+/// Sizes as the definition gives them, mm and radians.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Given {
+    width: Option<f64>,
+    thickness: Option<f64>,
+    diameter: Option<f64>,
+    body_depth: Option<f64>,
+    angle: Option<f64>,
+    pilot_diameter: Option<f64>,
 }
 
 impl Values {
@@ -340,13 +481,22 @@ impl Values {
             id.map(&mut *value).transpose()
         };
         let depth = optional(def.depth)?;
+        let given = Given {
+            width: optional(def.width)?,
+            thickness: optional(def.thickness)?,
+            diameter: optional(def.diameter)?,
+            body_depth: optional(def.body_depth)?,
+            angle: optional(def.angle)?,
+            pilot_diameter: optional(def.pilot_diameter)?,
+        };
         let values = Values {
             kind: def.kind,
+            given,
             depth: depth.unwrap_or(0.0),
-            body_depth: optional(def.body_depth)?.or(depth).unwrap_or(0.0),
-            width: optional(def.width)?.unwrap_or(0.0),
-            thickness: optional(def.thickness)?.unwrap_or(0.0),
-            diameter: optional(def.diameter)?.unwrap_or(0.0),
+            body_depth: given.body_depth.or(depth).unwrap_or(0.0),
+            width: given.width.unwrap_or(0.0),
+            thickness: given.thickness.unwrap_or(0.0),
+            diameter: given.diameter.unwrap_or(0.0),
             offset: [
                 optional(def.offset_width)?.unwrap_or(0.0),
                 optional(def.offset_thickness)?.unwrap_or(0.0),
@@ -384,7 +534,26 @@ impl Values {
             positive("joint's thickness", self.thickness)?;
         }
         if def.diameter.is_some() {
-            positive("dowel's diameter", self.diameter)?;
+            positive("joint's diameter", self.diameter)?;
+        }
+        if let Some(pilot) = self.given.pilot_diameter {
+            positive("pocket hole's pilot diameter", pilot)?;
+        }
+        if let Some(angle) = self.given.angle {
+            let (most, words) = if self.kind == WoodJointKind::PocketHole {
+                (
+                    MAX_POCKET_ANGLE,
+                    "the pocket hole's angle must be between 0 and 60 degrees",
+                )
+            } else {
+                (
+                    MAX_DOVETAIL_ANGLE,
+                    "the dovetail's angle must be between 0 and 30 degrees",
+                )
+            };
+            if !(angle > 0.0 && angle < most) {
+                return Err(words.to_owned());
+            }
         }
         for offset in self.offset {
             if !offset.is_finite() {
@@ -538,6 +707,59 @@ impl Plan {
                     Some(values.depth),
                     Some(values.body_depth),
                 )
+            }
+            WoodJointKind::HalfLap => {
+                // Half the end (or `thickness` of it) at one side, the
+                // whole length, through the other part; snug across.
+                let thickness = values.given.thickness.unwrap_or(across / 2.0);
+                if thickness > across + SLACK {
+                    return Err(format!(
+                        "the lap ({} mm) is thicker than the end face ({} mm)",
+                        short_number(thickness),
+                        short_number(across)
+                    ));
+                }
+                let v = if values.flip {
+                    face.min[1] + thickness / 2.0
+                } else {
+                    face.max[1] - thickness / 2.0
+                };
+                plan(
+                    vec![[middle[0], v]],
+                    [length, thickness],
+                    [c, 0.0],
+                    None,
+                    None,
+                )
+            }
+            WoodJointKind::MiterSpline => {
+                let size = [values.given.width.unwrap_or(length), values.thickness];
+                if size[1] > across + SLACK {
+                    return Err(format!(
+                        "the spline ({} mm) is thicker than the end face ({} mm)",
+                        short_number(size[1]),
+                        short_number(across)
+                    ));
+                }
+                let centre = [middle[0] + values.offset[0], middle[1] + values.offset[1]];
+                check_inside(face, &[centre], size)?;
+                plan(
+                    vec![centre],
+                    size,
+                    [c, c],
+                    Some(values.depth),
+                    Some(values.body_depth),
+                )
+            }
+            WoodJointKind::DovetailThrough
+            | WoodJointKind::DovetailHalfBlind
+            | WoodJointKind::DovetailSliding
+            | WoodJointKind::CrossLap
+            | WoodJointKind::Biscuit
+            | WoodJointKind::MiterKey
+            | WoodJointKind::PocketHole
+            | WoodJointKind::Scarf => {
+                return Err("this kind of joint is built from its own shapes".to_owned());
             }
         })
     }
@@ -730,7 +952,15 @@ impl<K: Kernel> Evaluate<K> for WoodJointDef {
             .curves_of(&first, &TopoName::Face(face.clone()))
             .map_err(kernel_error)?;
         let end = EndFace::new(plane.origin, z, &curves, false)?;
-        let plan = Plan::new(&values, &end, rectangular(&end, &curves))?;
+        let rectangular = rectangular(&end, &curves);
+        if values.kind.shaped() {
+            if values.kind.whole_length() && !rectangular {
+                return Err("this kind of joint needs a rectangular end face".to_owned());
+            }
+            let shaped = shapes::plan(ctx.kernel, &values, &end, &first, &other)?;
+            return shapes::run(ctx, self, shaped, first, other);
+        }
+        let plan = Plan::new(&values, &end, rectangular)?;
         let frame = SketchFrame {
             origin: end.origin,
             x_axis: end.x,
@@ -863,7 +1093,35 @@ mod tests {
             ends: [0.0, 0.0],
             flip: false,
             clearance: 0.1,
+            given: Given::default(),
         }
+    }
+
+    #[test]
+    fn a_half_lap_takes_half_the_end_at_one_side() {
+        let mut v = values(WoodJointKind::HalfLap);
+        let p = plan(&v).unwrap();
+        // The face's thickness runs from -10 to 10: the lap's 10 at +y.
+        assert_eq!(p.centres, vec![[0.0, 5.0]]);
+        assert_eq!((p.size, p.grow, p.depth), ([60.0, 10.0], [0.1, 0.0], None));
+        v.flip = true;
+        v.given.thickness = Some(8.0);
+        assert_eq!(plan(&v).unwrap().centres, vec![[0.0, -6.0]]);
+    }
+
+    #[test]
+    fn a_miter_spline_is_a_loose_strip_along_the_whole_face() {
+        let mut v = values(WoodJointKind::MiterSpline);
+        v.thickness = 4.0;
+        let p = plan(&v).unwrap();
+        assert_eq!((p.centres.clone(), p.size), (vec![[0.0, 0.0]], [60.0, 4.0]));
+        assert_eq!((p.depth, p.back), (Some(6.0), Some(6.0)));
+        v.given.width = Some(40.0);
+        v.offset = [12.0, 0.0];
+        assert_eq!(
+            plan(&v).unwrap_err(),
+            "the joint's offset takes it past the end face's edge (by 2 mm)"
+        );
     }
 
     fn plan(values: &Values) -> Result<Plan, String> {

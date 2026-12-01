@@ -13,9 +13,9 @@
 #      freedom fewer.
 #   2. Coincident on c7's end and c10's start (mitcad#260): one point; Offset
 #      of the two lines works (one chain); undo takes both back.
-#   3. Convert to Sketch Geometry (mitcad#257) from the context menu of the
-#      projected line: before it the line does not drag, after it it does;
-#      undo makes it projected again.
+#   3. Convert to Unlinked Sketch Geometry (mitcad#257, #2689) from the
+#      context menu of the projected line: before it the line does not drag,
+#      after it it does; undo makes it projected again.
 #   4. On a second design (mitcad#287): a rectangle standing on a projected
 #      line, its bottom Horizontal and its left corner on the line's left
 #      end; Coincident on its right corner and the line's right end is
@@ -149,7 +149,7 @@ ui_expect_new "Undo: " "the merge undone"
 expect_dof 14 "two points again"
 ui_step "clear the selection (Esc)"      ui_key Escape
 
-echo "--- 3. Convert to Sketch Geometry (mitcad#257)"
+echo "--- 3. Convert to Unlinked Sketch Geometry (mitcad#257)"
 # Seen from the front, right and above (Home), the projected line on XY is
 # apart from the box 20 above it, whose edges a right-click would take
 # first (mitcad#217: the context menu is for what Shift+click takes).
@@ -163,11 +163,12 @@ drag_line stays "projected: it does not drag"
 ui_mark
 ui_step "right-click the projected line" ui_sketch_click 15 -60 3
 ui_expect_new "Context menu: " "context menu opened"
-grep "Context menu: " "$UI_LOG" | tail -1 | grep -qE "(:|\|) Convert to Sketch Geometry( \||$)" ||
-  ui_fail "no Convert to Sketch Geometry in the context menu of a projected line"
-echo "ok   Convert to Sketch Geometry offered for projected geometry"
+# Named so that it says the link goes (mitcad#2689).
+grep "Context menu: " "$UI_LOG" | tail -1 | grep -qE "(:|\|) Convert to Unlinked Sketch Geometry( \||$)" ||
+  ui_fail "no Convert to Unlinked Sketch Geometry in the context menu of a projected line"
+echo "ok   Convert to Unlinked Sketch Geometry offered for projected geometry"
 ui_mark
-ui_step "choose it"                      ui_menu_choose "Convert to Sketch Geometry"
+ui_step "choose it"                      ui_menu_choose "Convert to Unlinked Sketch Geometry"
 ui_expect_new "Converted to sketch geometry: c13, p14, p15" "the line and its ends converted"
 ui_step "clear the selection (Esc)"      ui_key Escape
 ui_mark
@@ -178,7 +179,7 @@ ui_step "undo the drag (Ctrl+Z)"         ui_key ctrl+z
 ui_expect_new "Undo: Drag in Sketch1" "the drag undone"
 ui_mark
 ui_step "undo the convert (Ctrl+Z)"      ui_key ctrl+z
-ui_expect_new "Undo: Convert to Sketch Geometry in Sketch1" "one undo step"
+ui_expect_new "Undo: Convert to Unlinked Sketch Geometry in Sketch1" "one undo step"
 ui_mark
 ui_step "drag the line again"            ui_sketch_drag 15 -60 15 -50
 drag_line stays "projected again"

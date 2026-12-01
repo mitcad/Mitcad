@@ -22,6 +22,8 @@ for layout in floating docked; do
     ui_run_app "toolbar-tabs-$layout" --ui=qt --no-recovery --no-mcp "--chrome=$layout"
   ui_expect_log 'Ribbon tab SURFACE hidden' "Surface hidden ($layout)"
   ui_expect_log 'Ribbon tab SURFACE shown' "Surface shown again ($layout)"
+  ui_expect_log 'Ribbon tab ASSEMBLY hidden' "Assembly hidden ($layout)"
+  ui_expect_log 'Ribbon tab ASSEMBLY shown' "Assembly shown again ($layout)"
   ui_expect_log 'Customize Toolbar SOLID: solid.sweep on' "Sweep's button ($layout)"
   ui_expect_log 'Toolbar reset: SOLID' "the Solid tab reset ($layout)"
   ui_expect_log 'TestDriver: done' "the tabs menu ($layout)"

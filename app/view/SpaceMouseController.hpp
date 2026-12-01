@@ -118,7 +118,9 @@ private:
 // sketch" in a sketch), "3D mouse: button <n> runs <command> by default"
 // (a device's known labeled keys; mitcad#1910, mitcad#2642), "3D mouse:
 // button <n> waits for a tap or a hold" and "3D mouse: button <n> held
-// runs <command>" (debug, a QuickView key; mitcad#2642).
+// runs <command>" (debug, a QuickView key; mitcad#2642), "3D mouse:
+// button <n> shown in Preferences" (debug, a press that Preferences' 3D
+// Mouse tab took: it runs nothing; mitcad#2678).
 //
 // QuickView keys (mitcad#2642, SpaceMouseButtons.hpp): a key of the
 // connected device that sends one press for a tap and a hold, bound to a
@@ -184,7 +186,9 @@ public:
   // (SpaceMouseConnection::motion).
   void motion(const SpaceMouseAxes& axes, bool device = true);
   // A button (0 the first) went down or up: a press runs its command; a
-  // QuickView key's waits for its release or its hold (mitcad#2642).
+  // QuickView key's waits for its release or its hold (mitcad#2642); a
+  // press that Preferences' 3D Mouse tab takes (spaceMouseCaptureButton)
+  // shows the button's row there and runs nothing (mitcad#2678).
   void button(int index, bool pressed);
   // The QuickView keys held long enough by now run their hold's view
   // (the hold timer's; a unit test calls it after moving its clock).

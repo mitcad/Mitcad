@@ -21,7 +21,8 @@
 //! sketch lies on), its curve is the edge's only curve, and the curve is
 //! where the edge projects (the snap of `snap.rs` put it there). A linked
 //! line or spline left follows an edge of any kind, or a chain of edges
-//! end to end (mitcad#389: a thread's helix the replay splits per turn),
+//! end to end (mitcad#389: a thread's helix the replay splits per turn;
+//! the edges in the sketch's plane first here too, mitcad#2712),
 //! when the projection of the pieces lies on it within the geometric
 //! tolerance and putting it there keeps the sketch's regions ([`chains`],
 //! [`resolve_chains`]). Every other linked curve stays fixed reference
@@ -539,13 +540,21 @@ fn file_curve(entities: &[Value], e: &Value) -> Option<Curve2> {
     }
 }
 
-/// How far (mm) the points of `piece` lie from `curve` at most, sampled.
+/// How far (mm) the points of `piece` lie from `curve` at most, sampled:
+/// at least 16 stretches along it (a line's own samples are its two ends,
+/// and a chord between a curve's ends has both on it, mitcad#2712).
 fn off_curve(piece: &Curve2, curve: &Curve2) -> f64 {
+    const AT_LEAST: usize = 16;
     let (t0, t1) = piece.domain();
-    piece
-        .sample(t0, t1)
+    let mut params = piece.sample_params(t0, t1);
+    if params.len() <= AT_LEAST {
+        params = (0..=AT_LEAST)
+            .map(|i| t0 + (t1 - t0) * i as f64 / AT_LEAST as f64)
+            .collect();
+    }
+    params
         .into_iter()
-        .map(|p| curve.closest(p).1)
+        .map(|t| curve.closest(piece.point(t)).1)
         .fold(0.0, f64::max)
 }
 
@@ -563,6 +572,23 @@ pub struct Chain {
     pub curve: Curve3,
 }
 
+/// Whether an edge's curve (in the sketch's component's coordinates) lies
+/// in the sketch's plane within [`IN_PLANE`]: a spline where all its poles
+/// do (the curve lies in their hull).
+fn curve_in_plane(curve: &Curve3, frame: &SketchFrame) -> bool {
+    let n = geom::normal(frame);
+    let on = |p: &[f64; 3]| geom::dot(geom::sub(*p, frame.origin), n).abs() <= IN_PLANE;
+    match curve {
+        Curve3::Point(p) => on(p),
+        Curve3::Line { start, end } => on(start) && on(end),
+        Curve3::Conic { center, normal, .. } => {
+            on(center) && geom::norm(geom::cross(*normal, n)) < 1e-6
+        }
+        Curve3::BSpline { poles, .. } => poles.iter().all(on),
+        Curve3::Helix { .. } => false,
+    }
+}
+
 /// The linked lines and splines of `parts` (other than `skip`, those made
 /// projections already) that are the projection of one edge, or of
 /// several edges end to end (a thread's helix the replay splits into a
@@ -570,16 +596,26 @@ pub struct Chain {
 /// sampled point of each edge's projection within `tolerance` of the
 /// curve, the pieces following one another from the curve's start to its
 /// end, one way only, and their projection joined of the curve's kind.
-/// `curves_of` gives an edge's curves in the sketch's component's
-/// coordinates (one curve, or it is no piece).
+/// Where several edges' pieces start at the same point, the edges in the
+/// sketch's plane are taken, as the projection rule takes them
+/// ([`choices`]): a side face swept along the sketch's normal has an edge
+/// at each end that projects onto the same curve (mitcad#2712). Of
+/// coincident copies in several bodies of the sketch's own component the
+/// copy in `own_body`, the body whose face the sketch lies on, is taken
+/// ([`prefer_own_body`]). `curves_of` gives an edge's curves in the
+/// sketch's component's coordinates (one curve, or it is no piece).
 pub(crate) fn chains(
     parts: &SketchParts,
     frame: &SketchFrame,
     edges: &[EdgeSource],
     skip: &[usize],
+    own_body: Option<BodyUid>,
     tolerance: f64,
     curves_of: &mut dyn FnMut(&EdgeSource) -> Option<Vec<Curve3>>,
 ) -> Vec<Chain> {
+    // An edge's piece on the curve: the edge, where it starts along the
+    // curve, and its two ends in that order.
+    type Piece = (usize, f64, [f64; 2], [f64; 2]);
     let mut out = Vec::new();
     // Each edge's projection, read once, for the curves that need them.
     let mut projected: HashMap<usize, Option<(Curve3, Curve2)>> = HashMap::new();
@@ -594,7 +630,7 @@ pub(crate) fn chains(
         let (low, high) = curve.bounds();
         let (start, end) = (curve.point(t0), curve.point(t1));
         // The pieces on the curve, each turned to run along it.
-        let mut pieces: Vec<(usize, f64, [f64; 2], [f64; 2])> = Vec::new();
+        let mut pieces: Vec<Piece> = Vec::new();
         for (k, source) in edges.iter().enumerate() {
             if source.edge.is_empty() {
                 continue;
@@ -632,19 +668,74 @@ pub(crate) fn chains(
             let (x, y) = (&edges[x], &edges[y]);
             x.body == y.body && x.edge == y.edge && x.path == y.path
         };
+        // (Pieces by their index in `pieces`.)
+        let one_edge = |next: &[usize]| {
+            next.iter()
+                .all(|&j| same_edge(pieces[j].0, pieces[next[0]].0))
+        };
+        // Of several edges starting at one point, those in the sketch's
+        // plane; then of coincident copies, the one in the sketch's body.
+        let narrow = |next: Vec<usize>| -> Vec<usize> {
+            if next.is_empty() || one_edge(&next) {
+                return next;
+            }
+            let planar: Vec<usize> = next
+                .iter()
+                .copied()
+                .filter(|&j| {
+                    projected
+                        .get(&pieces[j].0)
+                        .and_then(Option::as_ref)
+                        .is_some_and(|(c, _)| curve_in_plane(c, frame))
+                })
+                .collect();
+            let next = if planar.is_empty() { next } else { planar };
+            if one_edge(&next) {
+                return next;
+            }
+            let copies = next.iter().all(|&j| {
+                edges[pieces[j].0].path.is_none()
+                    && same_point(pieces[j].3, pieces[next[0]].3, tolerance)
+            });
+            if copies && let Some(body) = own_body {
+                let own: Vec<usize> = next
+                    .iter()
+                    .copied()
+                    .filter(|&j| edges[pieces[j].0].body == body)
+                    .collect();
+                if !own.is_empty() && one_edge(&own) {
+                    return own;
+                }
+            }
+            next
+        };
         // From the curve's start to its end, one piece after another.
         let mut chain: Vec<usize> = Vec::new();
         let mut at = start;
         let mut done = false;
         for _ in 0..pieces.len() {
-            let next: Vec<&(usize, f64, [f64; 2], [f64; 2])> = pieces
-                .iter()
-                .filter(|p| same_point(p.2, at, tolerance) && !chain.contains(&p.0))
-                .collect();
+            let next: Vec<&Piece> = narrow(
+                (0..pieces.len())
+                    .filter(|&j| {
+                        same_point(pieces[j].2, at, tolerance) && !chain.contains(&pieces[j].0)
+                    })
+                    .collect(),
+            )
+            .into_iter()
+            .map(|j| &pieces[j])
+            .collect();
             let Some(first) = next.first() else {
                 break;
             };
             if next.iter().any(|p| !same_edge(p.0, first.0)) {
+                if crate::tracing() {
+                    eprintln!(
+                        "import:   linked {}: {} edges start at {at:?}: {:?}",
+                        e["id"],
+                        next.len(),
+                        next.iter().map(|p| &edges[p.0].edge).collect::<Vec<_>>()
+                    );
+                }
                 chain.clear();
                 break;
             }
@@ -663,6 +754,17 @@ pub(crate) fn chains(
             }
         }
         if !done || chain.is_empty() {
+            if crate::tracing() && !pieces.is_empty() {
+                eprintln!(
+                    "import:   linked {} from {start:?} to {end:?}: no chain of its {} pieces {:?}",
+                    e["id"],
+                    pieces.len(),
+                    pieces
+                        .iter()
+                        .map(|p| (&edges[p.0].edge, p.1, p.2, p.3))
+                        .collect::<Vec<_>>()
+                );
+            }
             continue;
         }
         let curves: Vec<Curve3> = chain
@@ -1660,7 +1762,15 @@ mod tests {
                 _ => quadratic([[0.0, 5.0, 0.0], [1.0, 6.0, 0.0], [2.0, 5.0, 0.0]]),
             }])
         };
-        let found = chains(&p, &SketchFrame::XY, &edges, &[], 0.01, &mut curves_of);
+        let found = chains(
+            &p,
+            &SketchFrame::XY,
+            &edges,
+            &[],
+            None,
+            0.01,
+            &mut curves_of,
+        );
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].edges, vec![0, 1]);
         let mut r = Resolved::default();
@@ -1716,5 +1826,184 @@ mod tests {
         // Without the constraint the solved corner meets the linked line,
         // the file's does not: the regions differ.
         assert!(!regions_kept(&entities, &[], &solved));
+    }
+
+    /// A tooth of a profile swept 5 mm down from the sketch's plane: a
+    /// cubic spline flank from (0, 0) to (3, 0) closed by a line, as the
+    /// replay's body has it (mitcad#2712). The spline's side face has an
+    /// edge at each end, and both project onto the sketch's spline. The
+    /// closing line is a chord with both ends on the spline: no piece of
+    /// it (sampled at its ends only, it was one).
+    fn swept_tooth(body_n: u64, prefix: &str) -> Vec<(EdgeSource, Curve3)> {
+        let flank = |z: f64| Curve3::BSpline {
+            degree: 3,
+            poles: vec![[0.0, 0.0, z], [1.0, 1.0, z], [2.0, 1.0, z], [3.0, 0.0, z]],
+            weights: Vec::new(),
+            knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        };
+        let line = |a: [f64; 3], b: [f64; 3]| Curve3::Line { start: a, end: b };
+        let edge = |name: &str, curve: Curve3| {
+            let geometry = match &curve {
+                Curve3::Line { start, end } => CurveGeometry::Line {
+                    start: *start,
+                    end: *end,
+                },
+                _ => CurveGeometry::Other {
+                    kind: "bspline".to_owned(),
+                    start: [0.0; 3],
+                    end: [0.0; 3],
+                },
+            };
+            let source = EdgeSource {
+                body: body(body_n),
+                edge: format!("{prefix}{name}"),
+                path: None,
+                curve: geometry,
+            };
+            (source, curve)
+        };
+        // The far end's edges first: listed before the face's own, they
+        // were the first the chain met.
+        vec![
+            edge("bottom-flank", flank(-5.0)),
+            edge("bottom-base", line([3.0, 0.0, -5.0], [0.0, 0.0, -5.0])),
+            edge("side-start", line([0.0, 0.0, 0.0], [0.0, 0.0, -5.0])),
+            edge("side-end", line([3.0, 0.0, 0.0], [3.0, 0.0, -5.0])),
+            edge("top-flank", flank(0.0)),
+            edge("top-base", line([3.0, 0.0, 0.0], [0.0, 0.0, 0.0])),
+        ]
+    }
+
+    /// A sketch on the tooth's top face: its flank linked (the file's
+    /// numbers rounded) and a line of its own across, bounding the region
+    /// an extrusion of the sketch names.
+    fn sketch_on_the_tooth() -> SketchParts {
+        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true});
+        parts(vec![
+            point("p1", 0.0, 0.0),
+            point("p2", 1.000001, 0.999999),
+            point("p3", 1.999999, 1.000001),
+            point("p4", 3.0, 0.0),
+            json!({"id": "c5", "type": "spline", "degree": 3,
+                   "control": ["p1", "p2", "p3", "p4"],
+                   "knots": [0, 0, 0, 0, 1, 1, 1, 1], "fixed": true, "reference": true}),
+            json!({"id": "c6", "type": "line", "start": "p4", "end": "p1"}),
+        ])
+    }
+
+    /// The reported case of mitcad#2712: a sketch's projected splines
+    /// stayed fixed geometry, as each one's edge on the face the sketch lies
+    /// on and the side face's edge at the far end of the sweep both project
+    /// onto it. The edge in the sketch's plane is the one it follows, as
+    /// for lines and arcs; the region the extrusion names stays.
+    #[test]
+    fn a_linked_spline_follows_the_edge_in_the_sketch_s_plane_not_the_far_one() {
+        let tooth = swept_tooth(1, "");
+        let edges: Vec<EdgeSource> = tooth.iter().map(|(e, _)| e.clone()).collect();
+        let mut curves_of = |e: &EdgeSource| -> Option<Vec<Curve3>> {
+            let (_, c) = tooth.iter().find(|(s, _)| s.edge == e.edge)?;
+            Some(vec![c.clone()])
+        };
+        let mut p = sketch_on_the_tooth();
+        let before = region_keys(&p.entities, &p.constraints);
+        assert_eq!(before.len(), 1, "{before:?}");
+        let found = chains(
+            &p,
+            &SketchFrame::XY,
+            &edges,
+            &[],
+            Some(body(1)),
+            0.01,
+            &mut curves_of,
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].entity, 4);
+        assert_eq!(found[0].edges, vec![4], "the top face's flank");
+        let mut r = Resolved::default();
+        resolve_chains(&mut p, &SketchFrame::XY, &edges, &found, &[], &mut r);
+        assert_eq!(
+            r.projections,
+            vec![json!({"source": "top-flank", "body": "F1.b0",
+                        "entities": ["p1", "p7", "p8", "p4", "c5"]})]
+        );
+        // The spline where the edge projects, its inner control points new.
+        let spline = p.entities.iter().find(|e| e["id"] == "c5").unwrap();
+        assert_eq!(spline["control"], json!(["p1", "p7", "p8", "p4"]));
+        assert_eq!(point_at(&p.entities, "p7"), Some([1.0, 1.0]));
+        assert_eq!(point_at(&p.entities, "p8"), Some([2.0, 1.0]));
+        assert!(point_at(&p.entities, "p2").is_none());
+        // The extrusion's profile is the same region.
+        assert_eq!(region_keys(&p.entities, &p.constraints), before);
+
+        // Two edges off the plane that both project onto the spline still
+        // name none: neither is the face's.
+        let off: Vec<EdgeSource> = edges
+            .iter()
+            .filter(|e| e.edge != "top-flank")
+            .cloned()
+            .chain([EdgeSource {
+                edge: "middle-flank".to_owned(),
+                ..edges[0].clone()
+            }])
+            .collect();
+        let mut off_curves = |e: &EdgeSource| -> Option<Vec<Curve3>> {
+            let name = if e.edge == "middle-flank" {
+                "bottom-flank"
+            } else {
+                e.edge.as_str()
+            };
+            let (_, c) = tooth.iter().find(|(s, _)| s.edge == name)?;
+            Some(vec![c.clone()])
+        };
+        let p = sketch_on_the_tooth();
+        let none = chains(
+            &p,
+            &SketchFrame::XY,
+            &off,
+            &[],
+            Some(body(1)),
+            0.01,
+            &mut off_curves,
+        );
+        assert!(none.is_empty(), "{none:?}");
+    }
+
+    /// The same tooth in two bodies of the sketch's component, one a copy
+    /// of the other in place: the spline follows the edge of the body whose
+    /// face the sketch lies on, as `prefer_own_body` decides for lines and
+    /// arcs; without that body neither is taken.
+    #[test]
+    fn a_linked_spline_on_copies_in_place_follows_the_sketch_s_body() {
+        let tooth: Vec<(EdgeSource, Curve3)> = swept_tooth(1, "a-")
+            .into_iter()
+            .chain(swept_tooth(2, "b-"))
+            .collect();
+        let edges: Vec<EdgeSource> = tooth.iter().map(|(e, _)| e.clone()).collect();
+        let mut curves_of = |e: &EdgeSource| -> Option<Vec<Curve3>> {
+            let (_, c) = tooth.iter().find(|(s, _)| s.edge == e.edge)?;
+            Some(vec![c.clone()])
+        };
+        let p = sketch_on_the_tooth();
+        let found = chains(
+            &p,
+            &SketchFrame::XY,
+            &edges,
+            &[],
+            Some(body(2)),
+            0.01,
+            &mut curves_of,
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(edges[found[0].edges[0]].edge, "b-top-flank");
+        let neither = chains(
+            &p,
+            &SketchFrame::XY,
+            &edges,
+            &[],
+            None,
+            0.01,
+            &mut curves_of,
+        );
+        assert!(neither.is_empty(), "{neither:?}");
     }
 }

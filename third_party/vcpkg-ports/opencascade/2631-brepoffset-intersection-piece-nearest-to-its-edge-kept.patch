@@ -1,0 +1,89 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset: of the pieces of a face pair's intersection, one clearly nearer to
+the edge than the piece the angle picks is kept (mitcad#2631).
+
+A drafted boss with ribs whose tops stand below the boss's top (GitHub
+#767: a 2 degree boss on a shelled box's floor with three ribs), its wall
+moved out of the material by the offset of the body (Skin, the
+intersection join, the wall alone offset, every other face 0):
+
+- A rib's side is a plane parallel to the boss's axis; it cuts the cone's
+  offset in one curve that runs round the axis on both sides (the two
+  halves of a hyperbola joined near the apex). Where the plane crosses the
+  half-plane of the cone's seam, the section comes in two pieces, one on
+  each side of the axis, both running to the far end of the enlarged
+  faces. BRepOffset_Tool::Inter3D keeps one piece where a face is periodic,
+  the one whose middle lies in the direction of the piece's point nearest
+  to the edge's middle (the smallest angle). Both middles lie some 10^6 mm
+  away in about the same direction, and the piece on the far side of the
+  boss won: the rib's side and top were trimmed where the far half meets
+  the rib's top (5.3 mm across the boss), the rib's top got that vertex as
+  well, and the shell did not close: the offset gave no shape, an invalid
+  one or a shell of a part of the faces, by the rib's angle (on the
+  reported shape a solid without the box's cavity).
+- The piece nearest to the edge's middle is now kept where it is less than
+  half as far from it as the piece the angle picks: the edge's image lies
+  near the edge, within the offset's reach. Where the angle's piece is the
+  nearest, or about as near, nothing changes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2631.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index bcec7741..0e7f5314 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -3514,6 +3514,11 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+       {
+         TopoDS_Edge       MinAngleEdge;
+         double            MinAngle = Precision::Infinite();
++        // (mitcad#2631) The edge nearest to RefEdge's middle, and how far
++        // the edge chosen by the angle and the nearest one lie from it.
++        TopoDS_Edge       NearestEdge;
++        double            NearestSqDist  = Precision::Infinite();
++        double            MinAngleSqDist = Precision::Infinite();
+         BRepAdaptor_Curve aRefBAcurve(RefEdge);
+         gp_Pnt            aRefPnt =
+           aRefBAcurve.Value((aRefBAcurve.FirstParameter() + aRefBAcurve.LastParameter()) / 2);
+@@ -3549,13 +3554,37 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+               double anAngle = RefToProj.Angle(RefToMid);
+               if (anAngle < MinAngle)
+               {
+-                MinAngle     = anAngle;
+-                MinAngleEdge = anEdge;
++                MinAngle       = anAngle;
++                MinAngleEdge   = anEdge;
++                MinAngleSqDist = MinSqDist;
++              }
++              if (MinSqDist < NearestSqDist)
++              {
++                NearestSqDist = MinSqDist;
++                NearestEdge   = anEdge;
+               }
+             }
+           }
+         }
+ 
++        // (mitcad#2631) A plane parallel to a cone's axis cuts the cone's
++        // offset in one curve that runs over both sides of the axis; where
++        // the plane crosses the cone's seam plane the intersection comes in
++        // two pieces, one on each side, both reaching to the far ends of the
++        // enlarged faces. Their middles then lie far away in about the same
++        // direction from RefEdge, and the angle alone may pick the piece on
++        // the other side of the axis (a rib's side beside a drafted boss
++        // whose wall moves out: the rib's top and side were trimmed on the
++        // far side of the boss, and the offset gave no closed shell). The
++        // edge that RefEdge becomes lies near it; a piece less than half as
++        // far from RefEdge's middle as the one the angle chose is taken
++        // instead.
++        if (!NearestEdge.IsNull() && !NearestEdge.IsSame(MinAngleEdge)
++            && std::sqrt(NearestSqDist) < 0.5 * std::sqrt(MinAngleSqDist) - Precision::Confusion())
++        {
++          MinAngleEdge = NearestEdge;
++        }
++
+         if (!MinAngleEdge.IsNull())
+         {
+           // (mitcad#2415) The edge kept and the edges of L1 it runs on

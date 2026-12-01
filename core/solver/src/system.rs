@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::prepare::Prepared;
 use crate::scalar::{V2, wrap_angle};
-use crate::spline::{SplineBasis, clamped_uniform_knots, interpolate};
+use crate::spline::{SplineBasis, clamped_uniform_knots, interpolate_with};
 use crate::types::*;
 
 /// Kind of a scalar unknown; decides its weight and how it is kept in range.
@@ -69,6 +69,10 @@ pub(crate) enum EntityData {
         ctrl: Vec<usize>,
         params: Vec<f64>,
         ends: [SplineEnd; 2],
+        /// The derivative `C'(t)` a fit point's own tangent holds, by the
+        /// index of its parameter in `params` (mitcad#2627); empty or none
+        /// for automatic tangents.
+        targets: Vec<Option<[f64; 2]>>,
     },
 }
 
@@ -429,6 +433,25 @@ impl System {
         fit_points: &[PointId],
         ends: [SplineEnd; 2],
     ) -> Result<EntityId, Error> {
+        self.add_fitted_spline_with_tangents(fit_points, ends, &[])
+    }
+
+    /// [`System::add_fitted_spline`] with fit points of their own tangent
+    /// (mitcad#2627): `tangents[j]` is fit point `j`'s tangent `dC/ds` in
+    /// the chord length `s` (a length of one keeps about the speed of an
+    /// automatic tangent), none or left out for an automatic one. The curve
+    /// keeps that tangent at the point, also as the fit points move (the
+    /// chord length is taken when the spline is added); an inner one makes
+    /// the curve C1 there, its two sides aligned. At an end that a tangent
+    /// or smooth constraint takes, the constraint keeps the direction: a
+    /// tangency keeps the tangent's length, a smooth join (which holds the
+    /// curvature too) nothing of it.
+    pub fn add_fitted_spline_with_tangents(
+        &mut self,
+        fit_points: &[PointId],
+        ends: [SplineEnd; 2],
+        tangents: &[Option<[f64; 2]>],
+    ) -> Result<EntityId, Error> {
         let closed = match ends {
             [SplineEnd::Periodic, SplineEnd::Periodic] => true,
             [SplineEnd::Periodic, _] | [_, SplineEnd::Periodic] => {
@@ -454,7 +477,14 @@ impl System {
         } else {
             "fit points: at least two, consecutive points distinct"
         };
-        let Some(it) = interpolate(&coords, closed) else {
+        if tangents
+            .iter()
+            .flatten()
+            .any(|d| d.iter().any(|v| !v.is_finite()))
+        {
+            return Err(Error::InvalidValue("a fit point's tangent must be finite"));
+        }
+        let Some(it) = interpolate_with(&coords, closed, tangents) else {
             return Err(Error::InvalidValue(what));
         };
         let mut ctrl = vec![fit[0]];
@@ -468,6 +498,7 @@ impl System {
             ctrl,
             params: it.params,
             ends,
+            targets: it.targets,
         }))
     }
 
@@ -502,6 +533,7 @@ impl System {
             ctrl,
             params,
             ends,
+            targets: Vec::new(),
         }))
     }
 
@@ -971,6 +1003,18 @@ pub(crate) fn constraint_points(c: &Constraint) -> Vec<PointId> {
         // Points on offsets of curves (mitcad#2278).
         PointOnOffset { point, .. } => vec![point],
         PointOnOffsetCorner { point, corner, .. } => vec![point, corner],
+        // Radial rows of sketch circular patterns (mitcad#2693).
+        MovedOut {
+            center,
+            a,
+            b,
+            ref middle,
+            ..
+        } => [center, a, b]
+            .into_iter()
+            .chain(middle.iter().copied())
+            .collect(),
+        TurnedVector { a0, a, b0, b, .. } => vec![a0, a, b0, b],
         _ => Vec::new(),
     }
 }
@@ -1043,9 +1087,36 @@ impl System {
                     return Err(Error::InvalidValue("the move must be finite"));
                 }
             }
-            Rotated { angle, .. } | TurnedDirection { angle, .. } => {
+            Rotated { angle, .. } | TurnedDirection { angle, .. } | TurnedVector { angle, .. } => {
                 if !angle.is_finite() {
                     return Err(Error::InvalidValue("the angle must be finite"));
+                }
+            }
+            // Radial rows of sketch circular patterns (mitcad#2693).
+            MovedOut {
+                center,
+                angle,
+                distance,
+                middle,
+                ..
+            } => {
+                if !(angle.is_finite() && distance.is_finite()) {
+                    return Err(Error::InvalidValue(
+                        "the angle and the distance must be finite",
+                    ));
+                }
+                if middle.is_empty() {
+                    return Err(Error::InvalidValue("a move outward needs points"));
+                }
+                let mut sum = V2::new(0.0, 0.0);
+                for p in &middle {
+                    sum = sum.add(self.xy(p.index()));
+                }
+                let mean = sum.mulf(1.0 / middle.len() as f64);
+                if mean.sub(self.xy(center.index())).norm() <= 1e-9 {
+                    return Err(Error::InvalidValue(
+                        "the middle of the points is at the centre: no direction outward",
+                    ));
                 }
             }
             EqualSize(a, b) => {

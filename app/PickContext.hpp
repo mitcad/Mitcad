@@ -89,4 +89,19 @@ void setPickAhead(const occ::handle<AIS_InteractiveContext>& context, PickPrefer
                   PickPreference passed);
 bool pickMovedAhead(const occ::handle<AIS_InteractiveContext>& context);
 
+// Owners that go ahead of every other item of the model under the cursor
+// (mitcad#2729: in sketch mode, the edited sketch's curves and points, also
+// a curve of the face's outline under a boss's top edge in the top view):
+// the owners `first` that lie under the cursor behind the first owner that
+// is `passed` (a body's face, edge or vertex, a whole body, a plane, another
+// sketch's curve) come before it, in their order; the others keep theirs.
+// Ordered after setPickAhead's rule, so that the edge rules above cannot put
+// a body's edge back in front, and before the active component's
+// preference. Where none of `first` is under the cursor, the others are
+// picked as before. Unset predicates move nothing. pickSketchFirst(): the
+// last such pick put a `first` owner before a nearer other one.
+void setPickSketchFirst(const occ::handle<AIS_InteractiveContext>& context, PickPreference first,
+                        PickPreference passed);
+bool pickSketchFirst(const occ::handle<AIS_InteractiveContext>& context);
+
 } // namespace mitcad

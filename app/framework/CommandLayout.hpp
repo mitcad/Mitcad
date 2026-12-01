@@ -171,8 +171,11 @@ public:
   // is shown when none is listed. Start and the modes' tabs are never
   // hidden (Ribbon::hideableTabs).
   QStringList hiddenTabs;
+  // Toolbar groups hidden by the user, by place (for example SKETCH/INSERT).
+  // Their layout entries, button choices and pins stay in the layer.
+  QStringList hiddenGroups;
 
-  bool isEmpty() const { return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty(); }
+  bool isEmpty() const { return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty() && hiddenGroups.isEmpty(); }
   // An empty layer and `error` in words for a malformed document.
   static LayoutUserLayer fromJson(const QJsonObject& json, QString* error);
   QJsonObject toJson() const;
@@ -189,10 +192,10 @@ public:
   void resetButton(const QString& place, const QString& id);
   // A tab hidden or shown again.
   void setTabHidden(const QString& tab, bool hidden);
+  void setGroupHidden(const QString& place, bool hidden);
   // Reset Toolbar of one tab (mitcad#1975): every change of a place on the
-  // tab ("SOLID/CREATE", its submenus, the order of its groups) and the
-  // tab's pins dropped; the other tabs, the menus and the hidden tabs stay
-  // as they are.
+  // tab ("SOLID/CREATE", its submenus, group order and visibility) and the
+  // tab's pins dropped. Other tabs and menus keep their settings.
   void resetTab(const QString& tab);
 
   // Remove from Toolbar and Show on Toolbar (mitcad#1991): the command's
@@ -219,6 +222,19 @@ public:
   // toolbar shows, in order) swapped: `step` -1 one place to the left, +1
   // to the right; empty when there is no neighbour that way.
   static QStringList movedGroup(const QStringList& order, const QStringList& shown, const QString& group, int step);
+
+  // A layer saved before a version moved a group to another tab
+  // (mitcad#2690: SOLID's ASSEMBLE is ASSEMBLY's), upgraded: the changes of
+  // the group's place under `from` ("SOLID/ASSEMBLE" and its submenus) go
+  // to its place under `to` ("ASSEMBLY/ASSEMBLE"), and when the user moved
+  // `from`'s groups past it, their order is kept without it (the earlier
+  // version's order, the group after `oldAfter`, with the user's moves
+  // applied, recorded again as the fewest moves). Done only while
+  // `defaults` has the group under `to` and not under `from`; the other
+  // changes, pins (ToolbarPins moves them to their commands' tabs) and
+  // hidden tabs stay as they are. True when the layer changed.
+  bool moveGroupToTab(const CommandLayout& defaults, const QString& from, const QString& to, const QString& group,
+                      const QString& oldAfter);
 
   // `base` with the changes applied, in order; a change of a place the
   // layout does not have is skipped with a log line.

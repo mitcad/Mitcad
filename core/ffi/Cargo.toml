@@ -35,6 +35,8 @@ mitcad-f3d-design = { path = "../f3d-design" }
 mitcad-f3d = { path = "../f3d" }
 # The zip writer of the test files.
 mitcad-zip = { path = "../zip" }
+# The web browser resolves glTF companions through the reader.
+mitcad-gltf = { path = "../gltf" }
 # The .f3d import with the timeline (T1).
 mitcad-import = { path = "../import" }
 # The IFC import (mitcad#273, mitcad#775).

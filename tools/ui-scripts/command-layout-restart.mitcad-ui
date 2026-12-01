@@ -3,7 +3,7 @@
 # wrappers of tools/ui-scripts/command-layout.mitcad-ui on the settings that
 # script left, in the same layout (Floating or Docked):
 #   1. Kept: Revolve has no button of Create's but is in its menu, where its
-#      row menu offers Show on Toolbar; Inspect is after Modify.
+#      row menu offers Show on Toolbar; Inspect is after Create.
 #   2. Show on Toolbar ▸ Revolve, from Create's caption (the way back also
 #      where a group menu's rows have no row menu): its button again.
 #   3. Remove from Toolbar from Revolve's row in Create's menu.
@@ -19,7 +19,7 @@ wait-idle
 # 1. Kept after the restart.
 expect-ever '^Ribbon group SOLID/CREATE buttons: ' 30
 expect-never '^Ribbon group SOLID/CREATE buttons: .*solid\.revolve'
-expect-ever '^Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE, CONSTRUCT, ' 30
+expect-ever '^Ribbon groups of SOLID: CREATE, INSPECT, MODIFY, CONSTRUCT, ' 30
 mark
 click-logged '^Ribbon SOLID/CREATE at '
 wait-log '^Ribbon menu SOLID/CREATE: .*\bRevolve\b'
@@ -65,7 +65,7 @@ wait-log '^Preferences: layout restored to the default$'
 key Escape
 focus-main
 wait-log '^Ribbon groups made again from the layout$'
-wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, ASSEMBLE, CONSTRUCT, INSPECT, '
+wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, CONSTRUCT, INSPECT, '
 wait-log '^Ribbon group SOLID/CREATE buttons: .*solid\.revolve'
 wait-idle
 sleep 300

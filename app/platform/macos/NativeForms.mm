@@ -415,6 +415,10 @@ public:
                   QStringLiteral("accept"));
     m_ok.accessibilityIdentifier = @"commandOk";
     m_ok.keyEquivalent = @"\r";
+    if (okAgain()) {
+      // Its Shift + click (mitcad#2670), said as the Qt panel says it.
+      m_ok.toolTip = nativeString(QObject::tr("Create the feature (Enter; Shift-click: create it and start another)"));
+    }
     for (NSButton* control in @[cancel, m_ok]) {
       [control setContentHuggingPriority:NSLayoutPriorityDefaultHigh
                           forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -935,7 +939,13 @@ public:
       refreshControlAvailability();
     }
     if (kind == QStringLiteral("accept")) {
-      auto call = actions().accepted;
+      // A Shift + click on OK starts the next one (CommandDef::okAgain,
+      // mitcad#2670); Return (the button's key) and a plain click end the
+      // command as before.
+      NSEvent* event = NSApp.currentEvent;
+      const bool shiftClick = okAgain() && event != nil && event.type == NSEventTypeLeftMouseUp &&
+                              (event.modifierFlags & NSEventModifierFlagShift) != 0;
+      auto call = shiftClick ? actions().acceptedAgain : actions().accepted;
       if (call) { call(); }
     } else if (kind == QStringLiteral("cancel")) {
       auto call = actions().rejected;
@@ -1037,6 +1047,10 @@ public:
     auto call = actions().valueFocused;
     if (call) { call(key, focused); }
   }
+
+  // Whether a Shift + click on OK starts the next one (CommandDef::okAgain,
+  // mitcad#2670): a new feature's only.
+  bool okAgain() const { return m_def.okAgain && m_session && !m_session->isEditing(); }
 
   bool textCommand(NSTextField* field, SEL command) {
     if (stepKey(field, command)) {
@@ -1793,6 +1807,12 @@ private:
           // The option's picture beside it (a material's or an appearance's
           // swatch, mitcad#1066).
           item.image = optionImage(row.input->choiceImage(option.first), row.input->choiceImageSize);
+          if (item.image != nil && row.input->choiceImageMask) {
+            // A mask (mitcad#2758: a font's sample): a template image,
+            // which AppKit draws in the menu's and the selected row's text
+            // colour on either appearance. (`template` is a C++ keyword.)
+            [item.image setTemplate:YES];
+          }
           pictures += item.image != nil ? 1 : 0;
         }
         [row.popup.menu addItem:item];

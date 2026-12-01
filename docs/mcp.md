@@ -582,7 +582,8 @@ limit. Give
 **Long analyses** (mitcad#2540): `interference`, `assembly_path`,
 `contact_check` and the print and shape analyses (`print_overhangs`,
 `print_thickness`, `print_min_gap`, `draft_analysis`,
-`point_cloud_deviation`, `min_radius_analysis`) can run for minutes on a
+`point_cloud_deviation`, `min_radius_analysis`, `accessibility_analysis`,
+`thickness_analysis`) can run for minutes on a
 large design. They run on the model's worker as a model job, as a
 recompute does: the window keeps drawing and, after a moment, shows the
 progress with its Cancel. The client can cancel the call too (below).
@@ -1672,7 +1673,7 @@ MCP"), the sections about how the code works inside (marked
 `<!-- mcp: internal -->` under their heading), and the issue numbers of
 headings (a section is still found by its heading with them). The
 reference file itself stays whole for developers
-([The reference in parts over MCP](../core/model-api/src/commands.md#the-reference-in-parts-over-mcp)).
+([The reference in parts over MCP](../core/model-api/src/commands-2.md#the-reference-in-parts-over-mcp)).
 
 ```json
 {"name": "model_reference", "arguments": {"feature": "construction_plane"}}
@@ -1765,7 +1766,7 @@ the view's default light gradient.
 | `explode` | `0` | Moves components (or bodies) apart from the centre by this factor, 0 to 10 |
 | `print_colors` | `false` | Each body in the colours of the filaments it prints with by height, as the filament changes of its plate say, cut at their layer boundaries, in place of its appearances (mitcad#1596; the commands reference's "Filament changes at print heights") |
 | `views` | none | Up to 8 views answered as several pictures in one call |
-| `overlay` | none | What an analysis finds, drawn over the bodies ([Overlays](#overlays)): `"overhang"`, `"thickness"`, `"draft"`, `"failed"`, or an object with `type` and its settings |
+| `overlay` | none | What an analysis finds, drawn over the bodies ([Overlays](#overlays)): `"overhang"`, `"thickness"`, `"draft"`, `"failed"`, `"thickness_analysis"`, or an object with `type` and its settings |
 
 The result is the text block, then an MCP `image` block (`image/png`).
 `structuredContent` holds:
@@ -1925,10 +1926,11 @@ Analysis; edges are drawn over them.
 
 | `overlay` | Settings | Color | Draws |
 |---|---|---|---|
-| `"overhang"` | `angle`: degrees from the vertical (default 45); `up`: the print direction's up `[x, y, z]` | `#7e3fd0` | The regions that need support, as `print_overhangs` finds them: printed with `up` upward when given, else on the body's print bed face ([Print bed faces](../core/model-api/src/commands.md#print-bed-faces)), else with +Z up; a face on the bed is none |
+| `"overhang"` | `angle`: degrees from the vertical (default 45); `up`: the print direction's up `[x, y, z]` | `#7e3fd0` | The regions that need support, as `print_overhangs` finds them: printed with `up` upward when given, else on the body's print bed face ([Print bed faces](../core/model-api/src/commands-2.md#print-bed-faces)), else with +Z up; a face on the bed is none |
 | `"thickness"` | `minimum`: the thinnest wall in mm (default 0.8) | `#c2188b` | Walls thinner than the minimum, as `print_thickness` finds them (the thin pieces of a triangle thin in part); the result is the one that query keeps, so asking both computes it once |
 | `"draft"` | `pull`: the mold's pull direction (default `[0, 0, 1]`); `angle`: the least draft in degrees (default 1, less than 90) | `#d98a00` | Faces whose normal is within `angle` of square to the pull, either way (a two-part mold): they need more draft |
 | `"failed"` | none | `#d32f2f` | The bodies the failed features before the marker read (else those of the features they name), whole: a failed feature changes nothing, so they show what it did not do |
+| `"thickness_analysis"` | `minimum`, `maximum`: the limits in mm (left out: the design's Plastic Rules' `min_thickness` and `max_thickness`, else 0.8 and none) | `#c2188b` (the thin walls'); the scale `#74d3b0`, `#3f8fd2`, `#2e2a8c`, over the maximum `#e8740c` | Every face by the wall behind it, as Thickness Analysis colours it (mitcad#2639, `thickness_analysis`): eight bands from the thinnest wall of the bodies drawn to the thickest, the walls over the maximum in orange and the thin pieces under the minimum over them; the walls are the ones that query keeps |
 
 Any of them takes `color` (`"#rrggbb"`). Unknown types and fields of
 another type are refused. `overlay` is drawn in the fast mode only; with
@@ -1956,6 +1958,13 @@ The result's `overlay` gives `type`, `color` and per type:
   and `bodies`), `bodies` (those marked in the picture), `not_drawn`
   (marked bodies the picture does not draw, e.g. hidden ones; draw them
   with `bodies: "all"`) and `errors`.
+- `thickness_analysis`: `minimum` and `maximum` as used with
+  `minimum_from` and `maximum_from` (`given`, `rules`, `default`), `low`
+  and `high` (the scale's ends, mm), `scale` (its three colours) and
+  `thick_color`, `thin_area`, `thin_regions`, `thick_area`,
+  `thick_regions`, and `bodies`: per body `thinnest` and `thinnest_at`,
+  `thickest` and `thickest_at`, the areas and regions and `pieces` (their
+  count).
 
 A body that cannot be meshed for the analysis is left out with a
 warning and an entry `{"body", "name", "error"}` in `bodies` (in
@@ -2311,7 +2320,7 @@ places in the design (mitcad#1897) leads with its short cause in
 topological names, ids and coordinates is in `error_detail`, and the faces,
 edges and points with their exact references in `places`, which an agent
 keeps for diagnosis and bug reports. The command reference's
-[Errors](../core/model-api/src/commands.md#errors) section has the
+[Errors](../core/model-api/src/commands-2.md#errors) section has the
 fields, where they come and the compatibility rule.
 
 Errors give the choices (mitcad#714), in both servers:

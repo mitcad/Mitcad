@@ -236,13 +236,47 @@ pub(crate) struct Interpolation<const N: usize = 2> {
     pub params: Vec<f64>,
     pub basis: SplineBasis,
     pub ctrl: Vec<[f64; N]>,
+    /// The derivative `C'(t)` each fit point's own tangent asks for, by the
+    /// index of its parameter in `params` (a closed spline's closing point
+    /// last again); none at a point with an automatic tangent
+    /// ([`interpolate_with`], mitcad#2627).
+    pub targets: Vec<Option<[f64; N]>>,
 }
 
 pub(crate) fn interpolate<const N: usize>(
     fit: &[[f64; N]],
     closed: bool,
 ) -> Option<Interpolation<N>> {
+    interpolate_with(fit, closed, &[])
+}
+
+/// [`interpolate`] with fit points of their own tangent (mitcad#2627):
+/// `tangents[j]` is fit point `j`'s tangent `dC/ds` in the chord length
+/// `s` (millimetres along the fit points' chords, so a length of one keeps
+/// about the speed of an automatic tangent), none or left out for an
+/// automatic one. The curve's derivative there is the tangent times the
+/// total chord length, as its parameter runs from 0 to 1 over it.
+///
+/// An inner point with a tangent gets its knot twice: the curve is C1
+/// there (its two sides aligned, with the one tangent) and C2 elsewhere,
+/// so the stretches on both sides are shaped independently of each other.
+/// At an end a tangent replaces the natural end condition; at a closed
+/// spline's first point it replaces the periodic one (both ends of the
+/// parameter range get the tangent). Without tangents this is exactly the
+/// interpolation of [`interpolate`].
+pub(crate) fn interpolate_with<const N: usize>(
+    fit: &[[f64; N]],
+    closed: bool,
+    tangents: &[Option<[f64; N]>],
+) -> Option<Interpolation<N>> {
     if closed && fit.len() < 3 {
+        return None;
+    }
+    if tangents
+        .iter()
+        .flatten()
+        .any(|d| d.iter().any(|v| !v.is_finite()))
+    {
         return None;
     }
     let looped: Vec<[f64; N]>;
@@ -273,11 +307,28 @@ pub(crate) fn interpolate<const N: usize>(
             return None;
         }
     }
+    // The wanted derivatives in the curve's parameter, by parameter index;
+    // the closing point of a closed spline has its first point's.
+    let targets: Vec<Option<[f64; N]>> = (0..=k)
+        .map(|j| {
+            let i = if closed && j == k { 0 } else { j };
+            tangents
+                .get(i)
+                .copied()
+                .flatten()
+                .map(|d| d.map(|v| v * total))
+        })
+        .collect();
     let p = 3;
-    let n_ctrl = k + 3;
     let mut knots = vec![0.0; p + 1];
-    knots.extend_from_slice(&params[1..k]);
+    for (j, &t) in params.iter().enumerate().take(k).skip(1) {
+        knots.push(t);
+        if targets[j].is_some() {
+            knots.push(t);
+        }
+    }
     knots.extend(std::iter::repeat_n(1.0, p + 1));
+    let n_ctrl = knots.len() - p - 1;
     let basis = SplineBasis {
         degree: p,
         knots,
@@ -298,8 +349,15 @@ pub(crate) fn interpolate<const N: usize>(
     let basis_row = |t: f64, der: usize| basis.basis_row(t, der);
     for (j, &t) in params.iter().enumerate().take(k).skip(1) {
         rows.push((basis_row(t, 0), fit[j]));
+        if let Some(d) = targets[j] {
+            rows.push((basis_row(t, 1), d));
+        }
     }
-    if closed {
+    if closed && let Some(d) = targets[0] {
+        // The first point's own tangent at both ends.
+        rows.push((basis_row(0.0, 1), d));
+        rows.push((basis_row(1.0, 1), d));
+    } else if closed {
         // The same first and second derivative at both ends.
         for der in [1, 2] {
             let row = basis_row(0.0, der)
@@ -310,8 +368,12 @@ pub(crate) fn interpolate<const N: usize>(
             rows.push((row, [0.0; N]));
         }
     } else {
-        rows.push((basis_row(0.0, 2), [0.0; N]));
-        rows.push((basis_row(1.0, 2), [0.0; N]));
+        for (j, t) in [(0, 0.0), (k, 1.0)] {
+            match targets[j] {
+                Some(d) => rows.push((basis_row(t, 1), d)),
+                None => rows.push((basis_row(t, 2), [0.0; N])),
+            }
+        }
     }
     let mut a: Vec<Vec<f64>> = rows.iter().map(|r| r.0.clone()).collect();
     let mut b: Vec<[f64; N]> = rows.iter().map(|r| r.1).collect();
@@ -320,6 +382,7 @@ pub(crate) fn interpolate<const N: usize>(
         params,
         basis,
         ctrl,
+        targets,
     })
 }
 
@@ -456,6 +519,60 @@ mod tests {
         assert!((e0.d2.x - e1.d2.x).abs() < 1e-9 && (e0.d2.y - e1.d2.y).abs() < 1e-9);
         // A closed curve needs three points.
         assert!(interpolate(&fit[..2], true).is_none());
+    }
+
+    /// Fit points with their own tangent (mitcad#2627): the curve passes
+    /// through every fit point with that tangent (times the chord length,
+    /// the parameter running from 0 to 1 over it), C1 at an inner one (its
+    /// knot twice), natural at an end without one; without tangents it is
+    /// the plain interpolation.
+    #[test]
+    fn interpolation_keeps_fit_points_own_tangents() {
+        let fit: [[f64; 2]; 4] = [[0.0, 0.0], [10.0, 10.0], [20.0, 0.0], [30.0, 10.0]];
+        let chord: f64 = fit
+            .windows(2)
+            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+            .sum();
+        let tangents = [Some([1.0, 0.0]), None, Some([0.0, -2.0]), None];
+        let it = interpolate_with(&fit, false, &tangents).expect("interpolates");
+        assert_eq!(it.ctrl.len(), fit.len() + 3);
+        assert_eq!(it.basis.knots.len(), 4 + 3 + 4);
+        let c = pts(&it.ctrl);
+        for (j, &t) in it.params.iter().enumerate() {
+            let e = it.basis.eval(&c, t, 2);
+            assert!((e.p.x - fit[j][0]).abs() < 1e-9 && (e.p.y - fit[j][1]).abs() < 1e-9);
+            match tangents[j] {
+                Some(d) => {
+                    assert!((e.d1.x - d[0] * chord).abs() < 1e-9, "{j}");
+                    assert!((e.d1.y - d[1] * chord).abs() < 1e-9, "{j}");
+                }
+                None if j == fit.len() - 1 => {
+                    assert!(e.d2.x.abs() < 1e-9 && e.d2.y.abs() < 1e-9);
+                }
+                None => {}
+            }
+        }
+        // C1 through the inner point with its tangent: the same derivative
+        // just before it as at it.
+        let t = it.params[2];
+        let (before, at) = (it.basis.eval(&c, t - 1e-9, 1), it.basis.eval(&c, t, 1));
+        assert!((before.d1.x - at.d1.x).abs() < 1e-5 && (before.d1.y - at.d1.y).abs() < 1e-5);
+        // Without tangents: the plain interpolation.
+        let plain = interpolate(&fit, false).expect("interpolates");
+        let none = interpolate_with(&fit, false, &[None; 4]).expect("interpolates");
+        assert_eq!(plain.ctrl, none.ctrl);
+        assert_eq!(plain.basis.knots, none.basis.knots);
+        // A closed one with a tangent at its first point has it at both
+        // ends of its parameter range.
+        let it = interpolate_with(&fit, true, &[Some([0.5, -1.0])]).expect("closed");
+        let c = pts(&it.ctrl);
+        let total = chord + (fit[3][0] - fit[0][0]).hypot(fit[3][1] - fit[0][1]);
+        for t in [0.0, 1.0] {
+            let e = it.basis.eval(&c, t, 1);
+            assert!((e.d1.x - 0.5 * total).abs() < 1e-9 && (e.d1.y + total).abs() < 1e-9);
+        }
+        // Not finite: refused.
+        assert!(interpolate_with(&fit, false, &[Some([f64::NAN, 0.0])]).is_none());
     }
 
     /// The generalized evaluation (mitcad#1542): three coordinates by the

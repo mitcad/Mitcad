@@ -31,6 +31,13 @@ bool CommandSession::runVisibility(const QJsonArray& commands, const QString& la
   return runOutsideRange(commands, label, false, nullptr);
 }
 
+// A light bulb or Isolate that the command set aside under this panel ran
+// (mitcad#2769: Measure open over Extrude): this panel's picks and
+// highlights follow the bodies shown now, as after its own.
+void CommandSession::followVisibility() {
+  visibilityChanged(false);
+}
+
 // The component activated (mitcad#960): add_feature goes into the active
 // component, so a preview cached for a definition is another component's
 // now. With the shown one gone from the cache, the change computes it
@@ -61,6 +68,18 @@ bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& 
       visibilityChanged(sketchPreview);
     }
   };
+  // A computation of the model in the way: said in words, nothing changed.
+  const auto refuseBusy = [this, parameter, refusal] {
+    const QString why = parameter ? tr("%1 is computing: change the parameter when it is done.").arg(m_def.name)
+                                  : tr("%1 is computing: change the visibility when it is done.").arg(m_def.name);
+    m_host.showHint(why);
+    qDebug().noquote() << QStringLiteral("%1 during %2 refused: it is computing")
+                              .arg(parameter ? QStringLiteral("Parameter change") : QStringLiteral("Visibility"),
+                                   m_def.name);
+    if (refusal != nullptr) {
+      *refusal = why;
+    }
+  };
   if (!m_host.asynchronousCommands()) {
     // A previewAsNew preview is drawn only: drawn again after the change.
     const bool sketchPreview = m_appliedDepth >= 0 || (m_def.previewAsNew && !m_shownKey.isEmpty());
@@ -74,6 +93,10 @@ bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& 
         commands.size() == 1 ? m_host.runCommand(commands.first().toObject()) : m_host.runCommands(commands, label);
     if (done) {
       m_visibility.append(VisibilityChange{commands, label, parameter});
+    } else if (!parameter && m_host.modelBusy()) {
+      // A job that does not give way (mitcad#2769: Isolate while the
+      // preview computes) refused it: why, not a silent no-op.
+      refuseBusy();
     }
     if (commands.size() == 1) {
       m_host.refreshScene(); // runCommands shows the model itself
@@ -84,15 +107,7 @@ bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& 
   // Asynchronous: between the steps of the command's own jobs a change
   // would land inside what they take back.
   if (m_asyncPending || m_committing || m_finalizing || m_cancelRequested || m_host.modelBusy()) {
-    const QString why = parameter ? tr("%1 is computing: change the parameter when it is done.").arg(m_def.name)
-                                  : tr("%1 is computing: change the visibility when it is done.").arg(m_def.name);
-    m_host.showHint(why);
-    qDebug().noquote() << QStringLiteral("%1 during %2 refused: it is computing")
-                              .arg(parameter ? QStringLiteral("Parameter change") : QStringLiteral("Visibility"),
-                                   m_def.name);
-    if (refusal != nullptr) {
-      *refusal = why;
-    }
+    refuseBusy();
     return false;
   }
   const int appliedDepth = m_appliedDepth;
@@ -226,6 +241,16 @@ void CommandSession::visibilityChanged(bool sketchPreviewTakenBack) {
     shown.insert(bodyKey(QString::fromStdString(body.uid), QString::fromStdString(body.occurrence)));
   }
   m_shownBodies = shown;
+  if (m_suspended) {
+    // Set aside under another panel (mitcad#2769: Measure open over it):
+    // nothing of its own is drawn or picked now. resume() draws the preview
+    // again over the bodies shown then, computed anew, its highlights and
+    // its picks.
+    m_cache.clear();
+    m_cacheOrder.clear();
+    m_shownKey.clear();
+    return;
+  }
   if (sketchPreviewTakenBack) {
     schedulePreview(); // applied again, after the change
   } else if (!redrawPreview()) {

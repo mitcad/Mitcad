@@ -205,10 +205,23 @@ impl SketchEdit<'_> {
         );
         joinable.retain(|id| !listed.contains(id));
         let mut next = project::FRESH;
-        let made = project::entities(&report.current, &mut || {
+        let mut made = project::entities(&report.current, &mut || {
             next += 1;
             EntityUid(next)
         });
+        // A projection whose curves are all construction geometry (Project
+        // with Construction on, mitcad#2786) comes again as such.
+        let mut listed_curves = listed
+            .iter()
+            .filter_map(|id| self.def.entity(*id))
+            .filter(|e| !e.is_point())
+            .peekable();
+        let construction = listed_curves.peek().is_some() && listed_curves.all(|e| e.construction);
+        if construction {
+            for e in made.iter_mut().filter(|e| !e.is_point()) {
+                e.construction = true;
+            }
+        }
         let joined = project::join_existing(&self.def, &joinable, made, true);
         out.same = joined.same.iter().map(|(_, kept)| *kept).collect();
         let fresh: Vec<Entity> = joined.entities;

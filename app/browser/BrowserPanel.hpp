@@ -139,6 +139,11 @@ struct BrowserNode {
     // (its place from 0 in the setup's `lathe.manual_code`), camSetup its
     // setup's id, name its name. It opens the setup's panel.
     CamManualCode,
+    // A lathe setup's points profile (mitcad#2767), after the setup's
+    // operations: uid "<setup>:<id>", camSetup its setup's id, name its
+    // name; its eye its `visible` (drawn faint in the view). Edit and a
+    // double-click open Points Profile on it.
+    CamPointsProfile,
     // Construction sets (mitcad#2514): a component's sets, before its
     // Bodies folder (uid and name the set's name; `active` the set new
     // items join), each with the rows of its items under it: the item's
@@ -159,6 +164,10 @@ struct BrowserNode {
   QString feature;
   QString curve;      // a SketchCurve row: the curve's id in its sketch (c3)
   QString name;       // as shown
+  // The name a rename starts with when it is not `name` (mitcad#2692): an
+  // occurrence row's component name as stored (`Bracket` on `Bracket:2`,
+  // `Mount:2` on `Mount:2:1`); empty for every other row. renameText().
+  QString editName;
   QString path;       // the names from the root, "Root/Bodies/Body1"
   bool visible = true; // its light bulb
   bool hasEye = false;
@@ -199,6 +208,9 @@ struct BrowserNode {
 
   bool isValid() const { return type != Type::None; }
   bool isSetMember() const { return !selectionSet.isEmpty(); }
+  // The text a rename of the row starts with and is compared with: the
+  // stored name (editName), else the label.
+  QString renameText() const { return editName.isEmpty() ? name : editName; }
   bool isFolder() const {
     return type == Type::Bodies || type == Type::Sketches || type == Type::Construction ||
            type == Type::Origin || type == Type::Analyses || type == Type::Joints ||
@@ -693,6 +705,8 @@ private:
   QHash<QTreeWidgetItem*, BrowserNode> m_nodes;
   QHash<QString, bool> m_expanded; // by row key
   QHash<QString, QString> m_loggedLevels; // the rows' levels last logged, by path (mitcad#1040)
+  // A linked subassembly's row and failure last logged, by path (mitcad#2695).
+  QHash<QString, QString> m_loggedLinkRows;
   // The explode view shown in the 3D view, and the Exploded Views rows as
   // last logged (mitcad#2113).
   QString m_shownExplodeView;
@@ -720,9 +734,26 @@ private:
   QStringList m_hiddenParents;
   // The CAM rows' states as last logged ("Browser CAM: …", mitcad#1013).
   QString m_loggedCam;
+  QString m_loggedCamProfiles; // "Browser CAM points profiles: …" (mitcad#2767)
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)
   QSet<QString> m_foldedSelection; // the selection Collapse All left; showSelection does not reveal it again
   bool m_building = false;
+  // The row renamed in the tree (mitcad#2687), until a rebuild shows its
+  // new name: its key and its parent's before the rename, and the row as
+  // it is to come back (its new name). A row whose key holds its name (a
+  // folder, a selection set) comes back with a new key; the rebuild finds
+  // it by its new name in its old place and keeps it the current and
+  // selected row as it was.
+  struct RenamedRow {
+    QString key;
+    QString parentKey;
+    BrowserNode node;
+  };
+  RenamedRow m_renamed;
+  // The end of a rebuild: the rows selected before it (by key) selected
+  // again, the current row current again (mitcad#2687), the renamed row
+  // found under its new key.
+  void restoreRows(const QSet<QString>& selected, const QString& current);
   bool m_consumeSketches = false;    // setConsumeSketches (mitcad#1699)
   bool m_originShown = false;        // the Origin folder's light bulb, as last rebuilt
   bool m_originsKindShown = true;    // View › Show's Origins (mitcad#1287), as last rebuilt

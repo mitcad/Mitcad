@@ -113,13 +113,18 @@ constexpr int kComponentColorRole = Qt::UserRole + 16;
 // (mitcad#1995): that occurrence's name. Its bulb is the closed eye, dimmed
 // as Isolate's, its tooltip names the occurrence.
 constexpr int kEyeParentRole = Qt::UserRole + 17;
+// The text a rename starts with when it is not the row's label
+// (mitcad#2692): an occurrence row's component name, `Bracket` on the row
+// `Bracket:2`; none for every other row.
+constexpr int kEditNameRole = Qt::UserRole + 18;
 // Every item data role of the rows, each a number of its own: two features
 // that once shared one (mitcad#1143) misread each other's values, a
 // transparent row's name painted red. A new role goes in this block and in
 // this list.
 constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBindingsRole, kEyeTipRole,
                              kEyeBoundRole, kMakeRole,  kEyeTransparentRole, kTextRole,     kSharedRole,
-                             kEyeIsolatedRole, kOwnerMarkRole, kComponentColorRole, kEyeParentRole};
+                             kEyeIsolatedRole, kOwnerMarkRole, kComponentColorRole, kEyeParentRole,
+                             kEditNameRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -532,6 +537,32 @@ public:
     QStyleOptionViewItem opt = option;
     initStyleOption(&opt, index);
     return layout(opt, index, natural);
+  }
+
+  // An occurrence row's rename starts with its component's name, not the
+  // label with the occurrence number (mitcad#2692): the view selects all
+  // of it, so typing replaces the name and the number stays the model's.
+  void setEditorData(QWidget* editor, const QModelIndex& index) const override {
+    auto* line = qobject_cast<QLineEdit*>(editor);
+    const QVariant name = index.data(kEditNameRole);
+    if (line != nullptr && name.isValid()) {
+      line->setText(name.toString());
+      return;
+    }
+    TreeItemDelegate::setEditorData(editor, index);
+  }
+
+  // And gives the edited name back in that role, never as the label: so a
+  // new name that reads like the label (`Bracket:2`) is still a rename, and
+  // the row shows its label until the model relabels it
+  // (BrowserPanel::itemEdited).
+  void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override {
+    auto* line = qobject_cast<QLineEdit*>(editor);
+    if (line != nullptr && index.data(kEditNameRole).isValid()) {
+      model->setData(index, line->text(), kEditNameRole);
+      return;
+    }
+    TreeItemDelegate::setModelData(editor, model, index);
   }
 
   QRect nameTextRect(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
@@ -1074,8 +1105,12 @@ QString analysisIcon(const QString& type) {
          : type == QStringLiteral("min_radius") ? QStringLiteral("min-radius")
          // Minimum Distance (mitcad#2519).
          : type == QStringLiteral("minimum_distance") ? QStringLiteral("minimum-distance")
+         // Accessibility Analysis (mitcad#2638).
+         : type == QStringLiteral("accessibility") ? QStringLiteral("accessibility-analysis")
          // An interference check (mitcad#2664).
          : type == QStringLiteral("interference") ? QStringLiteral("interference")
+         // Thickness Analysis (mitcad#2639).
+         : type == QStringLiteral("thickness") ? QStringLiteral("thickness-analysis")
                                                   : QStringLiteral("section-analysis");
 }
 
@@ -2478,6 +2513,8 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("cam-operation:") + node.uid;
   case BrowserNode::Type::CamManualCode: // mitcad#2506
     return QStringLiteral("cam-manual:") + node.uid;
+  case BrowserNode::Type::CamPointsProfile: // mitcad#2767
+    return QStringLiteral("cam-profile:") + node.uid;
   case BrowserNode::Type::BodyFolder: // mitcad#1802
     return QStringLiteral("body-folder:") + node.uid + at;
   case BrowserNode::Type::SketchCurve: // mitcad#1978: under each of its sketch's rows
@@ -2689,6 +2726,10 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                           node.uid.startsWith(QStringLiteral("named:")));
   if (renamable) {
     item->setFlags(item->flags() | Qt::ItemIsEditable);
+    // What the rename editor starts with (mitcad#2692, BrowserDelegate::setEditorData).
+    if (!node.editName.isEmpty()) {
+      item->setData(kName, kEditNameRole, node.editName);
+    }
   }
   m_nodes.insert(item, stored);
   const QString key = keyOf(node);
@@ -3552,6 +3593,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   for (QTreeWidgetItem* item : m_tree->selectedItems()) {
     selected.insert(keyOf(nodeOf(item)));
   }
+  // And the keyboard's current row (mitcad#2687): without it the first Up
+  // or Down after a rename went to the root, not to the next row.
+  const QString current = m_tree->currentItem() != nullptr ? keyOf(nodeOf(m_tree->currentItem())) : QString();
   const int scroll = m_tree->verticalScrollBar()->value();
 
   m_building = true;
@@ -3646,9 +3690,16 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
       for (const QJsonValue& value : members) {
         const QJsonObject member = value.toObject();
         QString icon;
-        const BrowserNode memberNode = setMemberNode(member, row.uid, &icon);
+        BrowserNode memberNode = setMemberNode(member, row.uid, &icon);
         if (!memberNode.isValid()) {
           continue;
+        }
+        // An occurrence's link renamed as its component (mitcad#2692).
+        if (const DocumentSnapshot::Component* def = memberNode.type == BrowserNode::Type::Component
+                                                         ? snapshot.component(memberNode.component)
+                                                         : nullptr;
+            def != nullptr && def->name != memberNode.name) {
+          memberNode.editName = def->name;
         }
         const bool active = member.value(QStringLiteral("exists")).toBool(true) &&
                             member.value(QStringLiteral("active")).toBool(true);
@@ -3748,6 +3799,11 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // occurrence nor holding an isolated item.
     row.isolatedOut = !DocumentSnapshot::isolationReaches(snapshot.isolation, occurrence.path);
     const DocumentSnapshot::Component* def = snapshot.component(occurrence.component);
+    // Renamed as its component, by the stored name without the occurrence
+    // number (mitcad#2692); a name that ends in `:2` itself stays whole.
+    if (def != nullptr && def->name != occurrence.name) {
+      row.editName = def->name;
+    }
     QString tip = tr("Occurrence %1 of %2").arg(occurrence.name, snapshot.componentName(occurrence.component));
     if (occurrence.grounded) {
       tip += tr(", grounded");
@@ -3764,6 +3820,16 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     if (def != nullptr && (def->linked || !def->linkedIn.isEmpty())) {
       tip += tr(", linked to a file");
     }
+    // Such a design linked in a configuration row (mitcad#2695): the row its
+    // values match on its own line, and why it cannot be made.
+    const bool linkFailed = def != nullptr && def->linkOptions && !def->linkError.isEmpty();
+    if (def != nullptr && def->linkOptions) {
+      tip += QLatin1Char('\n') + (def->linkRow.isEmpty() ? tr("Configuration row: none, options of its own")
+                                                         : tr("Configuration row: %1").arg(def->linkRow));
+      if (linkFailed) {
+        tip += QLatin1Char('\n') + noticeLevelText(NoticeLevel::Error, modelMessage(def->linkError));
+      }
+    }
     // Machined by cuts made in this assembly (mitcad#2131): said on its
     // own line, in the model's words.
     if (!occurrence.machinedNote.isEmpty()) {
@@ -3773,6 +3839,23 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         addRow(parent, row,
                occurrence.grounded ? QStringLiteral("component-grounded") : QStringLiteral("component"),
                tip);
+    if (def != nullptr && def->linkOptions) {
+      // A log line for the UI tests ("Browser linked row Root/Frame:1:
+      // Long", "none", ", failed").
+      const QString path = m_nodes.value(item).path;
+      const QString state = QStringLiteral("%1%2").arg(def->linkRow.isEmpty() ? QStringLiteral("none") : def->linkRow,
+                                                       linkFailed ? QStringLiteral(", failed") : QString());
+      if (m_loggedLinkRows.value(path) != state) {
+        m_loggedLinkRows.insert(path, state);
+        qDebug().noquote() << QStringLiteral("Browser linked row %1: %2").arg(path, state);
+      }
+    }
+    // A design that cannot be made in its row (mitcad#2695) is shown as a
+    // failed feature is: the error's color and badge.
+    if (linkFailed) {
+      setNameRole(item, noticeTextRole(NoticeLevel::Error));
+      item->setIcon(kName, QIcon(new LinkedIconEngine(item->icon(kName), noticeIcon(NoticeLevel::Error))));
+    }
     if (!occurrence.machinedNote.isEmpty()) {
       // A log line for the UI tests ("Browser machined Root/Plate:1").
       qDebug().noquote() << QStringLiteral("Browser machined %1").arg(m_nodes.value(item).path);
@@ -4030,6 +4113,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     folder.name = tr("CAM");
     QTreeWidgetItem* cam = addRow(rootItem, folder, QStringLiteral("folder"));
     QStringList logged;
+    QStringList profilesLogged;
     for (const QJsonValue& value : snapshot.camSetups) {
       const QJsonObject setup = value.toObject();
       BrowserNode row;
@@ -4115,11 +4199,46 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         addManual(at + 1);
       }
       logged << QStringLiteral("%1 [%2]").arg(row.name, states.join(QStringLiteral(", ")));
+      // A lathe setup's points profiles (mitcad#2767), after its
+      // operations, each with its eye: drawn faint in the view while it
+      // and its setup are shown. Edit or a double-click opens Points
+      // Profile on it.
+      QStringList shownProfiles;
+      for (const QJsonValue& entry :
+           setup.value(QStringLiteral("lathe")).toObject().value(QStringLiteral("profiles")).toArray()) {
+        const QJsonObject profile = entry.toObject();
+        BrowserNode points;
+        points.type = BrowserNode::Type::CamPointsProfile;
+        points.component = rootNode.uid;
+        points.uid = QStringLiteral("%1:%2").arg(row.uid).arg(profile.value(QStringLiteral("id")).toInt());
+        points.name = profile.value(QStringLiteral("name")).toString();
+        points.camSetup = row.uid;
+        points.hasEye = true;
+        points.visible = profile.value(QStringLiteral("visible")).toBool(true);
+        const int count = static_cast<int>(profile.value(QStringLiteral("points")).toArray().size());
+        QTreeWidgetItem* item = addRow(setupItem, points, QStringLiteral("cnc-turn-finish"),
+                                       tr("%1: points profile, %n point(s)", nullptr, count).arg(points.name));
+        if (!points.visible) {
+          setNameRole(item, ColorRole::TextHidden);
+        }
+        shownProfiles << (points.visible ? points.name : QStringLiteral("%1 hidden").arg(points.name));
+      }
+      if (!shownProfiles.isEmpty()) {
+        profilesLogged << QStringLiteral("%1 [%2]").arg(row.name, shownProfiles.join(QStringLiteral(", ")));
+      }
     }
     const QString line = QStringLiteral("Browser CAM: %1").arg(logged.join(QStringLiteral("; ")));
     if (line != m_loggedCam) {
       m_loggedCam = line;
       qDebug().noquote() << line;
+    }
+    // The profiles in a line of their own, for UI tests (mitcad#2767).
+    const QString profilesLine = QStringLiteral("Browser CAM points profiles: %1")
+                                     .arg(profilesLogged.isEmpty() ? QStringLiteral("none")
+                                                                   : profilesLogged.join(QStringLiteral("; ")));
+    if (profilesLine != m_loggedCamProfiles) {
+      m_loggedCamProfiles = profilesLine;
+      qDebug().noquote() << profilesLine;
     }
   }
 
@@ -4237,11 +4356,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     }
   }
 
-  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
-    if (selected.contains(keyOf(it.value()))) {
-      it.key()->setSelected(true);
-    }
-  }
+  restoreRows(selected, current);
   m_building = false;
   applyMakeMarkers(); // the new rows' markers (mitcad#1049)
   applyOwnerMarks();  // and the owners' marks (mitcad#1704)
@@ -4251,6 +4366,60 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   emit contentHeightChanged();
   QTimer::singleShot(0, this, &BrowserPanel::logLayout);
   queueFit(); // a design opened: its rows are here now (designOpened)
+}
+
+void BrowserPanel::restoreRows(const QSet<QString>& selected, const QString& current) {
+  QTreeWidgetItem* currentRow = nullptr;
+  QTreeWidgetItem* keptRow = nullptr;  // the renamed row under its old key
+  QTreeWidgetItem* movedRow = nullptr; // or under a new one, by its new name in its old place
+  const bool renaming = !m_renamed.key.isEmpty();
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    const BrowserNode node = nodeOf(*it);
+    const QString key = keyOf(node);
+    if (selected.contains(key)) {
+      (*it)->setSelected(true);
+    }
+    if (currentRow == nullptr && !current.isEmpty() && key == current) {
+      currentRow = *it;
+    }
+    if (!renaming) {
+      continue;
+    }
+    if (keptRow == nullptr && key == m_renamed.key) {
+      keptRow = *it;
+    }
+    const BrowserNode& was = m_renamed.node;
+    if (movedRow == nullptr && node.type == was.type && node.name == was.name &&
+        node.component == was.component && node.occurrence == was.occurrence &&
+        node.selectionSet == was.selectionSet &&
+        ((*it)->parent() != nullptr ? keyOf(nodeOf((*it)->parent())) : QString()) == m_renamed.parentKey) {
+      movedRow = *it;
+    }
+  }
+  if (renaming) {
+    if (keptRow == nullptr && movedRow != nullptr) {
+      if (selected.contains(m_renamed.key)) {
+        movedRow->setSelected(true);
+      }
+      if (current == m_renamed.key) {
+        currentRow = movedRow;
+      }
+    }
+    // Done once the new name is shown or the row is gone; kept while the
+    // row still has its old name (the rename not run yet).
+    if (keptRow == nullptr || nodeOf(keptRow).name == m_renamed.node.name) {
+      m_renamed = RenamedRow();
+    }
+  }
+  if (currentRow != nullptr) {
+    // Current without a change to the selection, which is restored above,
+    // and without scrolling to it: the rebuild keeps its scroll position
+    // (nor later, when a hidden Browser is shown).
+    const bool autoScroll = m_tree->hasAutoScroll();
+    m_tree->setAutoScroll(false);
+    m_tree->setCurrentItem(currentRow, kName, QItemSelectionModel::NoUpdate);
+    m_tree->setAutoScroll(autoScroll);
+  }
 }
 
 void BrowserPanel::setMakeMarkers(const QHash<QString, QString>& markers) {
@@ -4297,7 +4466,9 @@ void BrowserPanel::styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& an
                        : type == QStringLiteral("point_cloud_deviation") ? tr("Point Cloud Deviation") // mitcad#2240
                        : type == QStringLiteral("min_radius")            ? tr("Minimum Radius")        // mitcad#2518
                        : type == QStringLiteral("minimum_distance")      ? tr("Minimum Distance")      // mitcad#2519
+                       : type == QStringLiteral("accessibility") ? tr("Accessibility Analysis") // mitcad#2638
                        : type == QStringLiteral("interference")          ? tr("Interference")          // mitcad#2664
+                       : type == QStringLiteral("thickness")             ? tr("Thickness Analysis")    // mitcad#2639
                                                                          : tr("Section Analysis");
   const QIcon icon = themeIcon(analysisIcon(type));
   // A plane that cannot be found stays the error it is (mitcad#1230).
@@ -4981,6 +5152,25 @@ void BrowserPanel::itemEdited(QTreeWidgetItem* item, int column) {
     return;
   }
   const BrowserNode node = nodeOf(item);
+  if (node.isValid() && !node.editName.isEmpty()) {
+    // An occurrence row's editor held its component's name and gave the
+    // edited one back in kEditNameRole (mitcad#2692): the label
+    // (`Bracket:2`) stays until the model's answer relabels the rows; the
+    // same name, or none, is no rename.
+    const QString edited = item->data(kName, kEditNameRole).toString();
+    if (edited == node.editName) {
+      return;
+    }
+    {
+      const QSignalBlocker blocker(m_tree);
+      item->setData(kName, kEditNameRole, node.editName);
+    }
+    const QString name = edited.trimmed();
+    if (!name.isEmpty() && name != node.editName) {
+      emit renamed(node, name);
+    }
+    return;
+  }
   const QString name = item->text(kName).trimmed();
   if (!node.isValid() || name == node.name) {
     return;
@@ -4990,6 +5180,12 @@ void BrowserPanel::itemEdited(QTreeWidgetItem* item, int column) {
     item->setText(kName, node.name);
     return;
   }
+  // The rename's refresh rebuilds the rows (mitcad#2687): the row is to
+  // stay the current one, its key perhaps changed with its name.
+  m_renamed.key = keyOf(node);
+  m_renamed.parentKey = item->parent() != nullptr ? keyOf(nodeOf(item->parent())) : QString();
+  m_renamed.node = node;
+  m_renamed.node.name = name;
   emit renamed(node, name);
 }
 

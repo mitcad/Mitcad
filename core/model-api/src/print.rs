@@ -36,6 +36,8 @@ use mitcad_model::{Document, DraftAnalysis, ModelError};
 // Minimum Radius (mitcad#2518).
 use mitcad_model::internal::document::check_min_radius_limit;
 use mitcad_model::{FaceName, MinRadiusAnalysis};
+// Thickness Analysis (mitcad#2639).
+use mitcad_model::{ThicknessAnalysis, ThicknessScale, check_thickness_limits};
 
 fn default_angle() -> f64 {
     print_analysis::DEFAULT_ANGLE
@@ -1204,6 +1206,268 @@ impl<K: Kernel> MinRadiusOps<K> for Document<K> {
                 answer[field] = place[field].clone();
             }
         }
+        Ok(answer)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Thickness Analysis (mitcad#2639): `thickness_analysis`, the walls of every
+// face of bodies on a colour scale from the rays Print Analysis casts
+// (`print_analysis::thickness_map`), the thinnest and the thickest spot and
+// the walls under a minimum and over a maximum.
+
+fn yes() -> bool {
+    true
+}
+
+/// `thickness_analysis`: the fields of a thickness analysis' definition,
+/// and the mesh's deviation and whether the pieces are wanted.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ThicknessAnalysisQuery {
+    /// Empty for all bodies at the marker.
+    #[serde(default)]
+    bodies: Vec<BodyUid>,
+    #[serde(default)]
+    minimum: Option<f64>,
+    #[serde(default)]
+    maximum: Option<f64>,
+    /// Limits left out are the Plastic Rules'.
+    #[serde(default = "yes")]
+    rules: bool,
+    #[serde(default)]
+    scale: ThicknessScale,
+    #[serde(default)]
+    deviation: Option<f64>,
+    /// Each body's pieces with their walls and its thin pieces; false
+    /// answers the numbers only.
+    #[serde(default = "default_triangles")]
+    triangles: bool,
+}
+
+/// A spot of the walls: the wall, where it is and its other side (design
+/// coordinates), and the body.
+struct WallSpot {
+    wall: f64,
+    at: Vec3,
+    to: Vec3,
+    body: BodyUid,
+    name: String,
+}
+
+impl WallSpot {
+    fn write(spot: Option<&WallSpot>, prefix: &str, answer: &mut Value) {
+        let (wall, at, to, body, name) = match spot {
+            Some(s) => (
+                json!(s.wall),
+                json!(s.at),
+                json!(s.to),
+                json!(s.body),
+                json!(s.name),
+            ),
+            None => (
+                Value::Null,
+                Value::Null,
+                Value::Null,
+                Value::Null,
+                Value::Null,
+            ),
+        };
+        answer[prefix] = wall;
+        answer[format!("{prefix}_at")] = at;
+        answer[format!("{prefix}_to")] = to;
+        answer[format!("{prefix}_body")] = body;
+        answer[format!("{prefix}_body_name")] = name;
+    }
+}
+
+/// One body's walls in the answer's words: its numbers and, as asked, its
+/// pieces (9 numbers each, `mesh.positions`) with their walls
+/// (`mesh.values`, null where no ray met the other side) and its thin
+/// pieces (`thin`).
+fn thickness_body_json(
+    mesh: &TriangleMesh,
+    map: &print_analysis::ThicknessMap,
+    maximum: Option<f64>,
+) -> Value {
+    let found = &map.thickness;
+    let thick = maximum.map(|maximum| print_analysis::thick_walls(mesh, map, maximum));
+    let mut positions = Vec::with_capacity(map.pieces.len() * 9);
+    let mut values = Vec::with_capacity(map.pieces.len());
+    for piece in &map.pieces {
+        positions.extend(print_analysis::flat_corners(&piece.corners));
+        values.push(piece.ray.map(|ray| ray.distance));
+    }
+    let thin: Vec<[f64; 9]> = found
+        .pieces
+        .iter()
+        .map(print_analysis::flat_corners)
+        .collect();
+    json!({
+        "area": map.area(),
+        "thinnest": found.thinnest,
+        "thinnest_at": found.at,
+        "thinnest_to": found.to,
+        "thickest": map.thickest.map(|r| r.distance),
+        "thickest_at": map.thickest.map(|r| r.from),
+        "thickest_to": map.thickest.map(|r| r.to),
+        "thin_area": found.thin_area(),
+        "thin_regions": found.regions,
+        "thin_pieces": found.pieces.len(),
+        "thick_area": thick.map_or(0.0, |t| t.area),
+        "thick_regions": thick.map_or(0, |t| t.regions),
+        "thick_pieces": thick.map_or(0, |t| t.pieces),
+        "pieces": map.pieces.len(),
+        "mesh": {"positions": positions, "values": values},
+        "thin": thin,
+    })
+}
+
+/// The document's method of Thickness Analysis, as an extension trait
+/// (mitcad#777).
+pub(super) trait ThicknessOps<K: Kernel> {
+    /// `thickness_analysis`: the limits as used and where they come from,
+    /// the colour scale's ends, per body and in all the thinnest and the
+    /// thickest wall with where they are and the area and regions under the
+    /// minimum and over the maximum, and per body its pieces with their
+    /// walls and its thin pieces in design coordinates.
+    fn thickness_analysis_json(&self, query: &ThicknessAnalysisQuery) -> Result<Value, ApiError>;
+}
+
+impl<K: Kernel> ThicknessOps<K> for Document<K> {
+    fn thickness_analysis_json(&self, query: &ThicknessAnalysisQuery) -> Result<Value, ApiError> {
+        check_thickness_limits(query.minimum, query.maximum).map_err(ApiError)?;
+        let tolerance = print_tolerance(query.deviation)?;
+        let bodies = match self.print_bodies(&query.bodies) {
+            Ok(bodies) => bodies,
+            Err(error) => return Ok(json!({"error": error})),
+        };
+        let def = ThicknessAnalysis {
+            bodies: bodies.iter().map(|b| b.uid).collect(),
+            minimum: query.minimum,
+            maximum: query.maximum,
+            rules: query.rules,
+            scale: query.scale,
+        };
+        let limits = self.thickness_limits(&def);
+        let minimum = limits.minimum;
+        check_minimum_wall(minimum).map_err(ApiError)?;
+        let monitor = self.monitor().cloned();
+        let cancelled = move || monitor.as_ref().is_some_and(|m| m.is_cancelled());
+        let map_settings = json!({"minimum": minimum});
+        let settings = json!({"minimum": minimum, "maximum": limits.maximum});
+        let mut results = Vec::with_capacity(bodies.len());
+        let (mut thinnest, mut thickest): (Option<WallSpot>, Option<WallSpot>) = (None, None);
+        let (mut area, mut thin_area, mut thick_area) = (0.0, 0.0, 0.0);
+        let (mut thin_regions, mut thick_regions) = (0, 0);
+        for body in &bodies {
+            self.print_stop()?;
+            let key = result_key("thickness-analysis-v1", body, &tolerance, &settings);
+            let value = match self.print_cache().result(key) {
+                Some(value) => value,
+                None => {
+                    let mesh = match self.print_mesh(body, &tolerance) {
+                        Ok(mesh) => mesh,
+                        Err(error) => return Ok(json!({"error": error})),
+                    };
+                    self.print_stop()?;
+                    let mesh = print_analysis::placed(&mesh, &body.placement);
+                    // The rays once per minimum: the limits and the scale
+                    // change none (`PrintCache::map`).
+                    let map_key = result_key(
+                        print_analysis::THICKNESS_MAP_TAG,
+                        body,
+                        &tolerance,
+                        &map_settings,
+                    );
+                    let map = match self.print_cache().map(map_key) {
+                        Some(map) => map,
+                        None => {
+                            let map = print_analysis::thickness_map(&mesh, minimum, &cancelled)
+                                .map_err(|_| ApiError::from(ModelError::Cancelled))?;
+                            let map = Arc::new(map);
+                            self.print_cache().keep_map(map_key, Arc::clone(&map));
+                            map
+                        }
+                    };
+                    let value = Arc::new(thickness_body_json(&mesh, &map, limits.maximum));
+                    self.print_cache().keep_result(key, Arc::clone(&value));
+                    value
+                }
+            };
+            let spot = |prefix: &str| -> Option<WallSpot> {
+                let wall = value[prefix].as_f64()?;
+                let point = |field: String| -> Option<Vec3> {
+                    let n: Vec<f64> = value[field]
+                        .as_array()?
+                        .iter()
+                        .filter_map(Value::as_f64)
+                        .collect();
+                    match n.as_slice() {
+                        [x, y, z] => Some([*x, *y, *z]),
+                        _ => None,
+                    }
+                };
+                Some(WallSpot {
+                    wall,
+                    at: point(format!("{prefix}_at"))?,
+                    to: point(format!("{prefix}_to"))?,
+                    body: body.uid,
+                    name: body.name.clone(),
+                })
+            };
+            if let Some(found) = spot("thinnest")
+                && thinnest.as_ref().is_none_or(|t| found.wall < t.wall)
+            {
+                thinnest = Some(found);
+            }
+            if let Some(found) = spot("thickest")
+                && thickest.as_ref().is_none_or(|t| found.wall > t.wall)
+            {
+                thickest = Some(found);
+            }
+            area += value["area"].as_f64().unwrap_or_default();
+            thin_area += value["thin_area"].as_f64().unwrap_or_default();
+            thick_area += value["thick_area"].as_f64().unwrap_or_default();
+            thin_regions += value["thin_regions"].as_u64().unwrap_or_default();
+            thick_regions += value["thick_regions"].as_u64().unwrap_or_default();
+            let mut value = named(&value, body);
+            if !query.triangles
+                && let Some(fields) = value.as_object_mut()
+            {
+                fields.remove("mesh");
+                fields.remove("thin");
+            }
+            results.push(value);
+        }
+        // The scale's ends: the walls found, or the limits (the thickest
+        // found above a minimum without a maximum).
+        let found_low = thinnest.as_ref().map(|t| t.wall);
+        let found_high = thickest.as_ref().map(|t| t.wall);
+        let (low, high) = match query.scale {
+            ThicknessScale::Found => (found_low, found_high),
+            ThicknessScale::Limits => (
+                Some(minimum),
+                limits.maximum.or(found_high).map(|high| high.max(minimum)),
+            ),
+        };
+        let mut answer = json!({
+            "minimum": minimum,
+            "minimum_from": limits.minimum_from.name(),
+            "maximum": limits.maximum,
+            "maximum_from": limits.maximum_from.name(),
+            "scale": query.scale.name(),
+            "low": low,
+            "high": high,
+            "area": area,
+            "thin_area": thin_area,
+            "thin_regions": thin_regions,
+            "thick_area": thick_area,
+            "thick_regions": thick_regions,
+            "bodies": results,
+        });
+        WallSpot::write(thinnest.as_ref(), "thinnest", &mut answer);
+        WallSpot::write(thickest.as_ref(), "thickest", &mut answer);
         Ok(answer)
     }
 }

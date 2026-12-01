@@ -1162,10 +1162,12 @@ bool ParameterField::fill() {
   for (const QJsonValue& value : m_functions) {
     const QJsonObject function=value.toObject();
     const QString functionName=function.value(QStringLiteral("name")).toString();
-    const QString description=function.value(QStringLiteral("description")).toString();
+    const QString englishDescription=function.value(QStringLiteral("description")).toString();
+    const QString description=mitcad::modelMessage(englishDescription);
     const QString example=function.value(QStringLiteral("example")).toString();
     const bool matches=browsing
-        ? (functionName+QLatin1Char(' ')+description+QLatin1Char(' ')+example).contains(m_filter,Qt::CaseInsensitive)
+        ? (functionName+QLatin1Char(' ')+englishDescription+QLatin1Char(' ')+description+QLatin1Char(' ')+example)
+              .contains(m_filter,Qt::CaseInsensitive)
         : functionName.startsWith(m_filter,Qt::CaseInsensitive);
     if (!matches) continue;
     auto* item=new QTreeWidgetItem(m_list,{functionName,description,example});
@@ -1482,6 +1484,9 @@ void ParameterField::updateStepButtons() {
     QResizeEvent resized(m_edit->size(), m_edit->size());
     QCoreApplication::sendEvent(m_edit, &resized);
     m_edit->update();
+    // The room the field needs changed with them (a command panel's form
+    // field, mitcad#2688).
+    m_edit->updateGeometry();
   }
   if (!shown) {
     m_stepsEnabled = -1;

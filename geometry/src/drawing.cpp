@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <exception>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -53,6 +54,7 @@
 #include <HLRBRep_HLRToShape.hxx>
 #include <HLRBRep_PolyAlgo.hxx>
 #include <HLRBRep_PolyHLRToShape.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -74,6 +76,7 @@
 #include <gp_Circ.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 
@@ -811,33 +814,6 @@ std::vector<DrawnCurve> fitted(const std::vector<Segment>& segments, bool visibl
   return out;
 }
 
-// A polygonal algorithm's compound: its segments fitted, any other edge as
-// it is.
-void add_polygonal(const TopoDS_Shape& compound, bool visible, DrawnKind kind, double deflection, double tolerance,
-                   DrawnView& view) {
-  if (compound.IsNull()) {
-    return;
-  }
-  std::vector<Segment> segments;
-  for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-    if (BRep_Tool::Degenerated(edge)) {
-      continue;
-    }
-    const BRepAdaptor_Curve curve(edge);
-    if (curve.GetType() != GeomAbs_Line) {
-      add_projected(edge, visible, kind, deflection, view);
-      continue;
-    }
-    const gp_Pnt a = curve.Value(curve.FirstParameter());
-    const gp_Pnt b = curve.Value(curve.LastParameter());
-    segments.push_back({Point2{a.X(), a.Y()}, Point2{b.X(), b.Y()}});
-  }
-  for (DrawnCurve& c : fitted(segments, visible, kind, tolerance)) {
-    view.curves.push_back(std::move(c));
-  }
-}
-
 // How much farther than the triangulation the polygonal algorithm's drawn
 // lines may lie from the edges: they are fitted within this many times its
 // deviation.
@@ -1034,59 +1010,385 @@ template <class T> std::vector<T> picked(const std::vector<T>& items, const std:
 // knows its shape (`sources`: each loaded shape's index among those the
 // view was given; mitcad#1112); the algorithm keeps each shape's edges
 // together, so this costs no more than asking for all at once.
+// --- The polygonal algorithm's hidden pieces of the outer contour (mitcad#2612)
+
+// Whether points of the view's plane lie outside every shape of the view: a
+// line along the view through the point meets none of their faces. Each
+// shape's faces are loaded for that when a point first falls in its box in
+// the view; a mesh body's box counts as covered (its faces have no
+// surfaces to meet).
+class OuterSpace {
+public:
+  OuterSpace(const std::vector<TopoDS_Shape>& shapes, const gp_Dir& toward_eye, const gp_Dir& x_axis)
+      : eye_(toward_eye), x_(x_axis), y_(toward_eye.Crossed(x_axis)) {
+    double nearest = -1e300;
+    double farthest = 1e300;
+    for (const TopoDS_Shape& shape : shapes) {
+      Bnd_Box box;
+      // Around the faces themselves, not their triangles, which may lie
+      // inside them.
+      BRepBndLib::Add(shape, box, false);
+      if (box.IsVoid()) {
+        continue;
+      }
+      double xmin = 0.0, ymin = 0.0, zmin = 0.0, xmax = 0.0, ymax = 0.0, zmax = 0.0;
+      box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+      Part part;
+      part.shape = shape;
+      part.mesh = detail::has_mesh_faces(shape);
+      for (int k = 0; k < 8; ++k) {
+        const gp_XYZ corner((k & 1) ? xmax : xmin, (k & 2) ? ymax : ymin, (k & 4) ? zmax : zmin);
+        const double u = corner.Dot(x_.XYZ());
+        const double v = corner.Dot(y_.XYZ());
+        const double w = corner.Dot(eye_.XYZ());
+        part.x0 = std::min(part.x0, u);
+        part.y0 = std::min(part.y0, v);
+        part.x1 = std::max(part.x1, u);
+        part.y1 = std::max(part.y1, v);
+        nearest = std::max(nearest, w);
+        farthest = std::min(farthest, w);
+      }
+      parts_.push_back(std::move(part));
+    }
+    front_ = nearest + 1.0;
+    depth_ = nearest - farthest + 2.0;
+  }
+
+  bool outside(const Point2& p) {
+    for (Part& part : parts_) {
+      if (p[0] < part.x0 || p[0] > part.x1 || p[1] < part.y0 || p[1] > part.y1) {
+        continue;
+      }
+      if (part.mesh) {
+        return false;
+      }
+      try {
+        if (!part.rays) {
+          part.rays = std::make_unique<IntCurvesFace_ShapeIntersector>();
+          part.rays->Load(part.shape, Precision::Confusion());
+        }
+        const gp_Pnt origin(x_.XYZ() * p[0] + y_.XYZ() * p[1] + eye_.XYZ() * front_);
+        part.rays->Perform(gp_Lin(origin, eye_.Reversed()), 0.0, depth_);
+        if (!part.rays->IsDone() || part.rays->NbPnt() > 0) {
+          return false;
+        }
+      } catch (const Standard_Failure&) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+private:
+  struct Part {
+    TopoDS_Shape shape;
+    bool mesh = false;
+    double x0 = 1e300;
+    double y0 = 1e300;
+    double x1 = -1e300;
+    double y1 = -1e300;
+    std::unique_ptr<IntCurvesFace_ShapeIntersector> rays;
+  };
+  gp_Dir eye_;
+  gp_Dir x_;
+  gp_Dir y_;
+  double front_ = 0.0; // a depth in front of every shape
+  double depth_ = 0.0; // from there through all of them
+  std::vector<Part> parts_;
+};
+
+// A compound of the polygonal algorithm's lines: its straight segments in
+// the view's plane, and any other edge as it is.
+struct CompoundLines {
+  std::vector<Segment> segments;
+  std::vector<TopoDS_Edge> others;
+};
+
+CompoundLines lines_of(const TopoDS_Shape& compound) {
+  CompoundLines out;
+  if (compound.IsNull()) {
+    return out;
+  }
+  for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() != GeomAbs_Line) {
+      out.others.push_back(edge);
+      continue;
+    }
+    const gp_Pnt a = curve.Value(curve.FirstParameter());
+    const gp_Pnt b = curve.Value(curve.LastParameter());
+    out.segments.push_back({Point2{a.X(), a.Y()}, Point2{b.X(), b.Y()}});
+  }
+  return out;
+}
+
+// One kind of the polygonal algorithm's lines of one shape, seen or hidden;
+// `shown`: drawn (hidden lines only with the view's hidden edges).
+struct PolygonalLines {
+  CompoundLines lines;
+  bool visible = true;
+  DrawnKind kind = DrawnKind::Sharp;
+  int source = -1;
+  bool shown = true;
+};
+
+// A point of the view's plane as a key, on a grid of a millionth of a
+// millimetre: the algorithm gives the points where two of its segments
+// meet the same coordinates in both.
+using PointKey = std::pair<long long, long long>;
+
+PointKey key_of(const Point2& p) { return {std::llround(p[0] * 1e6), std::llround(p[1] * 1e6)}; }
+
+// Whether the set holds the point's key or one beside it.
+bool holds(const std::set<PointKey>& keys, const Point2& p) {
+  const PointKey k = key_of(p);
+  for (long long dx = -1; dx <= 1; ++dx) {
+    for (long long dy = -1; dy <= 1; ++dy) {
+      if (keys.count({k.first + dx, k.second + dy}) != 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The hidden pieces of the view's outer contour moved to the seen lines
+// (mitcad#2612). The polygonal algorithm hides a segment behind the plane
+// of any triangle in front of it beyond a tolerance of a hundred millionth
+// of the shapes' size, leaving out only the triangles the segment is a side
+// of: where the outline runs from one face over to the next across a smooth
+// edge (from a tube onto the fillet between two tubes, in a Y tube's
+// isometric view), the next face's triangles, all but edge on there, lie
+// in front of short pieces of it, and the outer contour was drawn broken,
+// pieces of it hidden. Nothing can hide the outer contour: a chain of hidden
+// sharp or outline segments between two seen lines (both its ends where a
+// seen segment ends) is drawn seen segment by segment where lines along the
+// view `shift` beside the segment's ends and middle, all on one side, meet
+// no face of the shapes (OuterSpace), as they do only beyond the outer
+// contour. A chain behind something in front of it stays hidden: the lines
+// on both sides meet that. A hidden line that only comes near the contour
+// stays hidden but within `shift` of it (the bottom circle of an upright
+// tube in an isometric view, past the point where it touches the tube's
+// outline: drawn seen, it stopped a tenth of a millimetre inside the
+// outline, where a line from the middle of each segment alone had found
+// free space). Returns the segments moved.
+int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, double shift) {
+  std::set<PointKey> seen_ends;
+  for (const PolygonalLines& l : all) {
+    if (l.visible) {
+      for (const Segment& s : l.lines.segments) {
+        seen_ends.insert(key_of(s[0]));
+        seen_ends.insert(key_of(s[1]));
+      }
+    }
+  }
+  struct Ref {
+    std::size_t lines;
+    std::size_t index;
+  };
+  std::vector<Ref> hidden;
+  std::map<PointKey, std::vector<std::size_t>> at;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    const PolygonalLines& l = all[i];
+    if (l.visible || l.kind == DrawnKind::Smooth) {
+      continue;
+    }
+    for (std::size_t k = 0; k < l.lines.segments.size(); ++k) {
+      at[key_of(l.lines.segments[k][0])].push_back(hidden.size());
+      at[key_of(l.lines.segments[k][1])].push_back(hidden.size());
+      hidden.push_back({i, k});
+    }
+  }
+  if (hidden.empty() || seen_ends.empty()) {
+    return 0;
+  }
+  // The chains: the hidden segments joined where they meet.
+  std::vector<std::size_t> parent(hidden.size());
+  for (std::size_t h = 0; h < hidden.size(); ++h) {
+    parent[h] = h;
+  }
+  const auto root = [&](std::size_t h) {
+    while (parent[h] != h) {
+      parent[h] = parent[parent[h]];
+      h = parent[h];
+    }
+    return h;
+  };
+  for (const auto& [key, refs] : at) {
+    for (std::size_t r = 1; r < refs.size(); ++r) {
+      parent[root(refs[r])] = root(refs[0]);
+    }
+  }
+  // Each chain's ends (points of one segment of it only) and those where
+  // a seen segment ends.
+  std::map<std::size_t, std::pair<int, int>> ends;
+  for (std::size_t h = 0; h < hidden.size(); ++h) {
+    const Segment& s = all[hidden[h].lines].lines.segments[hidden[h].index];
+    for (const Point2& p : s) {
+      if (at[key_of(p)].size() != 1) {
+        continue;
+      }
+      std::pair<int, int>& e = ends[root(h)];
+      ++e.first;
+      e.second += holds(seen_ends, p) ? 1 : 0;
+    }
+  }
+  std::vector<std::vector<bool>> moved(all.size());
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    moved[i].assign(all[i].lines.segments.size(), false);
+  }
+  int count = 0;
+  for (std::size_t h = 0; h < hidden.size(); ++h) {
+    const auto e = ends.find(root(h));
+    if (e == ends.end() || e->second.first != 2 || e->second.second != 2) {
+      continue;
+    }
+    const Segment& s = all[hidden[h].lines].lines.segments[hidden[h].index];
+    const double dx = s[1][0] - s[0][0];
+    const double dy = s[1][1] - s[0][1];
+    const double length = std::hypot(dx, dy);
+    if (length <= 0.0) {
+      continue;
+    }
+    const Point2 middle{0.5 * (s[0][0] + s[1][0]), 0.5 * (s[0][1] + s[1][1])};
+    const Point2 across{-dy / length * shift, dx / length * shift};
+    // Its ends and middle, all beside free space on one side: a hidden line
+    // that only comes near the contour (a circle running on behind a
+    // tube's outline from where it touches it) is no part of it.
+    bool on_contour = false;
+    for (const double side : {1.0, -1.0}) {
+      bool free = true;
+      for (const Point2& p : {s[0], middle, s[1]}) {
+        free = free && space.outside({p[0] + side * across[0], p[1] + side * across[1]});
+      }
+      on_contour = on_contour || free;
+    }
+    if (on_contour) {
+      moved[hidden[h].lines][hidden[h].index] = true;
+      ++count;
+    }
+  }
+  if (count == 0) {
+    return 0;
+  }
+  const std::size_t before = all.size();
+  for (std::size_t i = 0; i < before; ++i) {
+    std::vector<Segment> kept;
+    PolygonalLines seen;
+    seen.visible = true;
+    seen.kind = all[i].kind;
+    seen.source = all[i].source;
+    for (std::size_t k = 0; k < all[i].lines.segments.size(); ++k) {
+      (moved[i][k] ? seen.lines.segments : kept).push_back(all[i].lines.segments[k]);
+    }
+    if (seen.lines.segments.empty()) {
+      continue;
+    }
+    all[i].lines.segments = std::move(kept);
+    all.push_back(std::move(seen));
+  }
+  return count;
+}
+
+// The polygonal algorithm's lines as drawn curves: its segments fitted,
+// any other edge as it is.
+void add_polygonal_lines(const CompoundLines& lines, bool visible, DrawnKind kind, double deflection,
+                         double tolerance, DrawnView& view) {
+  for (const TopoDS_Edge& edge : lines.others) {
+    add_projected(edge, visible, kind, deflection, view);
+  }
+  for (DrawnCurve& c : fitted(lines.segments, visible, kind, tolerance)) {
+    view.curves.push_back(std::move(c));
+  }
+}
+
+// `outer` (the polygonal algorithm's lines, with `tolerance`): the hidden
+// pieces of the outer contour drawn seen (see_outer_contour, `shift` beside
+// them); the hidden sharp and outline lines are then asked for also
+// without the view's hidden edges.
 template <class Output>
 void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::vector<std::size_t>& sources,
-             const DrawingViewSpec& spec, DrawnView& view, ViewTrace& trace, double tolerance = 0.0) {
+             const DrawingViewSpec& spec, DrawnView& view, ViewTrace& trace, double tolerance = 0.0,
+             OuterSpace* outer = nullptr, double shift = 0.0) {
   struct Lines {
     TopoDS_Shape compound;
     bool visible;
     DrawnKind kind;
     int source;
+    bool shown;
   };
   std::vector<Lines> lines;
   const bool apart = loaded.size() > 1;
   const std::size_t count = apart ? loaded.size() : 1;
+  const bool repair = outer != nullptr && tolerance > 0.0;
   for (std::size_t i = 0; i < count; ++i) {
     const int source = i < sources.size() ? static_cast<int>(sources[i]) : -1;
     if (apart) {
       const TopoDS_Shape& shape = loaded[i];
-      lines.push_back({out.VCompound(shape), true, DrawnKind::Sharp, source});
-      lines.push_back({out.OutLineVCompound(shape), true, DrawnKind::Outline, source});
+      lines.push_back({out.VCompound(shape), true, DrawnKind::Sharp, source, true});
+      lines.push_back({out.OutLineVCompound(shape), true, DrawnKind::Outline, source, true});
       if (spec.smooth) {
-        lines.push_back({out.Rg1LineVCompound(shape), true, DrawnKind::Smooth, source});
+        lines.push_back({out.Rg1LineVCompound(shape), true, DrawnKind::Smooth, source, true});
       }
-      if (spec.hidden) {
-        lines.push_back({out.HCompound(shape), false, DrawnKind::Sharp, source});
-        lines.push_back({out.OutLineHCompound(shape), false, DrawnKind::Outline, source});
-        if (spec.smooth) {
-          lines.push_back({out.Rg1LineHCompound(shape), false, DrawnKind::Smooth, source});
-        }
+      if (spec.hidden || repair) {
+        lines.push_back({out.HCompound(shape), false, DrawnKind::Sharp, source, spec.hidden});
+        lines.push_back({out.OutLineHCompound(shape), false, DrawnKind::Outline, source, spec.hidden});
+      }
+      if (spec.hidden && spec.smooth) {
+        lines.push_back({out.Rg1LineHCompound(shape), false, DrawnKind::Smooth, source, true});
       }
       continue;
     }
-    lines.push_back({out.VCompound(), true, DrawnKind::Sharp, source});
-    lines.push_back({out.OutLineVCompound(), true, DrawnKind::Outline, source});
+    lines.push_back({out.VCompound(), true, DrawnKind::Sharp, source, true});
+    lines.push_back({out.OutLineVCompound(), true, DrawnKind::Outline, source, true});
     if (spec.smooth) {
-      lines.push_back({out.Rg1LineVCompound(), true, DrawnKind::Smooth, source});
+      lines.push_back({out.Rg1LineVCompound(), true, DrawnKind::Smooth, source, true});
     }
-    if (spec.hidden) {
-      lines.push_back({out.HCompound(), false, DrawnKind::Sharp, source});
-      lines.push_back({out.OutLineHCompound(), false, DrawnKind::Outline, source});
-      if (spec.smooth) {
-        lines.push_back({out.Rg1LineHCompound(), false, DrawnKind::Smooth, source});
-      }
+    if (spec.hidden || repair) {
+      lines.push_back({out.HCompound(), false, DrawnKind::Sharp, source, spec.hidden});
+      lines.push_back({out.OutLineHCompound(), false, DrawnKind::Outline, source, spec.hidden});
+    }
+    if (spec.hidden && spec.smooth) {
+      lines.push_back({out.Rg1LineHCompound(), false, DrawnKind::Smooth, source, true});
     }
   }
   trace.mark("extract");
-  for (const Lines& l : lines) {
-    const std::size_t before = view.curves.size();
-    if (tolerance > 0.0) {
-      add_polygonal(l.compound, l.visible, l.kind, spec.deflection, tolerance, view);
-    } else {
-      add_compound(l.compound, l.visible, l.kind, spec.deflection, view);
+  if (tolerance > 0.0) {
+    std::vector<PolygonalLines> all;
+    for (const Lines& l : lines) {
+      all.push_back({lines_of(l.compound), l.visible, l.kind, l.source, l.shown});
     }
-    for (std::size_t c = before; c < view.curves.size(); ++c) {
-      view.curves[c].source = l.source;
+    if (repair) {
+      const int moved = see_outer_contour(all, *outer, shift);
+      trace.mark("contour");
+      if (trace.on()) {
+        trace.note("contour-segments-seen=" + std::to_string(moved));
+      }
+    }
+    for (const PolygonalLines& l : all) {
+      if (!l.shown) {
+        continue;
+      }
+      const std::size_t before = view.curves.size();
+      add_polygonal_lines(l.lines, l.visible, l.kind, spec.deflection, tolerance, view);
+      for (std::size_t c = before; c < view.curves.size(); ++c) {
+        view.curves[c].source = l.source;
+      }
+    }
+  } else {
+    for (const Lines& l : lines) {
+      if (!l.shown) {
+        continue;
+      }
+      const std::size_t before = view.curves.size();
+      add_compound(l.compound, l.visible, l.kind, spec.deflection, view);
+      for (std::size_t c = before; c < view.curves.size(); ++c) {
+        view.curves[c].source = l.source;
+      }
     }
   }
   trace.mark("convert");
@@ -1699,16 +2001,45 @@ constexpr int kChordPoints = 4;
 // triangulation's angle; their flag is cleared, and they are drawn as the
 // smooth edges they are (with the view's tangent edges only).
 //
+// The other way round (mitcad#2612, as flag_missed_outlines for the exact
+// algorithm): where the view's outline runs along a smooth edge, the
+// triangles beside it need not face opposite ways, and the outline the
+// algorithm finds inside the faces stops short of the edge. Where a fillet
+// runs out to a point on the outline (a Y tube's crotch seen from the side,
+// its fillet's boundaries along the tubes' outline for the last half
+// millimetre), that piece of the outer contour was left out of the view
+// without tangent edges and drawn thin with them. A chord without the flag
+// gets it where the faces' normal is square to the view (within
+// kOutlineSlack, about half a degree: the outline then lies on the edge
+// within far less than the triangulation's deviation) at its ends and the
+// points between, so that it is drawn as the outline it is.
+//
 // The chords are the algorithm's segments on edges (HLRAlgo_BiPoint, their
 // points in the model's coordinates), found before it hides them; an edge
 // is known by its index among the edges of the shapes as loaded, in a
 // compound in the order loaded (HLRBRep_PolyAlgo::Update). A chord whose
-// points do not lie on its edge keeps its flag. Returns the flags cleared.
-int keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vector<TopoDS_Shape>& loaded,
-                                 const gp_Dir& toward_eye, double angle, double deflection) {
+// points do not lie on its edge keeps its flag, or stays without one.
+struct OutlineFlags {
+  int cleared = 0;
+  int set = 0;
+};
+
+// Points along a smooth edge at which its faces' normal is looked at to
+// tell whether the view's outline may run along it anywhere.
+constexpr int kEdgePoints = 32;
+
+// How far from square to the view the faces' normal may be at every one of
+// those points and the edge still have a chord on the outline: about 11
+// degrees, more than the normal turns between two of the points on a
+// fillet or a tube.
+constexpr double kNearOutline = 0.2;
+
+OutlineFlags keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vector<TopoDS_Shape>& loaded,
+                                          const gp_Dir& toward_eye, double angle, double deflection) {
+  OutlineFlags result;
   const occ::handle<HLRAlgo_PolyAlgo>& data = algo.Algo();
   if (data.IsNull()) {
-    return 0;
+    return result;
   }
   BRep_Builder builder;
   TopoDS_Compound all;
@@ -1718,7 +2049,7 @@ int keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vector<TopoD
   }
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
   TopExp::MapShapes(all, TopAbs_EDGE, edges);
-  // The flagged chords of each smooth edge, by its index.
+  // The chords of each smooth edge, by its index.
   std::map<int, std::vector<HLRAlgo_BiPoint*>> chords;
   NCollection_Array1<occ::handle<HLRAlgo_PolyShellData>>& shells = data->ChangePolyShell();
   for (int s = shells.Lower(); s <= shells.Upper(); ++s) {
@@ -1728,21 +2059,20 @@ int keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vector<TopoD
     for (NCollection_List<HLRAlgo_BiPoint>::Iterator it(shells.ChangeValue(s)->Edges()); it.More(); it.Next()) {
       HLRAlgo_BiPoint& chord = it.ChangeValue();
       const int index = chord.Indices().ShapeIndex;
-      if (chord.IntLine() || !chord.Rg1Line() || !chord.OutLine() || index < 1 || index > edges.Extent()) {
+      if (chord.IntLine() || !chord.Rg1Line() || index < 1 || index > edges.Extent()) {
         continue;
       }
       chords[index].push_back(&chord);
     }
   }
   if (chords.empty()) {
-    return 0;
+    return result;
   }
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces;
   TopExp::MapShapesAndUniqueAncestors(all, TopAbs_EDGE, TopAbs_FACE, faces);
   const gp_Vec eye(toward_eye);
   const double band = std::max(std::sin(angle), kOutlineSlack);
-  int cleared = 0;
-  for (const auto& [index, flagged] : chords) {
+  for (const auto& [index, of_edge] : chords) {
     const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(index));
     const NCollection_List<TopoDS_Shape>* around = faces.Seek(edge);
     double first = 0.0;
@@ -1775,7 +2105,37 @@ int keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vector<TopoD
       // The chord's points lie on the edge within the triangulation's
       // deviation (its ends on it).
       const double reach = 10.0 * deflection + 2.0 * BRep_Tool::Tolerance(edge) + 1e-6;
-      for (HLRAlgo_BiPoint* chord : flagged) {
+      // Chords without the flag: only on an edge whose faces come near
+      // square to the view somewhere along it.
+      bool near_outline = false;
+      for (int k = 0; k <= kEdgePoints && !near_outline; ++k) {
+        gp_Dir normal;
+        near_outline = sides.normal(sides.first + (sides.last - sides.first) * k / kEdgePoints, normal) &&
+                       std::abs(gp_Vec(normal).Dot(eye)) <= kNearOutline;
+      }
+      for (HLRAlgo_BiPoint* chord : of_edge) {
+        if (chord->OutLine() || !near_outline) {
+          continue;
+        }
+        const gp_XYZ& a = chord->Points().Pnt1;
+        const gp_XYZ& b = chord->Points().Pnt2;
+        bool on = true;
+        for (int k = 0; k <= kChordPoints && on; ++k) {
+          const gp_Pnt p(a + (b - a) * (static_cast<double>(k) / kChordPoints));
+          double distance = 0.0;
+          const double t = nearest_parameter(curve, p, distance);
+          gp_Dir normal;
+          on = distance <= reach && sides.normal(t, normal) && std::abs(gp_Vec(normal).Dot(eye)) <= kOutlineSlack;
+        }
+        if (on) {
+          chord->OutLine(true);
+          ++result.set;
+        }
+      }
+      for (HLRAlgo_BiPoint* chord : of_edge) {
+        if (!chord->OutLine()) {
+          continue;
+        }
         const gp_XYZ& a = chord->Points().Pnt1;
         const gp_XYZ& b = chord->Points().Pnt2;
         bool keep = false;
@@ -1795,15 +2155,23 @@ int keep_true_polygonal_outlines(HLRBRep_PolyAlgo& algo, const std::vector<TopoD
         }
         if (!keep) {
           chord->OutLine(false);
-          ++cleared;
+          ++result.cleared;
         }
       }
     } catch (const Standard_Failure&) {
       // The edge's flags stay as the algorithm set them.
     }
   }
-  return cleared;
+  return result;
 }
+
+// How far beside a hidden piece of a polygonal line the lines along the
+// view that tell whether it lies on the outer contour pass, in times the
+// triangulation's deviation (mitcad#2612): beyond the contour, from which
+// the algorithm's outline lies at most that deviation inward, and close
+// enough that a hidden line coming near the contour is drawn seen only
+// where it lies on it within less than a drawn line's deviation.
+constexpr double kContourShift = 2.0;
 
 // The polygonal algorithm works on triangles: of copies of the shapes, so
 // that the shapes themselves stay as they are. The triangulation deviates
@@ -1843,17 +2211,27 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
   algo->Projector(projector);
   algo->Update();
   trace.mark("update");
-  const int cleared = detail::polygonal_true_outlines()
-                          ? keep_true_polygonal_outlines(*algo, loaded, spec.toward_eye, angle, deflection)
-                          : 0;
+  const OutlineFlags flags = detail::polygonal_true_outlines()
+                                 ? keep_true_polygonal_outlines(*algo, loaded, spec.toward_eye, angle, deflection)
+                                 : OutlineFlags{};
   trace.mark("outlines");
   if (trace.on()) {
-    trace.note("outline-chords-cleared=" + std::to_string(cleared));
+    trace.note("outline-chords-cleared=" + std::to_string(flags.cleared) +
+               " outline-chords-set=" + std::to_string(flags.set));
   }
   HLRBRep_PolyHLRToShape out;
   out.Update(algo);
   trace.mark("hide");
-  collect(out, loaded, sources, spec, view, trace, kFitted * deflection);
+  // The outer contour's hidden pieces drawn seen (mitcad#2612), tested by
+  // lines along the view kContourShift times the triangulation's deviation
+  // beside them: beyond the contour, which the algorithm's lines follow
+  // within that deviation.
+  if (detail::polygonal_true_outlines()) {
+    OuterSpace outer(loaded, spec.toward_eye, spec.x_axis);
+    collect(out, loaded, sources, spec, view, trace, kFitted * deflection, &outer, kContourShift * deflection);
+  } else {
+    collect(out, loaded, sources, spec, view, trace, kFitted * deflection);
+  }
 }
 
 // MITCAD_DRAWING_TRACE=compare: the time of the algorithm the view did not

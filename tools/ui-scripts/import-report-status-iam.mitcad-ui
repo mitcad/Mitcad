@@ -18,6 +18,7 @@ expect-ever '^Import report row: top\.iam: [0-9]+ .*: error$'
 expect-ever '^Import report row: top\.iam: [0-9]+ .*: ok$'
 expect-never '^Import report row: top\.iam: .*: none$'
 focus-dialog '^Import Report$' 30
+expect-widget-property importReportVisibility text 'visibility: 1 hidden by the file, 0 hidden by default'
 
 # Errors only: the missing file's row; then every row again.
 mark

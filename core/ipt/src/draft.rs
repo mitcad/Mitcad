@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: MIT
+//! Face drafts (`DraftFeature`, mitcad#2789) as the dump IR's draft detail
+//! (`core/import-replay/src/drafts.rs`).
+//!
+//! The record's slots: 0 the pull direction (`40df52ce…`, a unit vector),
+//! 1 the drafted faces (a list `f1b2bc24…` of face items `ccb59f50…`,
+//! named by the file's topological naming), 2 the fixed edges (a list
+//! `514d8790…` of edge items `82695c37…`, one per drafted face, in the
+//! faces' order), 3 the angle, 4 the body (`83aadad5…`), 5 a list
+//! `71f23ed8…` of one record `b1377779…` (points and the angle parameter,
+//! not decoded), 6 the draft's kind (`b0e57031…`: after the prefix a u32),
+//! then booleans and enumerations not decoded *(seen: the face drafts of
+//! the test files, all of kind 3, each fixed edge on its drafted face)*.
+//!
+//! The faces and edges are resolved in the history state the draft starts
+//! from (`naming`). The fixed edges lie in one plane square to the pull
+//! direction (else the draft is not translated: MitCad's draft turns faces
+//! about one plane): the draft is MitCad's draft about the first face
+//! beside them that is planar and in that plane, else about the plane
+//! itself (the faces beside them drafted before at another angle *(seen)*):
+//! an origin plane where it is one, else a plane fixed where it is. The
+//! pull direction and the
+//! angle are the file's: a positive angle removes material on the pull
+//! side, as MitCad's does *(verified: the first draft of the test files,
+//! pulled along +y at -2.5 degrees about its top face, narrows its side
+//! faces towards the bottom in its history state)*. MitCad pulls from a
+//! face into its material, so the draft is flipped where the face's
+//! outward normal is the pull direction (`_ipt_flip`).
+
+use mitcad_dump::Reference;
+use mitcad_vec3::{cross, dot, norm};
+use serde_json::{Value, json};
+
+use crate::dc::type_id;
+use crate::features::{Context, FACES, Translated};
+use crate::naming::Resolver;
+
+/// A face draft's list of fixed edges (`514d8790…`: the prefix and a list
+/// of edge items).
+pub const FIXED_EDGES: [u8; 16] = type_id("514d8790d011f8d10008cabc0663dc09");
+/// A face draft's kind (`b0e57031…`: after the prefix a u32).
+pub const DRAFT_KIND: [u8; 16] = type_id("b0e57031c44d11b78752d3b1418a889c");
+
+/// The kind of every face draft seen: one fixed edge per drafted face.
+const FIXED_EDGE_KIND: u32 = 3;
+
+/// How far the fixed edges' ends may lie from one plane square to the pull
+/// direction (cm): the import's geometric tolerance, 0.01 mm (mitcad#224).
+const TOLERANCE: f64 = 0.001;
+
+/// The draft kind's value: the u32 after the prefix, before four zero
+/// bytes at the record's end *(seen)*.
+fn draft_kind(cx: &Context, record: Option<usize>) -> Option<u32> {
+    let record = record.filter(|&r| cx.dc.is(r, &DRAFT_KIND))?;
+    let b = cx.dc.bytes(record);
+    let at = b.len().checked_sub(8)?;
+    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+}
+
+/// A face draft: its faces and neutral face as face inputs found in the
+/// history state before it, its angle and the flip of MitCad's pull
+/// direction.
+pub fn face_draft(cx: &Context, record: usize, names: &Resolver) -> Result<Translated, String> {
+    let slots = cx.slots(record)?;
+    let slot = |i: usize| slots.get(i).copied().flatten();
+    let mut t = Translated::default();
+    match draft_kind(cx, slot(6)) {
+        Some(FIXED_EDGE_KIND) => {}
+        Some(_) => return Err("a face draft of a kind that is not decoded".to_owned()),
+        None => return Err("its kind was not read".to_owned()),
+    }
+    let pull = cx
+        .direction(slot(0))
+        .ok_or("its pull direction was not read")?;
+    let angle = cx
+        .parameter(slot(3), &mut t.parameters)
+        .ok_or("its angle was not read")?;
+    let face_items = cx
+        .list(slot(1).filter(|&r| cx.dc.is(r, &FACES)))
+        .ok_or("its faces were not read")?;
+    let edge_items = cx
+        .list(slot(2).filter(|&r| cx.dc.is(r, &FIXED_EDGES)))
+        .ok_or("its fixed edges were not read")?;
+    if face_items.is_empty() || edge_items.is_empty() {
+        return Err("a face draft without faces or fixed edges".to_owned());
+    }
+    let before = names
+        .before(record)
+        .ok_or("the history state it starts from is not in the file")?;
+    let brep = names.brep().ok_or("the part's bodies were not read")?;
+    let state = brep
+        .state(before)
+        .ok_or("the history state it starts from was not read")?;
+    let named = brep
+        .named_state(before)
+        .ok_or("the history state it starts from was not read")?;
+    // The drafted faces: every face of the state with a drafted face's name.
+    let mut drafted: Vec<usize> = Vec::new();
+    for &item in &face_items {
+        let entry = names
+            .naming
+            .face_item_entry(item)
+            .ok_or("the name of a drafted face was not read")?;
+        for f in names.naming.faces_of(entry, &state)? {
+            if !drafted.contains(&f) {
+                drafted.push(f);
+            }
+        }
+    }
+    // The fixed edges: their heights along the pull direction and the faces
+    // beside them that are not drafted.
+    let mut heights: Vec<f64> = Vec::new();
+    let mut beside_faces: Vec<usize> = Vec::new();
+    for &item in &edge_items {
+        let entry = names
+            .naming
+            .item_entry(item)
+            .ok_or("the name of a fixed edge was not read")?;
+        let e = names.naming.resolve_edge(entry, &state)?;
+        let edge = state
+            .edges
+            .get(&e)
+            .ok_or("a fixed edge was not found in the history state")?;
+        heights.extend(edge.ends.iter().map(|&p| dot(p, pull)));
+        let beside: Vec<usize> = (0..state.faces.len())
+            .filter(|&i| !drafted.contains(&i) && state.faces[i].edges.contains(&e))
+            .collect();
+        let &[face] = beside.as_slice() else {
+            return Err(format!(
+                "a fixed edge lies beside {} faces that are not drafted, not one",
+                beside.len()
+            ));
+        };
+        if !beside_faces.contains(&face) {
+            beside_faces.push(face);
+        }
+    }
+    let low = heights.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = heights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if high - low > TOLERANCE {
+        return Err(
+            "its fixed edges do not lie in one plane square to its pull direction: MitCad's \
+             draft turns faces about one plane"
+                .to_owned(),
+        );
+    }
+    let height = (low + high) / 2.0;
+    let fingerprint = |face: usize| {
+        let entity = state.faces[face].entity;
+        let i = named
+            .faces
+            .iter()
+            .position(|f| f.entity == entity)
+            .ok_or("a face of the draft was not found in the history state")?;
+        crate::appearance::face_fingerprint(&named, i)
+    };
+    // The first face beside the fixed edges that is planar, square to the
+    // pull direction and in their plane: with its outward normal.
+    let mut neutral: Option<(Value, [f64; 3])> = None;
+    for &face in &beside_faces {
+        let fp = fingerprint(face)?;
+        let planar = fp
+            .geometry
+            .as_ref()
+            .is_some_and(|g| g.geometry_type.as_deref() == Some("Plane"));
+        let Some((point, normal)) = fp.point_on_face.zip(fp.normal_at_point) else {
+            continue;
+        };
+        if planar
+            && norm(cross(normal, pull)) <= 1e-6
+            && (dot(point, pull) - height).abs() <= TOLERANCE
+        {
+            neutral = Some((face_value(fp), normal));
+            break;
+        }
+    }
+    let (plane, flip) = match neutral {
+        // MitCad pulls from the face into its material: flipped where the
+        // face's outward normal is the pull direction.
+        Some((face, normal)) => (face, dot(normal, pull) > 0.0),
+        // No such face (the faces beside the edges drafted before, at
+        // another angle): the plane the fixed edges lie in, along whose
+        // normal MitCad pulls.
+        None => edge_plane(pull, height),
+    };
+    let faces = drafted
+        .iter()
+        .map(|&f| fingerprint(f).map(face_value))
+        .collect::<Result<Vec<Value>, String>>()?;
+    t.detail = json!({
+        "inputFaces": faces,
+        "plane": plane,
+        "draftDefinition": {"_type": "AngleExtentDefinition", "angle": angle},
+        "_ipt_pull_direction": pull,
+        "_ipt_flip": flip,
+    });
+    Ok(t)
+}
+
+/// The plane square to the pull direction `pull` at `height` along it (cm)
+/// as the dump's plane reference, and MitCad's flip for it (MitCad pulls
+/// along the plane's normal): an origin plane where it is one (their
+/// normals in MitCad: XY +z, XZ +y, YZ +x), else a plane fixed where it is.
+fn edge_plane(pull: [f64; 3], height: f64) -> (Value, bool) {
+    if height.abs() <= TOLERANCE {
+        for (name, axis) in [("XY", 2), ("XZ", 1), ("YZ", 0)] {
+            if (pull[axis].abs() - 1.0).abs() <= 1e-9 {
+                return (
+                    json!({"kind": "construction_plane", "name": name, "origin": name}),
+                    pull[axis] < 0.0,
+                );
+            }
+        }
+    }
+    let origin = pull.map(|x| x * height);
+    (
+        json!({"kind": "construction_plane", "geometry": {"origin": origin, "normal": pull}}),
+        false,
+    )
+}
+
+/// A face fingerprint as the dump's face reference.
+fn face_value(fp: mitcad_dump::Fingerprint) -> Value {
+    serde_json::to_value(Reference::Face(Box::new(fp))).unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The plane of fixed edges at the origin is the origin plane square to
+    /// the pull, flipped where the pull runs against its normal in MitCad;
+    /// elsewhere a plane fixed where the edges are, along the pull.
+    #[test]
+    fn fixed_edges_without_a_face_give_their_plane() {
+        let (plane, flip) = edge_plane([0.0, 1.0, 0.0], 0.0);
+        assert_eq!(plane["origin"], "XZ");
+        assert!(!flip);
+        let (plane, flip) = edge_plane([0.0, -1.0, 0.0], 0.0004);
+        assert_eq!(plane["origin"], "XZ");
+        assert!(flip);
+        let (plane, flip) = edge_plane([0.0, 0.0, -1.0], 0.0);
+        assert_eq!(plane["origin"], "XY");
+        assert!(flip);
+        let (plane, flip) = edge_plane([1.0, 0.0, 0.0], 0.0);
+        assert_eq!(plane["origin"], "YZ");
+        assert!(!flip);
+        let (plane, flip) = edge_plane([0.0, -1.0, 0.0], 2.5);
+        assert!(plane.get("origin").is_none(), "{plane}");
+        assert_eq!(plane["geometry"]["origin"], json!([0.0, -2.5, 0.0]));
+        assert_eq!(plane["geometry"]["normal"], json!([0.0, -1.0, 0.0]));
+        assert!(!flip);
+        // As the dump's reference.
+        assert!(matches!(
+            serde_json::from_value::<Reference>(plane).unwrap(),
+            Reference::ConstructionPlane(_)
+        ));
+    }
+}
