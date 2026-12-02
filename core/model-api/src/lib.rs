@@ -3853,6 +3853,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         if !choices.is_empty() {
             value["piece_choices"] = json!(choices);
         }
+        // A Kerf Bend's layout, as the `kerf_bend` query gives it, for its
+        // panel's result line (mitcad/Mitcad#964).
+        if let Some(output) = self.preview_kerf_bend() {
+            let mut layout = json!({});
+            kerf_bend::add_layout(&mut layout, &output);
+            value["kerf_bend"] = layout;
+        }
         if let Some(choice) = auto {
             value["auto_operation"] =
                 json!({"operation": choice.operation, "objects": choice.objects});

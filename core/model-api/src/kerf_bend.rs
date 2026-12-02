@@ -26,7 +26,7 @@ pub(super) struct KerfBendQuery {
 }
 
 /// The layout's fields.
-fn add_layout(value: &mut Value, output: &KerfBendOutput) {
+pub(super) fn add_layout(value: &mut Value, output: &KerfBendOutput) {
     let layout = &output.layout;
     let side = layout.shape.included_angle.to_degrees() / 2.0;
     let fields = json!({

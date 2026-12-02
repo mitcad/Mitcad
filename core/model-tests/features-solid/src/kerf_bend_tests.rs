@@ -268,3 +268,16 @@ fn the_query_reports_a_failure_and_a_previewed_layout() {
             .contains("no kerf bend is being previewed")
     );
 }
+
+#[test]
+fn the_preview_reports_the_layout_for_the_panel() {
+    use mitcad_model_api::DocumentApi;
+    let mut doc = board();
+    let command = json!({"cmd": "add_feature", "def": kerf_bend(json!({}))});
+    let report: Value = serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
+    assert_eq!(report["kerf_bend"]["count"], 16, "{report}");
+    assert!((report["kerf_bend"]["spacing"].as_f64().unwrap() - 31.416).abs() < 1e-3);
+    let previewed = query(&doc, json!({"query": "kerf_bend", "preview": true}));
+    assert_eq!(previewed["status"], "preview");
+    assert_eq!(previewed["count"], 16);
+}
