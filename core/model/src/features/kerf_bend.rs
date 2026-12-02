@@ -6,3 +6,4 @@
 //! board is not bent.
 
 pub mod layout;
+pub mod profile;
