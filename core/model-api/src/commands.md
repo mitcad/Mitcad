@@ -33576,7 +33576,7 @@ cut from `body`, which keeps its id, and its faces keep their names.
 
 **The bend.** `extent`: `in_longer_board` (default; `measure_to`
 `start`, the default, puts the first kerf `distance` from the end,
-`middle` centres the bend on it; `distance` default 0) or `end_to_end`
+`middle` centers the bend on it; `distance` default 0) or `end_to_end`
 (the whole board is the bend, its length the arc). `radius_side`
 (`outside`, default, or `inside`) says which radius `radius`, `width` and
 `height` describe; the outside radius is the inside one plus `T`.
@@ -33643,7 +33643,7 @@ or `edit_feature` (`no Kerf Cuts feature is being previewed`): `uid`, `name`,
 `status` and `error` (not with `preview`), and from the last evaluation,
 also of one whose cut failed after the layout: `count`, `kerf_width` (at
 the face), `included_angle_deg`, `per_side_deg`, `spacing` and
-`wood_between` (null for one kerf), `centres` (from the end), `gap_at_target`
+`wood_between` (null for one kerf), `centers` (from the end), `gap_at_target`
 (how open each kerf still is at the target), `outside_radius`,
 `inside_radius`, `angle_deg`, `arc_length`, `thickness`, `depth`,
 `board_length` and `warnings`. The layout is not kept in the result store.

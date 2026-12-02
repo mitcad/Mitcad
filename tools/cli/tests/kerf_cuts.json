@@ -4,7 +4,7 @@
     "corner": [0, 0], "length": 1000, "width": 100, "height": 20, "operation": "new_body"}},
   {"expect": {"body": "F1.b0", "volume": 2000000}},
 
-  {"comment": "KerfCuts1 (F2): blocklayer's example, 300 outside, 90°, a 2 mm kerf, 3 mm of wood left (17 deep), its spacing (Glue Gap, empty), from 100 along the board: 16 kerfs at 31.416 centres, each 2 x 17 across the 100 wide board: 2000000 - 16 * 2 * 17 * 100 = 1945600. The board keeps its id."},
+  {"comment": "KerfCuts1 (F2): blocklayer's example, 300 outside, 90°, a 2 mm kerf, 3 mm of wood left (17 deep), its spacing (Glue Gap, empty), from 100 along the board: 16 kerfs at 31.416 centers, each 2 x 17 across the 100 wide board: 2000000 - 16 * 2 * 17 * 100 = 1945600. The board keeps its id."},
   {"cmd": "add_feature", "def": {"type": "kerf_cuts", "body": "F1.b0", "face": "F1:top",
     "from_face": "F1:side3", "distance": 100, "radius": 300, "angle": "90 deg",
     "kerf_width": 2, "min_thickness": 3, "kerfs_close": "glue_gap"}},
@@ -15,7 +15,7 @@
     "result": {"count": 16, "kerf_width": 2, "spacing": 31.41592653589793, "thickness": 20,
                "depth": 17, "board_length": 1000, "outside_radius": 300, "inside_radius": 280}}},
 
-  {"comment": "A second board 400 x 100 x 18 from y = 200 (Box2, F3, F3.b0): 720000. KerfCuts2 (F4) folds it 90° with a sharp 90° V-bit (D 40), Touching, 2 mm of wood left: one kerf 32 wide and 16 deep, centred at 200 (Curve Middle): 720000 - 32 * 16 / 2 * 100 = 694400."},
+  {"comment": "A second board 400 x 100 x 18 from y = 200 (Box2, F3, F3.b0): 720000. KerfCuts2 (F4) folds it 90° with a sharp 90° V-bit (D 40), Touching, 2 mm of wood left: one kerf 32 wide and 16 deep, centered at 200 (Curve Middle): 720000 - 32 * 16 / 2 * 100 = 694400."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [0, 200], "length": 400, "width": 100, "height": 18, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "kerf_cuts", "body": "F3.b0", "face": "F3:top",
@@ -25,7 +25,7 @@
   {"expect": {"feature": "F4", "status": "ok"}},
   {"expect": {"body": "F3.b0", "volume": 694400}},
   {"expect": {"query": {"query": "kerf_cuts", "uid": "F4"},
-    "result": {"count": 1, "kerf_width": 32, "included_angle_deg": 90, "centres": [200]}}},
+    "result": {"count": 1, "kerf_width": 32, "included_angle_deg": 90, "centers": [200]}}},
 
   {"comment": "Distance 600 runs the first board's bend past its end: the last kerf's far side at 600 + 471.24 + 1 = 1072.24, 72.2 mm past 1000. The feature fails and says by how much; the board is as before it."},
   {"cmd": "edit_feature", "uid": "F2", "def": {"type": "kerf_cuts", "body": "F1.b0",

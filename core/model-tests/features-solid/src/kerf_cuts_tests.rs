@@ -95,7 +95,7 @@ fn cuts_sixteen_kerfs_and_keeps_the_body() {
     assert_eq!(output.layout.count, 16);
     assert!((output.thickness - 20.0).abs() < 1e-9);
     assert!((output.board_length - 1000.0).abs() < 1e-9);
-    assert!((output.layout.centres[0] - 100.0).abs() < 1e-9);
+    assert!((output.layout.centers[0] - 100.0).abs() < 1e-9);
     assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
 }
 
@@ -236,7 +236,7 @@ fn the_query_reports_the_layout() {
     assert_eq!(answer["kerf_width"], 2.0);
     assert!((answer["spacing"].as_f64().unwrap() - 31.416).abs() < 1e-3);
     assert!((answer["wood_between"].as_f64().unwrap() - 29.416).abs() < 1e-3);
-    assert_eq!(answer["centres"].as_array().unwrap().len(), 16);
+    assert_eq!(answer["centers"].as_array().unwrap().len(), 16);
     assert!((answer["outside_radius"].as_f64().unwrap() - 300.0).abs() < 1e-9);
     assert!((answer["inside_radius"].as_f64().unwrap() - 280.0).abs() < 1e-9);
     assert!((answer["angle_deg"].as_f64().unwrap() - 90.0).abs() < 1e-9);
@@ -280,4 +280,53 @@ fn the_preview_reports_the_layout_for_the_panel() {
     let previewed = query(&doc, json!({"query": "kerf_cuts", "preview": true}));
     assert_eq!(previewed["status"], "preview");
     assert_eq!(previewed["count"], 16);
+}
+
+/// The top face's outline from x = `from` to x = `to` and y = `near` to
+/// y = `far`, at z = 20.
+fn outline_across(from: f64, to: f64, near: f64, far: f64) -> Vec<Curve3> {
+    vec![
+        line([from, near, 20.0], [to, near, 20.0]),
+        line([to, near, 20.0], [to, far, 20.0]),
+        line([to, far, 20.0], [from, far, 20.0]),
+        line([from, far, 20.0], [from, near, 20.0]),
+    ]
+}
+
+#[test]
+fn kerfs_reach_across_the_whole_board() {
+    // The face narrower than the board (its long edges chamfered 10 mm):
+    // the kerfs still run out through the board's sides, 1 mm past each.
+    let mut doc = board();
+    *doc.kernel().curves.borrow_mut() = outline_across(0.0, 1000.0, 10.0, 90.0);
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let specs = doc.kernel().specs.borrow().clone();
+    let spec = specs
+        .iter()
+        .rev()
+        .find(|s| s.starts_with("extrude F2"))
+        .expect("the kerfs' extrusion");
+    assert!(
+        spec.contains("from offset -51:") && spec.contains("distance 102 taper"),
+        "{spec}"
+    );
+}
+
+#[test]
+fn refuses_a_kerf_over_a_hole() {
+    // A blind hole under the second kerf, 131.416 mm from the end in the
+    // middle across: no wood under it to the board's far face.
+    let mut doc = board();
+    doc.kernel().blind_hole_floor.set(Some([
+        100.0 + 300.0 * std::f64::consts::FRAC_PI_2 / 15.0,
+        50.0,
+        5.0,
+    ]));
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
+    assert!(
+        error(&doc, uid).contains("under the kerf 131.4 mm from the end"),
+        "{}",
+        error(&doc, uid)
+    );
 }

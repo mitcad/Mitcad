@@ -8,10 +8,11 @@
 # as From, Distance 100 mm, Radius 300 mm outside, Angle 90°, a 2 mm kerf,
 # 3 mm of wood left, typed in millimetres, Kerfs Close Glue Gap (empty:
 # blocklayer's spacing): the result line in inches (16 cuts of 0.079 in at
-# 1.237 in centres, 1.158 in of wood between, the kerfs 0.013 in open at
+# 1.237 in centers, 1.158 in of wood between, the kerfs 0.013 in open at
 # 90°), OK, 16 kerfs 2 x 17 mm across the 100 mm board cut
 # (tools/cli/tests/kerf_cuts.json works it out: 1945600 mm3) and KerfCuts1 in
-# the timeline.
+# the timeline; KerfCuts1 edited again: its picks, values and result line
+# loaded.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-kerf-cuts-test.sh [screenshot.png]
@@ -60,7 +61,7 @@ ui_step "Min Thickness 3 mm"               ui_type_in "Panel Kerf Cuts input min
 ui_mark
 ui_step "Kerfs Close: Glue Gap"            ui_choose "Panel Kerf Cuts input kerfs_close" 1
 ui_expect_new "Preview Kerf Cuts: ok" "the kerfs previewed with blocklayer's spacing" 30
-ui_expect_log "Panel Kerf Cuts note result: 16 cuts of 0.079 in at 1.237 in centres · 1.158 in wood between · kerfs 0.013 in open at 90°" \
+ui_expect_log "Panel Kerf Cuts note result: 16 cuts of 0.079 in at 1.237 in centers · 1.158 in wood between · kerfs 0.013 in open at 90°" \
   "the result line in inches"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
@@ -68,6 +69,14 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added kerf cuts (Saw / Straight Bit), 16 kerfs" "the kerfs added" 30
 ui_expect_volume "Body Body1 (F1.b0): volume 2000000.000 -> \([0-9.]*\) mm3" 1945600 "16 kerfs cut"
 ui_expect_log "Timeline KerfCuts1 at" "KerfCuts1 in the timeline"
+
+echo "--- KerfCuts1 edited: its picks and values loaded"
+ui_double_click_expect "Timeline KerfCuts1" "Editing F2 with Kerf Cuts" "editing KerfCuts1"
+ui_expect_new "Kerf Cuts From: 1 edge [edge E{F1:side3|F1:top} of F1.b0]" "From loaded as the end edge" 30
+ui_expect_new "Preview Kerf Cuts: ok" "the loaded kerfs previewed" 30
+ui_expect_new "Panel Kerf Cuts note result: 16 cuts of 0.079 in" "the loaded result line" 30
+ui_step "Cancel (Esc)"                     ui_key Escape
+ui_wait_idle
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_finish "UI kerf cuts test"

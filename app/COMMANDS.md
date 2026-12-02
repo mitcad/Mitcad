@@ -38069,7 +38069,7 @@ with no change of its own:
 mitcad/Mitcad#964; the model's `kerf_cuts`, `core/model-api/src/commands.md`
 "Kerf Cuts") is in the Solid tab's Modify group, its own button directly
 above the Joinery submenu, not pinned, found by the search also as `kerf`,
-`bend`, `wood`, `cnc`, `router`, `saw` and `curve`. Not the Sheet Metal
+`bend`, `wood`, `cnc`, `router`, `saw` and `curve`. Not the Sheet Parts
 tab's Kerf Bend (`sheet.kerf_bend`), a living hinge slit into a folded
 plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
 
@@ -38101,10 +38101,10 @@ plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
   library; None leaves the inputs as they are.
 - The result note, from the preview report's `kerf_cuts` (the layout, as
   the `kerf_cuts` query gives it; `previewReported` keeps it and shows the
-  panel again when it changed): "16 cuts of 2 mm at 31.4 mm centres · 29.4
+  panel again when it changed): "16 cuts of 2 mm at 31.4 mm centers · 29.4
   mm wood between · kerfs 0.33 mm open at 90°" (one kerf: "1 cut of 32 mm,
   closed at 90°"), the radii, arc and depth, a tapered bit's included and
-  per-side angle, and the centres from the end, lengths in the design's
+  per-side angle, and the centers from the end, lengths in the design's
   unit.
 - `build`: the face's body; `from_face` or `from_edge`; Extent End to End
   as `end_to_end`, else `distance` and Curve Middle as `measure_to`;

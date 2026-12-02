@@ -864,7 +864,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "kerf_cuts",
-        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centres along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
+        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
     ),
 ];
 

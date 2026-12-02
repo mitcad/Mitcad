@@ -32,16 +32,16 @@ fn on_circle(center: [f64; 2], radius: f64, angle: f64) -> [f64; 2] {
 }
 
 /// The profile of the kerf `tool` cuts `depth` deep (its `shape` there),
-/// centred at `centre` along the board.
+/// centered at `center` along the board.
 pub fn kerf_profile(
     tool: &KerfTool,
     shape: &KerfShape,
     depth: f64,
-    centre: f64,
+    center: f64,
     overshoot: f64,
     first_curve: u32,
 ) -> ProfileRegion {
-    let (c, d, half) = (centre, depth, shape.width / 2.0);
+    let (c, d, half) = (center, depth, shape.width / 2.0);
     // From the cap's corner above the face, counter-clockwise: along the
     // cap, down the far side into the board, back along the bottom and up.
     let start = [c - half, -overshoot];

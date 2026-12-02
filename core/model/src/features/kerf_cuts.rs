@@ -411,13 +411,33 @@ impl<K: Kernel> Evaluate<K> for KerfCutsDef {
         if near.abs() > 0.01 {
             return Err("From must be an end of the board".to_owned());
         }
-        // The thickness, from just outside the face through the board.
-        let outside = add(centroid, scale(n, OVERSHOOT));
-        let thickness = through_length(ctx.kernel, &shape, outside, scale(n, -1.0))
-            .map_err(kernel_error)?
-            .map(|length| length - OVERSHOOT)
-            .filter(|thickness| *thickness > 0.0)
-            .ok_or("the board's thickness cannot be measured from the face")?;
+        // The board's axes: along it (u), into it from the face, across it.
+        let into = scale(n, -1.0);
+        let across = unit(cross(u, into)).ok_or("the board has no width")?;
+        let sides: Vec<f64> = outline
+            .iter()
+            .map(|p| dot(sub(*p, origin), across))
+            .collect();
+        let face_first = sides.iter().copied().fold(f64::INFINITY, f64::min);
+        let face_last = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        // The wood under a point of the face, `along` from the end and `side`
+        // across, from just outside the face through the board.
+        let wood = |kernel: &K, along: f64, side: f64| -> Result<Option<f64>, String> {
+            let point = add(add(origin, scale(u, along)), scale(across, side));
+            Ok(
+                through_length(kernel, &shape, add(point, scale(n, OVERSHOOT)), into)
+                    .map_err(kernel_error)?
+                    .map(|length| length - OVERSHOOT)
+                    .filter(|thickness| *thickness > 0.0),
+            )
+        };
+        // The thickness at the middle of the face.
+        let thickness = wood(
+            ctx.kernel,
+            0.5 * board_length,
+            0.5 * (face_first + face_last),
+        )?
+        .ok_or("the board's thickness cannot be measured from the face")?;
         let layout = layout::layout(&LayoutInput {
             thickness,
             min_thickness: values.min_thickness,
@@ -431,31 +451,55 @@ impl<K: Kernel> Evaluate<K> for KerfCutsDef {
         for warning in &layout.warnings {
             ctx.warn(warning.clone());
         }
+        // The same wood under every kerf, a quarter, half and three
+        // quarters across: no kerf may cut deeper than the board allows
+        // there (a step, a rib or a hole under the bend).
+        for center in &layout.centers {
+            for fraction in [0.25, 0.5, 0.75] {
+                let side = face_first + fraction * (face_last - face_first);
+                match wood(ctx.kernel, *center, side)? {
+                    None => {
+                        return Err(format!(
+                            "there is no wood under the kerf {center:.1} mm from the end"
+                        ));
+                    }
+                    Some(under) if (under - thickness).abs() > 0.01 => {
+                        return Err(format!(
+                            "the board is {under:.1} mm thick under the kerf {center:.1} mm from the end, not {thickness:.1} mm: Kerf Cuts needs a board of one thickness"
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
         // Each kerf's profile in the frame along the board and into it,
-        // extruded across the board.
-        let into = scale(n, -1.0);
+        // extruded across the whole body, out through its sides.
         let frame = SketchFrame {
             origin,
             x_axis: u,
             y_axis: into,
         };
-        let across = unit(cross(u, into)).ok_or("the board has no width")?;
-        let sides: Vec<f64> = outline
-            .iter()
-            .map(|p| dot(sub(*p, origin), across))
+        let bounds = ctx
+            .kernel
+            .bounding_box(&shape)
+            .map_err(kernel_error)?
+            .ok_or("the board has no extent")?;
+        let reach: Vec<f64> = bounds
+            .corners()
+            .map(|corner| dot(sub(corner, origin), across))
             .collect();
-        let first = sides.iter().copied().fold(f64::INFINITY, f64::min);
-        let last = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let first = reach.iter().copied().fold(f64::INFINITY, f64::min);
+        let last = reach.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let regions: Vec<_> = layout
-            .centres
+            .centers
             .iter()
             .zip(0..)
-            .map(|(centre, i): (&f64, u32)| {
+            .map(|(center, i): (&f64, u32)| {
                 kerf_profile(
                     &values.tool,
                     &layout.shape,
                     layout.depth,
-                    *centre,
+                    *center,
                     OVERSHOOT,
                     i * KERF_CURVE_STRIDE,
                 )

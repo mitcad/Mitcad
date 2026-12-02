@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The `kerf_cuts` query (mitcad/Mitcad#964; `commands.md`, "Kerf Cuts";
 //! the feature is `mitcad_model::features::kerf_cuts`): the layout a Kerf
-//! Bend's last evaluation found, or the previewed one's, for its panel's
+//! Cuts feature's last evaluation found, or the previewed one's, for its panel's
 //! result line.
 
 use serde::Deserialize;
@@ -36,7 +36,7 @@ pub(super) fn add_layout(value: &mut Value, output: &KerfCutsOutput) {
         "per_side_deg": side,
         "spacing": layout.spacing,
         "wood_between": layout.wood_between,
-        "centres": layout.centres,
+        "centers": layout.centers,
         "gap_at_target": layout.gap_at_target,
         "outside_radius": layout.bend.outside_radius,
         "inside_radius": layout.bend.outside_radius - output.thickness,

@@ -2,7 +2,7 @@
 // Kerf Cuts (mitcad/Mitcad#964; commands.md, "Kerf Cuts"): kerfs cut into
 // the side of a flat board that ends up inside a bend, laid out as
 // blocklayer.com's kerf spacing calculator does, so that the board bends to
-// a radius when they close. In the SOLID tab's MODIFY group, above Joinery.
+// a radius when they close. In the Solid tab's Modify group, above Joinery.
 // The panel shows the layout the preview found (the preview report's
 // `kerf_cuts`) and fills the tool's sizes from a tool of the CAM machine
 // library, copied, not linked.
@@ -263,7 +263,7 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
     lines << QObject::tr("1 cut of %1, closed at %2°")
                  .arg(length("kerf_width"), number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0));
   } else {
-    lines << QObject::tr("%1 cuts of %2 at %3 centres · %4 wood between · kerfs %5 open at %6°")
+    lines << QObject::tr("%1 cuts of %2 at %3 centers · %4 wood between · kerfs %5 open at %6°")
                  .arg(count)
                  .arg(length("kerf_width"), length("spacing"), length("wood_between"), length("gap_at_target"),
                       number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0));
@@ -277,11 +277,11 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
                  .arg(number(std::round(included * 100.0) / 100.0),
                       number(std::round(included * 50.0) / 100.0));
   }
-  QStringList centres;
-  for (const QJsonValue& centre : layout.value(QStringLiteral("centres")).toArray()) {
-    centres << shortNumber(centre.toDouble(), context);
+  QStringList centers;
+  for (const QJsonValue& center : layout.value(QStringLiteral("centers")).toArray()) {
+    centers << shortNumber(center.toDouble(), context);
   }
-  lines << QObject::tr("Centres from the end (%1): %2").arg(unit, centres.join(QStringLiteral(", ")));
+  lines << QObject::tr("Centers from the end (%1): %2").arg(unit, centers.join(QStringLiteral(", ")));
   return InputNote{lines.join(QLatin1Char('\n')), {}, {}};
 }
 

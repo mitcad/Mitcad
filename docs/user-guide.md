@@ -5599,7 +5599,7 @@ bend, and they close as the board bends. MitCad works out how many kerfs,
 how far apart and how deep, the way the kerf spacing calculator at
 blocklayer.com does, and cuts them into the board. The board stays flat:
 cut the kerfs with a CNC router (they go to CAM like any other cut) or by
-hand from the centres the panel lists. This is not the Sheet Metal tab's
+hand from the centers the panel lists. This is not the Sheet Parts tab's
 Kerf Bend, which slits a living hinge into a folded plate.
 
 - *Face*: the flat face to cut into, the inside of the bend.
@@ -5632,7 +5632,7 @@ Kerf Bend, which slits a living hinge into a folded plate.
 
 Under the fields the panel shows the result: how many cuts, their
 spacing, the wood between them, how open they stay at the bend, the radii
-and the centres of the kerfs from the board's end, in the design's unit.
+and the centers of the kerfs from the board's end, in the design's unit.
 A bend that runs past the board's end, kerfs that would leave less wood
 between them than a kerf is wide, or a cut deeper than the bit reaches
 makes the feature fail with the reason. The board keeps its name, and you

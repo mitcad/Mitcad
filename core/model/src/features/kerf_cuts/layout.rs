@@ -11,10 +11,10 @@
 //!   `d = T − min thickness`.
 //! - How far one kerf lets the board turn ([`closure_per_kerf`]) and so
 //!   the count `n` ([`kerf_count`]).
-//! - The centres, from the board's From end: In Longer Board the first
+//! - The centers, from the board's From end: In Longer Board the first
 //!   kerf at the zone's start and the last at its end (spacing
 //!   `L / (n − 1)`); End to End the board in `n + 1` equal wood pieces
-//!   (spacing `(L + w) / (n + 1)`, the first centre at spacing − w/2).
+//!   (spacing `(L + w) / (n + 1)`, the first center at spacing − w/2).
 
 use std::f64::consts::{PI, TAU};
 
@@ -139,11 +139,15 @@ pub struct Layout {
     pub spacing: Option<f64>,
     pub wood_between: Option<f64>,
     /// From the board's From end.
-    pub centres: Vec<f64>,
+    pub centers: Vec<f64>,
     /// How far each kerf is still open at the face at the target bend.
     pub gap_at_target: f64,
     pub warnings: Vec<String>,
 }
+
+/// The most kerfs a bend takes: more is a typo (a kerf far too narrow),
+/// and would hold up the preview.
+pub const MAX_KERFS: usize = 1000;
 
 /// How far End to End's board may be from the length a width and height
 /// need.
@@ -174,6 +178,23 @@ fn solve_angle(f: impl Fn(f64) -> f64, target: f64, upper: f64) -> Option<f64> {
         }
     }
     Some(0.5 * (lo + hi))
+}
+
+/// The angle in (0, `upper`] at which `f`, rising then falling there,
+/// peaks (golden-section search).
+fn peak_angle(f: impl Fn(f64) -> f64, upper: f64) -> f64 {
+    let ratio = (5f64.sqrt() - 1.0) / 2.0;
+    let (mut lo, mut hi) = (1e-9, upper);
+    for _ in 0..200 {
+        let left = hi - ratio * (hi - lo);
+        let right = lo + ratio * (hi - lo);
+        if f(left) < f(right) {
+            lo = left;
+        } else {
+            hi = right;
+        }
+    }
+    0.5 * (lo + hi)
 }
 
 /// The bend's outside radius, angle and arc. In Longer Board takes a
@@ -232,12 +253,17 @@ pub fn solve_bend(
             } else {
                 TAU
             };
-            let angle = solve_angle(
-                |a| (length / a - inside) * (1.0 - (a / 2.0).cos()),
-                h,
-                upper,
-            )
-            .ok_or("no bend of this height fits the board")?;
+            // The rise is not monotonic: it peaks (near 267° on the
+            // outside) and falls again to a full ring. Below the peak each
+            // height has one bend; a height two bends give takes the
+            // smaller angle.
+            let rise = |a: f64| (length / a - inside) * (1.0 - (a / 2.0).cos());
+            let top = peak_angle(rise, upper);
+            let most = rise(top);
+            if h > most + 1e-9 {
+                return Err(format!("the board can rise at most {most:.1} mm"));
+            }
+            let angle = solve_angle(rise, h, top).ok_or("no bend of this height fits the board")?;
             (length / angle, angle)
         }
         (BendSpec::RadiusAngle { .. }, true) => {
@@ -254,6 +280,12 @@ pub fn solve_bend(
     };
     if !(angle.is_finite() && angle > 0.0) {
         return Err("the bend's angle must be greater than zero".to_owned());
+    }
+    if outside_radius - thickness < -1e-9 {
+        return Err(format!(
+            "the bend's inside radius would be {:.1} mm: the outside radius must be at least the board's thickness ({thickness:.1} mm)",
+            outside_radius - thickness
+        ));
     }
     if angle > TAU + 1e-9 {
         return Err(
@@ -454,8 +486,13 @@ pub fn layout(input: &LayoutInput) -> Result<Layout, String> {
     let shape = kerf_shape(&input.tool, depth)?;
     let closure = closure_per_kerf(&input.closing, shape.width, depth, thickness)?;
     let count = kerf_count(bend.angle, closure);
+    if count > MAX_KERFS {
+        return Err(format!(
+            "the bend needs {count} kerfs, more than {MAX_KERFS}: use a wider tool, a larger radius or a smaller angle"
+        ));
+    }
     let (width, arc) = (shape.width, bend.arc_length);
-    let (centres, spacing): (Vec<f64>, Option<f64>) = match input.extent {
+    let (centers, spacing): (Vec<f64>, Option<f64>) = match input.extent {
         Extent::InLongerBoard {
             measure_to,
             distance,
@@ -477,10 +514,10 @@ pub fn layout(input: &LayoutInput) -> Result<Layout, String> {
         Extent::EndToEnd => {
             // n + 1 equal wood pieces, the two end pieces included.
             let spacing = (arc + width) / (count + 1) as f64;
-            let centres = (0..count)
+            let centers = (0..count)
                 .map(|i| spacing - width / 2.0 + i as f64 * spacing)
                 .collect();
-            (centres, (count > 1).then_some(spacing))
+            (centers, (count > 1).then_some(spacing))
         }
     };
     let wood_between = spacing.map(|spacing| spacing - width);
@@ -490,8 +527,8 @@ pub fn layout(input: &LayoutInput) -> Result<Layout, String> {
                 .to_owned(),
         );
     }
-    let first = centres.first().copied().unwrap_or(0.0) - width / 2.0;
-    let last = centres.last().copied().unwrap_or(0.0) + width / 2.0;
+    let first = centers.first().copied().unwrap_or(0.0) - width / 2.0;
+    let last = centers.last().copied().unwrap_or(0.0) + width / 2.0;
     let overrun = (-first).max(last - input.board_length);
     if overrun > 1e-6 {
         return Err(format!(
@@ -506,7 +543,7 @@ pub fn layout(input: &LayoutInput) -> Result<Layout, String> {
         count,
         spacing,
         wood_between,
-        centres,
+        centers,
         gap_at_target,
         warnings,
     })
@@ -593,8 +630,8 @@ mod tests {
         assert_eq!(l.count, 16);
         close(l.spacing.unwrap(), 31.416, 1e-3);
         close(l.wood_between.unwrap(), 29.416, 1e-3);
-        close(l.centres[0], 100.0, 1e-9);
-        close(l.centres[15], 571.239, 1e-3);
+        close(l.centers[0], 100.0, 1e-9);
+        close(l.centers[15], 571.239, 1e-3);
         close(l.bend.arc_length, 471.239, 1e-3);
         assert!(l.warnings.is_empty());
     }
@@ -614,8 +651,8 @@ mod tests {
         .unwrap();
         assert_eq!(l.count, 16);
         close(l.spacing.unwrap(), 27.8376, 1e-3);
-        close(l.centres[0], 26.8376, 1e-3);
-        close(l.centres[15], 444.4013, 1e-3);
+        close(l.centers[0], 26.8376, 1e-3);
+        close(l.centers[15], 444.4013, 1e-3);
     }
 
     #[test]
@@ -763,7 +800,7 @@ mod tests {
         assert_eq!(l.count, 1);
         assert_eq!(l.spacing, None);
         assert_eq!(l.wood_between, None);
-        close(l.centres[0], 200.0, 1e-9);
+        close(l.centers[0], 200.0, 1e-9);
         close(l.gap_at_target, 0.0, 1e-9);
     }
 
@@ -979,5 +1016,110 @@ mod tests {
             1000.0,
         )));
         assert!(message.contains("thinner than the board"), "{message}");
+    }
+
+    #[test]
+    fn end_to_end_height_past_180_degrees() {
+        // L 471.239 outside, 200°: R 135.0, height R·(1 − cos 100°).
+        let length = 471.2389;
+        let height = (length / 200f64.to_radians()) * (1.0 - 100f64.to_radians().cos());
+        let b = solve_bend(
+            &BendSpec::Height(height),
+            RadiusSide::Outside,
+            20.0,
+            &Extent::EndToEnd,
+            length,
+        )
+        .unwrap();
+        close(b.angle.to_degrees(), 200.0, 1e-2);
+    }
+
+    #[test]
+    fn end_to_end_height_two_bends_give_takes_the_smaller() {
+        // 300° rises as high as a bend under the peak (about 267°) does.
+        let length = 471.2389;
+        let rise = |a: f64| (length / a) * (1.0 - (a / 2.0).cos());
+        let height = rise(300f64.to_radians());
+        let b = solve_bend(
+            &BendSpec::Height(height),
+            RadiusSide::Outside,
+            20.0,
+            &Extent::EndToEnd,
+            length,
+        )
+        .unwrap();
+        assert!(b.angle.to_degrees() < 267.0, "{}", b.angle.to_degrees());
+        close(rise(b.angle), height, 1e-6);
+    }
+
+    #[test]
+    fn end_to_end_height_above_the_most_is_refused() {
+        let message = solve_bend(
+            &BendSpec::Height(200.0),
+            RadiusSide::Outside,
+            20.0,
+            &Extent::EndToEnd,
+            471.2389,
+        )
+        .unwrap_err();
+        assert!(message.contains("can rise at most 170.7 mm"), "{message}");
+    }
+
+    #[test]
+    fn a_radius_under_the_thickness_is_refused() {
+        let message = solve_bend(
+            &quarter(10.0),
+            RadiusSide::Outside,
+            20.0,
+            &start(0.0),
+            1000.0,
+        )
+        .unwrap_err();
+        assert!(message.contains("inside radius"), "{message}");
+        let short = solve_bend(
+            &BendSpec::Angle(FRAC_PI_2),
+            RadiusSide::Outside,
+            20.0,
+            &Extent::EndToEnd,
+            20.0,
+        )
+        .unwrap_err();
+        assert!(short.contains("inside radius"), "{short}");
+        assert!(
+            solve_bend(
+                &quarter(20.0),
+                RadiusSide::Outside,
+                20.0,
+                &start(0.0),
+                1000.0
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn too_many_kerfs_are_refused() {
+        // A 0.02 mm kerf: about 1571 kerfs.
+        let message = error(layout(&input(
+            quarter(300.0),
+            straight(0.02),
+            Closing::GlueGap(None),
+            start(100.0),
+            20.0,
+            3.0,
+            1000.0,
+        )));
+        assert!(message.contains("more than 1000"), "{message}");
+        // A glue gap a hair under the kerf: a closure near zero.
+        let message = error(layout(&input(
+            quarter(300.0),
+            straight(2.0),
+            Closing::GlueGap(Some(2.0 - 1e-12)),
+            start(100.0),
+            20.0,
+            3.0,
+            1000.0,
+        )));
+        assert!(message.contains("more than 1000"), "{message}");
     }
 }
