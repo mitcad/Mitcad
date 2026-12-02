@@ -20445,6 +20445,7 @@ nothing:
 | Press Pull | Faces, Edges or Profiles (a face or an edge) |
 | Hole | Place On (a face) |
 | Dogbone | Corners |
+| Kerf Cuts | Face, From |
 | Fill Cavity | Body, Seed Face (not Cap) |
 | Combine | Target Body (not Tool Bodies) |
 | Gear, Pulley, Bearing, Coil, Box, Cylinder, Cone, Sphere, Torus (`solid.gear`, …) | Place On (a face or a vertex; not a shaft, below) |
@@ -38061,3 +38062,63 @@ with no change of its own:
 - **A design inserted with options** lists its items as its options give
   them: changing an option in the component's Options changes the rows,
   and an item whose quantity becomes 0 leaves the list.
+
+## Kerf Cuts
+
+**Kerf Cuts** (`solid.kerf_cuts`, `commands/KerfCutsCommands.cpp`,
+mitcad/Mitcad#964; the model's `kerf_cuts`, `core/model-api/src/commands.md`
+"Kerf Cuts") is in the Solid tab's Modify group, its own button directly
+above the Joinery submenu, not pinned, found by the search also as `kerf`,
+`bend`, `wood`, `cnc`, `router`, `saw` and `curve`. Not the Sheet Metal
+tab's Kerf Bend (`sheet.kerf_bend`), a living hinge slit into a folded
+plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
+
+- Inputs: *Face* (`face`: one planar face, no mesh bodies), *From*
+  (`from`: one planar face or one straight edge, of the same body),
+  *Extent* (In Longer Board, End to End), *Measure To* (Curve Start, Curve
+  Middle) and *Distance* (`100 mm`) while In Longer Board, *Specify By*
+  (In Longer Board: Radius + Angle, Width + Height; End to End: Radius,
+  Angle, Width, Height, Width + Height; a change of Extent takes the first
+  one the other offers), *Radius* (`300 mm`), *Angle* (`90 deg`), *Width*
+  (`424 mm`), *Height* (`88 mm`), each while Specify By takes it, *Measured
+  On* (Outside, Inside) while one of Radius, Width or Height shows,
+  *Tool* (Saw / Straight Bit, V-Bit / Tapered, Flat Tip, Tapered, Ball
+  Tip), *From Library*, *Kerf Width* (`2 mm`, straight), *Tip Width*
+  (`0 mm`, flat tip), *Ball Radius* (`0.5 mm`, ball tip), *Diameter* (`6
+  mm`) and *Taper By* (Included Angle, Flute Length) for tapered tools,
+  *Included Angle* (`60 deg`), *Flute Length* (empty: "Auto (no limit)" for
+  a straight bit; the taper for Taper By Flute Length), *Min Thickness*
+  (`3 mm`), *Kerfs Close* (Touching, Glue Gap) and *Glue Gap* (empty:
+  "Auto (blocklayer)"), then the result note.
+- *From Library* lists the flat, bull nose and ball end mills and V-bits
+  of the CAM machine library's machines (`cam_library`, then
+  `cam_library_machine` each), read once a panel, as "T3 6 mm flat end
+  mill (Shapeoko)"; choosing one copies its sizes into the inputs (a flat
+  or bull nose end mill: Saw / Straight Bit, its diameter the Kerf Width,
+  its Flute Length; a ball end mill: Tapered, Ball Tip, half its diameter
+  the Ball Radius, Taper By Flute Length; a V-bit: V-Bit / Tapered, Flat
+  Tip, its tip and included angle). Nothing links the feature to the
+  library; None leaves the inputs as they are.
+- The result note, from the preview report's `kerf_cuts` (the layout, as
+  the `kerf_cuts` query gives it; `previewReported` keeps it and shows the
+  panel again when it changed): "16 cuts of 2 mm at 31.4 mm centres · 29.4
+  mm wood between · kerfs 0.33 mm open at 90°" (one kerf: "1 cut of 32 mm,
+  closed at 90°"), the radii, arc and depth, a tapered bit's included and
+  per-side angle, and the centres from the end, lengths in the design's
+  unit.
+- `build`: the face's body; `from_face` or `from_edge`; Extent End to End
+  as `end_to_end`, else `distance` and Curve Middle as `measure_to`;
+  `specify_by` and the values it takes; Inside as `radius_side`; `tool`
+  and its values (Tip Width or Ball Radius as `tip`; Flute Length with
+  Taper By Flute Length as `taper_by`), an empty Flute Length or Glue Gap
+  left out; `min_thickness`; Glue Gap as `kerfs_close` with `glue_gap`.
+- `load`: the picks, the choices (the model's defaults where the
+  definition has none) and the values; `tip` back into Tip Width or Ball
+  Radius by the tool; From Library at None.
+- Logged: `Kerf Cuts Face: 1 face [face F1:top of F1.b0]` as any
+  selection, `Preview Kerf Cuts: ok`, `Panel Kerf Cuts note result: …`,
+  and on OK `Added kerf cuts (Saw / Straight Bit), 16 kerfs`.
+- Tests: `tools/ui-kerf-cuts-test.sh` (Linux, Xvfb): an inch design's
+  board, its top and end edge picked, the sizes typed in millimetres, Glue
+  Gap, the result note in inches, OK, the board's volume with 16 kerfs,
+  `KerfCuts1` in the timeline.

@@ -2121,6 +2121,9 @@ target_sources(mitcad PRIVATE framework/ToolbarPins.cpp framework/ToolbarPins.hp
 # Dogbone in the SOLID tab's MODIFY group (mitcad#1011): relief cuts at a
 # body's inside corners.
 target_sources(mitcad PRIVATE commands/DogboneCommands.cpp)
+# Kerf Cuts in the Solid tab's Modify group (mitcad/Mitcad#964): kerfs cut
+# into a board so that it bends to a radius.
+target_sources(mitcad PRIVATE commands/KerfCutsCommands.cpp)
 # Mortise and Tenon: a tenon on one body's end face and its mortise in
 # another body (mitcad#1012).
 target_sources(mitcad PRIVATE commands/MortiseTenonCommands.cpp)

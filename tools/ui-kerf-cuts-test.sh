@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# check-all sources: app/commands/KerfCutsCommands.cpp app/commands/ModifyCommands.cpp
+# check-all sources: core/model/src/features/kerf_cuts.rs core/model/src/features/kerf_cuts core/model-api/src/kerf_cuts.rs tools/cli
+# Kerf Cuts (mitcad/Mitcad#964) through the real UI, on a design mitcad-cli
+# makes in inches: a board 1000 x 100 x 20 mm (Box1, F1, Body1),
+# 2000000 mm3. Kerf Cuts, its top picked as Face and its end edge at x = 0
+# as From, Distance 100 mm, Radius 300 mm outside, Angle 90°, a 2 mm kerf,
+# 3 mm of wood left, typed in millimetres, Kerfs Close Glue Gap (empty:
+# blocklayer's spacing): the result line in inches (16 cuts of 0.079 in at
+# 1.237 in centres, 1.158 in of wood between, the kerfs 0.013 in open at
+# 90°), OK, 16 kerfs 2 x 17 mm across the 100 mm board cut
+# (tools/cli/tests/kerf_cuts.json works it out: 1945600 mm3) and KerfCuts1 in
+# the timeline.
+#
+# Runs headless on Xvfb (see ui-test-lib.sh).
+# Usage: tools/ui-kerf-cuts-test.sh [screenshot.png]
+
+source "$(dirname "$0")/ui-test-lib.sh"
+
+SHOT=${1:-}
+CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+WORK=$(mktemp -d /tmp/mitcad-ui-kerf-cuts.XXXXXX)
+trap 'ui_cleanup; rm -rf "$WORK"' EXIT
+
+cat > "$WORK/model.json" << 'EOF'
+[
+  {"cmd": "set_units", "length": "in"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": "1000 mm", "width": "100 mm", "height": "20 mm",
+    "operation": "new_body"}}
+]
+EOF
+"$CLI" run "$WORK/model.json" --save "$WORK/model.mitcad" > "$WORK/cli.log" 2>&1 ||
+  { cat "$WORK/cli.log"; ui_fail "mitcad-cli model"; }
+
+ui_start_display
+ui_start_app --open "$WORK/model.mitcad"
+ui_step "fit (F6)"                         ui_key F6
+ui_expect_log "Bodies shown: F1.b0" "the board shown"
+
+echo "--- Kerf Cuts on the board's top, from its end"
+ui_mark
+ui_step "Kerf Cuts"                        ui_command "Kerf Cuts"
+ui_expect_new "Command Kerf Cuts started" "the panel opened" 30
+ui_mark
+ui_step "Face"                             ui_click_logged "Panel Kerf Cuts input face"
+ui_expect_new "Pick places:" "the picks are logged"
+ui_step "click the top"                    ui_click_pick "face F1.b0/F1:top at"
+ui_mark
+ui_step "From"                             ui_click_logged "Panel Kerf Cuts input from"
+ui_expect_new "Pick places:" "the picks are logged"
+ui_step "click the end edge"               ui_click_pick "edge F1.b0/E{F1:side3|F1:top} at"
+ui_expect_new "Preview Kerf Cuts: ok" "the kerfs previewed" 30
+# In millimetres: an inch design's panel starts at round inch values.
+ui_step "Distance 100 mm"                  ui_type_in "Panel Kerf Cuts input distance" "100 mm"
+ui_step "Radius 300 mm"                    ui_type_in "Panel Kerf Cuts input radius" "300 mm"
+ui_step "Kerf Width 2 mm"                  ui_type_in "Panel Kerf Cuts input kerf_width" "2 mm"
+ui_step "Min Thickness 3 mm"               ui_type_in "Panel Kerf Cuts input min_thickness" "3 mm"
+ui_mark
+ui_step "Kerfs Close: Glue Gap"            ui_choose "Panel Kerf Cuts input kerfs_close" 1
+ui_expect_new "Preview Kerf Cuts: ok" "the kerfs previewed with blocklayer's spacing" 30
+ui_expect_log "Panel Kerf Cuts note result: 16 cuts of 0.079 in at 1.237 in centres · 1.158 in wood between · kerfs 0.013 in open at 90°" \
+  "the result line in inches"
+[ -n "$SHOT" ] && ui_capture "$SHOT"
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added kerf cuts (Saw / Straight Bit), 16 kerfs" "the kerfs added" 30
+ui_expect_volume "Body Body1 (F1.b0): volume 2000000.000 -> \([0-9.]*\) mm3" 1945600 "16 kerfs cut"
+ui_expect_log "Timeline KerfCuts1 at" "KerfCuts1 in the timeline"
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+ui_finish "UI kerf cuts test"

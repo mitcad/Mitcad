@@ -43,6 +43,7 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.thread"), {QStringLiteral("faces")}},
       {QStringLiteral("solid.hole"), {QStringLiteral("at")}},
       {QStringLiteral("solid.dogbone"), {QStringLiteral("picks")}},
+      {QStringLiteral("solid.kerf_cuts"), {QStringLiteral("face"), QStringLiteral("from")}},
       {QStringLiteral("solid.combine"), {QStringLiteral("target")}},
       // Parts placed by a pick, by Place On (mitcad#1752): a shaft of
       // another component goes in linked instead (linksShafts).

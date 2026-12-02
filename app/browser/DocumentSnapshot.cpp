@@ -950,6 +950,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("body_transfer"), QStringLiteral("component")},
       // Dogbones (mitcad#1011).
       {QStringLiteral("dogbone"), QStringLiteral("dogbone")},
+      // Kerf Cuts features (mitcad/Mitcad#964).
+      {QStringLiteral("kerf_cuts"), QStringLiteral("kerf_cuts")},
       // Mortise and Tenon (mitcad#1012).
       {QStringLiteral("mortise_tenon"), QStringLiteral("mortise-tenon")},
       // Convert Mesh (mitcad#462, mitcad#1082).

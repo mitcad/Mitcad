@@ -221,5 +221,8 @@ CommandDef midsurfaceCommand(const CommandContext& context);
 // WeldCommands.cpp (mitcad#2644): Weld in the Build tab's Connect group, a
 // fillet, groove, spot or stake weld between two parts in the 3D model.
 CommandDef weldCommand(const CommandContext& context);
+// KerfCutsCommands.cpp (mitcad/Mitcad#964): Kerf Cuts in the Solid tab's
+// Modify group, kerfs cut into a board so that it bends to a radius.
+CommandDef kerfCutsCommand(const CommandContext& context);
 
 } // namespace mitcad::cmd
