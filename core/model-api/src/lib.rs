@@ -286,6 +286,8 @@ mod sketch_paste;
 // Purchased items of a design: add_purchased_item, edit_purchased_item,
 // remove_purchased_item and the purchased_items query (mitcad#2913).
 mod purchased_items;
+// The kerf_bend query: a Kerf Bend's layout (mitcad/Mitcad#964).
+mod kerf_bend;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1724,6 +1726,9 @@ named_enum! {
             #[serde(default)]
             component: Option<String>,
         },
+        // A Kerf Bend's layout, or the previewed one's (mitcad/Mitcad#964,
+        // `kerf_bend.rs`).
+        "kerf_bend" => KerfBend(kerf_bend::KerfBendQuery),
     }
 }
 
@@ -2670,6 +2675,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PurchasedItems { component } => {
                 purchased_items::items_json(self, component.as_deref())?
             }
+            // A Kerf Bend's layout (mitcad/Mitcad#964).
+            Query::KerfBend(query) => kerf_bend::kerf_bend_json(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);

@@ -220,3 +220,51 @@ fn needs_the_values_its_choices_use() {
 fn the_type_is_listed() {
     assert!(FeatureDef::TYPE_NAMES.contains(&"kerf_bend"));
 }
+
+fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+    use mitcad_model_api::DocumentApi;
+    serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
+}
+
+#[test]
+fn the_query_reports_the_layout() {
+    let mut doc = board();
+    let uid = add(&mut doc, kerf_bend(json!({}))).unwrap();
+    let answer = query(&doc, json!({"query": "kerf_bend", "uid": uid}));
+    assert_eq!(answer["status"], "ok", "{answer}");
+    assert_eq!(answer["count"], 16);
+    assert_eq!(answer["kerf_width"], 2.0);
+    assert!((answer["spacing"].as_f64().unwrap() - 31.416).abs() < 1e-3);
+    assert!((answer["wood_between"].as_f64().unwrap() - 29.416).abs() < 1e-3);
+    assert_eq!(answer["centres"].as_array().unwrap().len(), 16);
+    assert!((answer["outside_radius"].as_f64().unwrap() - 300.0).abs() < 1e-9);
+    assert!((answer["inside_radius"].as_f64().unwrap() - 280.0).abs() < 1e-9);
+    assert!((answer["angle_deg"].as_f64().unwrap() - 90.0).abs() < 1e-9);
+    assert_eq!(answer["thickness"], 20.0);
+    assert_eq!(answer["depth"], 17.0);
+    assert_eq!(answer["board_length"], 1000.0);
+    assert_eq!(answer["warnings"], json!([]));
+}
+
+#[test]
+fn the_query_reports_a_failure_and_a_previewed_layout() {
+    let mut doc = board();
+    let uid = add(&mut doc, kerf_bend(json!({"distance": 600}))).unwrap();
+    let answer = query(&doc, json!({"query": "kerf_bend", "uid": uid}));
+    assert_eq!(answer["status"], "error", "{answer}");
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("past the end of the board")
+    );
+    let none = {
+        use mitcad_model_api::DocumentApi;
+        doc.query(&json!({"query": "kerf_bend", "preview": true}).to_string())
+    };
+    assert!(
+        none.unwrap_err()
+            .to_string()
+            .contains("no kerf bend is being previewed")
+    );
+}

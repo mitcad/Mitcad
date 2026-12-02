@@ -4228,6 +4228,13 @@ if(BUILD_TESTING)
     SKIP_REGULAR_EXPRESSION "perpendicular revolve combine reported: skipped" TIMEOUT 600)
 endif()
 
+# Kerf Bend (mitcad/Mitcad#964): blocklayer's kerf layout cut into a board
+# and a 90° V-fold, with analytic volumes; a bend past the board's end
+# refused.
+if(BUILD_TESTING)
+  add_test(NAME cli.kerf_bend COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/kerf_bend.json")
+endif()
+
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on
 # Windows they find them through PATH, as app.unit does. Last in the file, so
 # that tests added below the old place get it too (0.66.0-rc1: the knife edge

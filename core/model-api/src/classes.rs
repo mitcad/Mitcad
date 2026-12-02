@@ -1027,6 +1027,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_tools_export", Model),
     // Purchased items of a design (mitcad#2913).
     ("purchased_items", Model),
+    // A Kerf Bend's layout (mitcad/Mitcad#964).
+    ("kerf_bend", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
