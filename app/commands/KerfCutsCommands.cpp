@@ -19,6 +19,31 @@
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
+// The fixed choices' labels, for the catalogues (docs/translations.md, "Fixed
+// choices"): the panel translates them in the context Choice.
+[[maybe_unused]] static const char* const kKerfCutsCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "In Longer Board"),
+    QT_TRANSLATE_NOOP("Choice", "End to End"),
+    QT_TRANSLATE_NOOP("Choice", "Curve Start"),
+    QT_TRANSLATE_NOOP("Choice", "Curve Middle"),
+    QT_TRANSLATE_NOOP("Choice", "Radius + Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Width + Height"),
+    QT_TRANSLATE_NOOP("Choice", "Radius"),
+    QT_TRANSLATE_NOOP("Choice", "Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Width"),
+    QT_TRANSLATE_NOOP("Choice", "Height"),
+    QT_TRANSLATE_NOOP("Choice", "Outside"),
+    QT_TRANSLATE_NOOP("Choice", "Inside"),
+    QT_TRANSLATE_NOOP("Choice", "Saw / Straight Bit"),
+    QT_TRANSLATE_NOOP("Choice", "V-Bit / Tapered, Flat Tip"),
+    QT_TRANSLATE_NOOP("Choice", "Tapered, Ball Tip"),
+    QT_TRANSLATE_NOOP("Choice", "Included Angle"),
+    QT_TRANSLATE_NOOP("Choice", "Flute Length"),
+    QT_TRANSLATE_NOOP("Choice", "Touching"),
+    QT_TRANSLATE_NOOP("Choice", "Glue Gap"),
+    QT_TRANSLATE_NOOP("Choice", "None"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -329,11 +354,11 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
             return specifies(state, kRadius) || specifies(state, kWidth) || specifies(state, kHeight);
           }),
       choiceInput(kTool, QObject::tr("Tool"), kTools, kStraight),
-      choiceInput(kLibrary, QObject::tr("From Library"), {{QString(), QObject::tr("None")}}, QString())
+      choiceInput(kLibrary, QObject::tr("From Library"), {{QString(), QStringLiteral("None")}}, QString())
           .withTooltip(QObject::tr("Fills the tool's sizes from a tool of your CAM machine library (copied, not linked)"))
           .withChoices([library, &context](const CommandState&) {
             readLibrary(*library, context);
-            QVector<QPair<QString, QString>> choices{{QString(), QObject::tr("None")}};
+            QVector<QPair<QString, QString>> choices{{QString(), QStringLiteral("None")}};
             for (const LibraryTool& tool : library->tools) {
               choices.append({tool.key, tool.label});
             }
