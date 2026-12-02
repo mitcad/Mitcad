@@ -396,6 +396,9 @@ pub use midsurface::{FacePair, MidsurfaceDef};
 // beads solid bodies or cosmetic curves (mitcad#2644).
 pub mod weld;
 pub use weld::{WeldBead, WeldDef, WeldPiece, WeldRuns, WeldSides, WeldType};
+// Kerf Bend: kerfs cut into a board so that it bends to a radius
+// (mitcad/Mitcad#964).
+pub mod kerf_bend;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
