@@ -247,7 +247,7 @@ fn the_query_reports_the_layout() {
 }
 
 #[test]
-fn the_query_reports_a_failure_and_a_previewed_layout() {
+fn the_query_reports_a_failure_and_no_preview_without_one() {
     let mut doc = board();
     let uid = add(&mut doc, kerf_cuts(json!({"distance": 600}))).unwrap();
     let answer = query(&doc, json!({"query": "kerf_cuts", "uid": uid}));
@@ -329,4 +329,59 @@ fn refuses_a_kerf_over_a_hole() {
         "{}",
         error(&doc, uid)
     );
+}
+
+#[test]
+fn in_longer_board_needs_a_distance() {
+    // Without one the first kerf would sit on the board's end and overrun.
+    let mut doc = board();
+    let result = doc.add_feature(&def(kerf_cuts(json!({"distance": null}))), None);
+    assert!(result.unwrap_err().to_string().contains("a distance"));
+    // End to End takes none.
+    let end_to_end = kerf_cuts(json!({"distance": null, "extent": "end_to_end",
+                                      "specify_by": "radius", "radius": 637}));
+    assert!(doc.add_feature(&def(end_to_end), None).is_ok());
+}
+
+#[test]
+fn refuses_values_out_of_range() {
+    let mut doc = board();
+    for (more, words) in [
+        (
+            json!({"radius": -300}),
+            "the kerf cuts' radius must be greater than zero",
+        ),
+        (
+            json!({"kerf_width": 0}),
+            "the kerf cuts' kerf width must be greater than zero",
+        ),
+        (
+            json!({"min_thickness": -1}),
+            "the kerf cuts' min thickness must be greater than zero",
+        ),
+        (
+            json!({"glue_gap": -1}),
+            "the kerf cuts' glue gap must not be negative",
+        ),
+        (
+            json!({"distance": -5}),
+            "the kerf cuts' distance must not be negative",
+        ),
+        (
+            json!({"angle": "400 deg"}),
+            "the kerf cuts' angle must be more than 0° and at most 360°",
+        ),
+        (
+            json!({"tool": "tapered_flat", "diameter": 6, "included_angle": "180 deg"}),
+            "the kerf cuts' included angle must be from 0° to less than 180°",
+        ),
+        (
+            json!({"tool": "tapered_flat", "diameter": 6, "included_angle": "60 deg", "tip": -1}),
+            "the kerf cuts' tip must not be negative",
+        ),
+    ] {
+        let result = doc.add_feature(&def(kerf_cuts(more.clone())), None);
+        let message = result.expect_err("refused").to_string();
+        assert!(message.contains(words), "{more}: {message}");
+    }
 }

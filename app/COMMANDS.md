@@ -38092,7 +38092,8 @@ plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
   "Auto (blocklayer)"), then the result note.
 - *From Library* lists the flat, bull nose and ball end mills and V-bits
   of the CAM machine library's machines (`cam_library`, then
-  `cam_library_machine` each), read once a panel, as "T3 6 mm flat end
+  `cam_library_machine` each; a machine that cannot be read is logged and
+  left out), read once a panel, as "T3 6 mm flat end
   mill (Shapeoko)"; choosing one copies its sizes into the inputs (a flat
   or bull nose end mill: Saw / Straight Bit, its diameter the Kerf Width,
   its Flute Length; a ball end mill: Tapered, Ball Tip, half its diameter
@@ -38103,7 +38104,8 @@ plate. Its icon `kerf_cuts` is the timeline's too (`featureIcon`).
   the `kerf_cuts` query gives it; `previewReported` keeps it and shows the
   panel again when it changed): "16 cuts of 2 mm at 31.4 mm centers · 29.4
   mm wood between · kerfs 0.33 mm open at 90°" (one kerf: "1 cut of 32 mm,
-  closed at 90°"), the radii, arc and depth, a tapered bit's included and
+  closed at 90°", or "1 cut of 2 mm, 0.52 mm open at 5°" while it stays
+  open), the radii, arc and depth, a tapered bit's included and
   per-side angle, and the centers from the end, lengths in the design's
   unit.
 - `build`: the face's body; `from_face` or `from_edge`; Extent End to End

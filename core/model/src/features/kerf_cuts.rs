@@ -117,7 +117,7 @@ pub struct KerfCutsDef<P = ParamId> {
     pub extent: KerfExtent,
     #[serde(default, skip_serializing_if = "is_default")]
     pub measure_to: MeasureTo,
-    /// From the end to the bend's start or middle; default 0.
+    /// From the end to the bend's start or middle (In Longer Board).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance: Option<P>,
     #[serde(default, skip_serializing_if = "is_default")]
@@ -217,86 +217,121 @@ struct Values {
 
 type Value<'a> = &'a mut dyn FnMut(ParamId) -> Result<f64, String>;
 
-fn needed(slot: Option<ParamId>, what: &str, value: Value<'_>) -> Result<f64, String> {
-    match slot {
-        Some(id) => value(id),
-        None => Err(format!("the kerf cuts need {what}")),
+/// What a value must be.
+#[derive(Clone, Copy)]
+enum Rule {
+    Positive,
+    NotNegative,
+    /// A bend's sweep: more than 0°, at most a full turn.
+    Sweep,
+    /// A bit's included angle: from 0° to less than 180°.
+    Included,
+}
+
+/// `number` as `rule` wants it, else why not ("the kerf cuts' radius must
+/// be greater than zero, got -300").
+fn checked(number: f64, what: &str, rule: Rule) -> Result<f64, String> {
+    let fine = match rule {
+        Rule::Positive => number > 0.0 && number.is_finite(),
+        Rule::NotNegative => number >= 0.0 && number.is_finite(),
+        Rule::Sweep => number > 0.0 && number <= std::f64::consts::TAU + 1e-9,
+        Rule::Included => (0.0..std::f64::consts::PI).contains(&number),
+    };
+    if fine {
+        return Ok(number);
     }
+    Err(match rule {
+        Rule::Positive => format!("the kerf cuts' {what} must be greater than zero, got {number}"),
+        Rule::NotNegative => format!("the kerf cuts' {what} must not be negative, got {number}"),
+        Rule::Sweep => format!("the kerf cuts' {what} must be more than 0° and at most 360°"),
+        Rule::Included => format!("the kerf cuts' {what} must be from 0° to less than 180°"),
+    })
+}
+
+/// The slot's value as `rule` wants it; a slot left out is refused, as
+/// "the kerf cuts need <a what>".
+fn needed(slot: Option<ParamId>, what: &str, rule: Rule, value: Value<'_>) -> Result<f64, String> {
+    match slot {
+        Some(id) => checked(value(id)?, what, rule),
+        None => Err(format!("the kerf cuts need a {what}")),
+    }
+}
+
+/// The slot's value as `rule` wants it, if it has one.
+fn optional(
+    slot: Option<ParamId>,
+    what: &str,
+    rule: Rule,
+    value: Value<'_>,
+) -> Result<Option<f64>, String> {
+    slot.map(|id| checked(value(id)?, what, rule)).transpose()
 }
 
 impl KerfCutsDef {
     fn values(&self, value: Value<'_>) -> Result<Values, String> {
+        use Rule::{Included, NotNegative, Positive, Sweep};
         let extent = match self.extent {
             KerfExtent::InLongerBoard => Extent::InLongerBoard {
                 measure_to: self.measure_to,
-                distance: match self.distance {
-                    Some(id) => value(id)?,
-                    None => 0.0,
-                },
+                distance: needed(self.distance, "distance", NotNegative, value)?,
             },
             KerfExtent::EndToEnd => Extent::EndToEnd,
         };
         let bend = match self.specify_by {
             SpecifyBy::RadiusAngle => BendSpec::RadiusAngle {
-                radius: needed(self.radius, "a radius", value)?,
-                angle: needed(self.angle, "an angle", value)?,
+                radius: needed(self.radius, "radius", Positive, value)?,
+                angle: needed(self.angle, "angle", Sweep, value)?,
             },
-            SpecifyBy::Radius => BendSpec::Radius(needed(self.radius, "a radius", value)?),
-            SpecifyBy::Angle => BendSpec::Angle(needed(self.angle, "an angle", value)?),
+            SpecifyBy::Radius => BendSpec::Radius(needed(self.radius, "radius", Positive, value)?),
+            SpecifyBy::Angle => BendSpec::Angle(needed(self.angle, "angle", Sweep, value)?),
             SpecifyBy::WidthHeight => BendSpec::WidthHeight {
-                width: needed(self.width, "a width", value)?,
-                height: needed(self.height, "a height", value)?,
+                width: needed(self.width, "width", Positive, value)?,
+                height: needed(self.height, "height", Positive, value)?,
             },
-            SpecifyBy::Width => BendSpec::Width(needed(self.width, "a width", value)?),
-            SpecifyBy::Height => BendSpec::Height(needed(self.height, "a height", value)?),
+            SpecifyBy::Width => BendSpec::Width(needed(self.width, "width", Positive, value)?),
+            SpecifyBy::Height => BendSpec::Height(needed(self.height, "height", Positive, value)?),
         };
         let taper = |value: Value<'_>| -> Result<Taper, String> {
             Ok(match self.taper_by {
                 TaperBy::Angle => Taper::IncludedAngle(needed(
                     self.included_angle,
-                    "the bit's included angle",
+                    "included angle",
+                    Included,
                     value,
                 )?),
                 TaperBy::FluteLength => {
-                    Taper::FluteLength(needed(self.flute_length, "the bit's flute length", value)?)
+                    Taper::FluteLength(needed(self.flute_length, "flute length", Positive, value)?)
                 }
             })
         };
         let tool = match self.tool {
             KerfToolKind::Straight => KerfTool::Straight {
-                width: needed(self.kerf_width, "a kerf width", value)?,
-                flute_length: match self.flute_length {
-                    Some(id) => Some(value(id)?),
-                    None => None,
-                },
+                width: needed(self.kerf_width, "kerf width", Positive, value)?,
+                flute_length: optional(self.flute_length, "flute length", Positive, value)?,
             },
             KerfToolKind::TaperedFlat => KerfTool::TaperedFlat {
-                tip: match self.tip {
-                    Some(id) => value(id)?,
-                    None => 0.0,
-                },
-                diameter: needed(self.diameter, "the bit's diameter", value)?,
+                tip: optional(self.tip, "tip", NotNegative, value)?.unwrap_or(0.0),
+                diameter: needed(self.diameter, "diameter", Positive, value)?,
                 taper: taper(value)?,
             },
             KerfToolKind::TaperedBall => KerfTool::TaperedBall {
-                radius: needed(self.tip, "the ball's radius (tip)", value)?,
-                diameter: needed(self.diameter, "the bit's diameter", value)?,
+                radius: needed(self.tip, "tip (the ball's radius)", Positive, value)?,
+                diameter: needed(self.diameter, "diameter", Positive, value)?,
                 taper: taper(value)?,
             },
         };
         let closing = match self.kerfs_close {
             KerfsClose::Touching => Closing::Touching,
-            KerfsClose::GlueGap => Closing::GlueGap(match self.glue_gap {
-                Some(id) => Some(value(id)?),
-                None => None,
-            }),
+            KerfsClose::GlueGap => {
+                Closing::GlueGap(optional(self.glue_gap, "glue gap", NotNegative, value)?)
+            }
         };
         Ok(Values {
             extent,
             bend,
             tool,
             closing,
-            min_thickness: needed(self.min_thickness, "a min thickness", value)?,
+            min_thickness: needed(self.min_thickness, "min thickness", Positive, value)?,
         })
     }
 

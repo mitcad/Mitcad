@@ -164,40 +164,48 @@ void readLibrary(Library& library, const CommandContext& context) {
     return;
   }
   library.read = true;
+  QJsonArray machines;
   try {
-    const QJsonArray machines = context.query({{QStringLiteral("query"), QStringLiteral("cam_library")}})
-                                    .toObject()
-                                    .value(QStringLiteral("machines"))
-                                    .toArray();
-    for (const QJsonValue& value : machines) {
-      const QJsonObject entry = value.toObject();
-      const QJsonObject whole =
-          context
-              .query({{QStringLiteral("query"), QStringLiteral("cam_library_machine")},
-                      {QStringLiteral("library"), entry.value(QStringLiteral("library"))},
-                      {QStringLiteral("id"), entry.value(QStringLiteral("id"))}})
-              .toObject()
-              .value(QStringLiteral("machine"))
-              .toObject();
-      const QString machine = entry.value(QStringLiteral("name")).toString();
-      for (const QJsonValue& item : whole.value(QStringLiteral("tools")).toArray()) {
-        const QJsonObject tool = item.toObject();
-        const QString kind = tool.value(QStringLiteral("shape")).toObject().value(QStringLiteral("kind")).toString();
-        if (kind != QStringLiteral("flat_end_mill") && kind != QStringLiteral("bull_nose") &&
-            kind != QStringLiteral("ball_end_mill") && kind != QStringLiteral("v_bit")) {
-          continue;
-        }
-        const int number = tool.value(QStringLiteral("number")).toInt();
-        library.tools.push_back(
-            {entry.value(QStringLiteral("library")).toString() + QLatin1Char('/') +
-                 entry.value(QStringLiteral("id")).toString() + QLatin1Char('/') + QString::number(number),
-             QStringLiteral("T%1 %2 (%3)").arg(number).arg(tool.value(QStringLiteral("name")).toString(), machine),
-             tool});
-      }
-    }
+    machines = context.query({{QStringLiteral("query"), QStringLiteral("cam_library")}})
+                   .toObject()
+                   .value(QStringLiteral("machines"))
+                   .toArray();
   } catch (const std::exception& e) {
-    qInfo().noquote() << QStringLiteral("Kerf Cuts: the tool library was not read: %1")
-                             .arg(QString::fromUtf8(e.what()));
+    qInfo().noquote() << QStringLiteral("Kerf Cuts: the tool library was not read: %1").arg(QString::fromUtf8(e.what()));
+    return;
+  }
+  for (const QJsonValue& value : machines) {
+    const QJsonObject entry = value.toObject();
+    const QString machine = entry.value(QStringLiteral("name")).toString();
+    // One machine that cannot be read leaves the others listed.
+    QJsonObject whole;
+    try {
+      whole = context
+                  .query({{QStringLiteral("query"), QStringLiteral("cam_library_machine")},
+                          {QStringLiteral("library"), entry.value(QStringLiteral("library"))},
+                          {QStringLiteral("id"), entry.value(QStringLiteral("id"))}})
+                  .toObject()
+                  .value(QStringLiteral("machine"))
+                  .toObject();
+    } catch (const std::exception& e) {
+      qInfo().noquote() << QStringLiteral("Kerf Cuts: the machine %1 was not read: %2")
+                               .arg(machine, QString::fromUtf8(e.what()));
+      continue;
+    }
+    for (const QJsonValue& item : whole.value(QStringLiteral("tools")).toArray()) {
+      const QJsonObject tool = item.toObject();
+      const QString kind = tool.value(QStringLiteral("shape")).toObject().value(QStringLiteral("kind")).toString();
+      if (kind != QStringLiteral("flat_end_mill") && kind != QStringLiteral("bull_nose") &&
+          kind != QStringLiteral("ball_end_mill") && kind != QStringLiteral("v_bit")) {
+        continue;
+      }
+      const int number = tool.value(QStringLiteral("number")).toInt();
+      library.tools.push_back(
+          {entry.value(QStringLiteral("library")).toString() + QLatin1Char('/') +
+               entry.value(QStringLiteral("id")).toString() + QLatin1Char('/') + QString::number(number),
+           QStringLiteral("T%1 %2 (%3)").arg(number).arg(tool.value(QStringLiteral("name")).toString(), machine),
+           tool});
+    }
   }
 }
 
@@ -259,14 +267,18 @@ InputNote resultNote(const CommandState& state, const CommandContext& context) {
   };
   const int count = layout.value(QStringLiteral("count")).toInt();
   QStringList lines;
+  const QString angle = number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0);
   if (count == 1) {
-    lines << QObject::tr("1 cut of %1, closed at %2°")
-                 .arg(length("kerf_width"), number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0));
+    // One kerf may stay open at the bend: the count rounds up.
+    if (layout.value(QStringLiteral("gap_at_target")).toDouble() > 0.001) {
+      lines << QObject::tr("1 cut of %1, %2 open at %3°").arg(length("kerf_width"), length("gap_at_target"), angle);
+    } else {
+      lines << QObject::tr("1 cut of %1, closed at %2°").arg(length("kerf_width"), angle);
+    }
   } else {
     lines << QObject::tr("%1 cuts of %2 at %3 centers · %4 wood between · kerfs %5 open at %6°")
                  .arg(count)
-                 .arg(length("kerf_width"), length("spacing"), length("wood_between"), length("gap_at_target"),
-                      number(std::round(layout.value(QStringLiteral("angle_deg")).toDouble() * 10.0) / 10.0));
+                 .arg(length("kerf_width"), length("spacing"), length("wood_between"), length("gap_at_target"), angle);
   }
   lines << QObject::tr("Radius %1 outside, %2 inside · arc %3 · cut %4 deep in %5")
                .arg(length("outside_radius"), length("inside_radius"), length("arc_length"), length("depth"),

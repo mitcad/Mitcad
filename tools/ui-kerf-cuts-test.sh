@@ -12,7 +12,7 @@
 # 90°), OK, 16 kerfs 2 x 17 mm across the 100 mm board cut
 # (tools/cli/tests/kerf_cuts.json works it out: 1945600 mm3) and KerfCuts1 in
 # the timeline; KerfCuts1 edited again: its picks, values and result line
-# loaded.
+# loaded, and at 5° one kerf, said to stay 0.02 in open.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-kerf-cuts-test.sh [screenshot.png]
@@ -75,6 +75,10 @@ ui_double_click_expect "Timeline KerfCuts1" "Editing F2 with Kerf Cuts" "editing
 ui_expect_new "Kerf Cuts From: 1 edge [edge E{F1:side3|F1:top} of F1.b0]" "From loaded as the end edge" 30
 ui_expect_new "Preview Kerf Cuts: ok" "the loaded kerfs previewed" 30
 ui_expect_new "Panel Kerf Cuts note result: 16 cuts of 0.079 in" "the loaded result line" 30
+# 5°: one kerf, still 0.52 mm (0.02 in) open at the bend.
+ui_mark
+ui_step "Angle 5°"                         ui_type_in "Panel Kerf Cuts input angle" "5 deg"
+ui_expect_new "Panel Kerf Cuts note result: 1 cut of 0.079 in, 0.02 in open at 5°" "one kerf, said open" 30
 ui_step "Cancel (Esc)"                     ui_key Escape
 ui_wait_idle
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"

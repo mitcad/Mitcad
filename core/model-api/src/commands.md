@@ -33576,7 +33576,7 @@ cut from `body`, which keeps its id, and its faces keep their names.
 
 **The bend.** `extent`: `in_longer_board` (default; `measure_to`
 `start`, the default, puts the first kerf `distance` from the end,
-`middle` centers the bend on it; `distance` default 0) or `end_to_end`
+`middle` centers the bend on it; `distance` required, at least 0) or `end_to_end`
 (the whole board is the bend, its length the arc). `radius_side`
 (`outside`, default, or `inside`) says which radius `radius`, `width` and
 `height` describe; the outside radius is the inside one plus `T`.
@@ -33591,6 +33591,15 @@ cut from `body`, which keeps its id, and its faces keep their names.
 
 The angle is at most 360° (`the bend's angle is more than 360°: the board
 would overlap itself`).
+
+The values are checked when the feature is added or edited, and a value
+out of range refuses the command (`the kerf cuts' radius must be greater
+than zero, got -300`): `radius`, `width`, `height`, `kerf_width`,
+`flute_length`, `diameter`, `min_thickness` and a ball's `tip` greater than
+zero; `distance`, a flat `tip` and `glue_gap` not negative; `angle` more than
+0° and at most 360°; `included_angle` from 0° to less than 180°. A value a
+choice needs and the definition leaves out is refused too (`the kerf cuts
+need a radius`).
 
 **The tool.** `tool`:
 

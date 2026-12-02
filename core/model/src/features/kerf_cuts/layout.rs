@@ -446,7 +446,10 @@ pub fn closure_per_kerf(
     match *closing {
         Closing::Touching => Ok(2.0 * (width / (2.0 * depth)).atan()),
         Closing::GlueGap(None) => Ok(width / thickness),
-        Closing::GlueGap(Some(gap)) if gap <= 0.0 => Ok(width / thickness),
+        Closing::GlueGap(Some(gap)) if gap.is_nan() || gap < 0.0 => {
+            Err("the glue gap must not be negative".to_owned())
+        }
+        Closing::GlueGap(Some(0.0)) => Ok(width / thickness),
         Closing::GlueGap(Some(gap)) if gap >= width => {
             Err("the glue gap must be smaller than the kerf's width".to_owned())
         }
@@ -1121,5 +1124,17 @@ mod tests {
             1000.0,
         )));
         assert!(message.contains("more than 1000"), "{message}");
+    }
+
+    #[test]
+    fn a_negative_or_unknown_glue_gap_is_refused() {
+        for gap in [-0.1, f64::NAN] {
+            let message =
+                closure_per_kerf(&Closing::GlueGap(Some(gap)), 2.0, 17.0, 20.0).unwrap_err();
+            assert!(
+                message.contains("glue gap must not be negative"),
+                "{gap}: {message}"
+            );
+        }
     }
 }
