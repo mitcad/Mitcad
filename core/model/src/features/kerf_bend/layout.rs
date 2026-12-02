@@ -19,7 +19,8 @@
 use std::f64::consts::{PI, TAU};
 
 /// Which radius the given Radius, Width and Height describe.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RadiusSide {
     #[default]
     Outside,
@@ -27,7 +28,8 @@ pub enum RadiusSide {
 }
 
 /// Where Distance puts the bend zone in a longer board.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MeasureTo {
     #[default]
     Start,

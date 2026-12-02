@@ -382,6 +382,10 @@ pub struct Output<S> {
     pub piece_choices: Vec<crate::features::split_body::PieceChoice>,
     /// A Midsurface's patches with their walls' thicknesses (mitcad#2643).
     pub midsurface: Vec<crate::kernel::MidsurfacePatch>,
+    /// What a Kerf Bend's evaluation found (mitcad/Mitcad#964): its layout
+    /// and the board, also when its cut failed. Not kept in the result
+    /// store.
+    pub kerf_bend: Option<Arc<crate::features::KerfBendOutput>>,
 }
 
 pub struct FeatureResult<S> {
@@ -2500,6 +2504,9 @@ fn evaluate<K: Kernel>(
     let piece_choices = std::mem::take(&mut ctx.piece_choices);
     // A Midsurface's patches (mitcad#2643).
     let midsurface = std::mem::take(&mut ctx.midsurface);
+    // A Kerf Bend's layout, also of one whose cut failed
+    // (mitcad/Mitcad#964).
+    let kerf_bend = ctx.kerf_bend.take().map(Arc::new);
     let version = output_version(entry.uid, def_fp, &reads, params);
     let output = match result {
         Ok(produced) => Output {
@@ -2565,6 +2572,7 @@ fn evaluate<K: Kernel>(
             machined: produced.machined,
             piece_choices,
             midsurface,
+            kerf_bend,
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -2613,6 +2621,7 @@ fn evaluate<K: Kernel>(
             // The pieces it found, none of which it could keep (mitcad#2504).
             piece_choices,
             midsurface: Vec::new(),
+            kerf_bend,
         },
     };
     Arc::new(output)

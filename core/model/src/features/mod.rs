@@ -399,6 +399,7 @@ pub use weld::{WeldBead, WeldDef, WeldPiece, WeldRuns, WeldSides, WeldType};
 // Kerf Bend: kerfs cut into a board so that it bends to a radius
 // (mitcad/Mitcad#964).
 pub mod kerf_bend;
+pub use kerf_bend::{KerfBendDef, KerfBendOutput};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -619,6 +620,8 @@ feature_types! {
     Midsurface(MidsurfaceDef),
     // Weld: welds between parts in the 3D model (mitcad#2644).
     Weld(WeldDef),
+    // Kerf Bend (mitcad/Mitcad#964).
+    KerfBend(KerfBendDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1214,6 +1217,9 @@ pub struct EvalContext<'a, K: Kernel> {
     /// A Midsurface's patches with their walls' thicknesses (mitcad#2643):
     /// the `midsurface_patches` query.
     pub(crate) midsurface: Vec<crate::kernel::MidsurfacePatch>,
+    /// What a Kerf Bend's evaluation found (mitcad/Mitcad#964): kept with
+    /// its result also when the cut failed (the layout and the board).
+    pub(crate) kerf_bend: Option<kerf_bend::KerfBendOutput>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1245,6 +1251,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             unpack_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),
             midsurface: Vec::new(),
+            kerf_bend: None,
         }
     }
 

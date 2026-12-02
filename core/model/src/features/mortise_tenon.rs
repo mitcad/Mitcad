@@ -772,7 +772,7 @@ impl EndFace {
 
 /// Points of the face's edges enough for its extent: lines' ends, conics
 /// sampled, splines' poles.
-fn outline_points(curves: &[Curve3]) -> Vec<[f64; 3]> {
+pub(super) fn outline_points(curves: &[Curve3]) -> Vec<[f64; 3]> {
     const SAMPLES: usize = 32;
     let mut points = Vec::new();
     for curve in curves {

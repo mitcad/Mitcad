@@ -4,6 +4,533 @@
 //! bend, so that the board bends to a radius when the kerfs close. The
 //! layout is blocklayer.com's kerf spacing calculator's ([`layout`]); the
 //! board is not bent.
+//!
+//! The picks: the board (`body`), the planar `face` cut into, and its end
+//! measured from: an end face at right angles to `face` (`from_face`) or a
+//! straight edge of `face` (`from_edge`). The kerfs run parallel to that
+//! end, across the whole face. The board's thickness is measured along the
+//! face's normal from the middle of its outline, its length from the end
+//! along the face. Each kerf's profile ([`profile`]) is extruded across
+//! the board, all in one extrusion, and cut from it; the board keeps its
+//! id and its faces their names. The layout is kept with the result
+//! ([`KerfBendOutput`], the `kerf_bend` query).
 
 pub mod layout;
 pub mod profile;
+
+use serde::{Deserialize, Serialize};
+
+use mitcad_vec3::{add, cross, dot, scale, sub, unit};
+
+use self::layout::{
+    BendSpec, Closing, Extent, KerfTool, Layout, LayoutInput, MeasureTo, RadiusSide, Taper,
+};
+use self::profile::{KERF_CURVE_STRIDE, kerf_profile};
+use super::base::apply_tool;
+use super::face_refs::{add_faces, check_faces, kernel_error};
+use super::mapping::map_params;
+use super::mortise_tenon::{extrude, outline_points, through_length};
+use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use crate::datum::CurveGeometry;
+use crate::ids::BodyUid;
+use crate::kernel::{BooleanOp, Kernel};
+use crate::parameters::ParamId;
+use crate::profile::SketchFrame;
+use crate::topo::{EdgeName, FaceName, TopoName};
+
+/// How far the kerfs reach past the face and past the board's sides, so
+/// that they leave no sliver (mm).
+pub const OVERSHOOT: f64 = 1.0;
+
+/// Where the bend is on the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KerfExtent {
+    /// A part of a longer board, `distance` from its end.
+    #[default]
+    InLongerBoard,
+    /// The whole board.
+    EndToEnd,
+}
+
+/// Which values give the bend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpecifyBy {
+    #[default]
+    RadiusAngle,
+    Radius,
+    Angle,
+    WidthHeight,
+    Width,
+    Height,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KerfToolKind {
+    /// A saw or a straight bit.
+    #[default]
+    Straight,
+    /// A V-bit or a tapered bit with a flat tip.
+    TaperedFlat,
+    /// A tapered ball nose.
+    TaperedBall,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaperBy {
+    /// The included angle.
+    #[default]
+    Angle,
+    /// The flute length at which the bit reaches its diameter.
+    FluteLength,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KerfsClose {
+    #[default]
+    Touching,
+    GlueGap,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// Lengths in millimetres, angles in radians.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
+pub struct KerfBendDef<P = ParamId> {
+    pub body: BodyUid,
+    /// The planar face cut into: inside the bend.
+    pub face: FaceName,
+    /// The board's end measured from: an end face …
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_face: Option<FaceName>,
+    /// … or a straight edge of `face`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_edge: Option<EdgeName>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub extent: KerfExtent,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub measure_to: MeasureTo,
+    /// From the end to the bend's start or middle; default 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance: Option<P>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub specify_by: SpecifyBy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<P>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub radius_side: RadiusSide,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle: Option<P>,
+    /// The bend's chord.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<P>,
+    /// How high the bend rises over its chord.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<P>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub tool: KerfToolKind,
+    /// A saw's or straight bit's kerf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kerf_width: Option<P>,
+    /// The deepest a straight bit cuts, or a tapered bit's taper by
+    /// `taper_by`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flute_length: Option<P>,
+    /// A flat tip's width (default 0, a sharp V) or a ball's radius.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip: Option<P>,
+    /// A tapered bit's widest cutting diameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diameter: Option<P>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub taper_by: TaperBy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub included_angle: Option<P>,
+    /// The wood left under the kerfs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_thickness: Option<P>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub kerfs_close: KerfsClose,
+    /// With `glue_gap`: how open the kerfs stay; none or 0, blocklayer's
+    /// spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glue_gap: Option<P>,
+}
+
+impl<P> KerfBendDef<P> {
+    pub const TYPE: &'static str = "kerf_bend";
+    pub const BASE_NAME: &'static str = "KerfBend";
+
+    map_params! {
+        KerfBendDef {
+            body: copy,
+            face: clone,
+            from_face: clone,
+            from_edge: clone,
+            extent: copy,
+            measure_to: copy,
+            distance: option,
+            specify_by: copy,
+            radius: option,
+            radius_side: copy,
+            angle: option,
+            width: option,
+            height: option,
+            tool: copy,
+            kerf_width: option,
+            flute_length: option,
+            tip: option,
+            diameter: option,
+            taper_by: copy,
+            included_angle: option,
+            min_thickness: option,
+            kerfs_close: copy,
+            glue_gap: option,
+        }
+    }
+}
+
+/// What the evaluation found: the layout and the board it measured. The
+/// `kerf_bend` query reads it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct KerfBendOutput {
+    pub layout: Layout,
+    pub thickness: f64,
+    pub board_length: f64,
+}
+
+/// The definition's values, before the board is measured.
+struct Values {
+    extent: Extent,
+    bend: BendSpec,
+    tool: KerfTool,
+    closing: Closing,
+    min_thickness: f64,
+}
+
+type Value<'a> = &'a mut dyn FnMut(ParamId) -> Result<f64, String>;
+
+fn needed(slot: Option<ParamId>, what: &str, value: Value<'_>) -> Result<f64, String> {
+    match slot {
+        Some(id) => value(id),
+        None => Err(format!("the kerf bend needs {what}")),
+    }
+}
+
+impl KerfBendDef {
+    fn values(&self, value: Value<'_>) -> Result<Values, String> {
+        let extent = match self.extent {
+            KerfExtent::InLongerBoard => Extent::InLongerBoard {
+                measure_to: self.measure_to,
+                distance: match self.distance {
+                    Some(id) => value(id)?,
+                    None => 0.0,
+                },
+            },
+            KerfExtent::EndToEnd => Extent::EndToEnd,
+        };
+        let bend = match self.specify_by {
+            SpecifyBy::RadiusAngle => BendSpec::RadiusAngle {
+                radius: needed(self.radius, "a radius", value)?,
+                angle: needed(self.angle, "an angle", value)?,
+            },
+            SpecifyBy::Radius => BendSpec::Radius(needed(self.radius, "a radius", value)?),
+            SpecifyBy::Angle => BendSpec::Angle(needed(self.angle, "an angle", value)?),
+            SpecifyBy::WidthHeight => BendSpec::WidthHeight {
+                width: needed(self.width, "a width", value)?,
+                height: needed(self.height, "a height", value)?,
+            },
+            SpecifyBy::Width => BendSpec::Width(needed(self.width, "a width", value)?),
+            SpecifyBy::Height => BendSpec::Height(needed(self.height, "a height", value)?),
+        };
+        let taper = |value: Value<'_>| -> Result<Taper, String> {
+            Ok(match self.taper_by {
+                TaperBy::Angle => Taper::IncludedAngle(needed(
+                    self.included_angle,
+                    "the bit's included angle",
+                    value,
+                )?),
+                TaperBy::FluteLength => {
+                    Taper::FluteLength(needed(self.flute_length, "the bit's flute length", value)?)
+                }
+            })
+        };
+        let tool = match self.tool {
+            KerfToolKind::Straight => KerfTool::Straight {
+                width: needed(self.kerf_width, "a kerf width", value)?,
+                flute_length: match self.flute_length {
+                    Some(id) => Some(value(id)?),
+                    None => None,
+                },
+            },
+            KerfToolKind::TaperedFlat => KerfTool::TaperedFlat {
+                tip: match self.tip {
+                    Some(id) => value(id)?,
+                    None => 0.0,
+                },
+                diameter: needed(self.diameter, "the bit's diameter", value)?,
+                taper: taper(value)?,
+            },
+            KerfToolKind::TaperedBall => KerfTool::TaperedBall {
+                radius: needed(self.tip, "the ball's radius (tip)", value)?,
+                diameter: needed(self.diameter, "the bit's diameter", value)?,
+                taper: taper(value)?,
+            },
+        };
+        let closing = match self.kerfs_close {
+            KerfsClose::Touching => Closing::Touching,
+            KerfsClose::GlueGap => Closing::GlueGap(match self.glue_gap {
+                Some(id) => Some(value(id)?),
+                None => None,
+            }),
+        };
+        Ok(Values {
+            extent,
+            bend,
+            tool,
+            closing,
+            min_thickness: needed(self.min_thickness, "a min thickness", value)?,
+        })
+    }
+
+    fn check_from(&self) -> Result<(), String> {
+        match (&self.from_face, &self.from_edge) {
+            (None, None) => {
+                Err("no From selected: an end face or an end edge of the board".to_owned())
+            }
+            (Some(_), Some(_)) => Err("From takes an end face or an end edge, not both".to_owned()),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl FeatureInfo for KerfBendDef {
+    fn references(&self) -> References {
+        let mut references = References::default();
+        references.body(self.body);
+        add_faces(
+            &mut references,
+            std::iter::once(&self.face).chain(&self.from_face),
+        );
+        if let Some(edge) = &self.from_edge {
+            references.edges(std::slice::from_ref(edge));
+        }
+        references
+    }
+
+    fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        ctx.body(self.body)?;
+        check_faces(ctx, std::slice::from_ref(&self.face), "face to cut")?;
+        self.check_from()?;
+        if let Some(face) = &self.from_face {
+            check_faces(ctx, std::slice::from_ref(face), "From face")?;
+        }
+        if let Some(edge) = &self.from_edge {
+            ctx.edges(std::slice::from_ref(edge))?;
+        }
+        Ok(())
+    }
+
+    fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
+        self.values(&mut |id| Ok(value(id))).map(|_| ())
+    }
+}
+
+impl<K: Kernel> Evaluate<K> for KerfBendDef {
+    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let values = self.values(&mut |id| ctx.param(id))?;
+        self.check_from()?;
+        let shape = ctx.surface_body(self.body)?;
+        let face = ctx.face_on(self.body, &shape, &self.face)?;
+        let plane = ctx
+            .kernel
+            .face_plane(&shape, &face)
+            .map_err(|_| "the face to cut must be planar".to_owned())?;
+        let n = unit(plane.normal).ok_or("the face to cut has no normal")?;
+        let outline = outline_points(
+            &ctx.kernel
+                .curves_of(&shape, &TopoName::Face(face.clone()))
+                .map_err(kernel_error)?,
+        );
+        if outline.is_empty() {
+            return Err("the face to cut has no edges".to_owned());
+        }
+        let centroid = scale(
+            outline.iter().fold([0.0; 3], |sum, p| add(sum, *p)),
+            1.0 / outline.len() as f64,
+        );
+        // The end: a point of it and the direction along the board.
+        let (end, u) = if let Some(from) = &self.from_face {
+            let from = ctx.face_on(self.body, &shape, from)?;
+            let end = ctx
+                .kernel
+                .face_plane(&shape, &from)
+                .map_err(|_| "From must be a planar end face of the board".to_owned())?;
+            let m = unit(end.normal).ok_or("From has no normal")?;
+            if dot(m, n).abs() > 1e-6 {
+                return Err(
+                    "From must be an end of the board, at right angles to the face".to_owned(),
+                );
+            }
+            (end.origin, scale(m, -1.0))
+        } else {
+            let edge = self.from_edge.clone().expect("one From");
+            let edge = ctx.require_edges(self.body, &shape, &[edge])?.remove(0);
+            let not_on_face = || "From must be a straight edge of the face to cut".to_owned();
+            let CurveGeometry::Line { start, end } = ctx
+                .kernel
+                .edge_geometry(&shape, &edge)
+                .map_err(kernel_error)?
+            else {
+                return Err(not_on_face());
+            };
+            let e = unit(sub(end, start)).ok_or_else(not_on_face)?;
+            if dot(e, n).abs() > 1e-6 || dot(sub(start, plane.origin), n).abs() > 1e-6 {
+                return Err(not_on_face());
+            }
+            let u = cross(n, e);
+            let u = if dot(sub(centroid, start), u) < 0.0 {
+                scale(u, -1.0)
+            } else {
+                u
+            };
+            (start, u)
+        };
+        // The frame's origin: the end, on the face.
+        let origin = sub(end, scale(n, dot(sub(end, plane.origin), n)));
+        let along: Vec<f64> = outline.iter().map(|p| dot(sub(*p, origin), u)).collect();
+        let near = along.iter().copied().fold(f64::INFINITY, f64::min);
+        let board_length = along.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        if near.abs() > 0.01 {
+            return Err("From must be an end of the board".to_owned());
+        }
+        // The thickness, from just outside the face through the board.
+        let outside = add(centroid, scale(n, OVERSHOOT));
+        let thickness = through_length(ctx.kernel, &shape, outside, scale(n, -1.0))
+            .map_err(kernel_error)?
+            .map(|length| length - OVERSHOOT)
+            .filter(|thickness| *thickness > 0.0)
+            .ok_or("the board's thickness cannot be measured from the face")?;
+        let layout = layout::layout(&LayoutInput {
+            thickness,
+            min_thickness: values.min_thickness,
+            board_length,
+            bend: values.bend,
+            radius_side: self.radius_side,
+            extent: values.extent,
+            tool: values.tool,
+            closing: values.closing,
+        })?;
+        for warning in &layout.warnings {
+            ctx.warn(warning.clone());
+        }
+        // Each kerf's profile in the frame along the board and into it,
+        // extruded across the board.
+        let into = scale(n, -1.0);
+        let frame = SketchFrame {
+            origin,
+            x_axis: u,
+            y_axis: into,
+        };
+        let across = unit(cross(u, into)).ok_or("the board has no width")?;
+        let sides: Vec<f64> = outline
+            .iter()
+            .map(|p| dot(sub(*p, origin), across))
+            .collect();
+        let first = sides.iter().copied().fold(f64::INFINITY, f64::min);
+        let last = sides.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let regions: Vec<_> = layout
+            .centres
+            .iter()
+            .zip(0..)
+            .map(|(centre, i): (&f64, u32)| {
+                kerf_profile(
+                    &values.tool,
+                    &layout.shape,
+                    layout.depth,
+                    *centre,
+                    OVERSHOOT,
+                    i * KERF_CURVE_STRIDE,
+                )
+            })
+            .collect();
+        ctx.kerf_bend = Some(KerfBendOutput {
+            layout,
+            thickness,
+            board_length,
+        });
+        let tool = extrude(
+            ctx,
+            frame,
+            &regions,
+            across,
+            first - OVERSHOOT,
+            last - first + 2.0 * OVERSHOOT,
+        )?;
+        let changes = apply_tool(
+            ctx,
+            BooleanOp::Cut,
+            &[(self.body, shape.clone())],
+            &tool,
+            "kerf_bend",
+        )?;
+        Ok(FeatureOutput {
+            changes,
+            tool: Some(tool),
+            ..FeatureOutput::default()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::features::{FeatureDef, ValueInput};
+
+    fn parse(json: &str) -> FeatureDef<ValueInput> {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_definition_round_trips_with_its_slots() {
+        let short = r#"{"type":"kerf_bend","body":"F1.b0","face":"F1:top","from_face":"F1:side3"}"#;
+        assert_eq!(serde_json::to_string(&parse(short)).unwrap(), short);
+        let full = r#"{"type":"kerf_bend","body":"F1.b0","face":"F1:top","from_edge":"E{F1:side3|F1:top}","extent":"end_to_end","measure_to":"middle","distance":1.0,"specify_by":"width_height","radius":2.0,"radius_side":"inside","angle":3.0,"width":4.0,"height":5.0,"tool":"tapered_ball","kerf_width":6.0,"flute_length":7.0,"tip":8.0,"diameter":9.0,"taper_by":"flute_length","included_angle":10.0,"min_thickness":11.0,"kerfs_close":"glue_gap","glue_gap":12.0}"#;
+        let def = parse(full);
+        assert_eq!(serde_json::to_string(&def).unwrap(), full);
+        let mut slots = Vec::new();
+        def.map_params(&mut |slot, _| {
+            slots.push(slot.to_owned());
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        assert_eq!(
+            slots,
+            [
+                "distance",
+                "radius",
+                "angle",
+                "width",
+                "height",
+                "kerf_width",
+                "flute_length",
+                "tip",
+                "diameter",
+                "included_angle",
+                "min_thickness",
+                "glue_gap"
+            ]
+        );
+        let error = serde_json::from_str::<FeatureDef<ValueInput>>(
+            r#"{"type":"kerf_bend","body":"F1.b0","face":"F1:top","tool":"router"}"#,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("unknown variant"), "{error}");
+    }
+}
