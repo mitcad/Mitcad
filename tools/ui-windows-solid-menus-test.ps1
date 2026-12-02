@@ -59,7 +59,7 @@ $menus = [ordered]@{
     ' | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
     ' | Smooth Mesh | Combine Meshes | Offset Mesh | Align Mesh | Plane Cut]' +
     ' | - | Move/Copy | Align' +
-    ' | - | Joinery > [Dogbone | Mortise and Tenon]' +
+    ' | - | Kerf Cuts | Joinery > [Dogbone | Mortise and Tenon]' +
     ' | - | Material | Appearance'
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
