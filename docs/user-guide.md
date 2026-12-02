@@ -78,6 +78,7 @@ search: type the start of a command's name and press Enter.
   - [Fillet](#fillet)
   - [Chamfer](#chamfer)
   - [Shell](#shell)
+  - [Kerf Cuts](#kerf-cuts)
   - [Dogbone](#dogbone)
   - [Fill Cavity](#fill-cavity)
   - [Panelize](#panelize)
@@ -2403,6 +2404,7 @@ The other long menus have sections with lines between them too.
     Segment Mesh, Fit Surface ([Mesh tools for reverse
     engineering](#mesh-tools-for-reverse-engineering))
 - Moving: Move/Copy, Align
+- Kerf Cuts ([Kerf Cuts](#kerf-cuts))
 - Joinery ›
   - Dogbone ([Dogbone](#dogbone))
   - Mortise and Tenon ([Mortise and Tenon](#mortise-and-tenon))
@@ -5588,6 +5590,53 @@ built. Rounding the valleys between the domes first (5 mm in that
 example) lets both types build. A gap of up to a micrometre that the
 geometry kernel leaves between two corners of a face of the wall that
 should be one is closed.
+
+### Kerf Cuts
+
+**Kerf Cuts** cuts a row of parallel kerfs into a flat board, so that the
+board bends to a curve: the kerfs are on the side that ends up inside the
+bend, and they close as the board bends. MitCad works out how many kerfs,
+how far apart and how deep, the way the kerf spacing calculator at
+blocklayer.com does, and cuts them into the board. The board stays flat:
+cut the kerfs with a CNC router (they go to CAM like any other cut) or by
+hand from the centres the panel lists. This is not the Sheet Metal tab's
+Kerf Bend, which slits a living hinge into a folded plate.
+
+- *Face*: the flat face to cut into, the inside of the bend.
+- *From*: the board's end the bend is measured from, an end face or an
+  edge of the face. The kerfs run parallel to it, right across the board.
+- *Extent*: In Longer Board puts the bend in part of the board, *Distance*
+  from the end to the curve's start or, with *Measure To* Curve Middle,
+  to its middle. End to End makes the whole board the curve.
+- *Specify By*: the bend's *Radius* and *Angle*, or the *Width* (the span)
+  and *Height* (the rise) of its arc. End to End, where the board's
+  length is the arc, takes one of Radius, Angle, Width and Height. Width +
+  Height there must match the board: the message gives the length the
+  board needs. *Measured On* says whether Radius, Width and Height are of
+  the outside or the inside of the curve. The bend may go up to 360°.
+- *Tool*: Saw / Straight Bit (*Kerf Width*, and *Flute Length*, how deep
+  the bit cuts; empty for a saw), V-Bit / Tapered, Flat Tip (*Tip Width*,
+  0 for a sharp V) or Tapered, Ball Tip (*Ball Radius*). A tapered bit
+  takes its *Diameter* and either its *Included Angle* or its *Flute
+  Length*, as vendors list it: a "R0.5-15-D3.175" taper ball nose is a Ball
+  Radius of 0.5 mm, a Flute Length of 15 mm and a Diameter of 3.175 mm.
+  *From Library* copies the sizes of a tool of your CAM machine library
+  into these fields.
+- *Min Thickness*: the wood left under the kerfs. More than half the
+  board's thickness warns: the board may crack before it bends. The right
+  thickness depends on the wood; test on scrap first.
+- *Kerfs Close*: Touching spaces the kerfs so that they close exactly at
+  the bend (good for 3D prints and wood glue). Glue Gap leaves them open
+  by the gap you give; left empty it spaces them as blocklayer does,
+  slightly open at the bend.
+
+Under the fields the panel shows the result: how many cuts, their
+spacing, the wood between them, how open they stay at the bend, the radii
+and the centres of the kerfs from the board's end, in the design's unit.
+A bend that runs past the board's end, kerfs that would leave less wood
+between them than a kerf is wide, or a cut deeper than the bit reaches
+makes the feature fail with the reason. The board keeps its name, and you
+can edit the values later.
 
 ### Dogbone
 
