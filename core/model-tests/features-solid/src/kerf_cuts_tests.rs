@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Kerf Bend (mitcad/Mitcad#964) in documents with the mock kernel: the
+//! Kerf Cuts (mitcad/Mitcad#964) in documents with the mock kernel: the
 //! board measured (its thickness and length from the From end), the kerfs
 //! cut from it under its id, the layout kept with the result, From as an
 //! end face or an end edge, an edit that pushes the bend off the board,
 //! a thick skin's warning and the refusals of picks that are no board's
-//! face and end. The volumes are checked with OCCT in `cli.kerf_bend`
-//! (`tools/cli/tests/kerf_bend.json`).
+//! face and end. The volumes are checked with OCCT in `cli.kerf_cuts`
+//! (`tools/cli/tests/kerf_cuts.json`).
 
 use serde_json::{Value, json};
 
@@ -69,8 +69,8 @@ fn board() -> Document<MockKernel> {
 /// blocklayer's example: 300 outside, 90°, a 2 mm kerf, 3 mm of wood left,
 /// its spacing (Glue Gap, empty), from 100 along the board; `more` fields
 /// replace these.
-fn kerf_bend(more: Value) -> Value {
-    let mut def = json!({"type": "kerf_bend", "body": "F1.b0", "face": "F1:top",
+fn kerf_cuts(more: Value) -> Value {
+    let mut def = json!({"type": "kerf_cuts", "body": "F1.b0", "face": "F1:top",
                          "from_face": "F1:side3", "distance": 100, "radius": 300,
                          "angle": "90 deg", "kerf_width": 2, "min_thickness": 3,
                          "kerfs_close": "glue_gap"});
@@ -87,11 +87,11 @@ fn kerf_bend(more: Value) -> Value {
 #[test]
 fn cuts_sixteen_kerfs_and_keeps_the_body() {
     let mut doc = board();
-    let uid = add(&mut doc, kerf_bend(json!({}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
     assert_eq!(cuts(&doc), 1);
     assert!(doc.body_shape("F1.b0".parse().unwrap()).is_some());
-    let output = doc.kerf_bend_output(uid).expect("the layout is kept");
+    let output = doc.kerf_cuts_output(uid).expect("the layout is kept");
     assert_eq!(output.layout.count, 16);
     assert!((output.thickness - 20.0).abs() < 1e-9);
     assert!((output.board_length - 1000.0).abs() < 1e-9);
@@ -102,17 +102,17 @@ fn cuts_sixteen_kerfs_and_keeps_the_body() {
 #[test]
 fn from_edge_gives_the_same_layout() {
     let mut doc = board();
-    let by_face = add(&mut doc, kerf_bend(json!({}))).unwrap();
+    let by_face = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     let mut other = board();
     let by_edge = add(
         &mut other,
-        kerf_bend(json!({"from_face": null, "from_edge": "E{F1:side3|F1:top}"})),
+        kerf_cuts(json!({"from_face": null, "from_edge": "E{F1:side3|F1:top}"})),
     )
     .unwrap();
     assert_eq!(status(&other, by_edge), FeatureStatus::Ok);
     assert_eq!(
-        doc.kerf_bend_output(by_face).unwrap().layout,
-        other.kerf_bend_output(by_edge).unwrap().layout
+        doc.kerf_cuts_output(by_face).unwrap().layout,
+        other.kerf_cuts_output(by_edge).unwrap().layout
     );
 }
 
@@ -121,7 +121,7 @@ fn refuses_a_non_planar_face() {
     // Without box faces the mock kernel has a side face curved.
     let mut doc = board();
     doc.kernel().box_faces.set(false);
-    let uid = add(&mut doc, kerf_bend(json!({"face": "F1:side0"}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({"face": "F1:side0"}))).unwrap();
     assert!(
         error(&doc, uid).contains("the face to cut must be planar"),
         "{}",
@@ -132,7 +132,7 @@ fn refuses_a_non_planar_face() {
 #[test]
 fn refuses_from_not_perpendicular_to_the_face() {
     let mut doc = board();
-    let uid = add(&mut doc, kerf_bend(json!({"from_face": "F1:bottom"}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({"from_face": "F1:bottom"}))).unwrap();
     assert!(
         error(&doc, uid).contains("at right angles to the face"),
         "{}",
@@ -145,7 +145,7 @@ fn refuses_from_not_at_an_end() {
     // The face runs on past From's side of the board.
     let mut doc = board();
     *doc.kernel().curves.borrow_mut() = outline(-1000.0, 1000.0);
-    let uid = add(&mut doc, kerf_bend(json!({}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     assert!(
         error(&doc, uid).contains("From must be an end of the board"),
         "{}",
@@ -156,10 +156,10 @@ fn refuses_from_not_at_an_end() {
 #[test]
 fn refuses_when_both_or_no_from_are_given() {
     let mut doc = board();
-    let none = doc.add_feature(&def(kerf_bend(json!({"from_face": null}))), None);
+    let none = doc.add_feature(&def(kerf_cuts(json!({"from_face": null}))), None);
     assert!(none.unwrap_err().to_string().contains("no From"));
     let both = doc.add_feature(
-        &def(kerf_bend(json!({"from_edge": "E{F1:side3|F1:top}"}))),
+        &def(kerf_cuts(json!({"from_edge": "E{F1:side3|F1:top}"}))),
         None,
     );
     assert!(both.unwrap_err().to_string().contains("not both"));
@@ -170,7 +170,7 @@ fn refuses_when_thickness_cannot_be_measured() {
     // A bore through the board under the face's middle.
     let mut doc = board();
     doc.kernel().tube_bore.set(Some(10.0));
-    let uid = add(&mut doc, kerf_bend(json!({}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     assert!(
         error(&doc, uid).contains("thickness cannot be measured"),
         "{}",
@@ -181,9 +181,9 @@ fn refuses_when_thickness_cannot_be_measured() {
 #[test]
 fn edit_that_overruns_fails_and_says_by_how_much() {
     let mut doc = board();
-    let uid = add(&mut doc, kerf_bend(json!({}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    doc.edit_feature(uid, &def(kerf_bend(json!({"distance": 600}))))
+    doc.edit_feature(uid, &def(kerf_cuts(json!({"distance": 600}))))
         .unwrap();
     assert!(
         error(&doc, uid).contains("runs 72.2 mm past the end of the board"),
@@ -195,7 +195,7 @@ fn edit_that_overruns_fails_and_says_by_how_much() {
 #[test]
 fn thick_skin_warns_but_cuts() {
     let mut doc = board();
-    let uid = add(&mut doc, kerf_bend(json!({"min_thickness": 12}))).unwrap();
+    let uid = add(&mut doc, kerf_cuts(json!({"min_thickness": 12}))).unwrap();
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
     assert_eq!(cuts(&doc), 1);
     assert!(
@@ -210,15 +210,15 @@ fn thick_skin_warns_but_cuts() {
 #[test]
 fn needs_the_values_its_choices_use() {
     let mut doc = board();
-    let result = doc.add_feature(&def(kerf_bend(json!({"radius": null}))), None);
+    let result = doc.add_feature(&def(kerf_cuts(json!({"radius": null}))), None);
     assert!(result.unwrap_err().to_string().contains("radius"));
-    let result = doc.add_feature(&def(kerf_bend(json!({"tool": "tapered_flat"}))), None);
+    let result = doc.add_feature(&def(kerf_cuts(json!({"tool": "tapered_flat"}))), None);
     assert!(result.unwrap_err().to_string().contains("diameter"));
 }
 
 #[test]
 fn the_type_is_listed() {
-    assert!(FeatureDef::TYPE_NAMES.contains(&"kerf_bend"));
+    assert!(FeatureDef::TYPE_NAMES.contains(&"kerf_cuts"));
 }
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -229,8 +229,8 @@ fn query(doc: &Document<MockKernel>, query: Value) -> Value {
 #[test]
 fn the_query_reports_the_layout() {
     let mut doc = board();
-    let uid = add(&mut doc, kerf_bend(json!({}))).unwrap();
-    let answer = query(&doc, json!({"query": "kerf_bend", "uid": uid}));
+    let uid = add(&mut doc, kerf_cuts(json!({}))).unwrap();
+    let answer = query(&doc, json!({"query": "kerf_cuts", "uid": uid}));
     assert_eq!(answer["status"], "ok", "{answer}");
     assert_eq!(answer["count"], 16);
     assert_eq!(answer["kerf_width"], 2.0);
@@ -249,8 +249,8 @@ fn the_query_reports_the_layout() {
 #[test]
 fn the_query_reports_a_failure_and_a_previewed_layout() {
     let mut doc = board();
-    let uid = add(&mut doc, kerf_bend(json!({"distance": 600}))).unwrap();
-    let answer = query(&doc, json!({"query": "kerf_bend", "uid": uid}));
+    let uid = add(&mut doc, kerf_cuts(json!({"distance": 600}))).unwrap();
+    let answer = query(&doc, json!({"query": "kerf_cuts", "uid": uid}));
     assert_eq!(answer["status"], "error", "{answer}");
     assert!(
         answer["error"]
@@ -260,12 +260,12 @@ fn the_query_reports_a_failure_and_a_previewed_layout() {
     );
     let none = {
         use mitcad_model_api::DocumentApi;
-        doc.query(&json!({"query": "kerf_bend", "preview": true}).to_string())
+        doc.query(&json!({"query": "kerf_cuts", "preview": true}).to_string())
     };
     assert!(
         none.unwrap_err()
             .to_string()
-            .contains("no kerf bend is being previewed")
+            .contains("no Kerf Cuts feature is being previewed")
     );
 }
 
@@ -273,11 +273,11 @@ fn the_query_reports_a_failure_and_a_previewed_layout() {
 fn the_preview_reports_the_layout_for_the_panel() {
     use mitcad_model_api::DocumentApi;
     let mut doc = board();
-    let command = json!({"cmd": "add_feature", "def": kerf_bend(json!({}))});
+    let command = json!({"cmd": "add_feature", "def": kerf_cuts(json!({}))});
     let report: Value = serde_json::from_str(&doc.preview(&command.to_string()).unwrap()).unwrap();
-    assert_eq!(report["kerf_bend"]["count"], 16, "{report}");
-    assert!((report["kerf_bend"]["spacing"].as_f64().unwrap() - 31.416).abs() < 1e-3);
-    let previewed = query(&doc, json!({"query": "kerf_bend", "preview": true}));
+    assert_eq!(report["kerf_cuts"]["count"], 16, "{report}");
+    assert!((report["kerf_cuts"]["spacing"].as_f64().unwrap() - 31.416).abs() < 1e-3);
+    let previewed = query(&doc, json!({"query": "kerf_cuts", "preview": true}));
     assert_eq!(previewed["status"], "preview");
     assert_eq!(previewed["count"], 16);
 }

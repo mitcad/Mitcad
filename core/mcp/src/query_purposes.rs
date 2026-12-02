@@ -863,8 +863,8 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Lists the purchased items of the design, or of a component inserted with options, with the quantity and length their parameters give or why they give none.",
     ),
     (
-        "kerf_bend",
-        "Gives a Kerf Bend's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centres along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
+        "kerf_cuts",
+        "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centres along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
     ),
 ];
 

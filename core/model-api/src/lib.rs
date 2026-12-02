@@ -286,8 +286,8 @@ mod sketch_paste;
 // Purchased items of a design: add_purchased_item, edit_purchased_item,
 // remove_purchased_item and the purchased_items query (mitcad#2913).
 mod purchased_items;
-// The kerf_bend query: a Kerf Bend's layout (mitcad/Mitcad#964).
-mod kerf_bend;
+// The kerf_cuts query: a Kerf Cuts feature's layout (mitcad/Mitcad#964).
+mod kerf_cuts;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1726,9 +1726,9 @@ named_enum! {
             #[serde(default)]
             component: Option<String>,
         },
-        // A Kerf Bend's layout, or the previewed one's (mitcad/Mitcad#964,
-        // `kerf_bend.rs`).
-        "kerf_bend" => KerfBend(kerf_bend::KerfBendQuery),
+        // A Kerf Cuts feature's layout, or the previewed one's (mitcad/Mitcad#964,
+        // `kerf_cuts.rs`).
+        "kerf_cuts" => KerfCuts(kerf_cuts::KerfCutsQuery),
     }
 }
 
@@ -2675,8 +2675,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PurchasedItems { component } => {
                 purchased_items::items_json(self, component.as_deref())?
             }
-            // A Kerf Bend's layout (mitcad/Mitcad#964).
-            Query::KerfBend(query) => kerf_bend::kerf_bend_json(self, &query)?,
+            // A Kerf Cuts feature's layout (mitcad/Mitcad#964).
+            Query::KerfCuts(query) => kerf_cuts::kerf_cuts_json(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3853,12 +3853,12 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         if !choices.is_empty() {
             value["piece_choices"] = json!(choices);
         }
-        // A Kerf Bend's layout, as the `kerf_bend` query gives it, for its
+        // A Kerf Cuts feature's layout, as the `kerf_cuts` query gives it, for its
         // panel's result line (mitcad/Mitcad#964).
-        if let Some(output) = self.preview_kerf_bend() {
+        if let Some(output) = self.preview_kerf_cuts() {
             let mut layout = json!({});
-            kerf_bend::add_layout(&mut layout, &output);
-            value["kerf_bend"] = layout;
+            kerf_cuts::add_layout(&mut layout, &output);
+            value["kerf_cuts"] = layout;
         }
         if let Some(choice) = auto {
             value["auto_operation"] =

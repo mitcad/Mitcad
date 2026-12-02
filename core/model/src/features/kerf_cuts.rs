@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Kerf Bend (mitcad/Mitcad#964; commands.md "Kerf Bend"): a row of
+//! Kerf Cuts (mitcad/Mitcad#964; commands.md "Kerf Cuts"): a row of
 //! parallel kerfs cut into the side of a flat board that ends up inside a
 //! bend, so that the board bends to a radius when the kerfs close. The
 //! layout is blocklayer.com's kerf spacing calculator's ([`layout`]); the
@@ -13,7 +13,7 @@
 //! along the face. Each kerf's profile ([`profile`]) is extruded across
 //! the board, all in one extrusion, and cut from it; the board keeps its
 //! id and its faces their names. The layout is kept with the result
-//! ([`KerfBendOutput`], the `kerf_bend` query).
+//! ([`KerfCutsOutput`], the `kerf_cuts` query).
 
 pub mod layout;
 pub mod profile;
@@ -103,7 +103,7 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 /// Lengths in millimetres, angles in radians.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
-pub struct KerfBendDef<P = ParamId> {
+pub struct KerfCutsDef<P = ParamId> {
     pub body: BodyUid,
     /// The planar face cut into: inside the bend.
     pub face: FaceName,
@@ -164,12 +164,12 @@ pub struct KerfBendDef<P = ParamId> {
     pub glue_gap: Option<P>,
 }
 
-impl<P> KerfBendDef<P> {
-    pub const TYPE: &'static str = "kerf_bend";
-    pub const BASE_NAME: &'static str = "KerfBend";
+impl<P> KerfCutsDef<P> {
+    pub const TYPE: &'static str = "kerf_cuts";
+    pub const BASE_NAME: &'static str = "KerfCuts";
 
     map_params! {
-        KerfBendDef {
+        KerfCutsDef {
             body: copy,
             face: clone,
             from_face: clone,
@@ -198,9 +198,9 @@ impl<P> KerfBendDef<P> {
 }
 
 /// What the evaluation found: the layout and the board it measured. The
-/// `kerf_bend` query reads it.
+/// `kerf_cuts` query reads it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct KerfBendOutput {
+pub struct KerfCutsOutput {
     pub layout: Layout,
     pub thickness: f64,
     pub board_length: f64,
@@ -220,11 +220,11 @@ type Value<'a> = &'a mut dyn FnMut(ParamId) -> Result<f64, String>;
 fn needed(slot: Option<ParamId>, what: &str, value: Value<'_>) -> Result<f64, String> {
     match slot {
         Some(id) => value(id),
-        None => Err(format!("the kerf bend needs {what}")),
+        None => Err(format!("the kerf cuts need {what}")),
     }
 }
 
-impl KerfBendDef {
+impl KerfCutsDef {
     fn values(&self, value: Value<'_>) -> Result<Values, String> {
         let extent = match self.extent {
             KerfExtent::InLongerBoard => Extent::InLongerBoard {
@@ -311,7 +311,7 @@ impl KerfBendDef {
     }
 }
 
-impl FeatureInfo for KerfBendDef {
+impl FeatureInfo for KerfCutsDef {
     fn references(&self) -> References {
         let mut references = References::default();
         references.body(self.body);
@@ -343,7 +343,7 @@ impl FeatureInfo for KerfBendDef {
     }
 }
 
-impl<K: Kernel> Evaluate<K> for KerfBendDef {
+impl<K: Kernel> Evaluate<K> for KerfCutsDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let values = self.values(&mut |id| ctx.param(id))?;
         self.check_from()?;
@@ -461,7 +461,7 @@ impl<K: Kernel> Evaluate<K> for KerfBendDef {
                 )
             })
             .collect();
-        ctx.kerf_bend = Some(KerfBendOutput {
+        ctx.kerf_cuts = Some(KerfCutsOutput {
             layout,
             thickness,
             board_length,
@@ -479,7 +479,7 @@ impl<K: Kernel> Evaluate<K> for KerfBendDef {
             BooleanOp::Cut,
             &[(self.body, shape.clone())],
             &tool,
-            "kerf_bend",
+            "kerf_cuts",
         )?;
         Ok(FeatureOutput {
             changes,
@@ -499,9 +499,9 @@ mod tests {
 
     #[test]
     fn the_definition_round_trips_with_its_slots() {
-        let short = r#"{"type":"kerf_bend","body":"F1.b0","face":"F1:top","from_face":"F1:side3"}"#;
+        let short = r#"{"type":"kerf_cuts","body":"F1.b0","face":"F1:top","from_face":"F1:side3"}"#;
         assert_eq!(serde_json::to_string(&parse(short)).unwrap(), short);
-        let full = r#"{"type":"kerf_bend","body":"F1.b0","face":"F1:top","from_edge":"E{F1:side3|F1:top}","extent":"end_to_end","measure_to":"middle","distance":1.0,"specify_by":"width_height","radius":2.0,"radius_side":"inside","angle":3.0,"width":4.0,"height":5.0,"tool":"tapered_ball","kerf_width":6.0,"flute_length":7.0,"tip":8.0,"diameter":9.0,"taper_by":"flute_length","included_angle":10.0,"min_thickness":11.0,"kerfs_close":"glue_gap","glue_gap":12.0}"#;
+        let full = r#"{"type":"kerf_cuts","body":"F1.b0","face":"F1:top","from_edge":"E{F1:side3|F1:top}","extent":"end_to_end","measure_to":"middle","distance":1.0,"specify_by":"width_height","radius":2.0,"radius_side":"inside","angle":3.0,"width":4.0,"height":5.0,"tool":"tapered_ball","kerf_width":6.0,"flute_length":7.0,"tip":8.0,"diameter":9.0,"taper_by":"flute_length","included_angle":10.0,"min_thickness":11.0,"kerfs_close":"glue_gap","glue_gap":12.0}"#;
         let def = parse(full);
         assert_eq!(serde_json::to_string(&def).unwrap(), full);
         let mut slots = Vec::new();
@@ -528,7 +528,7 @@ mod tests {
             ]
         );
         let error = serde_json::from_str::<FeatureDef<ValueInput>>(
-            r#"{"type":"kerf_bend","body":"F1.b0","face":"F1:top","tool":"router"}"#,
+            r#"{"type":"kerf_cuts","body":"F1.b0","face":"F1:top","tool":"router"}"#,
         )
         .unwrap_err();
         assert!(error.to_string().contains("unknown variant"), "{error}");

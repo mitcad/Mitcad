@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! The `kerf_bend` query (mitcad/Mitcad#964; `commands.md`, "Kerf Bend";
-//! the feature is `mitcad_model::features::kerf_bend`): the layout a Kerf
+//! The `kerf_cuts` query (mitcad/Mitcad#964; `commands.md`, "Kerf Cuts";
+//! the feature is `mitcad_model::features::kerf_cuts`): the layout a Kerf
 //! Bend's last evaluation found, or the previewed one's, for its panel's
 //! result line.
 
@@ -8,16 +8,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use mitcad_model::features::{FeatureDef, KerfBendOutput};
+use mitcad_model::features::{FeatureDef, KerfCutsOutput};
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, FeatureStatus};
 
-/// The `kerf_bend` query.
+/// The `kerf_cuts` query.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct KerfBendQuery {
-    /// The Kerf Bend; left out with `preview`.
+pub(super) struct KerfCutsQuery {
+    /// The Kerf Cuts feature; left out with `preview`.
     #[serde(default)]
     uid: Option<FeatureUid>,
     /// The previewed definition's layout instead of the feature's.
@@ -26,7 +26,7 @@ pub(super) struct KerfBendQuery {
 }
 
 /// The layout's fields.
-pub(super) fn add_layout(value: &mut Value, output: &KerfBendOutput) {
+pub(super) fn add_layout(value: &mut Value, output: &KerfCutsOutput) {
     let layout = &output.layout;
     let side = layout.shape.included_angle.to_degrees() / 2.0;
     let fields = json!({
@@ -52,27 +52,30 @@ pub(super) fn add_layout(value: &mut Value, output: &KerfBendOutput) {
     }
 }
 
-/// The `kerf_bend` query.
-pub(super) fn kerf_bend_json<K: Kernel>(
+/// The `kerf_cuts` query.
+pub(super) fn kerf_cuts_json<K: Kernel>(
     doc: &Document<K>,
-    query: &KerfBendQuery,
+    query: &KerfCutsQuery,
 ) -> Result<Value, ApiError> {
     if query.preview {
         let output = doc
-            .preview_kerf_bend()
-            .ok_or_else(|| ApiError("no kerf bend is being previewed".to_owned()))?;
+            .preview_kerf_cuts()
+            .ok_or_else(|| ApiError("no Kerf Cuts feature is being previewed".to_owned()))?;
         let mut value = json!({"status": "preview"});
         add_layout(&mut value, &output);
         return Ok(value);
     }
     let uid = query
         .uid
-        .ok_or_else(|| ApiError("the kerf_bend query needs the feature's uid".to_owned()))?;
+        .ok_or_else(|| ApiError("the kerf_cuts query needs the feature's uid".to_owned()))?;
     let feature = doc
         .feature(uid)
         .ok_or_else(|| ApiError(format!("no feature {uid}")))?;
-    if !matches!(feature.def, FeatureDef::KerfBend(_)) {
-        return Err(ApiError(format!("{} is not a kerf bend", feature.name)));
+    if !matches!(feature.def, FeatureDef::KerfCuts(_)) {
+        return Err(ApiError(format!(
+            "{} is not a Kerf Cuts feature",
+            feature.name
+        )));
     }
     let status = doc.status(uid);
     let mut value = json!({
@@ -83,7 +86,7 @@ pub(super) fn kerf_bend_json<K: Kernel>(
     if let Some(FeatureStatus::Failed(error)) = status {
         value["error"] = json!(error.text());
     }
-    if let Some(output) = doc.kerf_bend_output(uid) {
+    if let Some(output) = doc.kerf_cuts_output(uid) {
         add_layout(&mut value, &output);
     }
     Ok(value)

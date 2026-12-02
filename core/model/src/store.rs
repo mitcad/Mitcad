@@ -552,8 +552,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         // Welds (mitcad#2644): their runs, and a cosmetic bead's curves, are
         // made again.
         FeatureDef::Weld(_) => false,
-        // Kerf Bends (mitcad/Mitcad#964): their layout is made again.
-        FeatureDef::KerfBend(_) => false,
+        // Kerf Cuts features (mitcad/Mitcad#964): their layout is made again.
+        FeatureDef::KerfCuts(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -1354,8 +1354,8 @@ fn restore<K: Kernel>(
         flex: None,
         // Not stored: construction features are not storable (mitcad#1827).
         drawn: None,
-        // Not stored: a Kerf Bend is not storable (mitcad/Mitcad#964).
-        kerf_bend: None,
+        // Not stored: a Kerf Cuts feature is not storable (mitcad/Mitcad#964).
+        kerf_cuts: None,
     })
 }
 

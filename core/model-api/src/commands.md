@@ -33539,13 +33539,13 @@ overhang query without a direction), `tools/ui-make-card-lay-flat-test.sh`,
 `tools/ui-macos-make-card-lay-flat-test.sh` (the shared script
 `tools/ui-scripts/make-card-lay-flat.mitcad-ui`).
 
-## Kerf Bend
+## Kerf Cuts
 
 ```json
-{"type": "kerf_bend", "body": "F1.b0", "face": "F1:top", "from_face": "F1:side3",
+{"type": "kerf_cuts", "body": "F1.b0", "face": "F1:top", "from_face": "F1:side3",
  "distance": 100, "radius": 300, "angle": "90 deg", "kerf_width": 2,
  "min_thickness": 3, "kerfs_close": "glue_gap"}
-{"type": "kerf_bend", "body": "F3.b0", "face": "F3:top", "from_edge": "E{F3:side3|F3:top}",
+{"type": "kerf_cuts", "body": "F3.b0", "face": "F3:top", "from_edge": "E{F3:side3|F3:top}",
  "extent": "end_to_end", "specify_by": "width", "width": 424, "tool": "tapered_ball",
  "tip": 0.5, "diameter": 3.175, "taper_by": "flute_length", "flute_length": 15,
  "min_thickness": 2}
@@ -33637,9 +33637,9 @@ the board; their faces are named after the extrusion's curves
 (`<feature>:side(c…)`, eight curve numbers a kerf). The preview's tool is
 the kerfs.
 
-**The `kerf_bend` query.** `{"query": "kerf_bend", "uid": "F2"}`, or
-`{"query": "kerf_bend", "preview": true}` for the previewed `add_feature`
-or `edit_feature` (`no kerf bend is being previewed`): `uid`, `name`,
+**The `kerf_cuts` query.** `{"query": "kerf_cuts", "uid": "F2"}`, or
+`{"query": "kerf_cuts", "preview": true}` for the previewed `add_feature`
+or `edit_feature` (`no Kerf Cuts feature is being previewed`): `uid`, `name`,
 `status` and `error` (not with `preview`), and from the last evaluation,
 also of one whose cut failed after the layout: `count`, `kerf_width` (at
 the face), `included_angle_deg`, `per_side_deg`, `spacing` and
@@ -33648,9 +33648,9 @@ the face), `included_angle_deg`, `per_side_deg`, `spacing` and
 `inside_radius`, `angle_deg`, `arc_length`, `thickness`, `depth`,
 `board_length` and `warnings`. The layout is not kept in the result store.
 
-Code: `core/model/src/features/kerf_bend.rs` (`layout.rs`, `profile.rs`),
-`core/model/src/document/kerf_bend.rs`, `core/model-api/src/kerf_bend.rs`.
+Code: `core/model/src/features/kerf_cuts.rs` (`layout.rs`, `profile.rs`),
+`core/model/src/document/kerf_cuts.rs`, `core/model-api/src/kerf_cuts.rs`.
 Tests: `layout.rs` and `profile.rs` (blocklayer's worked examples, vendor
-bits, the refusals), `core/model-tests/features-solid/src/kerf_bend_tests.rs`
-(mock kernel), `tools/cli/tests/kerf_bend.json` (ctest `cli.kerf_bend`,
+bits, the refusals), `core/model-tests/features-solid/src/kerf_cuts_tests.rs`
+(mock kernel), `tools/cli/tests/kerf_cuts.json` (ctest `cli.kerf_cuts`,
 OCCT: analytic volumes of the example and a 90° V-fold).

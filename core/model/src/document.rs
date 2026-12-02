@@ -6036,8 +6036,8 @@ mod flange_profile;
 // Flex items (mitcad#1713).
 mod flex;
 pub use flex::{EndPortView, FlexLength, FlexTypeWrite, PortsSeen};
-// Kerf Bends: their layouts (mitcad/Mitcad#964).
-mod kerf_bend;
+// Kerf Cuts features: their layouts (mitcad/Mitcad#964).
+mod kerf_cuts;
 // The direction of gravity (mitcad#1713, Part B).
 mod gravity;
 // A Flex item let hang (mitcad#1713).
